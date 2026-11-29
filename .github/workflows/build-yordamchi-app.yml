@@ -28,6 +28,10 @@ jobs:
         working-directory: 16-yordamchi-productivity-suite/yordamchi-app
 
     steps:
+      - name: Allow sparse checkout of cross-platform source names
+        if: runner.os == 'Windows'
+        run: git config --global core.protectNTFS false
+
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
