@@ -79,7 +79,7 @@ def _prepare_data(
         else:
             # Checkpoint: oldingi ishdan transkripsiyani qayta ishlatamiz (Whisper
             # sekin/qimmat — takrorlamaslik uchun).
-            cached_tr = load_transcription(cdir)
+            cached_tr = load_transcription(cdir, source_lang=source_lang)
             if cached_tr is not None:
                 original, words, detected_lang, transcriber = cached_tr
                 emit("progress", message="Matn keshdan olindi", progress=0.35)

@@ -9,7 +9,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from .core import CACHE_DIR, MODEL_DIR, Segment, TMP_DIR, Word, safe_stem
+from .core import CACHE_DIR, MODEL_DIR, Segment, TMP_DIR, Word, emit, normalize_lang_code, safe_stem
 
 _log = logging.getLogger(__name__)
 
@@ -60,7 +60,8 @@ TRANSCRIPTION_CACHE_VERSION = 4
 # kiritganda SHUNI OSHIRING — aks holda eski (yomon) natija keshdan
 # qaytarilaveradi va tuzatish ko'rinmaydi.
 #   2 — yutilgan nutqni topish segmentlar orasidagi teshiklarni ham ko'radi
-TRANSCRIPTION_LOGIC_VERSION = "2"
+#   3 — sidecar/embedded subtitrlar `source_lang` bo'yicha qat'iy filtrlanadi
+TRANSCRIPTION_LOGIC_VERSION = "3"
 
 _CACHE_SIGNATURE_KEYS = (
     "WHISPER_MODEL", "WHISPER_VAD", "WHISPER_MAX_NO_SPEECH", "WHISPER_LOGPROB",
@@ -76,7 +77,7 @@ def transcription_signature() -> str:
     return hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()[:12]
 
 
-def load_transcription(cdir: Path) -> tuple[list[Segment], list[Word], str, str] | None:
+def load_transcription(cdir: Path, source_lang: str = "auto") -> tuple[list[Segment], list[Word], str, str] | None:
     if not _cache_enabled():
         return None
     data = _load_json(cdir / "transcription.json")
@@ -85,6 +86,10 @@ def load_transcription(cdir: Path) -> tuple[list[Segment], list[Word], str, str]
     if int(data.get("v", 1)) != TRANSCRIPTION_CACHE_VERSION:
         return None
     if str(data.get("sig", "")) != transcription_signature():
+        return None
+    req_lang = normalize_lang_code(source_lang)
+    cached_lang = normalize_lang_code(str(data.get("lang", "")))
+    if req_lang and req_lang != "auto" and cached_lang and cached_lang != "auto" and cached_lang != req_lang:
         return None
     # 4-versiyadan beri to'rtinchi element — ishonch (bo'lmasa None).
     segs = [
