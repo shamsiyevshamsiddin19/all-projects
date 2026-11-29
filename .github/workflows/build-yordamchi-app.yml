@@ -3,9 +3,18 @@ name: Build Yordamchi Cross-Platform Apps
 on:
   push:
     paths:
-      - 'yordamchi/yordamchi-app/**'
+      - '16-yordamchi-productivity-suite/yordamchi-app/**'
+      - '16-yordamchi-productivity-suite/yordamchi-mobile/**'
+      - '16-yordamchi-productivity-suite/yordamchi-sayt/assets/**'
+      - '16-yordamchi-productivity-suite/yordamchi-sayt/index.html'
+      - '16-yordamchi-productivity-suite/yordamchi-sayt/manifest.webmanifest'
+      - '16-yordamchi-productivity-suite/yordamchi-sayt/service-worker.js'
+      - '16-yordamchi-productivity-suite/yordamchi-sayt/version.json'
       - '.github/workflows/build-yordamchi-app.yml'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build-desktop:
@@ -14,54 +23,82 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        working-directory: 16-yordamchi-productivity-suite/yordamchi-app
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /16-yordamchi-productivity-suite/yordamchi-app/
+            /16-yordamchi-productivity-suite/yordamchi-mobile/
+            /16-yordamchi-productivity-suite/yordamchi-sayt/
+            !/16-yordamchi-productivity-suite/yordamchi-sayt/database/
+
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: 'npm'
-          cache-dependency-path: 'yordamchi/yordamchi-app/package.json'
+          cache-dependency-path: '16-yordamchi-productivity-suite/yordamchi-app/package-lock.json'
 
       - name: Install dependencies
-        working-directory: yordamchi/yordamchi-app
-        run: npm ci || npm install
+        run: npm ci
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run desktop tests
+        env:
+          YORDAMCHI_PYTHON: python
+        run: node --test
 
       - name: Build Linux (.deb, .AppImage)
         if: matrix.os == 'ubuntu-latest'
-        working-directory: yordamchi/yordamchi-app
         run: npm run build:linux
 
       - name: Build Windows (.exe)
         if: matrix.os == 'windows-latest'
-        working-directory: yordamchi/yordamchi-app
         run: npm run build:win
 
       - name: Build macOS (.dmg)
         if: matrix.os == 'macos-latest'
-        working-directory: yordamchi/yordamchi-app
         run: npm run build:mac
 
       - name: Upload Desktop Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: Yordamchi-Desktop-${{ matrix.os }}
-          path: yordamchi/yordamchi-app/dist-desktop/*.*
+          path: |
+            16-yordamchi-productivity-suite/yordamchi-app/dist-desktop/*.deb
+            16-yordamchi-productivity-suite/yordamchi-app/dist-desktop/*.AppImage
+            16-yordamchi-productivity-suite/yordamchi-app/dist-desktop/*.exe
+            16-yordamchi-productivity-suite/yordamchi-app/dist-desktop/*.dmg
+          if-no-files-found: error
 
   build-android:
     name: Build Android APK
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 16-yordamchi-productivity-suite/yordamchi-mobile
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
         with:
-          node-version: 20
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /16-yordamchi-productivity-suite/yordamchi-app/
+            /16-yordamchi-productivity-suite/yordamchi-mobile/
+            /16-yordamchi-productivity-suite/yordamchi-sayt/
+            !/16-yordamchi-productivity-suite/yordamchi-sayt/database/
+
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -69,24 +106,27 @@ jobs:
           distribution: 'zulu'
           java-version: 17
 
-      - name: Install Capacitor & Android Tools
-        working-directory: yordamchi/yordamchi-app
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.0'
+          cache: true
+
+      - name: Prepare web assets and Flutter dependencies
         run: |
-          npm install
-          npx @capacitor/cli init "Yordamchi" "uz.wstore.yordamchi" --web-dir "."
-          npm install @capacitor/core @capacitor/android
-          npx cap add android
-          npx cap copy
+          bash build-assets.sh
+          flutter pub get --enforce-lockfile
+
+      - name: Run Flutter tests
+        run: flutter test --no-pub
 
       - name: Build Android APK
-        working-directory: yordamchi/yordamchi-app
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
+        run: flutter build apk --release --no-pub
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
           name: Yordamchi-Android-APK
-          path: yordamchi/yordamchi-app/android/app/build/outputs/apk/debug/app-debug.apk
+          path: 16-yordamchi-productivity-suite/yordamchi-mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error

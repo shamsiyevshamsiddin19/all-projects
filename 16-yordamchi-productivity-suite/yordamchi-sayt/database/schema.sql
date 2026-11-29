@@ -205,6 +205,22 @@ CREATE TABLE IF NOT EXISTS dictionary_words (
 
 ALTER TABLE dictionary_words ADD COLUMN IF NOT EXISTS lang VARCHAR(16) NOT NULL DEFAULT 'russian';
 
+-- Lug'at kartalaridagi ixtiyoriy izohlar. Eski so'zlar va mavjud
+-- izohlar saqlanadi, yangi ustunlar bo'sh qiymat bilan boshlanadi.
+ALTER TABLE dictionary_words
+    ADD COLUMN IF NOT EXISTS note TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS example TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS pair_with TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS meaning_group TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS part_of_speech TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS pronunciation TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS forms TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS formation TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS synonyms TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS antonyms TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS collocations TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS mnemonic TEXT NOT NULL DEFAULT '';
+
 CREATE INDEX IF NOT EXISTS idx_dictionary_words_category_sort ON dictionary_words (lang, category, sort_order);
 
 CREATE TABLE IF NOT EXISTS dictionary_mistakes (
@@ -464,6 +480,12 @@ ALTER TABLE sport_exercises ADD COLUMN IF NOT EXISTS progress_mode VARCHAR(16) N
 
 ALTER TABLE sport_exercises ADD COLUMN IF NOT EXISTS start_date DATE DEFAULT NULL;
 
+-- Sport API soatlarni matn sifatida o'qiydi va ixtiyoriy maydonlar uchun
+-- bo'sh satr yozadi. Ustun bor bo'lsa, undagi vaqt va tur saqlanadi.
+ALTER TABLE sport_exercises
+    ADD COLUMN IF NOT EXISTS start_time TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS end_time TEXT NOT NULL DEFAULT '';
+
 -- Ro'yxatdagi tartib. Ilgari mashqlar faqat `id` bo'yicha chiqardi, ya'ni
 -- yangi qo'shilgani DOIM eng pastga tushardi va tartibni o'zgartirib
 -- bo'lmasdi. Kichik qiymat — yuqorida. Standart 0, shuning uchun mavjud
@@ -614,7 +636,8 @@ $$ LANGUAGE plpgsql;
 
 DO $$ BEGIN
     IF NOT EXISTS (
-        SELECT 1 FROM pg_trigger WHERE tgname = 'trg_prevent_activity_log_delete'
+        SELECT 1 FROM pg_trigger
+        WHERE tgrelid = 'activity_log'::regclass AND tgname = 'trg_prevent_activity_log_delete'
     ) THEN
         CREATE TRIGGER trg_prevent_activity_log_delete
         BEFORE DELETE ON activity_log

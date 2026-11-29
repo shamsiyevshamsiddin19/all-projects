@@ -1,6 +1,6 @@
 {
   "name": "yordamchi-app",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Yordamchi — Smart Gibrid Shaxsiy Rivojlanish va Ta'lim Dasturi",
   "homepage": "https://y.wstore.uz",
   "main": "main.js",
@@ -28,7 +28,6 @@
       "preload.js",
       "src/**/*",
       "www/**/*",
-      "data/**/*",
       "assets/icons/app-icon.png",
       "assets/icons/app-icon.ico",
       "package.json"
@@ -41,6 +40,10 @@
       "category": "Education",
       "icon": "assets/icons/app-icon.png",
       "executableName": "yordamchi",
+      "desktop": {
+        "Name": "Yordamchi",
+        "StartupWMClass": "yordamchi-app"
+      },
       "maintainer": "Shamsiddin <shamsiyevshamsiddin19@gmail.com>"
     },
     "deb": {

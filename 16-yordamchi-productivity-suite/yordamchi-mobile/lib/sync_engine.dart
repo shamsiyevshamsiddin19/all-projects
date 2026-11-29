@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'api_actions.dart';
 import 'store.dart';
 
 class UpstreamResponse {
@@ -26,39 +27,6 @@ class UpstreamResponse {
 class SyncEngine {
   static const String defaultRemoteOrigin = 'https://y.wstore.uz';
 
-  /// `assets/js/core/read-actions.js` dagi o'qish amallari ro'yxati.
-  /// Bular POST bilan yuborilganda ham HECH QACHON oflayn yozuv navbatiga qo'yilmaydi.
-  static const Set<String> readActions = {
-    'get_dict_data',
-    'get_topics',
-    'get_topic',
-    'get_structure',
-    'get_data',
-    'get_quiz_results',
-    'get_mistakes',
-    'get_activity_log',
-    'sport_get_all',
-    'boost_get_all',
-    'boost_history',
-    'boost_stats',
-    'boost_check',
-    'storage_bootstrap',
-    'kun_reja_list',
-    'kun_reja_get',
-    'lms_jadval_holat',
-    'lms_jadval_olish',
-    'lms_sinxronlash',
-    'qoida_list',
-    'qoida_get',
-    'arxiv_list',
-    'arxiv_get',
-    'kirish_kodi_holati',
-    'app_tokens_list',
-    'app_manifest',
-    'sync_meta',
-    'get_file',
-  };
-
   static bool isReadAction(String action) => readActions.contains(action);
 
   static String generateIdempotencyKey() {
@@ -76,7 +44,7 @@ class SyncEngine {
   final void Function()? onRemoteChanged;
 
   final HttpClient _http = HttpClient();
-  Future<void>? _flushInFlight;
+  Future<bool>? _flushInFlight;
   String? _lastSyncMetaSig;
   bool _syncing = false;
 
@@ -259,20 +227,18 @@ class SyncEngine {
 
   /// Navbatdagi oflayn o'zgarishlarni ketma-ket (`FIFO`) serverga yuboradi.
   Future<bool> flushQueue() {
-    if (_flushInFlight != null) {
-      return _flushInFlight!.then((_) => store.queueLength == 0);
-    }
-    final completer = Completer<void>();
-    _flushInFlight = completer.future;
-    () async {
+    return _flushInFlight ??= Future<bool>.microtask(() async {
       _syncing = true;
-      onStatusChanged?.call();
       var didSyncAny = false;
       try {
+        onStatusChanged?.call();
         while (store.queueLength > 0 && store.authToken != null) {
-          final items = List<Map<String, dynamic>>.from(store.queue);
-          final item = Map<String, dynamic>.from(items.first);
+          final item = store.queue.first;
           final action = item['action']?.toString() ?? '';
+          if (isReadAction(action) || onlineOnlyWriteActions.contains(action)) {
+            await store.settleMutation(item['id']);
+            continue;
+          }
           final queryRaw = item['query'];
           final q = queryRaw is Map
               ? queryRaw.map((k, v) => MapEntry(k.toString(), v.toString()))
@@ -291,29 +257,22 @@ class SyncEngine {
             timeout: const Duration(seconds: 15),
           );
 
-          if (res.networkError || res.statusCode == 429 || res.statusCode >= 500) {
+          if (res.networkError ||
+              res.statusCode >= 500 ||
+              const {401, 408, 409, 425, 429}.contains(res.statusCode)) {
             break;
           }
-          if (res.statusCode == 401) {
-            // Token muddati tugagan bo'lsa ham navbatdagi foydalanuvchi o'zgarishlari yo'qolmaydi.
-            break;
-          }
-          if (res.statusCode >= 200 && res.statusCode < 300) {
-            items.removeAt(0);
-            await store.replaceQueue(items);
+          if (res.statusCode >= 200 &&
+              res.statusCode < 300 &&
+              res.body['success'] != false) {
+            await store.settleMutation(item['id']);
             didSyncAny = true;
             continue;
           }
 
           // Doimiy 4xx xato (400/404/422): zaharli element butun navbatni abadiy to'xtatib qo'ymasin.
           final tries = ((item['tries'] is int) ? item['tries'] as int : 0) + 1;
-          if (tries >= 3) {
-            items.removeAt(0);
-          } else {
-            item['tries'] = tries;
-            items[0] = item;
-          }
-          await store.replaceQueue(items);
+          await store.settleMutation(item['id'], retryCount: tries < 3 ? tries : null);
           if (tries < 3) break;
         }
 
@@ -322,14 +281,16 @@ class SyncEngine {
           await store.saveMeta({'lastSyncTime': DateTime.now().toUtc().toIso8601String()});
           onRemoteChanged?.call();
         }
+        return store.queueLength == 0;
+      } on FileSystemException {
+        // Yozuv diskda tasdiqlanmagan bo'lsa, keyingi flush uni qayta yuboradi.
+        return false;
       } finally {
         _syncing = false;
         _flushInFlight = null;
-        completer.complete();
         onStatusChanged?.call();
       }
-    }();
-    return completer.future.then((_) => store.queueLength == 0);
+    });
   }
 
   /// `sync_meta` orqali serverda boshqa qurilmadan o'zgarish bo'lgan-bo'lmaganini tekshiradi.

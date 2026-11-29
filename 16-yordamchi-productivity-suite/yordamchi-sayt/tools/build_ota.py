@@ -2,23 +2,20 @@
 """Yordamchi OTA Web Bundle, Snapshot va Ilova Manifesti yig'uvchisi.
 
 Mobil (Android/iOS) va Kompyuter (Linux/Windows/macOS) ilovalari ushbu skript
-yaratgan `app-manifest.json`, `web-bundle-<ver>.zip` va `snapshot-<ver>.json.gz`
-fayllari orqali fonda avtomatik yangilanadi.
+yaratgan manifest va statik veb paket orqali fonda yangilanadi.
+Shaxsiy oflayn ma'lumotlar autentifikatsiyadan keyin qurilma keshida qoladi.
 
 Ishlatish:
-  python3 tools/build_ota.py --snapshot assets/data/snapshot.json
-  backend_py/.venv/bin/python tools/build_ota.py --with-db
+  python3 tools/build_ota.py
 """
 
 from __future__ import annotations
 
 import argparse
-import gzip
 import hashlib
 import json
 import os
 import re
-import sys
 import tempfile
 import zipfile
 from datetime import datetime, timezone
@@ -86,18 +83,18 @@ def iter_web_files(site_root: Path) -> Iterable[tuple[Path, str]]:
     """
     for rel in ROOT_INCLUDE_FILES:
         p = site_root / rel
-        if p.is_file():
+        if p.is_file() and not p.is_symlink():
             yield p, rel
 
     for rel_dir in ASSET_INCLUDE_DIRS:
         base = site_root / rel_dir
-        if not base.is_dir():
+        if not base.is_dir() or not base.resolve().is_relative_to(site_root.resolve()):
             continue
         for p in sorted(base.rglob("*")):
-            if not p.is_file() or p.name in EXCLUDED_EXACT_NAMES:
+            if not p.is_file() or p.is_symlink() or p.name in EXCLUDED_EXACT_NAMES:
                 continue
             rel = p.relative_to(site_root).as_posix()
-            if rel.startswith("assets/downloads/") or rel.startswith("assets/data/"):
+            if rel.startswith("assets/img/sport/") or any(part.startswith(".") for part in Path(rel).parts):
                 continue
             yield p, rel
 
@@ -114,94 +111,6 @@ def build_web_bundle(site_root: Path, out_dir: Path, version: str) -> tuple[Path
                 zf.writestr(zi, src.read_bytes())
 
     atomic_write_bytes(out_path, _write)
-    digest, size = sha256_file(out_path)
-    return out_path, digest, size
-
-
-def dump_snapshot_from_db(site_root: Path) -> bytes:
-    """Backend ma'lumotlar bazasidan oflayn snapshot JSON hosil qiladi."""
-    backend_dir = site_root / "backend_py"
-    if str(backend_dir) not in sys.path:
-        sys.path.insert(0, str(backend_dir))
-
-    from starlette.requests import Request
-    from app import db
-    from app.owner import resolve_owner_email
-    from app.handlers import quiz, sport
-
-    owner_email = resolve_owner_email() or "offline"
-    out: dict = {"dict": {}}
-    for lang in ("russian", "english"):
-        rows = db.fetch_all(
-            "SELECT category, word_ru, word_uz, COALESCE(note,'') AS note, "
-            "COALESCE(example,'') AS example, COALESCE(pair_with,'') AS pair_with "
-            "FROM dictionary_words WHERE lang=:l ORDER BY sort_order, id",
-            {"l": lang},
-        )
-        order = []
-        seen = set()
-        for r in rows:
-            cat = r["category"]
-            if cat not in seen:
-                seen.add(cat)
-                order.append(cat)
-        out["dict"][lang] = {"items": rows, "order": order}
-
-    out["topics"] = db.fetch_all(
-        "SELECT id, lang, folder, name, COALESCE(content,'') AS content "
-        "FROM language_topics WHERE owner_type='user' AND owner_key=:ok "
-        "ORDER BY lang, folder, name",
-        {"ok": owner_email},
-    )
-
-    scope = {
-        "type": "http",
-        "method": "POST",
-        "path": "/api",
-        "headers": [],
-        "query_string": b"",
-        "session": {"doktor_id": 1, "email": owner_email, "role": "admin", "ruxsatlar": ["*"]},
-        "client": ("127.0.0.1", 0),
-        "app": None,
-    }
-    req = Request(scope)
-
-    def _body(resp) -> dict:
-        return json.loads(bytes(resp.body).decode("utf-8"))
-
-    canned = {}
-    for key, fn in (
-        ("get_structure", lambda: quiz.get_structure(req, {})),
-        ("global_data", lambda: quiz.get_data(req, {}, "Global_Data")),
-        ("sport_get_all", lambda: sport.get_all(req, {})),
-        ("quiz_results", lambda: quiz.get_quiz_results(req, {}, "")),
-    ):
-        try:
-            canned[key] = _body(fn())
-        except Exception:
-            pass
-    out["canned"] = canned
-    return json.dumps(out, ensure_ascii=False, default=str).encode("utf-8")
-
-
-def build_snapshot_gz(
-    snapshot_bytes: bytes,
-    out_dir: Path,
-    version: str,
-    raw_target: Path | None = None,
-) -> tuple[Path, str, int]:
-    """Snapshot JSON'ni gzip qiladi (va istalsa xom JSON'ni ham atomik yangilaydi)."""
-    if raw_target is not None:
-        atomic_write_bytes(raw_target, lambda tmp: tmp.write_bytes(snapshot_bytes))
-
-    out_path = out_dir / f"snapshot-{version}.json.gz"
-
-    def _write_gz(tmp: Path) -> None:
-        with tmp.open("wb") as raw_fh:
-            with gzip.GzipFile(filename="snapshot.json", mode="wb", fileobj=raw_fh, mtime=0) as gz:
-                gz.write(snapshot_bytes)
-
-    atomic_write_bytes(out_path, _write_gz)
     digest, size = sha256_file(out_path)
     return out_path, digest, size
 
@@ -270,13 +179,11 @@ def generate_ota_release(
     site_root: Path,
     out_dir: Path | None = None,
     version: str | None = None,
-    with_db: bool = False,
-    snapshot_path: Path | None = None,
     min_native_version: str = "1.0.0",
     shell_overrides: dict[str, str] | None = None,
     keep_old: int = 2,
 ) -> dict:
-    """Web bundle, snapshot va `app-manifest.json` ni to'liq yig'adi."""
+    """Ommaviy veb paket va `app-manifest.json` ni yig'adi."""
     out = out_dir or (site_root / "assets" / "downloads")
     out.mkdir(parents=True, exist_ok=True)
 
@@ -301,34 +208,7 @@ def generate_ota_release(
 
     web_zip, web_sha, web_size = build_web_bundle(site_root, out, ver)
 
-    snap_ver = ""
-    snap_url = ""
-    snap_sha = ""
-    snap_size = 0
-
-    raw_snap_target = site_root / "assets" / "data" / "snapshot.json"
-    snap_bytes: bytes | None = None
-    if with_db:
-        snap_bytes = dump_snapshot_from_db(site_root)
-    else:
-        cand = snapshot_path or (raw_snap_target if raw_snap_target.is_file() else None)
-        if cand and cand.is_file():
-            snap_bytes = cand.read_bytes()
-
-    if snap_bytes is not None:
-        # Kontent o'zgarmagan bo'lsa ham versiya hash bilan tez tekshirish imkoniyati
-        snap_hash_short = hashlib.sha256(snap_bytes).hexdigest()[:10]
-        snap_ver = f"{ver}-{snap_hash_short}"
-        gz_path, snap_sha, snap_size = build_snapshot_gz(
-            snap_bytes,
-            out,
-            snap_ver,
-            raw_target=raw_snap_target if with_db else None,
-        )
-        snap_url = f"/assets/downloads/{gz_path.name}"
-
     cleanup_old_bundles(out, "web-bundle-", ".zip", keep=keep_old)
-    cleanup_old_bundles(out, "snapshot-", ".json.gz", keep=keep_old)
 
     manifest = {
         "schema": 1,
@@ -337,10 +217,10 @@ def generate_ota_release(
         "web_bundle_url": f"/assets/downloads/{web_zip.name}",
         "web_sha256": web_sha,
         "web_size": web_size,
-        "snapshot_version": snap_ver,
-        "snapshot_url": snap_url,
-        "snapshot_sha256": snap_sha,
-        "snapshot_size": snap_size,
+        "snapshot_version": "",
+        "snapshot_url": "",
+        "snapshot_sha256": "",
+        "snapshot_size": 0,
         "min_native_version": min_native_version or str(prev_manifest.get("min_native_version") or "1.0.0"),
         "shell": detect_shell_artifacts(out, prev_manifest.get("shell"), shell_overrides),
     }
@@ -352,12 +232,10 @@ def generate_ota_release(
 
 def main(argv: list[str] | None = None) -> int:
     default_root = Path(__file__).resolve().parent.parent
-    p = argparse.ArgumentParser(description="Build Yordamchi OTA bundle, snapshot, and manifest.")
+    p = argparse.ArgumentParser(description="Build the public Yordamchi OTA bundle and manifest.")
     p.add_argument("--root", type=Path, default=default_root)
     p.add_argument("--out", type=Path, default=None)
     p.add_argument("--version", default="")
-    p.add_argument("--with-db", action="store_true")
-    p.add_argument("--snapshot", type=Path, default=None)
     p.add_argument("--min-native-version", default="1.0.0")
     p.add_argument("--android-version", default="")
     p.add_argument("--linux-version", default="")
@@ -380,12 +258,10 @@ def main(argv: list[str] | None = None) -> int:
         site_root=args.root.resolve(),
         out_dir=args.out.resolve() if args.out else None,
         version=args.version,
-        with_db=args.with_db,
-        snapshot_path=args.snapshot.resolve() if args.snapshot else None,
         min_native_version=args.min_native_version,
         shell_overrides=overrides,
     )
-    print(f"OTA yig'ildi: web={m['web_version']} ({m['web_size']} B) snap={m['snapshot_size']} B shells={list(m['shell'].keys())}")
+    print(f"OTA yig'ildi: web={m['web_version']} ({m['web_size']} B) shells={list(m['shell'].keys())}")
     return 0
 
 

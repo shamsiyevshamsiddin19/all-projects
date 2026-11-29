@@ -187,8 +187,7 @@ def init_schema() -> None:
     """Baza jadvallarini yaratadi (agar yo'q bo'lsa). Ishga tushishda bir marta chaqiriladi."""
     schema_path = _resolve_schema_path()
     if schema_path is None:
-        logger.warning("schema.sql topilmadi — jadvallar yaratilmadi.")
-        return
+        raise FileNotFoundError("schema.sql topilmadi — baza sxemasi tayyorlanmadi.")
 
     sql = schema_path.read_text(encoding="utf-8")
     with get_engine().begin() as conn:

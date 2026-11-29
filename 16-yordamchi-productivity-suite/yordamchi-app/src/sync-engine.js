@@ -2,37 +2,7 @@
 
 const crypto = require('node:crypto');
 const os = require('node:os');
-
-const READ_ACTIONS = new Set([
-  'get_dict_data',
-  'get_topics',
-  'get_topic',
-  'get_structure',
-  'get_data',
-  'get_quiz_results',
-  'get_mistakes',
-  'get_activity_log',
-  'sport_get_all',
-  'boost_get_all',
-  'boost_history',
-  'boost_stats',
-  'boost_check',
-  'storage_bootstrap',
-  'kun_reja_list',
-  'kun_reja_get',
-  'lms_jadval_holat',
-  'lms_jadval_olish',
-  'lms_sinxronlash',
-  'qoida_list',
-  'qoida_get',
-  'arxiv_list',
-  'arxiv_get',
-  'kirish_kodi_holati',
-  'app_tokens_list',
-  'app_manifest',
-  'sync_meta',
-  'get_file',
-]);
+const { onlineOnlyWriteActions, readActions } = require('./api-actions');
 
 function detectPlatformKey() {
   if (process.platform === 'win32') return 'windows';
@@ -42,7 +12,7 @@ function detectPlatformKey() {
 
 class SyncEngine {
   static isReadAction(action) {
-    return READ_ACTIONS.has(String(action || ''));
+    return readActions.has(String(action || ''));
   }
 
   static generateId() {
@@ -211,8 +181,11 @@ class SyncEngine {
       let didSync = false;
       try {
         while (this.store.queueLength > 0 && this.store.authToken) {
-          const items = this.store.queue;
-          const item = { ...items[0] };
+          const item = this.store.queue[0];
+          if (SyncEngine.isReadAction(item.action) || onlineOnlyWriteActions.has(item.action)) {
+            this.store.settleMutation(item.id);
+            continue;
+          }
           const q = { ...(item.query || {}), action: item.action };
           const res = await this.forwardJson({
             method: 'POST',
@@ -221,22 +194,16 @@ class SyncEngine {
             idempotencyKey: item.idempotencyKey || '',
             timeoutMs: 15000,
           });
-          if (res.networkError || res.statusCode === 429 || res.statusCode >= 500 || res.statusCode === 401) {
+          if (res.networkError || res.statusCode >= 500 || [401, 408, 409, 425, 429].includes(res.statusCode)) {
             break;
           }
-          if (res.statusCode >= 200 && res.statusCode < 300) {
-            items.shift();
-            this.store.replaceQueue(items);
+          if (res.statusCode >= 200 && res.statusCode < 300 && res.body?.success !== false) {
+            this.store.settleMutation(item.id);
             didSync = true;
             continue;
           }
           const tries = Number(item.tries || 0) + 1;
-          if (tries >= 3) items.shift();
-          else {
-            item.tries = tries;
-            items[0] = item;
-          }
-          this.store.replaceQueue(items);
+          this.store.settleMutation(item.id, tries < 3 ? tries : undefined);
           if (tries < 3) break;
         }
         if (didSync) {
