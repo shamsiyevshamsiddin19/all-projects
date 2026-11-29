@@ -1,63 +1,108 @@
-/* O'QISH amallari ro'yxati — YAGONA MANBA.
- *
- * Bu fayl IKKI joyda yuklanadi:
- *   1) index.html   -> `window.READ_ACTIONS` (App.call ishlatadi)
- *   2) service-worker.js -> `importScripts()` orqali `self.READ_ACTIONS`
- * `self` ikkala muhitda ham mavjud, shuning uchun bitta fayl yetarli.
- *
- * NEGA YAGONA MANBA: ilgari ro'yxat faqat service-worker.js ichida edi va
- * u yerda yangi amal qo'shishni unutish oson bo'lardi. Endi ro'yxat bir
- * joyda — uzilib qolishi mumkin emas.
- *
- * IKKI TOIFA:
- *   READ_ACTIONS      — o'qish amallari. Offline'da bularni "keyin
- *                       yuboriladi" navbatiga QO'YMASLIK kerak: o'qishni
- *                       qayta yuborishning ma'nosi yo'q va chaqiruvchi
- *                       ma'lumot o'rniga soxta "muvaffaqiyat" olardi.
- *   CACHEABLE_POST    — POST bilan yuboriladigan, lekin aslida O'QISH
- *                       bo'lgan amallar. Kesh kaliti URL bo'lgani uchun
- *                       bu yerga FAQAT tanasi (body) natijaga ta'sir
- *                       qilmaydigan amallar kiradi — aks holda turli
- *                       so'rovlar bitta kalitga urilib, noto'g'ri javob
- *                       qaytarilardi (masalan `boost_get?id=` — kirmaydi).
- */
+/* API amallarining umumiy ro'yxati. Ilovalardagi nusxalar
+   `node tools/sync-api-actions.js --write` bilan yangilanadi. */
 (function (root) {
-  var READ = [
-    'storage_bootstrap',
+  var read = [
+    'app_manifest',
+    'app_tokens_list',
+    'boost_channels',
+    'boost_get',
+    'boost_habits_list',
+    'boost_list',
+    'boost_push_key',
+    'boost_stats',
+    'db_export',
     'get_activity_log',
     'get_data',
     'get_dict_data',
-    'get_mistakes',
-    'list_mistake_snapshots',
+    'get_eng_settings',
     'get_mistake_snapshot',
+    'get_mistakes',
     'get_quiz_results',
-    'list_wrong_snapshots',
-    'get_wrong_snapshot',
+    'get_rus_settings',
     'get_structure',
     'get_topic',
     'get_topics',
-    'sport_get_all',
+    'get_wrong_snapshot',
+    'health',
+    'kirish_kodi_holati',
+    'list_mistake_snapshots',
+    'list_wrong_snapshots',
     'lms_schedule',
     'lms_status',
-    /* Boostday (botga proxy qilinadi). Bular ham o'qish — bosh sahifadagi
-       "Kunlik statistika" va Boostday bo'limi shularga tayanadi. */
-    'boost_list',
-    'boost_get',
-    'boost_stats',
-    'boost_channels',
-    'boost_habits_list'
+    'reja_file',
+    'sport_check_updates',
+    'sport_get_all',
+    'storage_bootstrap',
+    'sync_meta',
+    'tts_audio',
+    'tts_download'
   ];
 
-  var CACHEABLE_POST = [
-    'boost_list',
-    'boost_stats',
+  /* Veb service worker POST kalitiga tana kirmaydi. Masalan, boost_get
+     uchun id POST tanasida keladi va shuning uchun u bu ro'yxatda yo'q. */
+  var cacheablePost = [
     'boost_channels',
-    'boost_habits_list'
-    /* `boost_get` ATAYLAB yo'q: uning `id` si tanada keladi, URL esa
-       hammasi uchun bir xil — keshlansa boshqa rejaning ma'lumoti
-       qaytib qolardi. */
+    'boost_habits_list',
+    'boost_list',
+    'boost_stats'
   ];
 
-  root.READ_ACTIONS = READ;
-  root.CACHEABLE_POST_ACTIONS = CACHEABLE_POST;
+  /* Har doim yangi holat talab qiladigan yoki JSON bo'lmagan javoblar. */
+  var nonCacheableRead = [
+    'app_manifest',
+    'app_tokens_list',
+    'boost_push_key',
+    'db_export',
+    'health',
+    'kirish_kodi_holati',
+    'reja_file',
+    'sport_check_updates',
+    'sync_meta',
+    'tts_audio',
+    'tts_download'
+  ];
+
+  /* Ilgari qurilma keshi POST tanasini hisobga olmagan. Eski yozuvni
+     faqat natijasi so'rov tanasiga bog'liq bo'lmagan GET uchun ishlatamiz. */
+  var legacyCacheRead = [
+    'get_activity_log',
+    'get_data',
+    'get_dict_data',
+    'get_eng_settings',
+    'get_mistake_snapshot',
+    'get_mistakes',
+    'get_quiz_results',
+    'get_rus_settings',
+    'get_structure',
+    'get_topic',
+    'get_topics',
+    'get_wrong_snapshot',
+    'list_mistake_snapshots',
+    'list_wrong_snapshots',
+    'lms_schedule',
+    'lms_status',
+    'sport_get_all',
+    'storage_bootstrap'
+  ];
+
+  /* Maxfiy ma'lumotlar yoki onlayn xizmatga bog'langan amallarni
+     qurilmadagi oflayn navbatga yozmaymiz. */
+  var onlineOnlyWrite = [
+    'app_token_revoke',
+    'boost_push_test',
+    'db_import',
+    'kirish_kodi_ornatish',
+    'lms_connect',
+    'lms_disconnect',
+    'lms_sync',
+    'reja_upload',
+    'save_app_icon',
+    'sport_save_exercise'
+  ];
+
+  root.READ_ACTIONS = read;
+  root.CACHEABLE_POST_ACTIONS = cacheablePost;
+  root.NON_CACHEABLE_READ_ACTIONS = nonCacheableRead;
+  root.LEGACY_CACHE_READ_ACTIONS = legacyCacheRead;
+  root.ONLINE_ONLY_WRITE_ACTIONS = onlineOnlyWrite;
 })(typeof self !== 'undefined' ? self : this);

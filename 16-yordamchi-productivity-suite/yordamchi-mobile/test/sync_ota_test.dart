@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,6 +6,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:yordamchi_app/ota_updater.dart';
 import 'package:yordamchi_app/store.dart';
 import 'package:yordamchi_app/sync_engine.dart';
+
+class DelayedSync extends SyncEngine {
+  DelayedSync({required super.store});
+
+  final firstStarted = Completer<void>();
+  final firstResponse = Completer<UpstreamResponse>();
+  final calls = <String?>[];
+
+  @override
+  Future<UpstreamResponse> forwardJson({
+    required String method,
+    required Uri apiUri,
+    Map<String, dynamic>? jsonBody,
+    String? idempotencyKey,
+    bool includeAuth = true,
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    calls.add(idempotencyKey);
+    if (calls.length == 1) {
+      firstStarted.complete();
+      return firstResponse.future;
+    }
+    return const UpstreamResponse(statusCode: 200, body: {'success': true});
+  }
+}
 
 void main() {
   test('compareSemver va Zip-Slip himoyasi', () {
@@ -20,7 +46,10 @@ void main() {
   });
 
   test('SyncEngine read actions navbatga tushmaydi', () {
-    expect(SyncEngine.isReadAction('boost_get_all'), isTrue);
+    expect(SyncEngine.isReadAction('boost_list'), isTrue);
+    expect(SyncEngine.isReadAction('boost_get'), isTrue);
+    expect(SyncEngine.isReadAction('lms_status'), isTrue);
+    expect(SyncEngine.isReadAction('lms_sync'), isFalse);
     expect(SyncEngine.isReadAction('storage_bootstrap'), isTrue);
     expect(SyncEngine.isReadAction('storage_set'), isFalse);
     expect(SyncEngine.isReadAction('add_mistake'), isFalse);
@@ -79,6 +108,40 @@ void main() {
       expect(reloaded.activeWebVersion, 'good-ver');
       expect(reloaded.pendingOtaVersion, '');
     } finally {
+      await dir.delete(recursive: true);
+    }
+  });
+
+  test('Flush davomida yozuvlar diskda va FIFO navbatida saqlanadi', () async {
+    final dir = await Directory.systemTemp.createTemp('yordamchi_queue_test_');
+    final store = Store();
+    final sync = DelayedSync(store: store);
+    try {
+      await store.init(overrideRoot: dir);
+      await store.saveAuth(token: 'test-token');
+      Map<String, dynamic> item(String id) => {
+        'id': id,
+        'action': 'storage_set',
+        'idempotencyKey': '$id-key',
+      };
+      await store.enqueueMutation(item('first'));
+      final flushing = sync.flushQueue();
+      await sync.firstStarted.future;
+      final writes = [
+        store.enqueueMutation(item('second')),
+        store.enqueueMutation(item('third')),
+      ];
+      sync.firstResponse.complete(
+        const UpstreamResponse(statusCode: 200, body: {'success': true}),
+      );
+      expect(await Future.wait(writes), [true, true]);
+      expect(await flushing, isTrue);
+      expect(sync.calls, ['first-key', 'second-key', 'third-key']);
+      final reloaded = Store();
+      await reloaded.init(overrideRoot: dir);
+      expect(reloaded.queueLength, 0);
+    } finally {
+      sync.close();
       await dir.delete(recursive: true);
     }
   });

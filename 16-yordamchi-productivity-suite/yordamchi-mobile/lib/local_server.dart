@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart' show rootBundle;
 
+import 'api_actions.dart';
 import 'ota_updater.dart';
 import 'store.dart';
 import 'sync_engine.dart';
@@ -12,7 +13,7 @@ import 'sync_engine.dart';
 ///
 /// 1. Statik fayllarni avval `ota/www_active/` (avtomatik yangilangan nusxa),
 ///    bo'lmasa APK ichidagi `assets/www/` dan beradi.
-/// 2. `snapshot.json` ni avval `ota/snapshot.json` dan, bo'lmasa `assets/data/snapshot.json` dan o'qiydi.
+/// 2. Oldin yuklangan oflayn nusxani qurilma xotirasidan o'qiydi.
 /// 3. `/api` so'rovlarini onlaynda `https://y.wstore.uz` ga `Bearer <app_token>` bilan
 ///    uzatadi, keshlaydi; oflaynda esa kesh + `sync_queue.json` bilan ishlaydi.
 class LocalServer {
@@ -58,9 +59,7 @@ class LocalServer {
         }
       } catch (_) {}
     }
-    _snapshot = jsonDecode(
-      await rootBundle.loadString('assets/data/snapshot.json'),
-    ) as Map<String, dynamic>;
+    _snapshot = <String, dynamic>{};
     return _snapshot!;
   }
 
@@ -297,28 +296,24 @@ class LocalServer {
     }
   }
 
-  static const Set<String> _onlineOnlyWrites = {
-    'kirish_kodi_ornatish',
-    'app_token_revoke',
-    'db_import',
-    'save_app_icon',
-    'lms_kalit_ornatish',
-  };
-
   Future<UpstreamResponse> _dispatchHybrid(
     HttpRequest req,
     String action,
     Map<String, dynamic> body,
   ) async {
     final q = req.uri.queryParameters;
-    final isRead = req.method == 'GET' || SyncEngine.isReadAction(action);
+    final onlineOnly = onlineOnlyWriteActions.contains(action);
+    final isKnownRead = SyncEngine.isReadAction(action);
+    final isRead = isKnownRead || (req.method == 'GET' && !onlineOnly);
 
     if (isRead) {
+      final canCache = isKnownRead && !nonCacheableReadActions.contains(action);
+      final requestBody = req.method == 'POST' ? body : null;
       if (action == 'app_manifest' || store.authToken != null) {
         final up = await sync.forwardJson(
           method: req.method,
           apiUri: req.uri,
-          jsonBody: req.method == 'POST' ? body : null,
+          jsonBody: requestBody,
           includeAuth: action != 'app_manifest',
           timeout: const Duration(seconds: 10),
         );
@@ -329,18 +324,24 @@ class LocalServer {
           return up;
         }
         if (!up.networkError && up.statusCode >= 200 && up.statusCode < 300) {
-          if (action != 'app_manifest' && action != 'sync_meta') {
-            await store.writeApiCache(action, q, up.body);
+          if (canCache && up.body['success'] != false) {
+            await store.writeApiCache(action, q, up.body, requestBody: requestBody);
             sync.mirrorReadToStore(action, q, up.body);
           }
+          return up;
+        }
+        if (!up.networkError && up.statusCode < 500 &&
+            up.statusCode != 408 && up.statusCode != 429) {
           return up;
         }
       }
 
       // Oflayn: keshdan yoki snapshot/store dan o'qiymiz
-      final cached = await store.readApiCache(action, q);
-      if (cached != null) {
-        return UpstreamResponse(statusCode: 200, body: cached);
+      if (canCache) {
+        final cached = await store.readApiCache(action, q, requestBody: requestBody);
+        if (cached != null) {
+          return UpstreamResponse(statusCode: 200, body: cached);
+        }
       }
       final fallback = await _dispatchOffline(action, q, body);
       return UpstreamResponse(statusCode: 200, body: fallback);
@@ -351,14 +352,9 @@ class LocalServer {
         req.headers.value('X-Idempotency-Key') ??
         SyncEngine.generateIdempotencyKey();
 
-    if (!_onlineOnlyWrites.contains(action)) {
-      sync.applyLocalMutation(action, body);
-    }
-
-    if (store.authToken != null) {
-      if (store.queueLength > 0) {
-        await sync.flushQueue();
-      }
+    final canSend = store.authToken != null &&
+        (onlineOnly || store.queueLength == 0 || await sync.flushQueue());
+    if (canSend && store.authToken != null) {
       final up = await sync.forwardJson(
         method: 'POST',
         apiUri: req.uri,
@@ -372,15 +368,19 @@ class LocalServer {
         }
         return up;
       }
-      if (!up.networkError && up.statusCode < 500 && up.statusCode != 429) {
-        await store.clearApiCache();
-        unawaited(sync.refreshSyncMeta(triggerUiRefresh: false));
+      final retryable = const {408, 409, 425, 429}.contains(up.statusCode);
+      if (!up.networkError && up.statusCode < 500 && (onlineOnly || !retryable)) {
+        if (up.statusCode >= 200 && up.statusCode < 300 && up.body['success'] != false) {
+          if (!onlineOnly) sync.applyLocalMutation(action, body);
+          await store.clearApiCache();
+          unawaited(sync.refreshSyncMeta(triggerUiRefresh: false));
+        }
         return up;
       }
     }
 
     // Tarmoq yo'q: kritik onlayn amallardan tashqari hammasini navbatga qo'yamiz
-    if (_onlineOnlyWrites.contains(action)) {
+    if (onlineOnly) {
       return const UpstreamResponse(
         statusCode: 503,
         body: {
@@ -393,15 +393,30 @@ class LocalServer {
     final cleanQuery = Map<String, String>.from(q)
       ..remove('action')
       ..remove('_');
-    await store.enqueueMutation({
-      'id': SyncEngine.generateIdempotencyKey(),
-      'action': action,
-      'query': cleanQuery,
-      'body': body,
-      'idempotencyKey': idem,
-      'createdAt': DateTime.now().toUtc().toIso8601String(),
-      'tries': 0,
-    });
+    var saved = false;
+    try {
+      saved = await store.enqueueMutation({
+        'id': SyncEngine.generateIdempotencyKey(),
+        'action': action,
+        'query': cleanQuery,
+        'body': body,
+        'idempotencyKey': idem,
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
+        'tries': 0,
+      });
+    } on FileSystemException {
+      // Saqlanmagan o'zgarishni foydalanuvchiga muvaffaqiyat deb ko'rsatmaymiz.
+    }
+    if (!saved) {
+      return const UpstreamResponse(
+        statusCode: 507,
+        body: {
+          'success': false,
+          'error': 'Oflayn o‘zgarish saqlanmadi. Joyni tekshirib, qayta urining.',
+        },
+      );
+    }
+    sync.applyLocalMutation(action, body);
     sync.onStatusChanged?.call();
 
     return const UpstreamResponse(

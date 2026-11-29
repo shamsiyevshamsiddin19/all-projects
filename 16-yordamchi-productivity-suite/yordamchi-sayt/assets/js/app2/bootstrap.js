@@ -13,12 +13,12 @@
     { v: 'tarix', n: 'Tarix', ic: 'clock' },
     { v: 'fanlar', n: 'Testlar', ic: 'book' },
     { v: 'coding', n: 'Coding', ic: 'code' },
+    { v: 'tools', n: 'Tools', ic: 'sliders' },
     { v: 'boost', n: 'Boostday', ic: 'message' },
     { v: 'arxiv', n: 'Arxiv', ic: 'archive' },
     { v: 'qoidalar', n: 'Qoidalar', ic: 'file' },
     { v: 'settings', n: 'Sozlamalar', ic: 'settings' }
   ];
-  var BOTTOM = ['home', 'kun', 'languages', 'sport', 'settings'];
 
   var NAV_IMG = {
     home: 1, profile: 1, goals: 1, stats: 1, tarix: 1, fanlar: 1, languages: 1, coding: 1,
@@ -142,9 +142,9 @@
     // Foydalanuvchi tanlagan qat'iy tartib:
     // 1: Bosh sahifa, 2: Kun hisobi
     // 3: Learn (Markaziy ko'tarilgan + FAB tugmasi)
-    // 4: Sport, 5: Sozlamalar
+    // 4: Sport, 5: Yana
     var leftItems = ['home', 'kun'];
-    var rightItems = ['sport', 'settings'];
+    var rightItems = ['sport'];
 
     /* Oddiy foydalanuvchida `kun`, `sport`, `settings` ga ruxsat YO'Q —
        ular filtrdan tushib, pastda faqat "Bosh + Learn" qolardi.
@@ -152,7 +152,7 @@
        1 Bosh · 2 Testlar · 3 Learn (markazdagi FAB) · 4 Statistika · 5 Profil */
     if (!isAdminUser()) {
       leftItems = ['home', 'fanlar'];
-      rightItems = ['stats', 'profile'];
+      rightItems = ['stats'];
     }
 
     if (window.Auth && typeof Auth.isAllowed === 'function') {
@@ -178,16 +178,17 @@
       '</a>' +
     '</div>';
 
-    el.innerHTML = leftItems.map(itemHtml).join('') + fabHtml + rightItems.map(itemHtml).join('');
+    el.innerHTML = leftItems.map(itemHtml).join('') + fabHtml + rightItems.map(itemHtml).join('') +
+      '<button type="button" class="botnav-item" data-act="moreMenu" title="Yana" aria-label="Yana" aria-haspopup="dialog"><span class="botnav-ic" data-icon="menu" data-icon-size="20"></span><span class="botnav-more-label">Yana</span></button>';
     App.icons(el);
   }
 
   App.actions.moreMenu = function () {
     var h = hiddenSet();
-    // Pastki panelga sig'magan + yashirilmagan barcha bo'limlar
+    // Ruxsat etilgan va yashirilmagan barcha bo'limlar
     var items = NAV.map(function (i) { return i.v; })
       .filter(function (v) {
-        if (BOTTOM.indexOf(v) >= 0 || h.indexOf(v) >= 0) return false;
+        if (h.indexOf(v) >= 0) return false;
         if (window.Auth && typeof Auth.isAllowed === 'function') return Auth.isAllowed(v);
         return true;
       });

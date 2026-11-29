@@ -683,4 +683,59 @@ void main() {
 
     tempDir.deleteSync(recursive: true);
   });
+
+  test('InteractiveTranslator cleans ASS/HTML tags, tokenizes Cyrillic words, and parses response', () {
+    final cleaned = InteractiveTranslator.cleanSubtitleText(
+      r'{\c&HFFFFFF&}<i>Привет,</i> <b>мир!</b>\NКак дела?',
+    );
+    expect(cleaned, 'Привет, мир!\nКак дела?');
+
+    final tokens = InteractiveTranslator.tokenizeLine('боже, что это за дерьмо, ацетон?');
+    expect(tokens.length, 6);
+    expect(tokens[0].word, 'боже');
+    expect(tokens[0].trailingPunct, ',');
+    expect(tokens[5].word, 'ацетон');
+    expect(tokens[5].trailingPunct, '?');
+
+    const sampleJson = '[[["Salom","Привет",null,null,1]],[["ot",["Salomlashish","Assalomu alaykum"]]],null,"ru"]';
+    final parsed = InteractiveTranslator.parseGoogleTranslateResponse('Привет', sampleJson);
+    expect(parsed, isNotNull);
+    expect(parsed!.translatedText, 'Salom');
+    expect(parsed.detectedSourceLang, 'ru');
+    expect(parsed.partOfSpeech, 'ot');
+    expect(parsed.alternatives, contains('Salomlashish'));
+  });
+
+  testWidgets('StudioVideoPlayer displays interactive hover translate toggle button', (tester) async {
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: Scaffold(
+          body: StudioVideoPlayer(
+            videoPath: '/dummy/movies/sample.mp4',
+            onClose: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final translateBtn = find.byIcon(Icons.translate_rounded);
+    expect(translateBtn, findsOneWidget);
+    expect(
+      find.byTooltip("Interaktiv tarjima: Yoqiq (Ustiga borganda to'xtatadi) (I)"),
+      findsOneWidget,
+    );
+
+    await tester.tap(translateBtn);
+    await tester.pump();
+    expect(
+      find.byTooltip("Interaktiv tarjima: O'chiq (I)"),
+      findsOneWidget,
+    );
+  });
 }

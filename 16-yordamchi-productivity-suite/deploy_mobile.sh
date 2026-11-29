@@ -37,7 +37,8 @@ SSH=(ssh -i "$KEY" -o StrictHostKeyChecking=accept-new "$HOST")
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SAYT_DIR="$SCRIPT_DIR/yordamchi-sayt"
 MOBILE_DIR="$SCRIPT_DIR/yordamchi-mobile"
-BUILD_TMP="$SCRIPT_DIR/.deploy_tmp"
+BUILD_TMP=$(mktemp -d)
+trap 'rm -rf "$BUILD_TMP"' EXIT
 
 BUILD_APK=true
 for arg in "$@"; do
@@ -78,20 +79,17 @@ pathlib.Path('version.json').write_text(
 print("    version.json, index.html, service-worker.js yangilandi")
 PY
 
-# Web bundle ZIP yaratamiz — node_modules va backend_py siz
-mkdir -p "$BUILD_TMP"
+# Veb paketga faqat ommaviy fayllar kiradi.
 WEB_ZIP="$BUILD_TMP/web-bundle-$BUILD.zip"
-info "ZIP tayyorlanmoqda: web-bundle-$BUILD.zip"
-cd "$SAYT_DIR"
-zip -r "$WEB_ZIP" . \
-  --exclude "*.git*" \
-  --exclude "backend_py/*" \
-  --exclude "tests/*" \
-  --exclude "tools/*" \
-  --exclude "node_modules/*" \
-  --exclude "*.deploytmp" \
-  --exclude ".deploy_tmp/*" \
-  -q
+python3 - "$BUILD_TMP" "$BUILD" <<'PY_OTA'
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path.cwd() / "tools"))
+from build_ota import build_web_bundle
+
+build_web_bundle(Path.cwd(), Path(sys.argv[1]), sys.argv[2])
+PY_OTA
 WEB_SIZE=$(stat -c%s "$WEB_ZIP")
 WEB_SHA=$(sha256sum "$WEB_ZIP" | awk '{print $1}')
 ok "Web bundle: $(( WEB_SIZE / 1024 )) KB  sha256: ${WEB_SHA:0:16}..."
@@ -102,20 +100,8 @@ if $BUILD_APK; then
   echo "── 2/5  Android APK build qilinmoqda ───────────────"
   cd "$MOBILE_DIR"
   info "flutter build apk --release ..."
-  # pubspec.yaml dagi versiyani BUILD bilan yangilaymiz
-  python3 - "$BUILD" <<'PY'
-import sys, re, pathlib
-build = sys.argv[1]
-# Faqat build number (timestamp dan raqam olamiz: YYYYMMDDHHMMSS)
-num = build.replace('-', '')
-p = pathlib.Path('pubspec.yaml')
-txt = p.read_text(encoding='utf-8')
-# version: 1.0.0+20261129120000
-txt = re.sub(r'^(version:\s*\d+\.\d+\.\d+)\+\S*', lambda m: m.group(1) + '+' + num, txt, flags=re.M)
-p.write_text(txt, encoding='utf-8')
-print(f"    pubspec.yaml version build: +{num}")
-PY
-  flutter build apk --release 2>&1 | grep -E "✓|Error|error:|Built|Running" || true
+  ./build-assets.sh
+  flutter build apk --release
   APK_SRC="$MOBILE_DIR/build/app/outputs/flutter-apk/app-release.apk"
   if [ ! -f "$APK_SRC" ]; then
     err "APK topilmadi: $APK_SRC"
@@ -155,70 +141,58 @@ if $BUILD_APK && [ -f "$APK_DEST" ]; then
   ok "yordamchi-$BUILD.apk yuklandi"
 fi
 
-# Eski fayllarni tozalash (oxirgi 3 dan ko'p bo'lsa)
-info "Eski fayllar tozalanmoqda (3 dan ortiq)..."
-"${SSH[@]}" "
-  cd '$UPDATES_DIR' 2>/dev/null || exit 0
-  ls -t web-bundle-*.zip 2>/dev/null | tail -n +4 | xargs -r rm -f
-  ls -t yordamchi-*.apk  2>/dev/null | tail -n +4 | xargs -r rm -f
-  echo '    Tozalandi'
-" || true
-
-# ---------- 4. app-manifest.json yozish ----------
-echo
-echo "── 4/5  app-manifest.json yangilanmoqda ────────────"
-
-# pubspec.yaml dan shell versiyasini o'qiymiz
-SHELL_VER=$(grep '^version:' "$MOBILE_DIR/pubspec.yaml" | sed 's/version: *//; s/+.*//' | tr -d ' ')
-info "Shell versiyasi: $SHELL_VER"
-
-# APK bloklari
-if $BUILD_APK && [ -n "$APK_SHA" ]; then
-  APK_JSON=$(python3 -c "
+# Yangi APK chiqmasa Android yozuvi va boshqa platformalar saqlanadi.
+SHELL_VER=$(sed -n 's/^version: *\([^+]*\).*/\1/p' "$MOBILE_DIR/pubspec.yaml")
+OLD_MANIFEST="$BUILD_TMP/previous-manifest.json"
+"${SSH[@]}" "if test -f '$UPDATES_DIR/app-manifest.json'; then cat '$UPDATES_DIR/app-manifest.json'; else echo '{}'; fi" > "$OLD_MANIFEST"
+python3 - "$BUILD_TMP" "$BUILD" "$WEB_SHA" "$WEB_SIZE" "$SHELL_VER" "$APK_SHA" "$APK_SIZE" <<'PY_MANIFEST'
 import json
-print(json.dumps({
-  'android': {
-    'version': '$SHELL_VER',
-    'url': '/assets/downloads/yordamchi-$BUILD.apk',
-    'sha256': '$APK_SHA',
-    'size': $APK_SIZE
-  }
-}))
-")
-else
-  APK_JSON="{}"
-fi
+from pathlib import Path
+import sys
 
-# app-manifest.json ni serverda yozamiz
-"${SSH[@]}" "cat > '$UPDATES_DIR/app-manifest.json'" <<MANIFEST
-{
-  "schema": 1,
-  "web_version": "$BUILD",
-  "web_bundle_url": "/assets/downloads/web-bundle-$BUILD.zip",
-  "web_sha256": "$WEB_SHA",
-  "web_size": $WEB_SIZE,
-  "snapshot_version": "",
-  "snapshot_url": "",
-  "snapshot_sha256": "",
-  "snapshot_size": 0,
-  "min_native_version": "1.0.0",
-  "shell": $APK_JSON
+out, build, web_sha, web_size, apk_version, apk_sha, apk_size = sys.argv[1:]
+directory = Path(out)
+old = json.loads((directory / "previous-manifest.json").read_text())
+shells = old.get("shell") or {}
+if apk_sha:
+    shells["android"] = {
+        "version": apk_version,
+        "url": f"/assets/downloads/yordamchi-{build}.apk",
+        "sha256": apk_sha,
+        "size": int(apk_size),
+    }
+manifest = {
+    "schema": 1,
+    "web_version": build,
+    "web_bundle_url": f"/assets/downloads/web-bundle-{build}.zip",
+    "web_sha256": web_sha,
+    "web_size": int(web_size),
+    "snapshot_version": "",
+    "snapshot_url": "",
+    "snapshot_sha256": "",
+    "snapshot_size": 0,
+    "min_native_version": old.get("min_native_version") or "1.0.0",
+    "shell": shells,
 }
-MANIFEST
-
-ok "app-manifest.json yozildi"
+(directory / "app-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+PY_MANIFEST
+scp -q -i "$KEY" "$BUILD_TMP/app-manifest.json" "$HOST:$UPDATES_DIR/.app-manifest-$BUILD.tmp"
 
 # ---------- 5. Saytni ham deploy qilish ----------
 echo
 echo "── 5/5  Sayt fayllari yuklanmoqda ──────────────────"
 cd "$SAYT_DIR"
 
-# Asosiy fayllar: index.html, service-worker.js, version.json
-for f in index.html service-worker.js version.json; do
-  scp -q -i "$KEY" "$f" "$HOST:$SERVER_ROOT/$f.deploytmp"
-  "${SSH[@]}" "mv -f '$SERVER_ROOT/$f.deploytmp' '$SERVER_ROOT/$f'"
+# Faqat ommaviy paketdagi statik resurslar saytga chiqariladi.
+unzip -Z1 "$WEB_ZIP" | awk '/^assets\// || /^manifest\.webmanifest$/ || /^favicon\.ico$/' > "$BUILD_TMP/web-files.txt"
+RSYNC_RSH="ssh -i $(printf '%q' "$KEY") -o StrictHostKeyChecking=accept-new" \
+  rsync -a --delay-updates --files-from="$BUILD_TMP/web-files.txt" ./ "$HOST:$SERVER_ROOT/"
+for f in service-worker.js index.html version.json; do
+  scp -q -i "$KEY" "$f" "$HOST:$SERVER_ROOT/$f.$BUILD.tmp"
+  "${SSH[@]}" "mv -f '$SERVER_ROOT/$f.$BUILD.tmp' '$SERVER_ROOT/$f'"
   ok "$f yuklandi"
 done
+"${SSH[@]}" "mv -f '$UPDATES_DIR/.app-manifest-$BUILD.tmp' '$UPDATES_DIR/app-manifest.json'"
 
 # ---------- Tekshirish ----------
 echo
@@ -238,7 +212,8 @@ done
 if [ "$SRV" = "$BUILD" ]; then
   ok "Server version.json tasdiqlandi: $BUILD"
 else
-  warn "Server version.json hali yangilanmagan (${SRV:-javobsiz}) — kesh bo'lishi mumkin"
+  err "Server version.json tasdiqlanmadi (${SRV:-javobsiz})"
+  exit 1
 fi
 
 # Manifest tekshirish
@@ -248,11 +223,9 @@ MNF=$(curl -sf --max-time 8 "https://y.wstore.uz/api?action=app_manifest" \
 if [ "$MNF" = "$BUILD" ]; then
   ok "app_manifest API tasdiqlandi: $BUILD"
 else
-  warn "app_manifest API hali eski: ${MNF:-javobsiz}"
+  err "app_manifest API tasdiqlanmadi: ${MNF:-javobsiz}"
+  exit 1
 fi
-
-# ---------- Tozalash ----------
-rm -rf "$BUILD_TMP"
 
 # ---------- Yakuniy xabar ----------
 echo
