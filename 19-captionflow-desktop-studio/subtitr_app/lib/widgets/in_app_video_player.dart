@@ -9,6 +9,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/studio_media_file.dart';
+import '../services/interactive_translator.dart';
 import '../services/playback_store.dart';
 import 'document_viewer.dart';
 import 'subtitle_player.dart' show playerAvailable;
@@ -645,6 +646,7 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
   StreamSubscription<bool>? _playingSub;
   StreamSubscription<double>? _volumeSub;
   StreamSubscription<double>? _rateSub;
+  StreamSubscription<List<String>>? _subtitleTextSub;
 
   // Pleyer holati
   Tracks _tracks = const Tracks();
@@ -666,6 +668,31 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
   StudioSubtitleTheme _subTheme = StudioSubtitleTheme.crystalWhite;
   StudioSubtitleScale _subScale = StudioSubtitleScale.normal;
   StudioSubtitlePosition _subPosition = StudioSubtitlePosition.bottom;
+
+  // Interaktiv subtitr (Language Reactor uslubida ustiga borganda to'xtatib tarjima qilish)
+  bool _interactiveHoverEnabled = true;
+  String _hoverTargetLang = 'uz';
+  String _currentSubtitleText = '';
+  bool _pausedBySubHover = false;
+  Timer? _hoverResumeTimer;
+  String? _hoveredWord;
+  int? _hoveredTokenIndex;
+  InteractiveTranslationResult? _wordTranslation;
+  InteractiveTranslationResult? _lineTranslation;
+  bool _translatingHover = false;
+  int _hoverRequestSeq = 0;
+
+  // Language Reactor: Transkript yon paneli, gapma-gap navigatsiya va Auto-Pause
+  List<SubtitleCue> _cues = const [];
+  int _activeCueIndex = -1;
+  bool _showTranscriptSidebar = false;
+  bool _autoPausePerLine = false;
+  int _lastAutoPausedCueIdx = -1;
+  String _sidebarSearchQuery = '';
+  final ScrollController _sidebarScrollController = ScrollController();
+  final TextEditingController _sidebarSearchController = TextEditingController();
+  Set<String> _savedWordsLower = {};
+  String? _tempExtractedSrtPath;
 
   // A-B takrorlash va sikl
   Duration? _loopA;
@@ -888,6 +915,31 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
           }
         }
 
+        // Aktiv subtitr qatori va gapma-gap Auto-Pause tekshiruvi
+        if (_cues.isNotEmpty) {
+          final delayMs = (_subtitleDelaySec * 1000).round();
+          final effectivePos = pos - Duration(milliseconds: delayMs);
+          final prevIdx = _activeCueIndex;
+          final nextIdx = SubtitleCueParser.findActiveCueIndex(_cues, effectivePos);
+          if (nextIdx != prevIdx) {
+            setState(() => _activeCueIndex = nextIdx);
+            if (_showTranscriptSidebar && nextIdx >= 0 && _sidebarSearchQuery.isEmpty) {
+              _scrollSidebarToCue(nextIdx);
+            }
+          }
+          if (_autoPausePerLine &&
+              _playing &&
+              !_pausedBySubHover &&
+              prevIdx >= 0 &&
+              nextIdx != prevIdx &&
+              _lastAutoPausedCueIdx != prevIdx &&
+              effectivePos >= _cues[prevIdx].end) {
+            _lastAutoPausedCueIdx = prevIdx;
+            player.pause();
+            _showOSD("⏸ Gap tugadi (Space — davom | W — qayta)", Icons.pause_circle_outline_rounded);
+          }
+        }
+
         // Ko'rish vaqtini davriy ravishda saqlab borish (har 2 soniyada)
         final now = DateTime.now();
         if (_lastPosSaveTime == null ||
@@ -923,6 +975,24 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
       });
       _rateSub = player.stream.rate.listen((r) {
         if (mounted) setState(() => _rate = r);
+      });
+      _subtitleTextSub = player.stream.subtitle.listen((lines) {
+        if (!mounted) return;
+        final joined = lines
+            .map(InteractiveTranslator.cleanSubtitleText)
+            .where((s) => s.isNotEmpty)
+            .join('\n');
+        if (joined != _currentSubtitleText) {
+          setState(() {
+            _currentSubtitleText = joined;
+            if (!_pausedBySubHover) {
+              _hoveredWord = null;
+              _hoveredTokenIndex = null;
+              _wordTranslation = null;
+              _lineTranslation = null;
+            }
+          });
+        }
       });
 
       // 150% ovoz kuchaytirgich va kristall sifatli subtitr dvijogi
@@ -1008,6 +1078,8 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
         await player.setSubtitleTrack(SubtitleTrack.no());
       }
       await _applySubtitleAppearance();
+      _loadSubtitleCues();
+      _refreshSavedWordsSet();
       if (mounted) {
         setState(() {
           _ready = true;
@@ -1029,6 +1101,7 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
   void dispose() {
     _controlsHideTimer?.cancel();
     _osdTimer?.cancel();
+    _hoverResumeTimer?.cancel();
     _tracksSub?.cancel();
     _trackSub?.cancel();
     _posSub?.cancel();
@@ -1036,6 +1109,14 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
     _playingSub?.cancel();
     _volumeSub?.cancel();
     _rateSub?.cancel();
+    _subtitleTextSub?.cancel();
+    _sidebarScrollController.dispose();
+    _sidebarSearchController.dispose();
+    if (_tempExtractedSrtPath != null) {
+      try {
+        File(_tempExtractedSrtPath!).deleteSync();
+      } catch (_) {}
+    }
     _focusNode.dispose();
     if (_position.inSeconds >= 3) {
       PlaybackPositionStore.instance.savePosition(
@@ -1222,12 +1303,16 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
       final themeId = prefs.getString('studio_sub_theme');
       final scaleVal = prefs.getDouble('studio_sub_scale');
       final posName = prefs.getString('studio_sub_position');
+      final interactiveHover = prefs.getBool('studio_sub_interactive_hover');
+      final hoverLang = prefs.getString('studio_sub_hover_lang');
 
       if (mounted) {
         setState(() {
           if (themeId != null) _subTheme = StudioSubtitleTheme.fromId(themeId);
           if (scaleVal != null) _subScale = StudioSubtitleScale.fromScale(scaleVal);
           if (posName != null) _subPosition = StudioSubtitlePosition.fromName(posName);
+          if (interactiveHover != null) _interactiveHoverEnabled = interactiveHover;
+          if (hoverLang != null && hoverLang.isNotEmpty) _hoverTargetLang = hoverLang;
         });
         await _applySubtitleAppearance();
       }
@@ -1240,8 +1325,13 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
       await prefs.setString('studio_sub_theme', _subTheme.id);
       await prefs.setDouble('studio_sub_scale', _subScale.scale);
       await prefs.setString('studio_sub_position', _subPosition.name);
+      await prefs.setBool('studio_sub_interactive_hover', _interactiveHoverEnabled);
+      await prefs.setString('studio_sub_hover_lang', _hoverTargetLang);
     } catch (_) {}
   }
+
+  bool get _useInteractiveOverlay =>
+      _subtitlesEnabled && _interactiveHoverEnabled && !_isBurnedVideo;
 
   Future<void> _applySubtitleAppearance() async {
     final player = _player;
@@ -1249,6 +1339,13 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
     try {
       if (player.platform is NativePlayer) {
         final np = player.platform as NativePlayer;
+
+        // Interaktiv rejim yoqilganda Flutter qatlami subtitrni o'zi chizadi,
+        // mpv esa faqat matn oqimini (sub-text) yuboradi — dublikat chiqmaydi.
+        await np.setProperty(
+          'sub-visibility',
+          (_subtitlesEnabled && !_useInteractiveOverlay) ? 'yes' : 'no',
+        );
 
         // Kristall aniqlik: VSFilter xiralashtirishi o'chiriladi, to'liq ekran ruxsati qo'llaniladi
         await np.setProperty('sub-ass-vsfilter-blur-compat', 'no');
@@ -2205,6 +2302,34 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
       _toggleSubtitles();
       return KeyEventResult.handled;
     }
+    if (key == LogicalKeyboardKey.keyI) {
+      _toggleInteractiveHover();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyQ) {
+      _prevCue();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyW) {
+      _repeatCurrentCue();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyE) {
+      _nextCue();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyN) {
+      _toggleAutoPausePerLine();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyG) {
+      _toggleTranscriptSidebar();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyV) {
+      _showSavedVocabDialog();
+      return KeyEventResult.handled;
+    }
     if (key == LogicalKeyboardKey.keyT) {
       if (HardwareKeyboard.instance.isShiftPressed) {
         _cycleSubtitleTheme();
@@ -2270,8 +2395,11 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
         onHover: (_) => _onUserInteraction(),
         child: Container(
           color: Colors.black,
-          child: Stack(
+          child: Row(
             children: [
+              Expanded(
+                child: Stack(
+                  children: [
               // 1. Asosiy video qatlami va Imo-ishoralar
               Positioned.fill(
                 child: GestureDetector(
@@ -2331,6 +2459,10 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
                   ),
                 ),
               ),
+
+              // 2.5. Interaktiv subtitr qatlami (ustiga borganda to'xtatib tarjima qilish)
+              if (_useInteractiveOverlay && _currentSubtitleText.isNotEmpty)
+                _buildInteractiveSubtitleOverlay(),
 
               // 3. Yuqori sarlavha va boshqaruv paneli (Auto-hide)
               Positioned(
@@ -2433,6 +2565,10 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
                 ),
             ],
           ),
+              ),
+              if (_showTranscriptSidebar) _buildTranscriptSidebar(),
+            ],
+          ),
         ),
       ),
     );
@@ -2510,6 +2646,991 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
     );
   }
 
+  // --- Interaktiv subtitr (Hover to pause & translate) ---
+  void _toggleInteractiveHover() {
+    final next = !_interactiveHoverEnabled;
+    _hoverResumeTimer?.cancel();
+    setState(() {
+      _interactiveHoverEnabled = next;
+      if (!next) {
+        _hoveredWord = null;
+        _hoveredTokenIndex = null;
+        _wordTranslation = null;
+        _lineTranslation = null;
+        _pausedBySubHover = false;
+      }
+    });
+    _applySubtitleAppearance();
+    _saveSubtitlePreferences();
+    _showOSD(
+      next
+          ? "Interaktiv tarjima: Yoqiq (ustiga borsangiz to'xtaydi)"
+          : "Interaktiv tarjima: O'chiq",
+      Icons.translate_rounded,
+    );
+  }
+
+  void _cancelHoverResume() {
+    _hoverResumeTimer?.cancel();
+  }
+
+  void _scheduleHoverResume() {
+    _hoverResumeTimer?.cancel();
+    _hoverResumeTimer = Timer(const Duration(milliseconds: 240), () {
+      if (!mounted) return;
+      final shouldResume = _pausedBySubHover;
+      setState(() {
+        _hoveredWord = null;
+        _hoveredTokenIndex = null;
+        _wordTranslation = null;
+        _lineTranslation = null;
+        _translatingHover = false;
+        _pausedBySubHover = false;
+      });
+      if (shouldResume && !_playing) {
+        _player?.play();
+      }
+    });
+  }
+
+  Future<void> _onSubtitleWordHover(String word, int tokenIdx, String fullText) async {
+    _cancelHoverResume();
+    if (_playing) {
+      _pausedBySubHover = true;
+      await _player?.pause();
+    }
+    if (!mounted) return;
+
+    final alreadySame = _hoveredWord == word &&
+        _hoveredTokenIndex == tokenIdx &&
+        _wordTranslation != null;
+    setState(() {
+      _hoveredWord = word;
+      _hoveredTokenIndex = tokenIdx;
+      if (!alreadySame) {
+        _translatingHover = true;
+        _wordTranslation = null;
+      }
+    });
+
+    if (alreadySame) return;
+
+    final seq = ++_hoverRequestSeq;
+    final cleanLine = fullText.replaceAll('\n', ' ').trim();
+    final results = await Future.wait([
+      InteractiveTranslator.instance.translate(word, targetLang: _hoverTargetLang),
+      if (cleanLine.isNotEmpty && cleanLine.toLowerCase() != word.toLowerCase())
+        InteractiveTranslator.instance.translate(cleanLine, targetLang: _hoverTargetLang)
+      else
+        Future<InteractiveTranslationResult?>.value(null),
+    ]);
+
+    if (!mounted || seq != _hoverRequestSeq) return;
+    setState(() {
+      _wordTranslation = results[0];
+      _lineTranslation = results[1];
+      _translatingHover = false;
+    });
+  }
+
+  Future<void> _switchHoverTargetLang(String lang) async {
+    if (_hoverTargetLang == lang) return;
+    setState(() => _hoverTargetLang = lang);
+    _saveSubtitlePreferences();
+    final word = _hoveredWord;
+    final idx = _hoveredTokenIndex;
+    if (word != null && idx != null) {
+      setState(() {
+        _wordTranslation = null;
+        _lineTranslation = null;
+        _translatingHover = true;
+      });
+      final seq = ++_hoverRequestSeq;
+      final cleanLine = _currentSubtitleText.replaceAll('\n', ' ').trim();
+      final results = await Future.wait([
+        InteractiveTranslator.instance.translate(word, targetLang: lang),
+        if (cleanLine.isNotEmpty && cleanLine.toLowerCase() != word.toLowerCase())
+          InteractiveTranslator.instance.translate(cleanLine, targetLang: lang)
+        else
+          Future<InteractiveTranslationResult?>.value(null),
+      ]);
+      if (!mounted || seq != _hoverRequestSeq) return;
+      setState(() {
+        _wordTranslation = results[0];
+        _lineTranslation = results[1];
+        _translatingHover = false;
+      });
+    }
+  }
+
+  Color _parseHexColor(String hex, {Color fallback = Colors.white}) {
+    final clean = hex.replaceAll('#', '').trim();
+    if (clean.length == 6) {
+      return Color(int.parse('FF$clean', radix: 16));
+    }
+    if (clean.length == 8) {
+      return Color(int.parse(clean, radix: 16));
+    }
+    return fallback;
+  }
+
+  Widget _buildInteractiveSubtitleOverlay() {
+    final textColor = _parseHexColor(_subTheme.textColor, fallback: Colors.white);
+    final hasBackdrop = _subTheme == StudioSubtitleTheme.darkBackdrop;
+    final fontSize = 21.0 * _subScale.scale;
+    final lines = _currentSubtitleText.split('\n').where((l) => l.trim().isNotEmpty).toList();
+
+    final bottomOffset = switch (_subPosition) {
+      StudioSubtitlePosition.bottom => _controlsVisible ? 104.0 : 22.0,
+      StudioSubtitlePosition.middle => _controlsVisible ? 132.0 : 72.0,
+      StudioSubtitlePosition.top => null,
+    };
+    final topOffset = _subPosition == StudioSubtitlePosition.top
+        ? (_controlsVisible ? 68.0 : 24.0)
+        : null;
+
+    int globalTokenIdx = 0;
+
+    final subtitleBox = MouseRegion(
+      onEnter: (_) => _cancelHoverResume(),
+      onExit: (_) => _scheduleHoverResume(),
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: hasBackdrop ? 16 : 10,
+          vertical: hasBackdrop ? 8 : 4,
+        ),
+        decoration: BoxDecoration(
+          color: hasBackdrop
+              ? const Color(0xB8000000)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final line in lines)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 1.5),
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 5,
+                  runSpacing: 2,
+                  children: InteractiveTranslator.tokenizeLine(line).map((tok) {
+                    final idx = globalTokenIdx++;
+                    final isHovered = _hoveredWord == tok.word &&
+                        _hoveredTokenIndex == idx &&
+                        tok.hasWord;
+
+                    final baseStyle = TextStyle(
+                      fontSize: fontSize,
+                      fontWeight: FontWeight.w500,
+                      height: 1.25,
+                      color: isHovered ? const Color(0xFF38BDF8) : textColor,
+                      shadows: hasBackdrop
+                          ? null
+                          : const [
+                              Shadow(
+                                color: Color(0xCC000000),
+                                offset: Offset(0, 1.2),
+                                blurRadius: 4.0,
+                              ),
+                            ],
+                    );
+
+                    if (!tok.hasWord) {
+                      return Text(tok.raw, style: baseStyle);
+                    }
+
+                    return MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      onEnter: (_) => _onSubtitleWordHover(tok.word, idx, _currentSubtitleText),
+                      child: GestureDetector(
+                        onTap: () => _onSubtitleWordHover(tok.word, idx, _currentSubtitleText),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 110),
+                          padding: const EdgeInsets.symmetric(horizontal: 2.5, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: isHovered
+                                ? const Color(0xFF38BDF8).withValues(alpha: 0.22)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(5),
+                            border: isHovered
+                                ? Border(
+                                    bottom: BorderSide(
+                                      color: const Color(0xFF38BDF8).withValues(alpha: 0.9),
+                                      width: 1.6,
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          child: RichText(
+                            text: TextSpan(
+                              style: baseStyle,
+                              children: [
+                                if (tok.leadingPunct.isNotEmpty)
+                                  TextSpan(
+                                    text: tok.leadingPunct,
+                                    style: baseStyle.copyWith(color: textColor),
+                                  ),
+                                TextSpan(text: tok.word),
+                                if (tok.trailingPunct.isNotEmpty)
+                                  TextSpan(
+                                    text: tok.trailingPunct,
+                                    style: baseStyle.copyWith(color: textColor),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    final popupCard = (_hoveredWord == null)
+        ? const SizedBox.shrink()
+        : MouseRegion(
+            onEnter: (_) => _cancelHoverResume(),
+            onExit: (_) => _scheduleHoverResume(),
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 460),
+              margin: const EdgeInsets.only(bottom: 10, top: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0F172A).withValues(alpha: 0.96),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: const Color(0xFF38BDF8).withValues(alpha: 0.55),
+                  width: 1.1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          _hoveredWord ?? '',
+                          style: const TextStyle(
+                            color: Color(0xFF38BDF8),
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (_wordTranslation?.partOfSpeech.isNotEmpty == true) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1E293B),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            _wordTranslation!.partOfSpeech,
+                            style: const TextStyle(fontSize: 10.5, color: Color(0xFF94A3B8)),
+                          ),
+                        ),
+                      ],
+                      const Spacer(),
+                      for (final code in const ['uz', 'ru', 'en'])
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(5),
+                            onTap: () => _switchHoverTargetLang(code),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: _hoverTargetLang == code
+                                    ? const Color(0xFF0284C7)
+                                    : const Color(0xFF1E293B),
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: Text(
+                                code.toUpperCase(),
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: _hoverTargetLang == code
+                                      ? Colors.white
+                                      : const Color(0xFF94A3B8),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  if (_translatingHover)
+                    const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.8,
+                            color: Color(0xFF38BDF8),
+                          ),
+                        ),
+                        SizedBox(width: 8),
+                        Text(
+                          'Tarjima qilinmoqda...',
+                          style: TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+                        ),
+                      ],
+                    )
+                  else if (_wordTranslation != null) ...[
+                    Text(
+                      _wordTranslation!.translatedText,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (_wordTranslation!.alternatives.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        _wordTranslation!.alternatives.join(' · '),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF94A3B8),
+                        ),
+                      ),
+                    ],
+                  ] else
+                    const Text(
+                      'Tarjima topilmadi (internetni tekshiring)',
+                      style: TextStyle(fontSize: 12, color: Color(0xFFFCA5A5)),
+                    ),
+                  if (_lineTranslation != null && !_translatingHover) ...[
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 6),
+                      child: Divider(height: 1, color: Color(0xFF1E293B)),
+                    ),
+                    Text(
+                      _lineTranslation!.translatedText,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: Color(0xFFCBD5E1),
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                  if (!_translatingHover && _wordTranslation != null && (_hoveredWord ?? '').isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: _toggleSaveCurrentWord,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: _savedWordsLower.contains((_hoveredWord ?? '').toLowerCase())
+                                  ? const Color(0xFFF59E0B).withValues(alpha: 0.2)
+                                  : const Color(0xFF1E293B),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: _savedWordsLower.contains((_hoveredWord ?? '').toLowerCase())
+                                    ? const Color(0xFFF59E0B)
+                                    : const Color(0xFF334155),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _savedWordsLower.contains((_hoveredWord ?? '').toLowerCase())
+                                      ? Icons.star_rounded
+                                      : Icons.star_outline_rounded,
+                                  size: 14,
+                                  color: _savedWordsLower.contains((_hoveredWord ?? '').toLowerCase())
+                                      ? const Color(0xFFF59E0B)
+                                      : const Color(0xFFCBD5E1),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _savedWordsLower.contains((_hoveredWord ?? '').toLowerCase())
+                                      ? 'Saqlangan'
+                                      : "So'zni saqlash",
+                                  style: const TextStyle(fontSize: 11, color: Colors.white),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: _showSavedVocabDialog,
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                            child: Text(
+                              "Lug'at (V)",
+                              style: TextStyle(fontSize: 11, color: Color(0xFF38BDF8)),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+
+    return Positioned(
+      left: 24,
+      right: 24,
+      top: topOffset,
+      bottom: bottomOffset,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: _subPosition == StudioSubtitlePosition.top
+              ? [subtitleBox, popupCard]
+              : [popupCard, subtitleBox],
+        ),
+      ),
+    );
+  }
+
+  // --- Language Reactor: Cue yuklash, gapma-gap sakrash, Auto-Pause, Transkript va Lug'at ---
+  Future<void> _loadSubtitleCues() async {
+    final extPath = _resolvedSubtitlePath;
+    if (extPath != null && File(extPath).existsSync()) {
+      final parsed = SubtitleCueParser.parseFile(extPath);
+      if (mounted) {
+        setState(() {
+          _cues = parsed;
+          _activeCueIndex = -1;
+          _lastAutoPausedCueIdx = -1;
+        });
+      }
+      return;
+    }
+
+    // Agar tashqi fayl bo'lmasa, MKV/MP4 ichidagi subtitrni vaqtincha SRT ga ajratamiz
+    if (_realSubtitleTracks.isNotEmpty) {
+      try {
+        final tmpFile = File(
+          '${Directory.systemTemp.path}/subtitr_cue_${DateTime.now().millisecondsSinceEpoch}.srt',
+        );
+        final res = await Process.run('ffmpeg', [
+          '-y',
+          '-v',
+          'error',
+          '-i',
+          widget.videoPath,
+          '-map',
+          '0:s:0',
+          tmpFile.path,
+        ]);
+        if (res.exitCode == 0 && tmpFile.existsSync() && tmpFile.lengthSync() > 0) {
+          if (_tempExtractedSrtPath != null) {
+            try {
+              File(_tempExtractedSrtPath!).deleteSync();
+            } catch (_) {}
+          }
+          _tempExtractedSrtPath = tmpFile.path;
+          final parsed = SubtitleCueParser.parseFile(tmpFile.path);
+          if (mounted) {
+            setState(() {
+              _cues = parsed;
+              _activeCueIndex = -1;
+              _lastAutoPausedCueIdx = -1;
+            });
+          }
+          return;
+        }
+      } catch (_) {}
+    }
+
+    if (mounted) {
+      setState(() {
+        _cues = const [];
+        _activeCueIndex = -1;
+      });
+    }
+  }
+
+  Future<void> _refreshSavedWordsSet() async {
+    final list = await SavedVocabStore.instance.loadAll();
+    if (!mounted) return;
+    setState(() {
+      _savedWordsLower = list.map((e) => e.word.toLowerCase()).toSet();
+    });
+  }
+
+  Future<void> _toggleSaveCurrentWord() async {
+    final word = _hoveredWord;
+    final wt = _wordTranslation;
+    if (word == null || word.isEmpty || wt == null) return;
+    final lower = word.toLowerCase();
+    if (_savedWordsLower.contains(lower)) {
+      final updated = await SavedVocabStore.instance.removeWord(word);
+      if (!mounted) return;
+      setState(() => _savedWordsLower = updated.map((e) => e.word.toLowerCase()).toSet());
+      _showOSD("Lug'atdan o'chirildi: $word", Icons.bookmark_remove_outlined);
+    } else {
+      final item = SavedVocabItem(
+        word: word,
+        translation: wt.translatedText,
+        partOfSpeech: wt.partOfSpeech,
+        contextLine: _currentSubtitleText.replaceAll('\n', ' ').trim(),
+        contextTranslation: _lineTranslation?.translatedText ?? '',
+        videoName: _displayName,
+        savedAtMs: DateTime.now().millisecondsSinceEpoch,
+      );
+      final updated = await SavedVocabStore.instance.saveWord(item);
+      if (!mounted) return;
+      setState(() => _savedWordsLower = updated.map((e) => e.word.toLowerCase()).toSet());
+      _showOSD("Lug'atga saqlandi: $word", Icons.star_rounded);
+    }
+  }
+
+  Future<void> _jumpToCue(int idx) async {
+    if (_cues.isEmpty || idx < 0 || idx >= _cues.length) return;
+    final cue = _cues[idx];
+    final delayMs = (_subtitleDelaySec * 1000).round();
+    final target = cue.start + Duration(milliseconds: delayMs);
+    final clamped = target < Duration.zero ? Duration.zero : target;
+    _lastAutoPausedCueIdx = -1;
+    await _player?.seek(clamped);
+    if (!_playing) await _player?.play();
+    if (mounted) {
+      setState(() => _activeCueIndex = idx);
+    }
+  }
+
+  void _prevCue() {
+    if (_cues.isEmpty) {
+      _seekRelative(const Duration(seconds: -5));
+      return;
+    }
+    int targetIdx;
+    if (_activeCueIndex > 0) {
+      targetIdx = _activeCueIndex - 1;
+    } else {
+      final delayMs = (_subtitleDelaySec * 1000).round();
+      final effective = _position - Duration(milliseconds: delayMs);
+      targetIdx = _cues.lastIndexWhere((c) => c.start < effective - const Duration(milliseconds: 500));
+      if (targetIdx < 0) targetIdx = 0;
+    }
+    _jumpToCue(targetIdx);
+    _showOSD("⏮ Oldingi gap (${targetIdx + 1}/${_cues.length})", Icons.skip_previous_rounded);
+  }
+
+  void _repeatCurrentCue() {
+    if (_cues.isEmpty) {
+      _seekRelative(const Duration(seconds: -4));
+      return;
+    }
+    int idx = _activeCueIndex;
+    if (idx < 0) {
+      final delayMs = (_subtitleDelaySec * 1000).round();
+      final effective = _position - Duration(milliseconds: delayMs);
+      idx = _cues.lastIndexWhere((c) => c.start <= effective);
+      if (idx < 0) idx = 0;
+    }
+    _jumpToCue(idx);
+    _showOSD("🔁 Gapni qayta eshitish", Icons.replay_rounded);
+  }
+
+  void _nextCue() {
+    if (_cues.isEmpty) {
+      _seekRelative(const Duration(seconds: 5));
+      return;
+    }
+    int targetIdx;
+    if (_activeCueIndex >= 0 && _activeCueIndex + 1 < _cues.length) {
+      targetIdx = _activeCueIndex + 1;
+    } else {
+      final delayMs = (_subtitleDelaySec * 1000).round();
+      final effective = _position - Duration(milliseconds: delayMs);
+      targetIdx = _cues.indexWhere((c) => c.start > effective);
+      if (targetIdx < 0) targetIdx = _cues.length - 1;
+    }
+    _jumpToCue(targetIdx);
+    _showOSD("⏭ Keyingi gap (${targetIdx + 1}/${_cues.length})", Icons.skip_next_rounded);
+  }
+
+  void _toggleAutoPausePerLine() {
+    final next = !_autoPausePerLine;
+    setState(() {
+      _autoPausePerLine = next;
+      _lastAutoPausedCueIdx = -1;
+    });
+    _showOSD(
+      next
+          ? "Gapma-gap Auto-Pause: Yoqiq (N)"
+          : "Gapma-gap Auto-Pause: O'chiq (N)",
+      Icons.pause_circle_outline_rounded,
+    );
+  }
+
+  void _toggleTranscriptSidebar() {
+    final next = !_showTranscriptSidebar;
+    setState(() => _showTranscriptSidebar = next);
+    if (next && _cues.isEmpty) {
+      _loadSubtitleCues();
+    }
+    if (next && _activeCueIndex >= 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollSidebarToCue(_activeCueIndex));
+    }
+  }
+
+  void _scrollSidebarToCue(int idx) {
+    if (!_sidebarScrollController.hasClients || idx < 0) return;
+    final offset = (idx * 68.0 - 120.0).clamp(
+      0.0,
+      _sidebarScrollController.position.maxScrollExtent,
+    );
+    _sidebarScrollController.animateTo(
+      offset,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+    );
+  }
+
+  Widget _buildTranscriptSidebar() {
+    final q = _sidebarSearchQuery.trim().toLowerCase();
+    final filtered = q.isEmpty
+        ? _cues
+        : _cues.where((c) => c.text.toLowerCase().contains(q)).toList();
+
+    return Container(
+      width: 320,
+      decoration: const BoxDecoration(
+        color: Color(0xFF0B1120),
+        border: Border(left: BorderSide(color: Color(0xFF1E293B), width: 1)),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 8, 8),
+            child: Row(
+              children: [
+                const Icon(Icons.subtitles_outlined, color: Color(0xFF38BDF8), size: 17),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    "Transkript (${_cues.length})",
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: _autoPausePerLine ? "Auto-Pause: Yoqiq (N)" : "Auto-Pause: O'chiq (N)",
+                  onPressed: _toggleAutoPausePerLine,
+                  icon: Icon(
+                    Icons.pause_circle_outline_rounded,
+                    size: 18,
+                    color: _autoPausePerLine ? const Color(0xFFF59E0B) : const Color(0xFF64748B),
+                  ),
+                  visualDensity: VisualDensity.compact,
+                ),
+                IconButton(
+                  tooltip: "Yopish (G)",
+                  onPressed: _toggleTranscriptSidebar,
+                  icon: const Icon(Icons.close_rounded, size: 18, color: Color(0xFF94A3B8)),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+            child: TextField(
+              controller: _sidebarSearchController,
+              onChanged: (v) => setState(() => _sidebarSearchQuery = v),
+              style: const TextStyle(fontSize: 12.5, color: Colors.white),
+              decoration: InputDecoration(
+                hintText: 'Gap yoki so‘z qidirish...',
+                hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                prefixIcon: const Icon(Icons.search_rounded, size: 16, color: Color(0xFF64748B)),
+                suffixIcon: _sidebarSearchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear_rounded, size: 15, color: Color(0xFF64748B)),
+                        onPressed: () {
+                          _sidebarSearchController.clear();
+                          setState(() => _sidebarSearchQuery = '');
+                        },
+                      )
+                    : null,
+                isDense: true,
+                filled: true,
+                fillColor: const Color(0xFF1E293B),
+                contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _prevCue,
+                    icon: const Icon(Icons.skip_previous_rounded, size: 15),
+                    label: const Text('Q', style: TextStyle(fontSize: 11)),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFCBD5E1),
+                      side: const BorderSide(color: Color(0xFF334155)),
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _repeatCurrentCue,
+                    icon: const Icon(Icons.replay_rounded, size: 15),
+                    label: const Text('W', style: TextStyle(fontSize: 11)),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF38BDF8),
+                      side: const BorderSide(color: Color(0xFF334155)),
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _nextCue,
+                    icon: const Icon(Icons.skip_next_rounded, size: 15),
+                    label: const Text('E', style: TextStyle(fontSize: 11)),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFCBD5E1),
+                      side: const BorderSide(color: Color(0xFF334155)),
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: Color(0xFF1E293B)),
+          Expanded(
+            child: filtered.isEmpty
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text(
+                        "Subtitr qatorlari topilmadi.\nYumshoq subtitr (.srt/.ass) ulanganligini tekshiring.",
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Color(0xFF64748B), fontSize: 12.5),
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    controller: _sidebarScrollController,
+                    padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+                    itemCount: filtered.length,
+                    itemBuilder: (ctx, i) {
+                      final cue = filtered[i];
+                      final isActive = cue.index == _activeCueIndex;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => _jumpToCue(cue.index),
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(vertical: 2),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: isActive
+                                ? const Color(0xFF0284C7).withValues(alpha: 0.22)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: isActive
+                                  ? const Color(0xFF38BDF8).withValues(alpha: 0.6)
+                                  : Colors.transparent,
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _formatDuration(cue.start),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontFamily: 'monospace',
+                                  color: isActive ? const Color(0xFF38BDF8) : const Color(0xFF64748B),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  cue.text.replaceAll('\n', ' '),
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    height: 1.35,
+                                    fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
+                                    color: isActive ? Colors.white : const Color(0xFFCBD5E1),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showSavedVocabDialog() async {
+    var items = await SavedVocabStore.instance.loadAll();
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              backgroundColor: const Color(0xFF0F172A),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: const BorderSide(color: Color(0xFF334155)),
+              ),
+              title: Row(
+                children: [
+                  const Icon(Icons.bookmarks_rounded, color: Color(0xFF38BDF8), size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      "Saqlangan so'zlar (${items.length})",
+                      style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: Colors.white),
+                    ),
+                  ),
+                  if (items.isNotEmpty)
+                    TextButton.icon(
+                      onPressed: () async {
+                        final csv = SavedVocabStore.toCsv(items);
+                        final outPath = await FilePicker.saveFile(
+                          dialogTitle: "Anki / CSV lug'atni saqlash",
+                          fileName: 'subtitr_lugat.csv',
+                          type: FileType.custom,
+                          allowedExtensions: ['csv'],
+                        );
+                        if (outPath != null && outPath.isNotEmpty) {
+                          File(outPath).writeAsStringSync(csv);
+                          if (mounted) {
+                            _showOSD("CSV saqlandi!", Icons.download_done_rounded);
+                          }
+                        }
+                      },
+                      icon: const Icon(Icons.download_rounded, size: 16, color: Color(0xFF34D399)),
+                      label: const Text('Anki / CSV', style: TextStyle(fontSize: 12, color: Color(0xFF34D399))),
+                    ),
+                ],
+              ),
+              content: SizedBox(
+                width: 520,
+                height: 360,
+                child: items.isEmpty
+                    ? const Center(
+                        child: Text(
+                          "Hali saqlangan so'z yo'q.\nVideo subtitridagi so'z ustiga sichqoncha olib borib,\n\"So'zni saqlash\" tugmasini bosing.",
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: items.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1, color: Color(0xFF1E293B)),
+                        itemBuilder: (_, idx) {
+                          final it = items[idx];
+                          return ListTile(
+                            dense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            title: Row(
+                              children: [
+                                Text(
+                                  it.word,
+                                  style: const TextStyle(
+                                    color: Color(0xFF38BDF8),
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                                const Text('  —  ', style: TextStyle(color: Color(0xFF64748B))),
+                                Expanded(
+                                  child: Text(
+                                    it.translation,
+                                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            subtitle: it.contextLine.isNotEmpty
+                                ? Text(
+                                    it.contextLine,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11.5),
+                                  )
+                                : null,
+                            trailing: IconButton(
+                              tooltip: "O'chirish",
+                              icon: const Icon(Icons.delete_outline_rounded, size: 17, color: Color(0xFF94A3B8)),
+                              onPressed: () async {
+                                items = await SavedVocabStore.instance.removeWord(it.word);
+                                setDialogState(() {});
+                                if (mounted) {
+                                  setState(() => _savedWordsLower = items.map((e) => e.word.toLowerCase()).toSet());
+                                }
+                              },
+                            ),
+                          );
+                        },
+                      ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Yopish', style: TextStyle(color: Color(0xFF94A3B8))),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   // --- Yuqori panel ---
   Widget _buildTopHeader() {
     return Container(
@@ -2576,6 +3697,68 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
           // Subtitr tanlash
           _buildSubtitleTrackSelector(),
           const SizedBox(width: 4),
+
+          // Interaktiv tarjima (Hover to pause & translate)
+          IconButton(
+            tooltip: _interactiveHoverEnabled
+                ? "Interaktiv tarjima: Yoqiq (Ustiga borganda to'xtatadi) (I)"
+                : "Interaktiv tarjima: O'chiq (I)",
+            onPressed: _toggleInteractiveHover,
+            icon: Icon(
+              Icons.translate_rounded,
+              size: 18,
+              color: _interactiveHoverEnabled
+                  ? const Color(0xFF34D399)
+                  : const Color(0xFF64748B),
+            ),
+            visualDensity: VisualDensity.compact,
+          ),
+
+          // Gapma-gap Auto-Pause rejimi (N)
+          IconButton(
+            tooltip: _autoPausePerLine
+                ? "Gapma-gap Auto-Pause: Yoqiq (N)"
+                : "Gapma-gap Auto-Pause: O'chiq (N)",
+            onPressed: _toggleAutoPausePerLine,
+            icon: Icon(
+              Icons.pause_circle_outline_rounded,
+              size: 18,
+              color: _autoPausePerLine
+                  ? const Color(0xFFF59E0B)
+                  : const Color(0xFF94A3B8),
+            ),
+            visualDensity: VisualDensity.compact,
+          ),
+
+          // Saqlangan so'zlar lug'ati (V)
+          IconButton(
+            tooltip: "Saqlangan so'zlar va Anki eksport (V)",
+            onPressed: _showSavedVocabDialog,
+            icon: Icon(
+              Icons.bookmarks_outlined,
+              size: 18,
+              color: _savedWordsLower.isNotEmpty
+                  ? const Color(0xFF38BDF8)
+                  : const Color(0xFF94A3B8),
+            ),
+            visualDensity: VisualDensity.compact,
+          ),
+
+          // Transkript yon paneli (G)
+          IconButton(
+            tooltip: _showTranscriptSidebar
+                ? "Transkript yon panelini yopish (G)"
+                : "Transkript yon paneli (G)",
+            onPressed: _toggleTranscriptSidebar,
+            icon: Icon(
+              Icons.view_sidebar_outlined,
+              size: 18,
+              color: _showTranscriptSidebar
+                  ? const Color(0xFF38BDF8)
+                  : const Color(0xFFE2E8F0),
+            ),
+            visualDensity: VisualDensity.compact,
+          ),
 
           // Subtitr ko'rinishi sozlamalari
           IconButton(
@@ -2909,8 +4092,16 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
           const SizedBox(height: 4),
 
           // 2. Asosiy boshqaruv tugmalari paneli
-          Row(
-            children: [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final rowWidth = constraints.maxWidth < 1020 ? 1020.0 : constraints.maxWidth;
+              return FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: SizedBox(
+                  width: rowWidth,
+                  child: Row(
+                    children: [
               // Play / Pause
               IconButton(
                 tooltip: _playing ? "To'xtatish (Space)" : "O'ynatish (Space)",
@@ -3041,6 +4232,10 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
                   visualDensity: VisualDensity.compact,
                 ),
             ],
+          ),
+                ),
+              );
+            },
           ),
         ],
       ),

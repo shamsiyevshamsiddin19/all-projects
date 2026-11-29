@@ -702,6 +702,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         return;
       }
     }
+    final subChoice = await _resolveSubtitleChoice(path);
+    if (subChoice.cancelled || !mounted) return;
     await _runJob('Boshlanmoqda', () async {
       final result = await _service.process(
         videoPath: path,
@@ -716,8 +718,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         quality: _appearance.quality,
         upscale: _appearance.upscale,
         container: _appearance.container,
-        subtitlePath: _subtitleFor(path),
-        subtitleOffset: _subtitleOffsetFor(path),
+        subtitlePath: subChoice.subtitlePath,
+        noSidecar: subChoice.noSidecar,
+        subtitleOffset: subChoice.subtitlePath == null ? 0 : _subtitleOffset,
         voice: _voice,
         ducking: _ducking,
       );
@@ -747,6 +750,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         return;
       }
     }
+    final subChoice = await _resolveSubtitleChoice(path);
+    if (subChoice.cancelled || !mounted) return;
 
     PreparedSession? session;
     await _runJob('Matn tayyorlanmoqda', () async {
@@ -756,8 +761,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         sourceLang: _sourceLang,
         targetLang: _targetLang,
         onProgress: _applyProgress,
-        subtitlePath: _subtitleFor(path),
-        subtitleOffset: _subtitleOffsetFor(path),
+        subtitlePath: subChoice.subtitlePath,
+        noSidecar: subChoice.noSidecar,
+        subtitleOffset: subChoice.subtitlePath == null ? 0 : _subtitleOffset,
         voice: _voice,
         ducking: _ducking,
       );
@@ -1055,29 +1061,248 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
   }
 
-  /// Qo'lda import qilingan subtitr sidecar fayldan ustun turadi. Aks holda
-  /// skaner topgan `film.srt` avtomatik ravishda aynan o'sha videoga beriladi.
-  String? _subtitleFor(String videoPath) {
+  static const _subExts = {'.srt', '.vtt', '.ass', '.ssa'};
+  static const _videoExts = {'.mp4', '.mkv', '.avi', '.mov', '.webm', '.m4v', '.ts'};
+
+  String _detectSubLangTag(String filename) {
+    final lower = filename.toLowerCase();
+    final dot = lower.lastIndexOf('.');
+    final stem = dot > 0 ? lower.substring(0, dot) : lower;
+    final tokens = stem.split(RegExp(r'[._\-\s()\[\]]+')).where((t) => t.isNotEmpty).toList();
+    for (final tok in tokens.reversed.take(2)) {
+      if (tok == 'ru' || tok == 'rus' || tok == 'russian' || tok == 'ruru') return 'ru';
+      if (tok == 'en' || tok == 'eng' || tok == 'english' || tok == 'enus' || tok == 'engb') return 'en';
+      if (tok == 'uz' || tok == 'uzb' || tok == 'uzbek') return 'uz';
+      if (tok == 'tr' || tok == 'tur' || tok == 'turkish') return 'tr';
+    }
+    return '';
+  }
+
+  List<File> _discoverSidecarSubtitles(String videoPath) {
+    final found = <String, File>{};
+    final videoFile = File(videoPath);
+    final parent = videoFile.parent;
+    final name = videoFile.uri.pathSegments.isNotEmpty ? videoFile.uri.pathSegments.last : '';
+    final dot = name.lastIndexOf('.');
+    final stem = (dot > 0 ? name.substring(0, dot) : name).toLowerCase();
+
+    final selected = _selectedVideo;
+    if (selected != null && selected.path == videoPath && selected.subtitlePath.isNotEmpty) {
+      final f = File(selected.subtitlePath);
+      if (f.existsSync()) found[f.path] = f;
+    }
+
+    try {
+      if (parent.existsSync()) {
+        final entries = parent.listSync().whereType<File>().toList();
+        final videoCount = entries.where((f) {
+          final n = f.uri.pathSegments.last.toLowerCase();
+          final d = n.lastIndexOf('.');
+          return d > 0 && _videoExts.contains(n.substring(d));
+        }).length;
+
+        for (final f in entries) {
+          final n = f.uri.pathSegments.last;
+          final lower = n.toLowerCase();
+          final d = lower.lastIndexOf('.');
+          if (d <= 0) continue;
+          final ext = lower.substring(d);
+          if (!_subExts.contains(ext)) continue;
+          final fStem = lower.substring(0, d);
+          if (fStem == stem || fStem.startsWith('$stem.') || videoCount <= 1) {
+            found[f.path] = f;
+          }
+        }
+      }
+    } catch (_) {}
+
+    final list = found.values.toList();
+    list.sort((a, b) {
+      final langA = _detectSubLangTag(a.uri.pathSegments.last);
+      final langB = _detectSubLangTag(b.uri.pathSegments.last);
+      final matchA = langA == _sourceLang ? 0 : (langA.isEmpty ? 1 : 2);
+      final matchB = langB == _sourceLang ? 0 : (langB.isEmpty ? 1 : 2);
+      if (matchA != matchB) return matchA.compareTo(matchB);
+      return a.path.compareTo(b.path);
+    });
+    return list;
+  }
+
+  /// Agar video yonida tayyor SRT fayl(lar) topilsa, foydalanuvchidan so'raydi:
+  /// tayyor SRT dan foydalanishmi yoki audiodan AI bilan o'zi yaratishmi?
+  Future<({bool cancelled, String? subtitlePath, bool noSidecar})> _resolveSubtitleChoice(
+    String videoPath,
+  ) async {
     final external = _externalSubtitlePath;
     if (external != null &&
         external.isNotEmpty &&
-        (_externalSubtitleVideoPath == null ||
-            _externalSubtitleVideoPath == videoPath)) {
-      return external;
+        (_externalSubtitleVideoPath == null || _externalSubtitleVideoPath == videoPath)) {
+      return (cancelled: false, subtitlePath: external, noSidecar: false);
     }
-    final selected = _selectedVideo;
-    if (selected != null &&
-        selected.path == videoPath &&
-        selected.subtitlePath.isNotEmpty) {
-      return selected.subtitlePath;
-    }
-    return null;
-  }
 
-  /// Vaqt siljishi faqat import qilingan subtitrga tegishli. Aks holda eski
-  /// presetdagi offset yangi transkripsiyani ham sababsiz surib yuboradi.
-  double _subtitleOffsetFor(String videoPath) =>
-      _subtitleFor(videoPath) == null ? 0 : _subtitleOffset;
+    final sidecars = _discoverSidecarSubtitles(videoPath);
+    if (sidecars.isEmpty) {
+      return (cancelled: false, subtitlePath: null, noSidecar: false);
+    }
+
+    final choice = await showDialog<({String? subtitlePath, bool noSidecar})>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          backgroundColor: const Color(0xFF0F172A),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: Color(0xFF334155)),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.subtitles_rounded, color: Color(0xFF38BDF8), size: 22),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Tayyor subtitr fayli topildi',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 480,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Video yonida tayyor subtitr fayli mavjud. Qaysi usulda davom etamiz?',
+                  style: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+                ),
+                const SizedBox(height: 14),
+                ...sidecars.take(4).map((f) {
+                  final fileName = f.uri.pathSegments.last;
+                  final tag = _detectSubLangTag(fileName);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => Navigator.of(ctx).pop((subtitlePath: f.path, noSidecar: false)),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1E293B),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: tag == _sourceLang
+                                ? const Color(0xFF38BDF8)
+                                : const Color(0xFF334155),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.description_outlined, color: Color(0xFF38BDF8), size: 18),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    fileName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  const Text(
+                                    'Tayyor SRT fayldan foydalanish',
+                                    style: TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (tag.isNotEmpty)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: tag == _sourceLang
+                                      ? const Color(0xFF0284C7)
+                                      : const Color(0xFF334155),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  tag.toUpperCase(),
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+                const SizedBox(height: 4),
+                InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => Navigator.of(ctx).pop((subtitlePath: null, noSidecar: true)),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0F172A),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFF475569)),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.graphic_eq_rounded, color: Color(0xFF34D399), size: 19),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                "Yo'q, audiodan o'zim (AI) yaratay",
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF34D399),
+                                ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                "SRT fayllarni tashlab, videodagi nutqdan yangi subtitr yozish",
+                                style: TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Bekor qilish', style: TextStyle(color: Color(0xFF94A3B8))),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (choice == null) {
+      return (cancelled: true, subtitlePath: null, noSidecar: false);
+    }
+    return (cancelled: false, subtitlePath: choice.subtitlePath, noSidecar: choice.noSidecar);
+  }
 
   /// Qo'lda tanlangan subtitr bitta video bilan bog'langan. Video almashtirilsa
   /// eski matn boshqa filmga qo'llanib ketmasligi uchun uni olib tashlaymiz.
