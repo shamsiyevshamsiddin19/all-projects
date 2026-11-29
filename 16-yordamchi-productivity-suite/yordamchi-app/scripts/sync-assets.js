@@ -13,7 +13,8 @@ const ASSET_DIRS = ['css', 'icons', 'img', 'js', 'md_books', 'video'];
 
 function copyRecursive(src, dst) {
   const st = fs.lstatSync(src);
-  if (st.isSymbolicLink() || src === path.join(siteDir, 'assets', 'img', 'sport')) return;
+  if (st.isSymbolicLink()) return;
+  if (st.isFile() && src.startsWith(path.join(siteDir, 'assets', 'img', 'sport') + path.sep) && path.extname(src).toLowerCase() !== '.webp') return;
   if (st.isDirectory()) {
     fs.mkdirSync(dst, { recursive: true });
     for (const entry of fs.readdirSync(src)) {

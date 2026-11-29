@@ -50,6 +50,7 @@ def test_build_ota_bundles_and_exclusions(tmp_path):
     site, dl = _make_sample_site(tmp_path)
     (site / "assets" / "img" / "sport").mkdir(parents=True)
     (site / "assets" / "img" / "sport" / "personal.jpg").write_bytes(b"private upload")
+    (site / "assets" / "img" / "sport" / "workout.webp").write_bytes(b"public category")
     (site / "assets" / "js" / "linked.js").symlink_to(site / "backend_py" / "app" / "secret.py")
     (dl / "yordamchi.apk").write_bytes(b"apk-binary-payload")
     (dl / "yordamchi_2.1.0_amd64.deb").write_bytes(b"deb-binary-payload")
@@ -83,6 +84,7 @@ def test_build_ota_bundles_and_exclusions(tmp_path):
     assert "README.md" not in names
     assert "assets/data/snapshot.json" not in names
     assert "assets/img/sport/personal.jpg" not in names
+    assert "assets/img/sport/workout.webp" in names
     assert "assets/js/linked.js" not in names
     assert not any(n.startswith("assets/downloads/") for n in names)
 

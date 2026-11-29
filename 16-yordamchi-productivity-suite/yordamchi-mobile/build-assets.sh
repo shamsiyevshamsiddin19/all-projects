@@ -18,6 +18,7 @@ rsync -a --no-links \
   --exclude 'assets/downloads/' --exclude 'assets/data/' --exclude 'uploads/' --exclude 'logs/' \
   --exclude 'tests/' --exclude 'tools/' --exclude 'deploy.sh' --exclude '.*' \
   --include '/assets/md_books/***' --exclude '*.md' \
-  --exclude 'assets/img/sport/' \
+  --include '/assets/img/sport/**/' --include '/assets/img/sport/**.webp' \
+  --exclude '/assets/img/sport/**' \
   "$SITE/" assets/www/
 echo "Sayt ko'chirildi: $(du -sh assets/www | cut -f1)"
