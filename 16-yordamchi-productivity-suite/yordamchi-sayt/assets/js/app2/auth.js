@@ -427,6 +427,7 @@
       if (!Array.isArray(r)) return false;
       if (r.indexOf('*') >= 0 || r.indexOf(view) >= 0) return true;
       var VIEW_GROUP_MAP = {
+        tools: 'tools', gpa: 'tools',
         languages: 'languages', english: 'languages', russian: 'languages',
         grammar: 'languages', grammar_topic: 'languages', library: 'languages',
         library_doc: 'languages', reading_doc: 'languages', listening_doc: 'languages',

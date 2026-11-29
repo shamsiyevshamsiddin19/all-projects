@@ -431,7 +431,7 @@
     };
     box.querySelector('#ss-off').onclick = function () {
       App.confirm('LMS hisobi uziladi va tortilgan darslar o\'chiriladi. Qo\'lda kiritgan mashg\'ulotlaringizga tegilmaydi.', function () {
-        App.call('lms_disconnect').then(function () {
+        App.call('lms_disconnect', {}).then(function () {
           // Uzilgach `lmsDup` bayroqlari e'tiborga olinmaydi — qo'lda kiritilgan
           // dars jadvali avvalgidek to'liq qaytadi.
           if (window.LmsDay) { LmsDay.setConnected(false); LmsDay.clear(); }

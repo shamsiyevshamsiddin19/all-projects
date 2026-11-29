@@ -24,7 +24,7 @@ test('ZIP himoyasi va Python zipfile bilan mosligi', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'yordamchi-zip-'));
   try {
     const zipPath = path.join(tmp, 'test.zip');
-    execFileSync('python3', [
+    execFileSync(process.env.YORDAMCHI_PYTHON || 'python3', [
       '-c',
       `import zipfile, sys
 with zipfile.ZipFile(sys.argv[1], 'w', compression=zipfile.ZIP_DEFLATED) as z:
@@ -154,5 +154,42 @@ test('DesktopStore, SyncEngine FIFO va LocalProxy gibrid oqimi', async () => {
     if (typeof upstream.closeAllConnections === 'function') upstream.closeAllConnections();
     await new Promise((r) => upstream.close(r));
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Server javobini kutishda navbatga qo‘shilgan yozuv saqlanadi', async () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yordamchi-queue-'));
+  try {
+    const store = new DesktopStore({ rootDir });
+    store.init();
+    store.saveAuth({ token: 'test-token' });
+    const sync = new SyncEngine({ store });
+    const calls = [];
+    let finishFirst;
+    let signalFirst;
+    const firstStarted = new Promise((resolve) => { signalFirst = resolve; });
+    const firstResponse = new Promise((resolve) => { finishFirst = resolve; });
+    sync.forwardJson = ({ idempotencyKey }) => {
+      calls.push(idempotencyKey);
+      if (calls.length === 1) {
+        signalFirst();
+        return firstResponse;
+      }
+      return Promise.resolve({ statusCode: 200, body: { success: true } });
+    };
+    store.enqueueMutation({ id: 'first', action: 'storage_set', idempotencyKey: 'first-key' });
+    const flushing = sync.flushQueue();
+    await firstStarted;
+    store.enqueueMutation({ id: 'second', action: 'storage_set', idempotencyKey: 'second-key' });
+    finishFirst({ statusCode: 409, body: { success: false } });
+    assert.equal(await flushing, false);
+    assert.deepEqual(store.queue.map((item) => item.id), ['first', 'second']);
+    assert.equal(await sync.flushQueue(), true);
+    assert.deepEqual(calls, ['first-key', 'first-key', 'second-key']);
+    const reloaded = new DesktopStore({ rootDir });
+    reloaded.init();
+    assert.equal(reloaded.queueLength, 0);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });

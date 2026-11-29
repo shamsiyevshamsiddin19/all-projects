@@ -35,9 +35,28 @@ jobs:
       - name: Run frontend tests
         run: node tests/run.js
 
+      - name: Verify API action catalog against native apps
+        run: node tools/sync-api-actions.js
+
   backend-tests:
     name: Backend Pytest Suite
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: yordamchi_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d yordamchi_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      YORDAMCHI_TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/yordamchi_test
     defaults:
       run:
         working-directory: 16-yordamchi-productivity-suite/yordamchi-sayt/backend_py

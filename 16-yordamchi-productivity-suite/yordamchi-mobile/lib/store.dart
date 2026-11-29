@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'api_actions.dart';
+
 /// Ilovaning qurilmadagi doimiy xotirasi va OTA papkalari.
 ///
 /// Barcha yozuvlar atomik (`*.tmp` -> `rename`) tarzda bajariladi —
@@ -30,6 +32,7 @@ class Store {
   Map<String, dynamic> _auth = {};
   Map<String, dynamic> _meta = {};
   List<Map<String, dynamic>> _queue = [];
+  Future<void> _queueUpdate = Future<void>.value();
   bool _dirty = false;
 
   Future<void> init({Directory? overrideRoot, Directory? overrideCache}) async {
@@ -199,37 +202,79 @@ class Store {
   List<Map<String, dynamic>> get queue => List.unmodifiable(_queue);
   int get queueLength => _queue.length;
 
-  Future<void> enqueueMutation(Map<String, dynamic> item) async {
-    const maxItems = 500;
-    if (_queue.length >= maxItems) {
-      _queue.removeAt(0);
-    }
-    _queue.add(item);
-    await _atomicWriteJson(_queueFile, _queue);
+  Future<bool> enqueueMutation(Map<String, dynamic> item) {
+    return _updateQueue(() {
+      if (_queue.length >= 500) return null;
+      return [..._queue, item];
+    });
   }
 
-  Future<void> replaceQueue(List<Map<String, dynamic>> items) async {
-    _queue = List<Map<String, dynamic>>.from(items);
-    await _atomicWriteJson(_queueFile, _queue);
+  Future<bool> settleMutation(Object? id, {int? retryCount}) {
+    return _updateQueue(() {
+      final index = _queue.indexWhere((item) => item['id'] == id);
+      if (index < 0) return null;
+      final next = List<Map<String, dynamic>>.of(_queue);
+      if (retryCount == null) {
+        next.removeAt(index);
+      } else {
+        next[index] = {...next[index], 'tries': retryCount};
+      }
+      return next;
+    });
+  }
+
+  Future<bool> _updateQueue(List<Map<String, dynamic>>? Function() prepare) {
+    final update = _queueUpdate.then((_) async {
+      final next = prepare();
+      if (next == null) return false;
+      await _atomicWriteJson(_queueFile, next);
+      _queue = next;
+      return true;
+    });
+    // Qolgan yozuvlar birinchi disk xatosidan keyin ham bajarila oladi.
+    _queueUpdate = update.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return update;
   }
 
   // ---------------- API javoblar keshi ----------------
 
-  File _cacheFileFor(String action, Map<String, String> query) {
-    final sortedKeys = query.keys.toList()..sort();
-    final canonical = sortedKeys
-        .where((k) => k != '_' && k != 'action')
-        .map((k) => '$k=${query[k] ?? ''}')
-        .join('&');
-    final digest = sha256.convert(utf8.encode('$action?$canonical')).toString();
+  File _cacheFileFor(
+    String action,
+    Map<String, String> query,
+    Map<String, dynamic>? requestBody,
+  ) {
+    const ignored = {'action', '_', 't', 'cb'};
+    final sortedKeys = query.keys.where((k) => !ignored.contains(k)).toList()..sort();
+    final params = [
+      for (final key in sortedKeys) [key, query[key]],
+    ];
+    final cacheKey = jsonEncode([action, params, requestBody]);
+    final digest = sha256.convert(utf8.encode(cacheKey)).toString();
     return File('${apiCacheDir.path}/$digest.json');
   }
 
   Future<Map<String, dynamic>?> readApiCache(
     String action,
-    Map<String, String> query,
-  ) async {
-    final f = _cacheFileFor(action, query);
+    Map<String, String> query, {
+    Map<String, dynamic>? requestBody,
+  }) async {
+    var f = _cacheFileFor(action, query, requestBody);
+    if (requestBody == null &&
+        legacyCacheReadActions.contains(action) &&
+        !await f.exists()) {
+      final params = query.entries
+          .where((entry) => entry.key != 'action' && entry.key != '_')
+          .toList();
+      // Eski formatdagi ko'p parametrli kalitlar bir qiymat bilan ham
+      // ustma-ust tushishi mumkin, shuning uchun ular qayta yuklanadi.
+      if (params.length <= 1 &&
+          params.every((entry) =>
+              RegExp(r'^\w+$').hasMatch(entry.key) && !entry.value.contains('&'))) {
+        final legacyQuery = params.map((entry) => '${entry.key}=${entry.value}').join();
+        final hash = sha256.convert(utf8.encode('$action?$legacyQuery'));
+        f = File('${apiCacheDir.path}/$hash.json');
+      }
+    }
     if (!await f.exists()) return null;
     try {
       final decoded = jsonDecode(await f.readAsString());
@@ -241,9 +286,10 @@ class Store {
   Future<void> writeApiCache(
     String action,
     Map<String, String> query,
-    Map<String, dynamic> body,
-  ) async {
-    final f = _cacheFileFor(action, query);
+    Map<String, dynamic> body, {
+    Map<String, dynamic>? requestBody,
+  }) async {
+    final f = _cacheFileFor(action, query, requestBody);
     await _atomicWriteJson(f, body);
   }
 

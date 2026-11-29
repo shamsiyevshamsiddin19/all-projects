@@ -37,6 +37,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_process.add_argument("--upscale", action="store_true",
                            help="manba past sifatli bo'lsa ham tanlangan o'lchamga kattalashtirish")
     p_process.add_argument("--subtitle", default=None, help="tashqi SRT/VTT/ASS/SSA fayl")
+    p_process.add_argument("--no-sidecar", action="store_true",
+                           help="video yonidagi tayyor SRT/ichki subtitrni tashlab, audiodan yangi transkripsiya qilish")
     p_process.add_argument("--subtitle-offset", type=float, default=0.0,
                            help="import qilingan subtitr uchun umumiy soniya siljishi")
     p_process.add_argument("--voice", default="uz-UZ-SardorNeural", help="AI Dublyaj ovozi (Sardor, Madina...)")
@@ -78,6 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_prepare.add_argument("--target-lang", default="uz")
     p_prepare.add_argument("--quality", default=DEFAULT_QUALITY, choices=list(QUALITY_HEIGHTS))
     p_prepare.add_argument("--subtitle", default=None)
+    p_prepare.add_argument("--no-sidecar", action="store_true")
     p_prepare.add_argument("--subtitle-offset", type=float, default=0.0)
     p_prepare.add_argument("--voice", default="uz-UZ-SardorNeural")
     p_prepare.add_argument("--ducking", type=float, default=0.18)
@@ -169,6 +172,7 @@ def main() -> int:
                 subtitle_path=args.subtitle, subtitle_offset=args.subtitle_offset,
                 voice=args.voice,
                 ducking=args.ducking,
+                no_sidecar=args.no_sidecar,
             )
             emit("done", **result)
         elif args.command == "preview":
@@ -208,6 +212,7 @@ def main() -> int:
                 voice=args.voice,
                 ducking=args.ducking,
                 container=args.container,
+                no_sidecar=args.no_sidecar,
             )
             emit("done", **result)
         return 0

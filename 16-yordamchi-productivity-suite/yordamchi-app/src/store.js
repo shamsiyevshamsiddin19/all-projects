@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { legacyCacheReadActions } = require('./api-actions');
 
 /**
  * Kompyuter ilovasining doimiy disk xotirasi (`store.json`, `auth.json`,
@@ -167,27 +168,48 @@ class DesktopStore {
   get queueLength() { return this._queue.length; }
 
   enqueueMutation(item) {
-    if (this._queue.length >= 500) this._queue.shift();
-    this._queue.push(item);
-    this._atomicWriteJson(this._queueFile, this._queue);
+    if (this._queue.length >= 500) return false;
+    this._writeQueue([...this._queue, item]);
+    return true;
   }
 
-  replaceQueue(items) {
-    this._queue = items.slice();
-    this._atomicWriteJson(this._queueFile, this._queue);
+  settleMutation(id, retryCount) {
+    const index = this._queue.findIndex((item) => item.id === id);
+    if (index < 0) return;
+    const next = this._queue.slice();
+    if (retryCount === undefined) next.splice(index, 1);
+    else next[index] = { ...next[index], tries: retryCount };
+    this._writeQueue(next);
+  }
+
+  _writeQueue(next) {
+    this._atomicWriteJson(this._queueFile, next);
+    this._queue = next;
   }
 
   // ---------------- API cache ----------------
 
-  _cacheFile(action, query) {
-    const keys = Object.keys(query || {}).filter((k) => k !== '_' && k !== 'action').sort();
-    const canon = keys.map((k) => `${k}=${query[k] || ''}`).join('&');
-    const hash = crypto.createHash('sha256').update(`${action}?${canon}`).digest('hex');
+  _cacheFile(action, query, requestBody) {
+    const params = Object.entries(query || {})
+      .filter(([key]) => !['action', '_', 't', 'cb'].includes(key))
+      .sort(([a], [b]) => a.localeCompare(b));
+    const key = JSON.stringify([action, params, requestBody ?? null]);
+    const hash = crypto.createHash('sha256').update(key).digest('hex');
     return path.join(this.apiCacheDir, `${hash}.json`);
   }
 
-  readApiCache(action, query) {
-    const f = this._cacheFile(action, query);
+  readApiCache(action, query, requestBody) {
+    let f = this._cacheFile(action, query, requestBody);
+    if (!fs.existsSync(f) && requestBody == null && legacyCacheReadActions.has(action)) {
+      const params = Object.entries(query || {}).filter(([key]) => key !== 'action' && key !== '_');
+      // Bir nechta parametrli eski kalitlarning ajratgichi qiymatda ham
+      // uchrashi mumkin. Yangi keshlash bunday noaniqlikni yo'qotadi.
+      if (params.length <= 1 && params.every(([key, value]) => /^\w+$/.test(key) && !String(value).includes('&'))) {
+        const legacyQuery = params.map(([key, value]) => `${key}=${value ?? ''}`).join('');
+        const hash = crypto.createHash('sha256').update(`${action}?${legacyQuery}`).digest('hex');
+        f = path.join(this.apiCacheDir, `${hash}.json`);
+      }
+    }
     if (!fs.existsSync(f)) return null;
     try {
       const parsed = JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -197,8 +219,8 @@ class DesktopStore {
     }
   }
 
-  writeApiCache(action, query, body) {
-    this._atomicWriteJson(this._cacheFile(action, query), body);
+  writeApiCache(action, query, body, requestBody) {
+    this._atomicWriteJson(this._cacheFile(action, query, requestBody), body);
   }
 
   clearApiCache() {
