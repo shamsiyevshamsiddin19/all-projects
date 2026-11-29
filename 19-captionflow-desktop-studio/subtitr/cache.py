@@ -77,7 +77,7 @@ def transcription_signature() -> str:
     return hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()[:12]
 
 
-def load_transcription(cdir: Path, source_lang: str = "auto") -> tuple[list[Segment], list[Word], str, str] | None:
+def load_transcription(cdir: Path, source_lang: str = "auto", no_sidecar: bool = False) -> tuple[list[Segment], list[Word], str, str] | None:
     if not _cache_enabled():
         return None
     data = _load_json(cdir / "transcription.json")
@@ -86,6 +86,9 @@ def load_transcription(cdir: Path, source_lang: str = "auto") -> tuple[list[Segm
     if int(data.get("v", 1)) != TRANSCRIPTION_CACHE_VERSION:
         return None
     if str(data.get("sig", "")) != transcription_signature():
+        return None
+    cached_tr = str(data.get("transcriber", ""))
+    if no_sidecar and cached_tr.startswith(("sidecar_srt", "embedded_srt")):
         return None
     req_lang = normalize_lang_code(source_lang)
     cached_lang = normalize_lang_code(str(data.get("lang", "")))

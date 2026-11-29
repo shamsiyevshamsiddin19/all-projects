@@ -136,6 +136,8 @@ class TestCacheModule(unittest.TestCase):
         self.assertIsNone(m_cache.load_transcription(cdir, source_lang="ru"))
         self.assertIsNotNone(m_cache.load_transcription(cdir, source_lang="en"))
         self.assertIsNotNone(m_cache.load_transcription(cdir, source_lang="auto"))
+        # no_sidecar=True bo'lganda sidecar_srt keshini ham tashlab yuborishi kerak
+        self.assertIsNone(m_cache.load_transcription(cdir, source_lang="en", no_sidecar=True))
 
     def test_find_sidecar_subtitle_respects_source_lang(self):
         from subtitr.media import find_sidecar_subtitle

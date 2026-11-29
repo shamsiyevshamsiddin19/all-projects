@@ -480,6 +480,7 @@ class DesktopProcessorService {
     String? voice,
     double ducking = 0.18,
     String container = 'auto',
+    bool noSidecar = false,
   }) async {
     final payload = await _streamProcess([
       'process',
@@ -507,6 +508,7 @@ class DesktopProcessorService {
         '--subtitle',
         subtitlePath,
       ],
+      if (noSidecar) '--no-sidecar',
       if (subtitleOffset != 0) ...[
         '--subtitle-offset',
         subtitleOffset.toString(),
@@ -529,6 +531,7 @@ class DesktopProcessorService {
     double subtitleOffset = 0,
     String? voice,
     double ducking = 0.18,
+    bool noSidecar = false,
   }) async {
     final payload = await _streamProcess([
       'prepare',
@@ -544,6 +547,7 @@ class DesktopProcessorService {
         '--subtitle',
         subtitlePath,
       ],
+      if (noSidecar) '--no-sidecar',
       if (subtitleOffset != 0) ...[
         '--subtitle-offset',
         subtitleOffset.toString(),
