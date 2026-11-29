@@ -30,6 +30,7 @@ jobs:
     steps:
       - name: Allow sparse checkout of cross-platform source names
         if: runner.os == 'Windows'
+        working-directory: .
         run: git config --global core.protectNTFS false
 
       - name: Checkout repository
