@@ -23,17 +23,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest]
     defaults:
       run:
         working-directory: 16-yordamchi-productivity-suite/yordamchi-app
 
     steps:
-      - name: Allow sparse checkout of cross-platform source names
-        if: runner.os == 'Windows'
-        working-directory: .
-        run: git config --global core.protectNTFS false
-
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
@@ -69,14 +64,6 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: npm run build:linux
 
-      - name: Build Windows (.exe)
-        if: matrix.os == 'windows-latest'
-        run: npm run build:win
-
-      - name: Build macOS (.dmg)
-        if: matrix.os == 'macos-latest'
-        run: npm run build:mac
-
       - name: Upload Desktop Artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -84,8 +71,6 @@ jobs:
           path: |
             16-yordamchi-productivity-suite/yordamchi-app/dist-desktop/*.deb
             16-yordamchi-productivity-suite/yordamchi-app/dist-desktop/*.AppImage
-            16-yordamchi-productivity-suite/yordamchi-app/dist-desktop/*.exe
-            16-yordamchi-productivity-suite/yordamchi-app/dist-desktop/*.dmg
           if-no-files-found: error
 
   build-android:
