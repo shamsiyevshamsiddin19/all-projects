@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Iterable
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from .core import FFMPEG, FFPROBE, KINO_DIR, MEDIA_EXTS, ROOT, SUB_EXTS, Segment, TMP_DIR, VIDEO_EXTS, YTDLP, emit, ensure_dirs, is_url, require_tool, run, stop_child, wrap_lines
+from .core import FFMPEG, FFPROBE, KINO_DIR, MEDIA_EXTS, ROOT, SUB_EXTS, Segment, TMP_DIR, VIDEO_EXTS, YTDLP, emit, ensure_dirs, is_url, normalize_lang_code, require_tool, run, stop_child, wrap_lines
 from .pinterest import download_pinterest_media, is_pinterest_url
 
 
@@ -439,14 +439,74 @@ def scan(target_dir: str | None = None) -> list[dict[str, Any]]:
     return videos
 
 
-def find_sidecar_subtitle(video: Path) -> Path | None:
-    for ext in SUB_EXTS:
-        candidate = video.with_suffix(ext)
-        if candidate.exists():
-            return candidate
-    for candidate in video.parent.glob(video.stem + ".*"):
-        if candidate.suffix.lower() in SUB_EXTS:
-            return candidate
+_SUB_LANG_ALIASES: dict[str, str] = {
+    "ru": "ru", "rus": "ru", "russian": "ru", "ruru": "ru",
+    "en": "en", "eng": "en", "english": "en", "enus": "en", "engb": "en",
+    "uz": "uz", "uzb": "uz", "uzbek": "uz",
+    "tr": "tr", "tur": "tr", "turkish": "tr",
+    "ko": "ko", "kor": "ko", "korean": "ko",
+    "ja": "ja", "jpn": "ja", "japanese": "ja",
+    "zh": "zh", "zho": "zh", "chi": "zh", "chinese": "zh",
+    "ar": "ar", "ara": "ar", "arabic": "ar",
+    "de": "de", "deu": "de", "ger": "de", "german": "de",
+    "fr": "fr", "fra": "fr", "fre": "fr", "french": "fr",
+    "es": "es", "spa": "es", "spanish": "es",
+    "kk": "kk", "kaz": "kk", "kazakh": "kk",
+    "ky": "ky", "kir": "ky", "kyrgyz": "ky",
+    "tg": "tg", "tgk": "tg", "tajik": "tg",
+}
+
+
+def _subtitle_file_lang(path: Path) -> str:
+    """Subtitr fayl nomidan til kodini ajratadi (masalan `.rus.srt` -> `'ru'`)."""
+    tokens = [t for t in re.split(r"[._\-\s()\[\]]+", path.stem.lower()) if t]
+    for tok in reversed(tokens[-2:]):
+        if tok in _SUB_LANG_ALIASES:
+            return _SUB_LANG_ALIASES[tok]
+    return ""
+
+
+def find_sidecar_subtitle(video: Path, source_lang: str = "auto") -> Path | None:
+    """Video yonidagi mos subtitr faylini topadi; `source_lang` berilsa boshqa tilni olmaydi."""
+    target = normalize_lang_code(source_lang)
+    if target == "auto":
+        target = ""
+
+    exact_matches = [video.with_suffix(ext) for ext in SUB_EXTS if video.with_suffix(ext).exists()]
+    stem_matches: list[Path] = []
+    try:
+        for candidate in sorted(video.parent.glob(video.stem + ".*")):
+            if candidate.suffix.lower() in SUB_EXTS and candidate not in exact_matches:
+                stem_matches.append(candidate)
+    except OSError:
+        pass
+    all_stem = exact_matches + stem_matches
+
+    if not target:
+        return all_stem[0] if all_stem else None
+
+    # 1. Video nomi bilan bir xil bo'lgan va aynan kerakli tildagi subtitr
+    for c in all_stem:
+        if _subtitle_file_lang(c) == target:
+            return c
+
+    # 2. Til tegisiz aniq video nomidagi subtitr (masalan `kino.srt`)
+    for c in exact_matches:
+        if _subtitle_file_lang(c) == "":
+            return c
+
+    # 3. Papkada bitta video bo'lsa, boshqa nomli lekin aynan kerakli tildagi SRT
+    #    (masalan `Гарри Поттер.mkv` yonida `Harry.Potter.2001.ruRU.srt`)
+    try:
+        entries = list(video.parent.iterdir())
+        video_count = sum(1 for p in entries if p.is_file() and p.suffix.lower() in MEDIA_EXTS)
+        if video_count <= 1:
+            for p in sorted(entries):
+                if p.is_file() and p.suffix.lower() in SUB_EXTS and _subtitle_file_lang(p) == target:
+                    return p
+    except OSError:
+        pass
+
     return None
 
 
@@ -653,12 +713,12 @@ def probe_audio_stream_count(video: Path) -> int:
     return len([line for line in (proc.stdout or "").splitlines() if line.strip()])
 
 
-def extract_embedded_subtitle(video: Path, tmp_dir: Path) -> Path | None:
+def extract_embedded_subtitle(video: Path, tmp_dir: Path, source_lang: str = "auto") -> Path | None:
     proc = run(
         [
             FFPROBE, "-v", "error",
             "-select_streams", "s",
-            "-show_entries", "stream=index,codec_name",
+            "-show_entries", "stream=index,codec_name:stream_tags=language",
             "-of", "json",
             str(video),
         ]
@@ -672,8 +732,31 @@ def extract_embedded_subtitle(video: Path, tmp_dir: Path) -> Path | None:
     streams = data.get("streams") or []
     if not streams:
         return None
+
+    target = normalize_lang_code(source_lang)
+    if target == "auto":
+        target = ""
+
+    chosen_sub_idx: int | None = None
+    if target:
+        untagged_idx: int | None = None
+        for idx, s in enumerate(streams):
+            raw_lang = str((s.get("tags") or {}).get("language") or "").strip().lower()
+            mapped = _SUB_LANG_ALIASES.get(raw_lang, normalize_lang_code(raw_lang) if raw_lang else "")
+            if mapped == target:
+                chosen_sub_idx = idx
+                break
+            if (not raw_lang or raw_lang == "und") and untagged_idx is None:
+                untagged_idx = idx
+        if chosen_sub_idx is None:
+            if untagged_idx is None:
+                return None
+            chosen_sub_idx = untagged_idx
+    else:
+        chosen_sub_idx = 0
+
     out = tmp_dir / "embedded.srt"
-    proc = run([FFMPEG, "-y", "-i", str(video), "-map", "0:s:0", str(out)])
+    proc = run([FFMPEG, "-y", "-i", str(video), "-map", f"0:s:{chosen_sub_idx}", str(out)])
     if proc.returncode == 0 and out.exists() and out.stat().st_size > 0:
         return out
     return None

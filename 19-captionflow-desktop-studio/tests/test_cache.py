@@ -127,6 +127,40 @@ class TestCacheModule(unittest.TestCase):
         self.assertFalse(d2.exists())
         self.assertTrue(d3.exists())
 
+    def test_load_transcription_rejects_mismatched_source_lang(self):
+        cdir = self.tmp / "lang_cdir"
+        cdir.mkdir()
+        segs = [Segment(0.0, 2.0, "Hello world", 0.99)]
+        m_cache.save_transcription(cdir, segs, [], "en", "sidecar_srt")
+
+        self.assertIsNone(m_cache.load_transcription(cdir, source_lang="ru"))
+        self.assertIsNotNone(m_cache.load_transcription(cdir, source_lang="en"))
+        self.assertIsNotNone(m_cache.load_transcription(cdir, source_lang="auto"))
+
+    def test_find_sidecar_subtitle_respects_source_lang(self):
+        from subtitr.media import find_sidecar_subtitle
+
+        folder = self.tmp / "movie_dir"
+        folder.mkdir()
+        video = folder / "Movie (2001).mkv"
+        video.write_bytes(b"vid")
+        eng = folder / "Movie (2001).eng.srt"
+        eng.write_text("1\n00:00:01,000 --> 00:00:02,000\nHello\n", encoding="utf-8")
+
+        # Faqat .eng.srt bo'lsa va ruscha so'ralsa -> eng.srt ni qaytarmasligi shart
+        self.assertIsNone(find_sidecar_subtitle(video, source_lang="ru"))
+        self.assertEqual(find_sidecar_subtitle(video, source_lang="en"), eng)
+
+        # Boshqa nomli .ruRU.srt bo'lsa (bitta video papkasida) -> o'shani topadi
+        ruru = folder / "Movie.2001.ruRU.srt"
+        ruru.write_text("1\n00:00:01,000 --> 00:00:02,000\nПривет\n", encoding="utf-8")
+        self.assertEqual(find_sidecar_subtitle(video, source_lang="ru"), ruru)
+
+        # Video nomi bilan bir xil .rus.srt qo'shilsa -> aynan o'sha ustun bo'ladi
+        rus = folder / "Movie (2001).rus.srt"
+        rus.write_text("1\n00:00:01,000 --> 00:00:02,000\nПривет\n", encoding="utf-8")
+        self.assertEqual(find_sidecar_subtitle(video, source_lang="ru"), rus)
+
 
 if __name__ == "__main__":
     unittest.main()

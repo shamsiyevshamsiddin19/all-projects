@@ -58,12 +58,12 @@ def transcribe_with_whisper_cli(audio_path: Path, tmp_dir: Path, language: str) 
 
 
 def get_transcription(video: Path, tmp_dir: Path, source_lang: str) -> tuple[list[Segment], list[Word], str, str]:
-    sidecar = find_sidecar_subtitle(video)
+    sidecar = find_sidecar_subtitle(video, source_lang)
     if sidecar:
         emit("progress", message=f"SRT topildi: {sidecar.name}", progress=0.12)
         segments = parse_vtt(sidecar) if sidecar.suffix.lower() == ".vtt" else parse_srt(sidecar)
         return segments, words_from_segments(segments), source_lang if source_lang != "auto" else "", "sidecar_srt"
-    embedded = extract_embedded_subtitle(video, tmp_dir)
+    embedded = extract_embedded_subtitle(video, tmp_dir, source_lang)
     if embedded:
         emit("progress", message="Ichki subtitr ajratildi", progress=0.16)
         segments = parse_srt(embedded)
