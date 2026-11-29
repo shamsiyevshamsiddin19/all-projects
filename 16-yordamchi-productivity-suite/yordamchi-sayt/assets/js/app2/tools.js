@@ -58,7 +58,7 @@
         '<button class="btn sec" id="gpa-reset">Boshlang‘ich baholar</button></div>' +
         '<div class="gpa-summary" aria-live="polite"><div><span>Umumiy GPA</span><strong id="gpa-total"></strong></div>' +
         '<div><span>I–IV semestr</span><strong id="gpa-current"></strong></div><div><span>Jami kredit</span><strong id="gpa-credits"></strong></div></div>' +
-        '<p class="muted gpa-note">V–VIII semestrlardagi qo‘yilmagan baholar 5 deb olindi. Istalgan bahoni o‘zgartirib, natijani darhol ko‘rishingiz mumkin. GPA = Σ(kredit × baho) ÷ jami kredit.</p>' +
+        '<p class="muted gpa-note">V–VIII semestr baholari dastlab 5. GPA = Σ(kredit × baho) ÷ jami kredit.</p>' +
         '<div class="gpa-semesters">' + semesters.map(function (courses, semester) {
           return '<section class="gpa-semester"><div class="gpa-semester-head"><h2>' + roman[semester] + ' semestr</h2><span id="gpa-sem-' + semester + '"></span></div>' +
             '<table class="gpa-table"><thead><tr><th scope="col">Fan</th><th scope="col">Kredit</th><th scope="col">Baho</th></tr></thead><tbody>' +
