@@ -1,6 +1,7 @@
 'use strict';
 
 const { spawn } = require('node:child_process');
+const { installDeb } = require('./src/deb-installer');
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, ipcMain, safeStorage, shell } = require('electron');
@@ -45,7 +46,14 @@ async function installNativeUpdate(filePath) {
       return;
     } catch (_) {}
   }
-  await shell.openPath(filePath);
+  if (process.platform === 'linux' && filePath.endsWith('.deb')) {
+    await installDeb(filePath);
+    app.relaunch();
+    app.exit(0);
+    return;
+  }
+  const error = await shell.openPath(filePath);
+  if (error) throw new Error(error);
 }
 
 async function createWindow() {
