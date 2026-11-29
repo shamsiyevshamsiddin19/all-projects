@@ -5,6 +5,7 @@ const http = require('node:http');
 const path = require('node:path');
 
 const { SyncEngine } = require('./sync-engine');
+const { nonCacheableReadActions, onlineOnlyWriteActions } = require('./api-actions');
 
 const MIME = {
   html: 'text/html; charset=utf-8',
@@ -23,14 +24,6 @@ const MIME = {
   ttf: 'font/ttf',
   mp4: 'video/mp4',
 };
-
-const ONLINE_ONLY_WRITES = new Set([
-  'kirish_kodi_ornatish',
-  'app_token_revoke',
-  'db_import',
-  'save_app_icon',
-  'lms_kalit_ornatish',
-]);
 
 class LocalProxyServer {
   constructor({ store, sync, ota, bundledDir, snapshotFile }) {
@@ -264,38 +257,41 @@ class LocalProxyServer {
   }
 
   async _dispatchHybrid(req, action, q, body) {
-    const isRead = req.method === 'GET' || SyncEngine.isReadAction(action);
+    const onlineOnly = onlineOnlyWriteActions.has(action);
+    const isKnownRead = SyncEngine.isReadAction(action);
+    const isRead = isKnownRead || (req.method === 'GET' && !onlineOnly);
 
     if (isRead) {
+      const canCache = isKnownRead && !nonCacheableReadActions.has(action);
+      const requestBody = req.method === 'POST' ? body : null;
       if (action === 'app_manifest' || this.store.authToken) {
         const up = await this.sync.forwardJson({
           method: req.method,
           query: q,
-          jsonBody: req.method === 'POST' ? body : null,
+          jsonBody: requestBody,
           includeAuth: action !== 'app_manifest',
           timeoutMs: 10000,
         });
-        if (up.statusCode === 401) return up;
         if (!up.networkError && up.statusCode >= 200 && up.statusCode < 300) {
-          if (action !== 'app_manifest' && action !== 'sync_meta') {
-            this.store.writeApiCache(action, q, up.body);
+          if (canCache && up.body.success !== false) {
+            this.store.writeApiCache(action, q, up.body, requestBody);
             this.sync.mirrorReadToStore(action, q, up.body);
           }
           return up;
         }
+        if (!up.networkError && up.statusCode < 500 && ![408, 429].includes(up.statusCode)) return up;
       }
-      const cached = this.store.readApiCache(action, q);
-      if (cached) return { statusCode: 200, body: cached };
+      if (canCache) {
+        const cached = this.store.readApiCache(action, q, requestBody);
+        if (cached) return { statusCode: 200, body: cached };
+      }
       return { statusCode: 200, body: this._dispatchOffline(action, q) };
     }
 
     const idem = String(req.headers['x-idempotency-key'] || '') || SyncEngine.generateId();
-    if (!ONLINE_ONLY_WRITES.has(action)) {
-      this.sync.applyLocalMutation(action, body);
-    }
-
-    if (this.store.authToken) {
-      if (this.store.queueLength > 0) await this.sync.flushQueue();
+    const canSend = this.store.authToken &&
+      (onlineOnly || this.store.queueLength === 0 || await this.sync.flushQueue());
+    if (canSend && this.store.authToken) {
       const up = await this.sync.forwardJson({
         method: 'POST',
         query: q,
@@ -304,29 +300,40 @@ class LocalProxyServer {
         timeoutMs: 15000,
       });
       if (up.statusCode === 401) return up;
-      if (!up.networkError && up.statusCode < 500 && up.statusCode !== 429) {
-        this.store.clearApiCache();
-        this.sync.refreshSyncMeta(false).catch(() => {});
+      const retryable = [408, 409, 425, 429].includes(up.statusCode);
+      if (!up.networkError && up.statusCode < 500 && (onlineOnly || !retryable)) {
+        if (up.statusCode >= 200 && up.statusCode < 300 && up.body?.success !== false) {
+          if (!onlineOnly) this.sync.applyLocalMutation(action, body);
+          this.store.clearApiCache();
+          this.sync.refreshSyncMeta(false).catch(() => {});
+        }
         return up;
       }
     }
 
-    if (ONLINE_ONLY_WRITES.has(action)) {
+    if (onlineOnly) {
       return { statusCode: 503, body: { success: false, error: 'Bu amal internet ulanishini talab qiladi.' } };
     }
 
     const cleanQ = { ...q };
     delete cleanQ.action;
     delete cleanQ._;
-    this.store.enqueueMutation({
-      id: SyncEngine.generateId(),
-      action,
-      query: cleanQ,
-      body,
-      idempotencyKey: idem,
-      createdAt: new Date().toISOString(),
-      tries: 0,
-    });
+    let saved = false;
+    try {
+      saved = this.store.enqueueMutation({
+        id: SyncEngine.generateId(),
+        action,
+        query: cleanQ,
+        body,
+        idempotencyKey: idem,
+        createdAt: new Date().toISOString(),
+        tries: 0,
+      });
+    } catch (_) {}
+    if (!saved) {
+      return { statusCode: 507, body: { success: false, error: 'Oflayn o‘zgarish saqlanmadi. Joyni tekshirib, qayta urining.' } };
+    }
+    this.sync.applyLocalMutation(action, body);
     this.sync.onStatusChanged();
     return { statusCode: 200, body: { success: true, offlineSaved: true } };
   }

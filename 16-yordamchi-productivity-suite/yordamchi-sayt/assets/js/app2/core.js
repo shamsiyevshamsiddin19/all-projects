@@ -118,6 +118,7 @@
          Bu yerda HAR CHAQIRUVGA yangi kalit beriladi; oflayn navbatdagi
          qayta yuborish esa element bilan saqlangan O'SHA kalitni qaytaradi. */
       var _isReadAction = (window.READ_ACTIONS || []).indexOf(action) >= 0;
+      var isOnlineOnly = (window.ONLINE_ONLY_WRITE_ACTIONS || []).indexOf(action) >= 0;
       var _idemKey = '';
       if (init.method === 'POST' && !_isReadAction) {
         _idemKey = App._uuid();
@@ -160,7 +161,7 @@
            SAQLANGAN javobni oladi. Ilgari server bu kalitni bilmasdi va
            bu yerda dublikat yozuv xavfi bor edi. */
         if (timedOut || (e && e.name === 'AbortError')) {
-          if (init.method === 'POST' && !_isReadAction &&
+          if (init.method === 'POST' && !_isReadAction && !isOnlineOnly &&
               App._enqueueOffline(action, payload, opts, _idemKey)) {
             App.toast('Server javob bermadi — keyin qayta yuboriladi');
             return { success: true, offlineSaved: true };
@@ -177,6 +178,9 @@
            natijada bosh sahifadagi kunlik statistika jimgina bo'sh
            ko'rinardi. Endi o'qish xatosi chaqiruvchiga yetib boradi. */
         var isRead = _isReadAction;
+        if (offline && isOnlineOnly) {
+          throw new Error('Bu amal internet ulanishini talab qiladi.');
+        }
         if (init.method === 'POST' && offline && !isRead) {
           /* Navbatga qo'yish MUVAFFAQIYATINI tekshiramiz. Ilgari natija
              e'tiborga olinmasdi: kvota to'lganda ham "saqlandi" deyilardi
@@ -235,7 +239,6 @@
     _QKEY: '__remote_storage_offline_q',
     _QKEY_OLD: 'app_offline_q',
     _QMAX: 200,        // navbat cheksiz o'smasin — localStorage kvotasi bor
-    _QMAX_TRIES: 5,    // doimiy xato beradigan element abadiy aylanmasin
 
     _uuid: function () {
       try {
@@ -260,7 +263,7 @@
       var raw = JSON.stringify(q);
       try {
         var B = window.RemoteStorageBridge;
-        if (B && B.localSet) B.localSet(App._QKEY, raw);
+        if (B && B.localSet) return B.localSet(App._QKEY, raw);
         else localStorage.setItem(App._QKEY, raw);
         return true;
       } catch (e) { return false; }
@@ -274,12 +277,13 @@
         var oldQ = JSON.parse(old || '[]');
         if (Array.isArray(oldQ) && oldQ.length) {
           var q = App._qRead();
-          oldQ.forEach(function (it) {
+          var knownIds = new Set(q.map(function (it) { return it.id; }));
+          var migrated = oldQ.filter(function (it) { return it && (!it.id || !knownIds.has(it.id)); });
+          migrated.forEach(function (it) {
             if (!it.id) it.id = App._uuid();
             if (typeof it.tries !== 'number') it.tries = 0;
-            q.push(it);
           });
-          App._qWrite(q.slice(-App._QMAX));
+          if (!App._qWrite(migrated.concat(q))) return;
         }
         localStorage.removeItem(App._QKEY_OLD);
       } catch (e) {}
@@ -288,8 +292,8 @@
     _enqueueOffline: function(action, payload, opts, idemKey) {
       var q = App._qRead();
       if (q.length >= App._QMAX) {
-        q.splice(0, q.length - App._QMAX + 1);
-        App.toast('⚠️ Oflayn navbat to\'ldi — eng eski o\'zgarishlar tashlandi');
+        App.toast('Oflayn navbat to\'ldi. Avval saqlangan o\'zgarishlarni sinxronlang.');
+        return false;
       }
       q.push({
         /* `id` — idempotency kaliti. Qayta yuborishda O'ZGARMAYDI, shuning
@@ -302,52 +306,72 @@
       return App._qWrite(q);
     },
 
-    syncOffline: function() {
-      if (App._syncing) return Promise.resolve();   // poyga: startup + 'online' bir vaqtda
+    _qSettle: function (id, retryCount) {
+      var current = App._qRead();
+      var index = current.findIndex(function (entry) { return entry.id === id; });
+      if (index < 0) return true;
+      if (retryCount === undefined) current.splice(index, 1);
+      else current[index].tries = retryCount;
+      return App._qWrite(current);
+    },
+
+    syncOffline: function () {
+      if (App._syncing) return App._syncing;
       App._qMigrate();
-      var q = App._qRead();
-      if (!q.length) return Promise.resolve();
-      App._syncing = true;
-
-      var keep = [], sent = 0, failed = 0;
-      var p = Promise.resolve();
-
-      q.forEach(function(item) {
-        p = p.then(function() {
-          var url = App.api + '?action=' + encodeURIComponent(item.action) +
-                    (item.opts && item.opts.query ? '&' + item.opts.query : '');
-          var h = { 'X-Idempotency-Key': item.id || '' };
-          if (item.payload) h['Content-Type'] = 'application/json';
-          return fetch(url, {
-            method: 'POST', cache: 'no-store',
-            body: item.payload ? JSON.stringify(item.payload) : undefined,
-            headers: h
-          }).then(function(r) {
-            if (r.ok) { sent++; return; }
-            /* 4xx — validatsiya/ruxsat xatosi. Qayta urinish HECH QACHON
-               yordam bermaydi (masalan admin qorovuli 403 beradi), shuning
-               uchun navbatdan olib tashlaymiz. 408/429 esa vaqtinchalik. */
-            if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) {
-              failed++; return;
+      App._syncing = Promise.resolve().then(async function () {
+        var sent = 0, failed = 0;
+        try {
+          while (true) {
+            var item = App._qRead()[0];
+            if (!item) break;
+            var isRead = (window.READ_ACTIONS || []).indexOf(item.action) >= 0;
+            var isOnlineOnly = (window.ONLINE_ONLY_WRITE_ACTIONS || []).indexOf(item.action) >= 0;
+            if (isRead || isOnlineOnly) {
+              if (!App._qSettle(item.id)) break;
+              if (isOnlineOnly) failed++;
+              continue;
             }
-            throw new Error('HTTP ' + r.status);
-          }).catch(function() {
-            item.tries = (item.tries || 0) + 1;
-            if (item.tries >= App._QMAX_TRIES) { failed++; return; }
-            keep.push(item);
-          });
-        });
-      });
-
-      return p.then(function() {
-        App._qWrite(keep);
-        App._syncing = false;
-        if (sent) {
-          App.toast(sent + ' ta oflayn o\'zgarish serverga yuborildi');
-          App._invalidateData('');   // yozuvlar o'tdi — o'qish keshi eskirdi
+            var status = 0;
+            var accepted = false;
+            try {
+              var url = App.api + '?action=' + encodeURIComponent(item.action) +
+                        (item.opts && item.opts.query ? '&' + item.opts.query : '');
+              var headers = { 'X-Idempotency-Key': item.id || '' };
+              if (item.payload) headers['Content-Type'] = 'application/json';
+              var request = {
+                method: 'POST', cache: 'no-store',
+                body: item.payload ? JSON.stringify(item.payload) : undefined,
+                headers: headers
+              };
+              if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
+                request.signal = AbortSignal.timeout(20000);
+              }
+              var response = await fetch(url, request);
+              var body = await response.json().catch(function () { return {}; });
+              status = response.status;
+              accepted = response.ok && (!body || body.success !== false);
+            } catch (_) {}
+            var temporary = status === 0 || status >= 500 ||
+                            [401, 408, 409, 425, 429].indexOf(status) >= 0;
+            if (temporary) {
+              App._qSettle(item.id, (item.tries || 0) + 1);
+              break;
+            }
+            // Tarmoqdan javob kelguncha qo'shilgan yozuvlarni joyida qoldiramiz.
+            if (!App._qSettle(item.id)) break;
+            if (accepted) sent++;
+            else failed++;
+          }
+        } finally {
+          App._syncing = null;
+          if (sent) {
+            App.toast(sent + ' ta oflayn o\'zgarish serverga yuborildi');
+            App._invalidateData('');
+          }
+          if (failed) App.toast(failed + ' ta o\'zgarish yuborilmadi.');
         }
-        if (failed) App.toast('⚠️ ' + failed + ' ta o\'zgarish yuborilmadi (xato yoki urinishlar tugadi)');
-      }).catch(function() { App._syncing = false; });
+      });
+      return App._syncing;
     },
 
     /* ---- RASMNI YUKLASHDAN OLDIN SIQISH ----

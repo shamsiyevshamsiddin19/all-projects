@@ -1,0 +1,132 @@
+"""Yangi va mavjud PostgreSQL sxemalarini real API orqali tekshiradi."""
+
+import os
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.schema import CreateSchema, DropSchema
+
+from app import access_code, db
+from app.config import settings
+from app.main import app
+
+
+@pytest.fixture
+def postgres_schema(monkeypatch):
+    database_url = os.getenv("YORDAMCHI_TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("PostgreSQL integratsiyasi uchun YORDAMCHI_TEST_DATABASE_URL kerak")
+
+    schema = f"test_yordamchi_{uuid4().hex}"
+    admin_engine = create_engine(database_url)
+    engine = create_engine(database_url, connect_args={"options": f"-c search_path={schema}"})
+    try:
+        with admin_engine.begin() as conn:
+            conn.execute(CreateSchema(schema))
+        monkeypatch.setattr(db, "get_engine", lambda: engine)
+        yield
+    finally:
+        engine.dispose()
+        with admin_engine.begin() as conn:
+            conn.execute(DropSchema(schema, cascade=True, if_exists=True))
+        admin_engine.dispose()
+
+
+def login(client, monkeypatch):
+    email = "postgres-test@example.com"
+    monkeypatch.setattr(settings, "OWNER_EMAIL", email)
+    monkeypatch.setattr(settings, "ALLOWED_EMAILS", [email])
+    code = "PG12TESTCODE"
+    access_code.set_code(code)
+    response = client.post("/api", json={"amal": "kod_bilan_kirish", "kod": code})
+    assert response.status_code == 200
+    assert response.json()["holat"] is True
+    return email
+
+
+def test_fresh_schema_supports_dictionary_and_sport_api(postgres_schema, monkeypatch):
+    with TestClient(app, base_url="https://testserver") as client:
+        ready = client.get("/healthz")
+        assert ready.status_code == 200
+        assert ready.json() == {"ok": True}
+        login(client, monkeypatch)
+
+        dictionary = client.get("/api?action=get_dict_data&lang=russian")
+        assert dictionary.status_code == 200
+        assert dictionary.json()["items"] == []
+        response = client.post(
+            "/api?action=save_dict_cat",
+            json={
+                "lang": "russian",
+                "category": "Sinov",
+                "words": [{
+                    "ru": "слово", "uz": "so‘z", "note": "Izoh", "example": "Misol",
+                    "pair_with": "пара", "meaning_group": "Guruh", "part_of_speech": "Ot",
+                    "pronunciation": "slovo", "forms": "слова", "formation": "Tuzilishi",
+                    "synonyms": "речь", "antonyms": "молчание",
+                    "collocations": "новое слово", "mnemonic": "Eslatma",
+                }],
+            },
+        )
+        assert response.status_code == 200
+        assert response.json()["count"] == 1
+        word = client.get("/api?action=get_dict_data&lang=russian").json()["items"][0]
+        assert word["note"] == "Izoh"
+        assert word["mnemonic"] == "Eslatma"
+
+        sport = client.get("/api?action=sport_get_all")
+        assert sport.status_code == 200
+        assert sport.json()["data"]["turnik"] == []
+        response = client.post(
+            "/api?action=sport_save_exercise",
+            data={"category": "turnik", "name": "Tortilish", "start_time": "07:15", "end_time": "07:30"},
+        )
+        assert response.status_code == 200
+        exercise = client.get("/api?action=sport_get_all").json()["data"]["turnik"][0]
+        assert (exercise["name"], exercise["start_time"], exercise["end_time"]) == (
+            "Tortilish", "07:15", "07:30",
+        )
+
+
+def test_existing_rows_survive_repeated_schema_upgrade(postgres_schema):
+    db.init_schema()
+    db.execute("ALTER TABLE dictionary_words DROP COLUMN mnemonic")
+    db.execute("ALTER TABLE sport_exercises DROP COLUMN end_time")
+    db.execute(
+        "INSERT INTO dictionary_words (category, word_ru, word_uz, note) "
+        "VALUES ('Eski', 'слово', 'so‘z', 'Saqlangan izoh')"
+    )
+    db.execute(
+        "INSERT INTO sport_exercises (owner_type, owner_key, category, name, start_time) "
+        "VALUES ('user', 'postgres-test@example.com', 'turnik', 'Saqlangan mashq', '07:00')"
+    )
+
+    db.init_schema()
+    db.init_schema()
+
+    assert db.fetch_one("SELECT word_ru, note, mnemonic FROM dictionary_words") == {
+        "word_ru": "слово", "note": "Saqlangan izoh", "mnemonic": "",
+    }
+    assert db.fetch_one("SELECT name, start_time, end_time FROM sport_exercises") == {
+        "name": "Saqlangan mashq", "start_time": "07:00", "end_time": "",
+    }
+
+
+def test_startup_fails_when_schema_is_missing(monkeypatch):
+    monkeypatch.setattr(db, "_resolve_schema_path", lambda: None)
+    with pytest.raises(FileNotFoundError, match="schema.sql"):
+        with TestClient(app):
+            pytest.fail("API sxemasiz ishga tushdi")
+
+
+def test_health_reports_unreachable_database(monkeypatch):
+    def unavailable(_query):
+        raise OperationalError("SELECT 1", None, Exception("sinov bazasi ulangan emas"))
+
+    monkeypatch.setattr(db, "fetch_value", unavailable)
+    response = TestClient(app).get("/healthz")
+    assert response.status_code == 503
+    assert response.json() == {"ok": False}

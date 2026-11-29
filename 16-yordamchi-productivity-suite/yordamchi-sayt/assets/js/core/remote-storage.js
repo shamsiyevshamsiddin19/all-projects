@@ -496,14 +496,15 @@
     }
 
     function localOnlySet(name, value) {
-        if (!canPatchStorage) return;
+        if (!canPatchStorage) return false;
         try {
             if (value === null || value === undefined) {
                 nativeRemoveItem.call(window.localStorage, localOnlyPrefix + name);
             } else {
                 nativeSetItem.call(window.localStorage, localOnlyPrefix + name, String(value));
             }
-        } catch (error) {}
+            return true;
+        } catch (error) { return false; }
     }
 
     /* Har bir foydalanuvchi uchun snapshot alohida saqlanadi. */
