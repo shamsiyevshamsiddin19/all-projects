@@ -17,8 +17,7 @@ import 'sync_engine.dart';
 /// sinxronlaydi va fonda Web Bundle + Snapshot + APK yangilanishlarini o'zi oladi.
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  // Edge-to-edge — WebView butun ekranni egallaydi.
-  // Status bar va nav bar shaffof bo'ladi; padding JS orqali yuboriladi.
+  // Tizim panellari shaffof, WebView chegaralarini esa SafeArea belgilaydi.
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -130,22 +129,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     );
   }
 
-  String _bridgeJs(String initialStatusJson, {double safeTop = 0, double safeBottom = 0}) =>
-      '''
+  String _bridgeJs(String initialStatusJson) => '''
 (function () {
   window.__yordamchiShellStatus = $initialStatusJson;
 
-  // Android WebView-da env(safe-area-inset-*) ishlamaydi — Flutter tomon yuboradi.
-  (function applySafeArea() {
-    var top    = ${safeTop.toStringAsFixed(1)};
-    var bottom = ${safeBottom.toStringAsFixed(1)};
-    var root = document.documentElement;
-    root.style.setProperty('--safe-t', top + 'px');
-    root.style.setProperty('--safe-b', bottom + 'px');
-    // Brauzer env() variantlari ustiga yozamiz
-    root.style.setProperty('--sat', top + 'px');
-    root.style.setProperty('--sab', bottom + 'px');
-  })();
+  // Flutter SafeArea tizim paneli uchun joyni WebView tashqarisida ajratadi.
+  document.documentElement.style.setProperty('--safe-b', '0px');
 
   function postAction(cmd) {
     try {
@@ -259,15 +248,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             },
             onPageFinished: (_) async {
               await ota.markBootHealthy();
-              // safe-area insets ni olish (mounted bo'lsa)
-              double safeTop = 0;
-              double safeBottom = 0;
-              if (mounted) {
-                final padding = MediaQuery.of(context).padding;
-                safeTop = padding.top;
-                safeBottom = padding.bottom;
-              }
-              await _runJs(_bridgeJs(jsonEncode(ota.statusPayload()), safeTop: safeTop, safeBottom: safeBottom));
+              await _runJs(_bridgeJs(jsonEncode(ota.statusPayload())));
             },
             onWebResourceError: (e) async {
               if (e.isForMainFrame == true) {
@@ -389,40 +370,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         backgroundColor: const Color(0xFF0F1216),
         // resizeToAvoidBottomInset: klaviatura ochilganda WebView o'lchamini kamaytiradi
         resizeToAvoidBottomInset: true,
-        body: _WebViewWithInsets(controller: c),
+        body: SafeArea(child: WebViewWidget(controller: c)),
       ),
     );
-  }
-}
-
-/// WebView-ni edge-to-edge ko'rsatadi va tizim insets (status bar, nav bar)
-/// ni CSS env() o'zgaruvchilari sifatida saytga JS orqali yuboradi.
-class _WebViewWithInsets extends StatelessWidget {
-  const _WebViewWithInsets({required this.controller});
-  final WebViewController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final mq = MediaQuery.of(context);
-    final top = mq.padding.top;
-    final bottom = mq.padding.bottom;
-
-    // Sahifa yangilanganida ham insets-ni yuboramiz (masalan, orientation o'zgarganda).
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      controller.runJavaScript('''
-(function() {
-  var top = $top, bottom = $bottom;
-  var r = document.documentElement;
-  // CSS faylida ishlatilayotgan nom: --safe-b va --safe-t
-  r.style.setProperty('--safe-b', bottom + 'px');
-  r.style.setProperty('--safe-t', top + 'px');
-  if (window.App && App.onSafeAreaChanged) {
-    App.onSafeAreaChanged({ top: top, bottom: bottom });
-  }
-})();
-''').catchError((_) {});
-    });
-
-    return WebViewWidget(controller: controller);
   }
 }
