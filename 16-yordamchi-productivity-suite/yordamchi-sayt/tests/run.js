@@ -1531,7 +1531,7 @@ async function offlineQueueTests() {
 
     // Barcha guruhlarga ruxsati bor foydalanuvchi HAMMA ekranni ocha olsin.
     const HAMMA_GURUH = ['home', 'languages', 'fanlar', 'stats', 'kun', 'sport',
-      'coding', 'goals', 'tarix', 'boost', 'arxiv', 'qoidalar', 'profile', 'settings'];
+      'coding', 'tools', 'goals', 'tarix', 'boost', 'arxiv', 'qoidalar', 'profile', 'settings'];
     const P = loadAuthPerms();
     P.A.user = { role: 'user', ruxsatlar: HAMMA_GURUH };
     const yopiq = [...views].filter((v) => !P.A.isAllowed(v)).sort();
