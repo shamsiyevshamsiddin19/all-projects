@@ -94,7 +94,7 @@ def iter_web_files(site_root: Path) -> Iterable[tuple[Path, str]]:
             if not p.is_file() or p.is_symlink() or p.name in EXCLUDED_EXACT_NAMES:
                 continue
             rel = p.relative_to(site_root).as_posix()
-            if rel.startswith("assets/img/sport/") or any(part.startswith(".") for part in Path(rel).parts):
+            if (rel.startswith("assets/img/sport/") and p.suffix.lower() != ".webp") or any(part.startswith(".") for part in Path(rel).parts):
                 continue
             yield p, rel
 

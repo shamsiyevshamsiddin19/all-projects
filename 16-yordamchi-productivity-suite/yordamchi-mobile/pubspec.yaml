@@ -62,6 +62,8 @@ flutter:
     - assets/www/assets/icons/tech/
     - assets/www/assets/img/coding/
     - assets/www/assets/img/nav/
+    - assets/www/assets/img/sport/
+    - assets/www/assets/img/sport/ex/
     - assets/www/assets/img/skills/
     - assets/www/assets/img/vocab/
     - assets/www/assets/js/app2/
