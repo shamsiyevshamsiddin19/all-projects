@@ -182,7 +182,9 @@ function qEnv(responses) {
       sentKeys.push((init.headers || {})['X-Idempotency-Key']);
       const st = responses[call++];
       if (st === 'net') return Promise.reject(new Error('net'));
-      return Promise.resolve({ ok: st >= 200 && st < 300, status: st });
+      return Promise.resolve(st).then((status) => ({
+        ok: status >= 200 && status < 300, status, json: async () => ({})
+      }));
     },
     App: {
       api: '/api',
@@ -1308,6 +1310,7 @@ async function offlineQueueTests() {
     const e = qEnv([]);
     for (let i = 0; i < 205; i++) e.api._enqueueOffline('a' + i, {}, {});
     eq('navbat 200 ta bilan cheklandi', e.api._qRead().length, 200);
+    eq('navbat to‘lsa avvalgi yozuv saqlanadi', e.api._qRead()[0].action, 'a0');
     check('to\'lganda ogohlantiradi', e.toasts.some((m) => m.indexOf('to\'ldi') >= 0));
   }
 
@@ -1316,6 +1319,8 @@ async function offlineQueueTests() {
     const e = qEnv([]);
     e.localStorage.setItem = () => { throw new Error('QuotaExceeded'); };
     eq('kvota to\'lganda false', e.api._enqueueOffline('x', {}, {}), false);
+    e.window.RemoteStorageBridge = { localSet: () => false };
+    eq('storage bridge disk xatosi ham false', e.api._enqueueOffline('x', {}, {}), false);
   }
 
   // --- Eski kalitdan ko'chirish ---
@@ -1348,12 +1353,12 @@ async function offlineQueueTests() {
     eq('urinish sanaldi', q[0].tries, 1);
   }
 
-  // --- Urinishlar tugasa tashlanadi ---
+  // --- Server ishlamay qolsa, navbatdagi yozuvlar saqlanadi ---
   {
     const e = qEnv([500, 500, 500, 500, 500]);
     e.api._enqueueOffline('x', {}, {});
     for (let i = 0; i < 5; i++) await e.api.syncOffline();
-    eq('5 urinishdan keyin tashlandi', e.api._qRead().length, 0);
+    eq('5 vaqtinchalik xatodan keyin ham navbatda qoladi', e.api._qRead().length, 1);
   }
 
   // --- Idempotency kaliti qayta urinishda O'ZGARMAYDI ---
@@ -1389,6 +1394,34 @@ async function offlineQueueTests() {
     e.api._enqueueOffline('x', {}, {});
     await Promise.all([e.api.syncOffline(), e.api.syncOffline()]);
     eq('faqat bitta so\'rov ketdi', e.sentKeys.length, 1);
+  }
+
+  // --- Server javobini kutishda qo‘shilgan yozuv yo‘qolmaydi ---
+  {
+    let finishFirst;
+    const firstResponse = new Promise((resolve) => { finishFirst = resolve; });
+    const e = qEnv([firstResponse, 200]);
+    e.api._enqueueOffline('first', {}, {}, 'first-id');
+    const flush = e.api.syncOffline();
+    await Promise.resolve();
+    eq('birinchi javob hali kelmadi', e.sentKeys, ['first-id']);
+    e.api._enqueueOffline('second', {}, {}, 'second-id');
+    finishFirst(200);
+    await flush;
+    eq('ikkala yozuv navbat tartibida yuborildi', e.sentKeys, ['first-id', 'second-id']);
+    eq('ikkala javobdan keyin navbat bo‘sh', e.api._qRead().length, 0);
+  }
+
+  // --- Bekor qilingan sessiya va band so‘rov navbatni buzmaydi ---
+  {
+    const e = qEnv([401, 409, 200, 200]);
+    e.api._enqueueOffline('x', {}, {}, 'first-id');
+    e.api._enqueueOffline('x', {}, {}, 'second-id');
+    await e.api.syncOffline();
+    await e.api.syncOffline();
+    eq('401 va 409 da birinchi yozuv saqlandi', e.api._qRead().map((it) => it.id), ['first-id', 'second-id']);
+    await e.api.syncOffline();
+    eq('qayta yuborishda tartib va kalit o‘zgarmadi', e.sentKeys, ['first-id', 'first-id', 'first-id', 'second-id']);
   }
 }
 
@@ -3134,9 +3167,13 @@ async function ttsTests() {
     coreSrc.indexOf('App.onShellStatus = function') >= 0 &&
     coreSrc.indexOf('App.showOtaBanner = function') >= 0);
 
-  const raSrc = fs.readFileSync(path.join(ROOT, 'assets/js/core/read-actions.js'), 'utf8');
+  const { NON_CACHEABLE_READ_ACTIONS, ONLINE_ONLY_WRITE_ACTIONS } =
+    require('../assets/js/core/read-actions');
   check('read-actions: app_manifest va sync_meta SW keshiga tushmaydi',
-    raSrc.indexOf("'app_manifest'") < 0 && raSrc.indexOf("'sync_meta'") < 0);
+    ['app_manifest', 'sync_meta'].every((action) => NON_CACHEABLE_READ_ACTIONS.includes(action)));
+  check('read-actions: LMS maxfiy ma’lumotlari oflayn navbatga tushmaydi',
+    ['lms_connect', 'lms_sync', 'kirish_kodi_ornatish'].every((action) =>
+      ONLINE_ONLY_WRITE_ACTIONS.includes(action)));
 
   const settSrc = fs.readFileSync(path.join(ROOT, 'assets/js/app2/settings.js'), 'utf8');
   const otaSlice = settSrc.slice(settSrc.indexOf('function renderSyncSub()'), settSrc.indexOf('App.actions.sessiyaKun'));

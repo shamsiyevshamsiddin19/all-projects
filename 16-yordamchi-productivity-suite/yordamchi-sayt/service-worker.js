@@ -1,5 +1,5 @@
 /* Yordamchi service worker — OFFLINE REJIM. */
-const VERSION = '20261129-090000';
+const VERSION = '20261129-104500';
 const SHELL_CACHE = 'yordamchi-shell-' + VERSION;
 const DATA_CACHE = 'yordamchi-data-' + VERSION;
 
@@ -35,6 +35,7 @@ async function shellUrls() {
 importScripts('./assets/js/core/read-actions.js?v=' + VERSION);
 const READ_ACTIONS = new Set(self.READ_ACTIONS || []);
 const CACHEABLE_POST = new Set(self.CACHEABLE_POST_ACTIONS || []);
+const NON_CACHEABLE_READ = new Set(self.NON_CACHEABLE_READ_ACTIONS || []);
 
 /* Bitta fayl yiqilsa butun jarayon to'xtamasin — har birini alohida qo'shamiz.
    Hammasini bir vaqtda so'rash ba'zan tasodifiy yiqilishga olib keladi
@@ -145,6 +146,7 @@ function dataCacheKey(url) {
   u.searchParams.delete('t');
   u.searchParams.delete('_');
   u.searchParams.delete('cb');
+  u.searchParams.sort();
   return u.toString();
 }
 
@@ -239,7 +241,7 @@ self.addEventListener('fetch', (e) => {
 
   // --- API ---
   if (isApi(url)) {
-    if (!READ_ACTIONS.has(action)) return;       // yozuv yoki noma'lum — tegmaymiz
+    if (!READ_ACTIONS.has(action) || NON_CACHEABLE_READ.has(action)) return;
     const key = dataCacheKey(req.url);
 
     if (NO_SWR.has(action)) {

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import gzip
 import hashlib
 import json
 import sys
@@ -49,20 +48,24 @@ def _make_sample_site(base: Path) -> tuple[Path, Path]:
 
 def test_build_ota_bundles_and_exclusions(tmp_path):
     site, dl = _make_sample_site(tmp_path)
+    (site / "assets" / "img" / "sport").mkdir(parents=True)
+    (site / "assets" / "img" / "sport" / "personal.jpg").write_bytes(b"private upload")
+    (site / "assets" / "js" / "linked.js").symlink_to(site / "backend_py" / "app" / "secret.py")
     (dl / "yordamchi.apk").write_bytes(b"apk-binary-payload")
     (dl / "yordamchi_2.1.0_amd64.deb").write_bytes(b"deb-binary-payload")
 
     manifest = build_ota.generate_ota_release(
         site_root=site,
         out_dir=dl,
-        with_db=False,
         shell_overrides={"android": "2.1.0"},
     )
 
     assert manifest["schema"] == 1
     assert manifest["web_version"] == "20261129-090000"
     assert manifest["web_bundle_url"] == "/assets/downloads/web-bundle-20261129-090000.zip"
-    assert manifest["snapshot_url"].startswith("/assets/downloads/snapshot-20261129-090000-")
+    assert manifest["snapshot_url"] == ""
+    assert manifest["snapshot_sha256"] == ""
+    assert not list(dl.glob("snapshot-*.json.gz"))
 
     web_zip = dl / "web-bundle-20261129-090000.zip"
     assert web_zip.is_file()
@@ -79,13 +82,9 @@ def test_build_ota_bundles_and_exclusions(tmp_path):
     assert "tests/run.js" not in names
     assert "README.md" not in names
     assert "assets/data/snapshot.json" not in names
+    assert "assets/img/sport/personal.jpg" not in names
+    assert "assets/js/linked.js" not in names
     assert not any(n.startswith("assets/downloads/") for n in names)
-
-    gz_name = manifest["snapshot_url"].split("/")[-1]
-    gz_path = dl / gz_name
-    assert hashlib.sha256(gz_path.read_bytes()).hexdigest() == manifest["snapshot_sha256"]
-    decompressed = json.loads(gzip.decompress(gz_path.read_bytes()).decode("utf-8"))
-    assert decompressed["dict"]["russian"]["items"][0]["word_ru"] == "дом"
 
     assert manifest["shell"]["android"]["version"] == "2.1.0"
     assert manifest["shell"]["linux_deb"]["version"] == "2.1.0"

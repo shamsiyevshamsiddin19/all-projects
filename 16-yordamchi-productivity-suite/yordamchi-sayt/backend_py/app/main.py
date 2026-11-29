@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import json
 import logging
+from contextlib import asynccontextmanager
 from logging.handlers import RotatingFileHandler
 
 from fastapi import FastAPI, Request
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
 from .config import settings
-from .errors import ApiError, register_exception_handlers
+from .errors import ApiError, json_response, register_exception_handlers
 from .handlers import activity, app_sync, auth, boost, dictionary, goals, language_topics, lms, misc, quiz, reja, sport, storage, tts
 from . import app_tokens, db, idempotency, security
 from .owner import owner_context
@@ -47,7 +50,20 @@ _security_logger.addHandler(
     )
 )
 
-app = FastAPI(title="Yordamchi API", docs_url=None, redoc_url=None, openapi_url=None)
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Baza tayyor bo'lgachgina API so'rovlarni qabul qiladi."""
+    await run_in_threadpool(db.init_schema)
+    yield
+
+
+app = FastAPI(
+    title="Yordamchi API",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+    lifespan=lifespan,
+)
 
 # Sessiya (imzolangan cookie — server tomonda saqlash shart emas).
 app.add_middleware(
@@ -80,14 +96,6 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     return response
-
-
-@app.on_event("startup")
-def _startup() -> None:
-    try:
-        db.init_schema()
-    except Exception:  # noqa: BLE001
-        logger.exception("Schema init xatosi (baza ulanmagan bo'lishi mumkin)")
 
 
 # Kirmasdan turib ham chaqirilishi mumkin bo'lgan yagona action'lar.
@@ -318,8 +326,13 @@ async def api_entry(request: Request):
 
 
 @app.get("/healthz")
-async def healthz():
-    return {"ok": True}
+def healthz():
+    try:
+        db.fetch_value("SELECT 1")
+    except SQLAlchemyError:
+        logger.warning("Tayyorlik tekshiruvida bazaga ulanib bo'lmadi", exc_info=True)
+        return json_response({"ok": False}, 503)
+    return json_response({"ok": True})
 
 
 # --- LOKAL: `/boost/*` ni Boostday bot xizmatiga yo'naltiruvchi teskari proxy ---
