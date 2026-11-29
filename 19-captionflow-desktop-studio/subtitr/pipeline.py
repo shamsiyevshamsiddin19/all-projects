@@ -44,6 +44,7 @@ def _prepare_data(
     subtitle_offset: float = 0.0,
     voice: str | None = None,
     ducking: float = 0.18,
+    no_sidecar: bool = False,
 ) -> dict[str, Any]:
     """Transkripsiya + (kerak bo'lsa) tarjima + lug'at. Renderlashga kerak
     bo'lgan hamma narsani lug'at (dict) qilib qaytaradi. `process()` (bir-martalik
@@ -79,12 +80,14 @@ def _prepare_data(
         else:
             # Checkpoint: oldingi ishdan transkripsiyani qayta ishlatamiz (Whisper
             # sekin/qimmat — takrorlamaslik uchun).
-            cached_tr = load_transcription(cdir)
+            cached_tr = load_transcription(cdir, source_lang=source_lang, no_sidecar=no_sidecar)
             if cached_tr is not None:
                 original, words, detected_lang, transcriber = cached_tr
                 emit("progress", message="Matn keshdan olindi", progress=0.35)
             else:
-                original, words, detected_lang, transcriber = get_transcription(video, job_tmp, source_lang)
+                original, words, detected_lang, transcriber = get_transcription(
+                    video, job_tmp, source_lang, no_sidecar=no_sidecar,
+                )
                 if not original:
                     raise RuntimeError("Nutq/subtitr topilmadi")
                 save_transcription(cdir, original, words, detected_lang, transcriber)
@@ -794,12 +797,12 @@ def _session_path_for(job: dict[str, Any]) -> Path:
 def prepare_session(video_value: str, mode: str, source_lang: str, target_lang: str,
                     quality: str | None = None, subtitle_path: str | None = None,
                     subtitle_offset: float = 0.0, voice: str | None = None,
-                    ducking: float = 0.18) -> dict[str, Any]:
+                    ducking: float = 0.18, no_sidecar: bool = False) -> dict[str, Any]:
     """Renderlashdan OLDIN transkripsiya+tarjimani tayyorlab, seans faylига saqlaydi.
     Foydalanuvchi tarjimalarni ko'rib/tahrirlab, keyin `render` bilan yakunlaydi."""
     job = _prepare_data(video_value, mode, source_lang, target_lang, quality=quality,
                         subtitle_path=subtitle_path, subtitle_offset=subtitle_offset,
-                        voice=voice, ducking=ducking)
+                        voice=voice, ducking=ducking, no_sidecar=no_sidecar)
     job["sessionVersion"] = SESSION_VERSION
     session_path = _session_path_for(job)
     session_path.write_text(json.dumps(job, ensure_ascii=False), encoding="utf-8")
@@ -891,10 +894,11 @@ def process(
     voice: str | None = None,
     ducking: float = 0.18,
     container: str = "auto",
+    no_sidecar: bool = False,
 ) -> dict[str, Any]:
     job = _prepare_data(video_value, mode, source_lang, target_lang, quality=quality,
                         subtitle_path=subtitle_path, subtitle_offset=subtitle_offset,
-                        voice=voice, ducking=ducking)
+                        voice=voice, ducking=ducking, no_sidecar=no_sidecar)
     if container and container != "auto":
         job["container"] = container
     return _render_outputs(
