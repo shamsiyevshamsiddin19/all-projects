@@ -74,25 +74,27 @@ class Settings:
     # unutish natijasi emas.
     REQUIRE_AUTH: bool = _bool("REQUIRE_AUTH", True)
 
-    # --- Google orqali kirish (yagona egaga qulflangan sayt) ---------------
-    # AUTH_MODE=google  -> parol bilan kirish va ro'yxatdan o'tish YOPILADI,
-    #                      faqat Google ID token bilan kiriladi.
-    # AUTH_MODE=password-> eski holat (email + parol).
-    # Standart `google` — `password` EMAS. Sabab REQUIRE_AUTH bilan bir xil:
-    # `.env` yo'qolsa parol bilan kirish va ro'yxatdan o'tish qaytib ochilardi.
-    AUTH_MODE: str = (os.getenv("AUTH_MODE", "google").strip().lower() or "google")
+    # --- Yagona ega kirishi (12 belgilik maxfiy kod) ------------------------
+    # Google OAuth va ko'p foydalanuvchilik olib tashlangan: sayt, kompyuter
+    # va mobil ilovalar faqat egasining 12 belgilik maxfiy kodi bilan ochiladi.
+    # Standart `code` — fail-closed.
+    AUTH_MODE: str = (os.getenv("AUTH_MODE", "code").strip().lower() or "code")
 
-    # Google Cloud Console'dagi OAuth 2.0 "Web application" client ID.
-    # Kelgan ID token'ning `aud` maydoni AYNAN shunga teng bo'lishi shart —
-    # aks holda boshqa saytga berilgan token bilan ham kirib bo'lardi.
+    # Eski muhit mosligi uchun saqlanadi, auth oqimida ishlatilmaydi.
     GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "").strip()
 
-    # Kirishga ruxsat etilgan emaillar (vergul bilan). BO'SH BO'LSA HECH KIM
-    # kira olmaydi — bu ataylab shunday: ro'yxat noto'g'ri sozlansa, sayt
-    # ochilib qolgandan ko'ra yopilib qolgani xavfsizroq.
+    # Egasining email / kanonik bazaviy kaliti (vergul bilan).
+    # BO'SH BO'LSA admin tekshiruvi False qaytaradi (fail-closed).
     ALLOWED_EMAILS: list[str] = [
         e.strip().lower() for e in os.getenv("ALLOWED_EMAILS", "").split(",") if e.strip()
     ]
+    OWNER_EMAIL: str = os.getenv("OWNER_EMAIL", "").strip().lower()
+
+    @property
+    def owner_email(self) -> str:
+        if self.OWNER_EMAIL:
+            return self.OWNER_EMAIL
+        return self.ALLOWED_EMAILS[0] if self.ALLOWED_EMAILS else ""
 
     # Debug rejimi: True bo'lsa xatolik tafsilotlari javobga chiqadi (faqat local uchun).
     DEBUG: bool = _bool("APP_DEBUG", False)
@@ -115,6 +117,9 @@ class Settings:
     # --- Fayllar ---
     UPLOAD_DIR: Path = Path(os.getenv("UPLOAD_DIR", str(FRONTEND_ROOT / "uploads")))
     ICON_DIR: Path = Path(os.getenv("ICON_DIR", str(FRONTEND_ROOT / "assets" / "icons")))
+    APP_UPDATES_DIR: Path = Path(
+        os.getenv("APP_UPDATES_DIR", str(FRONTEND_ROOT / "assets" / "downloads"))
+    )
     MANIFEST_FILE: Path = Path(
         os.getenv("MANIFEST_FILE", str(FRONTEND_ROOT / "manifest.webmanifest"))
     )

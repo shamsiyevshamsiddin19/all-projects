@@ -1,16 +1,20 @@
 {
   "name": "yordamchi-app",
-  "version": "1.0.0",
-  "description": "Yordamchi — Ta'lim va shaxsiy rivojlanish platformasi",
+  "version": "2.0.0",
+  "description": "Yordamchi — Smart Gibrid Shaxsiy Rivojlanish va Ta'lim Dasturi",
+  "homepage": "https://y.wstore.uz",
   "main": "main.js",
   "author": "Shamsiddin",
   "license": "MIT",
   "scripts": {
+    "sync-assets": "node scripts/sync-assets.js",
+    "test": "node --test tests/desktop.test.js",
+    "prestart": "node scripts/sync-assets.js",
     "start": "electron .",
-    "build:linux": "electron-builder --linux deb AppImage",
-    "build:win": "electron-builder --win nsis",
-    "build:mac": "electron-builder --mac dmg",
-    "build:all": "electron-builder -mwl"
+    "build:linux": "node scripts/sync-assets.js && electron-builder --linux deb AppImage",
+    "build:win": "node scripts/sync-assets.js && electron-builder --win nsis",
+    "build:mac": "node scripts/sync-assets.js && electron-builder --mac dmg",
+    "build:all": "node scripts/sync-assets.js && electron-builder -mwl"
   },
   "build": {
     "appId": "uz.wstore.yordamchi",
@@ -19,24 +23,36 @@
       "output": "dist-desktop"
     },
     "files": [
-      "index.html",
       "main.js",
-      "assets/**/*",
-      "manifest.webmanifest",
-      "service-worker.js"
+      "preload.js",
+      "src/**/*",
+      "www/**/*",
+      "data/**/*",
+      "assets/icons/app-icon.png",
+      "assets/icons/app-icon.ico",
+      "package.json"
     ],
     "linux": {
-      "target": ["deb", "AppImage"],
+      "target": [
+        "deb",
+        "AppImage"
+      ],
       "category": "Education",
-      "icon": "assets/icons/app-icon.png"
+      "icon": "assets/icons/app-icon.png",
+      "executableName": "yordamchi",
+      "maintainer": "Shamsiddin <shamsiyevshamsiddin19@gmail.com>"
     },
     "win": {
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "icon": "assets/icons/app-icon.ico"
     },
     "mac": {
-      "target": ["dmg"],
-      "icon": "assets/icons/app-icon.icns",
+      "target": [
+        "dmg"
+      ],
+      "icon": "assets/icons/app-icon.png",
       "category": "public.app-category.education"
     }
   },

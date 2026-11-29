@@ -1,24 +1,20 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'local_server.dart';
+import 'ota_updater.dart';
 import 'store.dart';
+import 'sync_engine.dart';
 
-/// Yordamchi — OFLAYN ilova.
+/// Yordamchi — Smart Gibrid Mobil Qobiq.
 ///
-/// Ilgari bu ilova shunchaki `https://y.wstore.uz` ni WebView'da ochardi.
-/// Undan ikki jiddiy muammo kelib chiqqan edi:
-///
-///   1. Internet bo'lmasa ilova umuman ishlamasdi (bo'sh ekran).
-///   2. Sayt Google bilan qulflangach kirish MUMKIN EMAS bo'lib qoldi:
-///      Google o'rnatilgan WebView ichida OAuth'ni ataylab bloklaydi
-///      (`disallowed_useragent`). Ya'ni ilova butunlay foydasiz edi.
-///
-/// Endi sayt APK ICHIDA turadi va ilova o'z ichida kichik HTTP server
-/// ko'taradi (`local_server.dart`). WebView o'sha serverga ulanadi.
-/// Natijada: internet umuman kerak emas, kirish ham kerak emas —
-/// ma'lumot qurilmaning o'zida.
+/// Ichki loopback server (`127.0.0.1`) orqali oflaynda 100% ishlaydi, internet
+/// bo'lganda barcha o'zgarishlarni `https://y.wstore.uz` bilan ikki tomonlama
+/// sinxronlaydi va fonda Web Bundle + Snapshot + APK yangilanishlarini o'zi oladi.
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(
@@ -56,53 +52,229 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
+  static const MethodChannel _platformChannel = MethodChannel(
+    'uz.wstore.yordamchi/updater',
+  );
+
   final Store _store = Store();
   LocalServer? _server;
+  SyncEngine? _sync;
+  OtaUpdater? _ota;
   WebViewController? _controller;
+  Timer? _bgTimer;
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _boot();
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_onResume());
+    }
+  }
+
+  Future<void> _onResume() async {
+    final s = _sync;
+    final o = _ota;
+    if (s != null) {
+      await s.syncNow();
+    }
+    if (o != null) {
+      unawaited(o.checkUpdates(silent: true));
+    }
+    await _runJs(
+      'if (window.App && App.checkRemoteSync) App.checkRemoteSync(true);',
+    );
+  }
+
+  Future<void> _runJs(String code) async {
+    final c = _controller;
+    if (c == null) return;
+    try {
+      await c.runJavaScript(code);
+    } catch (_) {}
+  }
+
+  void _pushStatusToWebView() {
+    final o = _ota;
+    if (o == null) return;
+    final json = jsonEncode(o.statusPayload());
+    unawaited(
+      _runJs(
+        'window.__yordamchiShellStatus = $json;'
+        'if (window.App && App.onShellStatus) App.onShellStatus(window.__yordamchiShellStatus);',
+      ),
+    );
+  }
+
+  void _notifyWebViewDataChanged() {
+    unawaited(
+      _runJs(
+        'if (window.RemoteStorageBridge && RemoteStorageBridge.reset) {'
+        'var em = (window.Auth && Auth.user && (Auth.user.doktor_email || Auth.user.email)) || "";'
+        'RemoteStorageBridge.reset(em).then(function(){ if (window.App && App._onDataUpdated) App._onDataUpdated(); });'
+        '} else if (window.App && App._onDataUpdated) {'
+        'App._onDataUpdated();'
+        '}',
+      ),
+    );
+  }
+
+  String _bridgeJs(String initialStatusJson) =>
+      '''
+(function () {
+  window.__yordamchiShellStatus = $initialStatusJson;
+  function postAction(cmd) {
+    try {
+      if (window.YordamchiBridge && YordamchiBridge.postMessage) {
+        YordamchiBridge.postMessage(cmd);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+  window.YordamchiShell = {
+    isNative: true,
+    platform: 'android',
+    getStatus: function () { return window.__yordamchiShellStatus || null; },
+    syncNow: function () {
+      postAction('syncNow');
+      return fetch('/__shell/sync_now', { cache: 'no-store' }).then(function (r) { return r.json(); });
+    },
+    checkUpdates: function () {
+      postAction('checkUpdates');
+      return fetch('/__shell/check_updates', { cache: 'no-store' }).then(function (r) { return r.json(); });
+    },
+    applyUpdate: function () {
+      postAction('applyUpdate');
+      return fetch('/__shell/apply_update', { cache: 'no-store' }).then(function (r) { return r.json(); });
+    }
+  };
+  if (window.App && App.onShellStatus) {
+    App.onShellStatus(window.__yordamchiShellStatus);
+  }
+})();
+''';
 
   Future<void> _boot() async {
     try {
       await _store.init();
-      final srv = LocalServer(_store);
+
+      var devName = 'Android';
+      var shellVer = '2.0.0';
+      try {
+        final d = await _platformChannel.invokeMethod<String>('getDeviceName');
+        if (d != null && d.trim().isNotEmpty) devName = d.trim();
+        final v = await _platformChannel.invokeMethod<String>('getVersion');
+        if (v != null && v.trim().isNotEmpty) shellVer = v.trim();
+      } catch (_) {}
+
+      late final LocalServer srv;
+      late final SyncEngine sync;
+      late final OtaUpdater ota;
+
+      sync = SyncEngine(
+        store: _store,
+        deviceName: devName,
+        shellVersion: shellVer,
+        onStatusChanged: _pushStatusToWebView,
+        onRemoteChanged: _notifyWebViewDataChanged,
+        onSessionExpired: () {
+          unawaited(
+            _runJs(
+              'if (window.Auth && Auth.showLogin) Auth.showLogin("Sessiya muddati tugadi. Qayta kiring.");',
+            ),
+          );
+        },
+      );
+
+      ota = OtaUpdater(
+        store: _store,
+        shellVersion: shellVer,
+        onStatusChanged: _pushStatusToWebView,
+        onSnapshotUpdated: () {
+          srv.invalidateSnapshotCache();
+          _notifyWebViewDataChanged();
+        },
+        onApplyReload: () async {
+          await _controller?.loadRequest(Uri.parse(srv.origin));
+        },
+      );
+      await ota.initMetadata();
+
+      srv = LocalServer(store: _store, sync: sync, ota: ota);
+      srv.onSessionExpiredUi = () async {
+        await _runJs(
+          'if (window.Auth && Auth.showLogin) Auth.showLogin("Sessiya yakunlandi. Kod bilan qayta kiring.");',
+        );
+      };
       await srv.start();
 
       final c = WebViewController()
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
         ..setBackgroundColor(const Color(0xFF0F1216))
+        ..addJavaScriptChannel(
+          'YordamchiBridge',
+          onMessageReceived: (JavaScriptMessage msg) {
+            final cmd = msg.message;
+            if (cmd == 'syncNow') {
+              unawaited(sync.syncNow());
+            } else if (cmd == 'checkUpdates') {
+              unawaited(ota.checkUpdates(silent: false));
+            } else if (cmd == 'applyUpdate') {
+              unawaited(ota.applyUpdate());
+            }
+          },
+        )
         ..setNavigationDelegate(
           NavigationDelegate(
-            // Tashqi havolalar ilovani tark etmasin — ichki server
-            // manzilidan boshqasiga o'tishga ruxsat bermaymiz.
             onNavigationRequest: (req) {
               if (req.url.startsWith(srv.origin)) {
                 return NavigationDecision.navigate;
               }
               return NavigationDecision.prevent;
             },
-            onWebResourceError: (e) {
-              // Bitta rasm yuklanmasa ham butun ilovani yiqitmaymiz;
-              // faqat asosiy hujjat yiqilsa xabar beramiz.
+            onPageFinished: (_) async {
+              await ota.markBootHealthy();
+              await _runJs(_bridgeJs(jsonEncode(ota.statusPayload())));
+            },
+            onWebResourceError: (e) async {
               if (e.isForMainFrame == true) {
-                setState(() => _error = e.description);
+                final rolledBack = await ota.rollbackToPrev();
+                if (rolledBack) {
+                  await _controller?.loadRequest(Uri.parse(srv.origin));
+                  return;
+                }
+                if (mounted) setState(() => _error = e.description);
               }
             },
           ),
         )
         ..loadRequest(Uri.parse(srv.origin));
 
+      _bgTimer?.cancel();
+      _bgTimer = Timer.periodic(const Duration(seconds: 90), (_) {
+        unawaited(sync.flushQueue());
+        unawaited(sync.refreshSyncMeta(triggerUiRefresh: true));
+      });
+
       if (!mounted) return;
       setState(() {
+        _sync = sync;
+        _ota = ota;
         _server = srv;
         _controller = c;
       });
+
+      // Dastlabki fonda sinxronlash va OTA yangilanishni tekshirish
+      unawaited(sync.flushQueue());
+      unawaited(ota.checkUpdates(silent: true));
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = '$e');
@@ -111,7 +283,10 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _bgTimer?.cancel();
     _server?.stop();
+    _sync?.close();
     super.dispose();
   }
 
@@ -128,17 +303,29 @@ class _AppShellState extends State<AppShell> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.error_outline, color: Color(0xFFF0564B), size: 44),
+                const Icon(
+                  Icons.error_outline,
+                  color: Color(0xFFF0564B),
+                  size: 44,
+                ),
                 const SizedBox(height: 14),
-                const Text('Ilova ochilmadi',
-                    style: TextStyle(
-                        color: Color(0xFFE7ECF3),
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold)),
+                const Text(
+                  'Ilova ochilmadi',
+                  style: TextStyle(
+                    color: Color(0xFFE7ECF3),
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
                 const SizedBox(height: 8),
-                Text(_error!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Color(0xFF7B8798), fontSize: 13)),
+                Text(
+                  _error!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Color(0xFF7B8798),
+                    fontSize: 13,
+                  ),
+                ),
                 const SizedBox(height: 18),
                 FilledButton(
                   onPressed: () {

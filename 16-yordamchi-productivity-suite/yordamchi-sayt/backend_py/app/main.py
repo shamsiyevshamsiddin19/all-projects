@@ -11,8 +11,8 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .config import settings
 from .errors import ApiError, register_exception_handlers
-from .handlers import activity, auth, boost, dictionary, goals, language_topics, lms, misc, quiz, reja, sport, storage, tts, users
-from . import db, idempotency, security
+from .handlers import activity, app_sync, auth, boost, dictionary, goals, language_topics, lms, misc, quiz, reja, sport, storage, tts
+from . import app_tokens, db, idempotency, security
 from .owner import owner_context
 
 # --- Log sozlash (aylanuvchi fayl — cheksiz o'smaydi) ---
@@ -86,22 +86,14 @@ async def security_headers(request: Request, call_next):
 def _startup() -> None:
     try:
         db.init_schema()
-        users.ensure_table()
     except Exception:  # noqa: BLE001
         logger.exception("Schema init xatosi (baza ulanmagan bo'lishi mumkin)")
 
 
 # Kirmasdan turib ham chaqirilishi mumkin bo'lgan yagona action'lar.
-# Qolgan HAMMASI (o'qish ham) tizimga kirishni talab qiladi — ma'lumot shaxsiy:
-# maqsadlar, lug'at, mavzular, sport va `storage_bootstrap` (ism, bio, avatar...).
-# TTS amallari ILGARI shu ro'yxatda edi — ya'ni internetdagi HAR KIM
-# autentifikatsiyasiz chaqira olardi. Server esa har chaqiruvda Google
-# Translate TTS ga chiqadi va natijani `/tmp` ga keshlaydi: begona odam
-# uni bepul TTS proksi sifatida ishlatib, diskni to'ldirishi va server
-# IP'sini Google tomonidan bloklatishi mumkin edi. 2026-09-09 da olib
-# tashlandi — sayt ichida `<audio src>` bir xil origin, sessiya cookie'si
-# o'zi yuboriladi, shuning uchun ilova ishlashiga ta'sir qilmaydi.
-PUBLIC_ACTIONS = {"log_client"}
+# `app_manifest` — ilovalar login oynasidan oldin ham OTA yangilanishni tekshirishi
+# uchun ochiq (faqat ommaviy versiya va SHA-256 hash qaytaradi).
+PUBLIC_ACTIONS = {"log_client", "app_manifest"}
 
 
 async def _read_json_body(request: Request) -> dict:
@@ -204,29 +196,17 @@ def _dispatch_query_action(request: Request, action: str, body: dict, q):
         "lms_options": lambda: lms.set_options(request, body),
         "lms_disconnect": lambda: lms.disconnect(request, body),
 
-        # Favqulodda kirish kodi — boshqaruv Sozlamalardan chaqiriladi.
-        # Kirishning O'ZI bu yerda EMAS: u `amal=kod_bilan_kirish` orqali
-        # auth yo'lidan o'tadi, chunki bu yo'l sessiya talab qilmasligi
-        # kerak. Bu uchtasi esa aksincha — faqat ichkaridan.
+        # Egasining 12 belgilik kirish kodi — boshqaruv Sozlamalardan chaqiriladi.
         "kirish_kodi_holati": lambda: auth.handle_auth_action(
             request, {"amal": "kirish_kodi_holati"}),
-        # Kodni EGASI yozadi, shuning uchun `kod` so'rov tanasidan olinadi.
         "kirish_kodi_ornatish": lambda: auth.handle_auth_action(
             request, {"amal": "kirish_kodi_ornatish", "kod": body.get("kod")}),
-        "kirish_kodi_ochirish": lambda: auth.handle_auth_action(
-            request, {"amal": "kirish_kodi_ochirish"}),
 
-        # Foydalanuvchining o'z akkaunt paroli (Profil sahifasidan)
-        "mening_kodim_holati": lambda: auth.handle_auth_action(
-            request, {"amal": "mening_kodim_holati"}),
-        "mening_kodim_ornatish": lambda: auth.handle_auth_action(
-            request, {"amal": "mening_kodim_ornatish", "kod": body.get("kod")}),
-
-        # Foydalanuvchilar va ruxsatlarni boshqarish (faqat admin)
-        "users_list": lambda: users.list_users(request, body),
-        "user_add": lambda: users.add_user(request, body),
-        "user_update": lambda: users.update_user(request, body),
-        "user_delete": lambda: users.delete_user(request, body),
+        # Mobil va kompyuter ilovalarining OTA yangilanish va sinxronizatsiya API'lari
+        "app_manifest": lambda: app_sync.app_manifest(request, body),
+        "sync_meta": lambda: app_sync.sync_meta(request, body),
+        "app_tokens_list": lambda: app_sync.app_tokens_list(request, body),
+        "app_token_revoke": lambda: app_sync.app_token_revoke(request, body),
     }
 
     handler = table.get(action)
@@ -284,6 +264,9 @@ async def api_entry(request: Request):
 
     # So'rov toshqinidan himoya (kichik serverni yiqilishdan saqlaydi).
     security.check_request_rate(request)
+
+    # Mobil/Desktop Bearer tokeni bo'lsa sessiya kontekstini ochamiz.
+    app_tokens.authenticate_bearer(request)
 
     # Auth gate: yozuv ham, o'qish ham himoyalangan (faqat PUBLIC_ACTIONS ochiq).
     if action and action not in PUBLIC_ACTIONS:

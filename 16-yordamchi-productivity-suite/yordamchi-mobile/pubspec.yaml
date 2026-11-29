@@ -16,27 +16,21 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+version: 2.0.0+2
 
 environment:
   sdk: ^3.13.0
 
-# Dependencies specify other packages that your package needs in order to work.
-# To automatically upgrade your package dependencies to the latest versions
-# consider running `flutter pub upgrade --major-versions`. Alternatively,
-# dependencies can be manually updated by changing the version numbers below to
-# the latest version available on pub.dev. To see which dependencies have newer
-# versions available, run `flutter pub outdated`.
 dependencies:
   flutter:
     sdk: flutter
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   webview_flutter: ^4.14.1
-  # Ilovaning o'z papkasi (hujjatlar katalogi) uchun
+  # Ilovaning o'z papkasi (hujjatlar katalogi) va OTA yangilash uchun
   path_provider: ^2.1.4
+  archive: ^4.0.0
+  crypto: ^3.0.3
 dev_dependencies:
   flutter_launcher_icons: ^0.14.1
   flutter_test:
@@ -63,6 +57,8 @@ flutter:
     - assets/www/
     - assets/www/assets/css/
     - assets/www/assets/icons/
+    - assets/www/assets/icons/sh-png/oq/
+    - assets/www/assets/icons/sh-png/qora/
     - assets/www/assets/icons/tech/
     - assets/www/assets/img/coding/
     - assets/www/assets/img/nav/
@@ -71,6 +67,7 @@ flutter:
     - assets/www/assets/js/app2/
     - assets/www/assets/js/core/
     - assets/www/assets/md_books/
+    - assets/www/assets/video/
     - assets/data/
     - assets/icon/
 

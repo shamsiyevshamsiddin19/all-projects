@@ -15,8 +15,8 @@ rm -rf assets/www
 mkdir -p assets/www assets/data
 rsync -a \
   --exclude 'backend_py/' --exclude 'database/' --exclude 'yordamchi-app/' \
-  --exclude 'assets/downloads/' --exclude 'uploads/' --exclude 'logs/' \
-  --exclude 'tests/' --exclude 'deploy.sh' --exclude '.git*' --exclude '*.md' \
+  --exclude 'assets/downloads/' --exclude 'assets/data/' --exclude 'uploads/' --exclude 'logs/' \
+  --exclude 'tests/' --exclude 'tools/' --exclude '.pytest_cache/' --exclude 'deploy.sh' --exclude '.git*' --exclude '*.md' \
   --exclude 'assets/img/sport/' \
   "$SITE/" assets/www/
 rsync -a "$SITE/assets/md_books/" assets/www/assets/md_books/

@@ -22,7 +22,7 @@ os.environ.setdefault("SESSION_SECRET", "test-faqat-sinov-uchun-haqiqiy-sir-emas
 os.environ.setdefault("ALLOWED_EMAILS", "admin@example.com")
 os.environ.setdefault("APP_DEBUG", "false")
 os.environ.setdefault("REQUIRE_AUTH", "true")
-os.environ.setdefault("AUTH_MODE", "google")
+os.environ.setdefault("AUTH_MODE", "code")
 # Testlar bazaga ulanmaydi — ulanish satri faqat Settings to'lishi uchun.
 os.environ.setdefault("DB_NAME", "yordamchi_test")
 # Log papkasi loyihadan tashqarida bo'lsin (test artefakt qoldirmasin).

@@ -1,49 +1,211 @@
-const { app, BrowserWindow, shell, Menu } = require('electron');
-const path = require('path');
+'use strict';
 
-let mainWindow;
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const { app, BrowserWindow, ipcMain, safeStorage, shell } = require('electron');
 
-function createWindow() {
-  mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 850,
-    minWidth: 400,
-    minHeight: 600,
-    title: "Yordamchi",
-    icon: path.join(__dirname, 'assets/icons/app-icon.png'),
-    webPreferences: {
-      nodeIntegration: false,
-      contextIsolation: true,
-      webSecurity: false // allow local media and audio
-    },
-    autoHideMenuBar: true,
-    backgroundColor: '#0f172a'
-  });
+const { DesktopStore } = require('./src/store');
+const { SyncEngine } = require('./src/sync-engine');
+const { DesktopOtaUpdater } = require('./src/ota-updater');
+const { LocalProxyServer } = require('./src/local-proxy');
 
-  mainWindow.loadFile('index.html');
-
-  // Open external links in default browser
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https:') || url.startsWith('http:')) {
-      shell.openExternal(url);
-      return { action: 'deny' };
-    }
-    return { action: 'allow' };
-  });
-
-  mainWindow.on('closed', function () {
-    mainWindow = null;
-  });
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+  process.exit(0);
 }
 
-app.whenReady().then(() => {
-  createWindow();
+let mainWindow = null;
+let store = null;
+let sync = null;
+let ota = null;
+let proxy = null;
+let bgTimer = null;
 
-  app.on('activate', function () {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+function resolveBundledPaths() {
+  const wwwDir = path.join(__dirname, 'www');
+  const snapFile = path.join(__dirname, 'data', 'snapshot.json');
+  return { wwwDir, snapFile };
+}
+
+async function installNativeUpdate(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) return;
+  if (process.platform === 'linux' && filePath.endsWith('.AppImage') && process.env.APPIMAGE) {
+    try {
+      const target = process.env.APPIMAGE;
+      const backup = `${target}.old`;
+      fs.copyFileSync(filePath, `${target}.new`);
+      fs.chmodSync(`${target}.new`, 0o755);
+      if (fs.existsSync(backup)) fs.unlinkSync(backup);
+      fs.renameSync(target, backup);
+      fs.renameSync(`${target}.new`, target);
+      spawn(target, [], { detached: true, stdio: 'ignore' }).unref();
+      app.quit();
+      return;
+    } catch (_) {}
+  }
+  await shell.openPath(filePath);
+}
+
+async function createWindow() {
+  const { wwwDir, snapFile } = resolveBundledPaths();
+  const canEncrypt = safeStorage && typeof safeStorage.isEncryptionAvailable === 'function' && safeStorage.isEncryptionAvailable();
+
+  store = new DesktopStore({
+    rootDir: path.join(app.getPath('userData'), 'yordamchi'),
+    cacheDir: path.join(app.getPath('temp'), 'yordamchi-cache'),
+    encryptFn: canEncrypt ? (s) => safeStorage.encryptString(s) : null,
+    decryptFn: canEncrypt ? (b) => safeStorage.decryptString(b) : null,
   });
+  store.init();
+
+  const shellVer = app.getVersion();
+  const pushStatus = () => {
+    if (mainWindow && !mainWindow.isDestroyed() && ota) {
+      mainWindow.webContents.send('yordamchi:status', ota.statusPayload());
+    }
+  };
+
+  sync = new SyncEngine({
+    store,
+    shellVersion: shellVer,
+    onStatusChanged: pushStatus,
+    onRemoteChanged: () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('yordamchi:remote-changed');
+      }
+    },
+    onSessionExpired: () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('yordamchi:session-expired');
+      }
+    },
+  });
+
+  ota = new DesktopOtaUpdater({
+    store,
+    bundledDir: wwwDir,
+    shellVersion: shellVer,
+    onStatusChanged: pushStatus,
+    onSnapshotUpdated: () => {
+      if (proxy) proxy.invalidateSnapshotCache();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('yordamchi:remote-changed');
+      }
+    },
+    onApplyReload: async () => {
+      if (mainWindow && !mainWindow.isDestroyed() && proxy) {
+        await mainWindow.loadURL(proxy.origin);
+      }
+    },
+    onInstallShell: installNativeUpdate,
+  });
+  ota.initMetadata();
+
+  proxy = new LocalProxyServer({
+    store,
+    sync,
+    ota,
+    bundledDir: wwwDir,
+    snapshotFile: snapFile,
+  });
+  const origin = await proxy.start();
+
+  const iconPng = path.join(__dirname, 'assets', 'icons', 'app-icon.png');
+  mainWindow = new BrowserWindow({
+    width: 1240,
+    height: 820,
+    minWidth: 420,
+    minHeight: 600,
+    title: 'Yordamchi',
+    icon: fs.existsSync(iconPng) ? iconPng : undefined,
+    backgroundColor: '#0f1216',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) {
+      shell.openExternal(url).catch(() => {});
+    }
+    return { action: 'deny' };
+  });
+
+  mainWindow.webContents.on('will-navigate', (ev, url) => {
+    if (!url.startsWith(origin)) {
+      ev.preventDefault();
+    }
+  });
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    ota.markBootHealthy();
+    pushStatus();
+  });
+
+  mainWindow.webContents.on('did-fail-load', (_ev, _code, _desc, validatedUrl, isMainFrame) => {
+    if (isMainFrame && validatedUrl && validatedUrl.startsWith(origin)) {
+      if (ota.rollbackToPrev()) {
+        mainWindow.loadURL(origin).catch(() => {});
+      }
+    }
+  });
+
+  mainWindow.on('focus', () => {
+    sync.syncNow().catch(() => {});
+    ota.checkUpdates(true).catch(() => {});
+  });
+
+  await mainWindow.loadURL(origin);
+
+  bgTimer = setInterval(() => {
+    sync.flushQueue().catch(() => {});
+    sync.refreshSyncMeta(true).catch(() => {});
+  }, 90000);
+
+  sync.flushQueue().catch(() => {});
+  ota.checkUpdates(true).catch(() => {});
+}
+
+ipcMain.handle('yordamchi:sync-now', async () => {
+  if (sync) await sync.syncNow();
+  return ota ? ota.statusPayload() : null;
 });
 
-app.on('window-all-closed', function () {
+ipcMain.handle('yordamchi:check-updates', async () => {
+  if (ota) await ota.checkUpdates(false);
+  return ota ? ota.statusPayload() : null;
+});
+
+ipcMain.handle('yordamchi:apply-update', async () => {
+  if (ota) await ota.applyUpdate();
+  return { ok: true };
+});
+
+app.on('second-instance', () => {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  }
+});
+
+app.whenReady().then(() => createWindow());
+
+app.on('before-quit', async () => {
+  if (bgTimer) clearInterval(bgTimer);
+  if (store) store.flush();
+  if (proxy) await proxy.stop();
+});
+
+app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('activate', () => {
+  if (BrowserWindow.getAllWindows().length === 0) createWindow();
 });

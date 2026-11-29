@@ -18,6 +18,9 @@ deploy.tar.gz
 _eskirgan/
 dist-desktop/
 node_modules/
+www/
+data/
+assets/downloads/
 
 # Yig'ilgan mahsulotlar (APK, DEB)
 assets/downloads/*.apk

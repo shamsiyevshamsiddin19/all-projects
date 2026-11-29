@@ -623,4 +623,26 @@ DO $$ BEGIN
     END IF;
 END $$;
 
+-- ============================================================================
+-- MOBIL VA KOMPYUTER ILOVALARI UCHUN QURILMA TOKENLARI (App Sessions)
+-- ============================================================================
+-- WebView/Desktop ilovalari egasining 12 belgilik kodi bilan kirgandan keyin
+-- doimiy va xavfsiz sinxronizatsiya uchun SHA-256 xeshlangan token oladi.
+CREATE TABLE IF NOT EXISTS app_tokens (
+    id BIGSERIAL PRIMARY KEY,
+    token_hash CHAR(64) NOT NULL,
+    owner_email VARCHAR(191) NOT NULL,
+    device_name VARCHAR(128) NOT NULL DEFAULT '',
+    platform VARCHAR(32) NOT NULL DEFAULT 'other',
+    app_version VARCHAR(32) NOT NULL DEFAULT '',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_used_at TIMESTAMP DEFAULT NULL,
+    revoked_at TIMESTAMP DEFAULT NULL,
+    CONSTRAINT uq_app_tokens_hash UNIQUE (token_hash),
+    CONSTRAINT chk_app_tokens_platform
+        CHECK (platform IN ('android', 'ios', 'linux', 'windows', 'macos', 'web', 'desktop', 'other'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_app_tokens_owner ON app_tokens (owner_email, revoked_at);
+
 

@@ -116,29 +116,8 @@ function loadAuthPerms(snapshotJson) {
   return { A: scope.A, calls, store };
 }
 
-/* `profile.js` dagi akkaunt bloki — boshqa foydalanuvchilar uchun Profil
-   sahifasining BUTUN mazmuni (parol + chiqish). */
-function loadAccountSection(ruxsatlar, user, store) {
-  const src = fs.readFileSync(path.join(ROOT, 'assets/js/app2/profile.js'), 'utf8');
-  const a = src.indexOf('  function canOpenSettings() {');
-  const b = src.indexOf("  /* Parol o'rnatish/almashtirish.");
-  if (a < 0 || b < 0) throw new Error('profile.js ichidagi akkaunt bloki topilmadi');
-  const win = {
-    Auth: {
-      user: user || null,
-      isAllowed: (v) => (ruxsatlar === '*' ? true : ruxsatlar.indexOf(v) >= 0),
-    },
-  };
-  const scope = {};
-  /* Brauzerda `Auth` global — sinovda ham shunday beriladi, aks holda
-     manba kodi o'zgartirilishi kerak bo'lardi. `ls` (localStorage o'quvchi)
-     va `App.arg` ham shu blokdan tashqarida turadi. */
-  new Function('exports', 'window', 'App', 'Auth', 'ls',
-    src.slice(a, b) + '\nexports.html = accountSectionHtml();'
-  )(scope, win, { esc: (s) => String(s), arg: (o) => JSON.stringify(o) },
-    win.Auth, (k, d) => (store && k in store ? store[k] : d));
-  return scope.html;
-}
+/* `settings.js` va `auth.js` — yagona ega rejimi, sinxronizatsiya va OTA
+   tekshiruvlari (ko'p foydalanuvchilik olib tashlangan). */
 
 /* `listening-doc.js` dagi subtitr filtri. Savol bloki subtitrga tushsa,
    Tinglash bo'limida TO'G'RI JAVOBLAR ochiq ko'rinib qoladi. */
@@ -719,21 +698,7 @@ function loadFlashUndo() {
   return scope;
 }
 
-/* `settings.js` dagi foydalanuvchi bo'limlar ro'yxati va "Profil"
-   kartasining qulflanganligi. Bu ADMIN paneli — noto'g'ri bo'lsa ham
-   sahifa yiqilmaydi, shuning uchun mavjudligi kod o'qishdan tasdiqlanadi. */
-function loadUserSections() {
-  const src = fs.readFileSync(path.join(ROOT, 'assets/js/app2/settings.js'), 'utf8');
-  const a = src.indexOf('  var USER_AVAILABLE_SECTIONS = [');
-  const b = src.indexOf('  App.actions.manageUsers = function () {');
-  if (a < 0 || b < 0) throw new Error('settings.js ichidagi bo\'limlar ro\'yxati topilmadi');
-  const scope = {};
-  new Function('exports',
-    src.slice(a, b) +
-    '\nexports.SECTIONS = USER_AVAILABLE_SECTIONS; exports.DEFAULTS = DEFAULT_USER_SECTIONS; exports.LESSONS = LESSON_USER_SECTIONS;'
-  )(scope);
-  return scope;
-}
+/* `core.js` — sinxronizatsiya va OTA holat yordamchisi tekshiruvi. */
 
 /* `core.js` — pastki panel yashiriladigan ko'rinishlar ro'yxati. */
 function loadFullscreenViews() {
@@ -1594,39 +1559,21 @@ async function offlineQueueTests() {
 }
 
 /* =========================================================
-   PROFIL: boshqa foydalanuvchilar uchun akkaunt sahifasi
+   YAGONALASHGAN PROFIL VA SOZLAMALAR (Google/ko'p foydalanuvchilik olib tashlangan)
    ========================================================= */
 {
-  const RUX = ['home', 'fanlar', 'languages', 'stats', 'profile'];
-  const U = { doktor_email: 'aziz@example.com', doktor_ism: 'Aziz' };
+  const prof = fs.readFileSync(path.join(ROOT, 'assets/js/app2/profile.js'), 'utf8');
+  check('profil: sozlamalar tugmasi har doim bor', prof.indexOf('{"v":"settings"}') >= 0 && prof.indexOf('h-settings-btn') >= 0);
+  check('profil: ko\'p foydalanuvchi accountSectionHtml olib tashlangan', prof.indexOf('accountSectionHtml') < 0);
+  check('profil: eskirgan mening_kodim_ornatish chaqirilmaydi', prof.indexOf('mening_kodim_ornatish') < 0);
 
-  const h = loadAccountSection(RUX, U);
-  check('akkaunt bo\'limi chiqdi', h.indexOf('Akkaunt') >= 0);
-  check('ism ko\'rinadi', h.indexOf('Aziz') >= 0);
-  check('email ko\'rinadi', h.indexOf('aziz@example.com') >= 0);
-  check('parol tugmasi bor', h.indexOf('data-act="myPassword"') >= 0);
-  check('chiqish tugmasi bor', h.indexOf('data-act="logout"') >= 0);
-  check('chiqish ogohlantiruvchi rangda', h.indexOf('--danger') >= 0);
-
-  /* Mavzu tanlash — boshqa foydalanuvchida Sozlamalar yopiq, shuning
-     uchun u faqat shu yerdan mavzuni almashtira oladi. */
-  check('mavzu bo\'limi chiqdi', h.indexOf('Ko\'rinish') >= 0);
-  ['auto', 'dark', 'light'].forEach((t) => {
-    check('mavzu tanlovi: ' + t, h.indexOf('"v":"' + t + '"') >= 0);
-  });
-  /* Saqlangan tanlov belgilangan bo'lishi kerak — aks holda foydalanuvchi
-     qaysi mavzuda turganini bilmaydi. */
-  const hDark = loadAccountSection(RUX, U, { app_theme: 'dark' });
-  const iDark = hDark.indexOf('"v":"dark"');
-  check('saqlangan mavzu belgilangan',
-    hDark.slice(Math.max(0, iDark - 90), iDark).indexOf('class="active"') >= 0,
-    hDark.slice(Math.max(0, iDark - 90), iDark));
-  const iAuto = hDark.indexOf('"v":"auto"');
-  check('tanlanmagan mavzu belgilanmagan',
-    hDark.slice(Math.max(0, iAuto - 90), iAuto).indexOf('class="active"') < 0);
-
-  // Adminda bu blok CHIQMASIN — unda hammasi Sozlamalarda
-  eq('adminda akkaunt bloki yo\'q', loadAccountSection('*', U), '');
+  const sett = fs.readFileSync(path.join(ROOT, 'assets/js/app2/settings.js'), 'utf8');
+  check('sozlamalar: manageUsers olib tashlangan', sett.indexOf('manageUsers') < 0);
+  check('sozlamalar: kirish_kodi_ochirish olib tashlangan', sett.indexOf('kirish_kodi_ochirish') < 0);
+  check('sozlamalar: syncCenter va yuklab olish tugmalari bor',
+    sett.indexOf('App.actions.syncCenter') >= 0 &&
+    sett.indexOf('App.actions.downloadApk') >= 0 &&
+    sett.indexOf('App.actions.downloadLinuxDeb') >= 0);
 }
 
 /* =========================================================
@@ -2692,18 +2639,19 @@ async function ttsTests() {
     check('home filtr panel: dvh qo\'shilgan', wsPanel.indexOf('100dvh') >= 0);
   }
 
-  /* Y-02: parol bilan kirishda ham rol o'rnatilishi kerak, va adminlik
-     FAQAT ruxsat etilgan email ro'yxatidan aniqlanishi shart —
-     "admin" nomli akkaunt yaratib huquq egallab bo'lmasin. */
+  /* Y-02: yagona ega rejimida Google va oddiy foydalanuvchi loginlari olib tashlangan;
+     faqat 12 belgilik maxfiy kod bilan kirish va ilova tokeni qolgan. */
   {
     const py = fs.readFileSync(path.join(ROOT, 'backend_py/app/handlers/auth.py'), 'utf8');
-    const login = py.slice(py.indexOf('def _login('), py.indexOf('def _google_login('));
-    check('kirish: sessiyaga rol yoziladi', login.indexOf('request.session["role"]') >= 0);
-    check('kirish: rol yagona joydan olinadi', login.indexOf('_role_for(') >= 0);
-    const roleFn = py.slice(py.indexOf('def _role_for('), py.indexOf('def _login('));
-    check('rol: faqat ruxsat etilgan emaildan', roleFn.indexOf('is_admin_email(email)') >= 0);
-    check('rol: "admin" nomi bo\'yicha huquq berilmaydi',
-      !/==\s*["']admin["']/.test(roleFn), roleFn.slice(0, 400));
+    check('auth.py: google kirish olib tashlangan', py.indexOf('def _google_login(') < 0 && py.indexOf('google_auth') < 0);
+    check('auth.py: _code_login mavjud', py.indexOf('def _code_login(') >= 0);
+    check('auth.py: yagona kodni ochirib bolmaydi',
+      py.indexOf('Yagona kirish kodi') >= 0 && py.indexOf('kirish_kodi_ochirish') >= 0);
+
+    const ajs = fs.readFileSync(path.join(ROOT, 'assets/js/app2/auth.js'), 'utf8');
+    check('auth.js: Google GSI skripti yo\'q', ajs.indexOf('accounts.google.com/gsi') < 0);
+    check('auth.js: kod bilan kirish maydoni bor',
+      ajs.indexOf('au-code-input') >= 0 && ajs.indexOf('kod_bilan_kirish') >= 0);
   }
 }
 
@@ -3177,87 +3125,25 @@ async function ttsTests() {
 }
 
 /* =========================================================
-   ADMIN: foydalanuvchi "Profil" kartasi doim yoqiq bo'lsin
+   QURILMALARARO SINXRONIZATSIYA VA OTA YANGILANISH TEKSHIRUVI
    ========================================================= */
 {
-  const U = loadUserSections();
+  const coreSrc = fs.readFileSync(path.join(ROOT, 'assets/js/app2/core.js'), 'utf8');
+  check('core.js: checkRemoteSync va onShellStatus mavjud',
+    coreSrc.indexOf('App.checkRemoteSync = function') >= 0 &&
+    coreSrc.indexOf('App.onShellStatus = function') >= 0 &&
+    coreSrc.indexOf('App.showOtaBanner = function') >= 0);
 
-  /* "Profil" — birinchi o'rinda va qulflangan. */
-  eq('profil birinchi bo\'lim', U.SECTIONS[0].key, 'profile');
-  check('profil qulflangan (locked:true)', U.SECTIONS[0].locked === true);
+  const raSrc = fs.readFileSync(path.join(ROOT, 'assets/js/core/read-actions.js'), 'utf8');
+  check('read-actions: app_manifest va sync_meta SW keshiga tushmaydi',
+    raSrc.indexOf("'app_manifest'") < 0 && raSrc.indexOf("'sync_meta'") < 0);
 
-  /* Boshqa hech bir bo'lim qulflanmagan — faqat profil maxsus. */
-  const otherLocked = U.SECTIONS.slice(1).filter((s) => s.locked);
-  eq('boshqa bo\'limlar qulflanmagan', otherLocked.length, 0);
-
-  /* Standart to'plamda ham bor — "Default" tugmasi bosilganda ham
-     tushib qolmasin. */
-  check('standart to\'plamda profil bor', U.DEFAULTS.indexOf('profile') >= 0);
-
-  /* Kartochka HAR DOIM "active" bo'lib chiziladi — curRuxsatlar bo'sh
-     bo'lsa ham (masalan eski, tuzatilishdan oldingi yozuv). */
-  const vsrc = fs.readFileSync(path.join(ROOT, 'assets/js/app2/settings.js'), 'utf8');
-  const renderBlock = vsrc.slice(vsrc.indexOf('USER_AVAILABLE_SECTIONS.map(function (s) {'),
-                                  vsrc.indexOf('<div style="display:flex;gap:10px;margin-top:16px">'));
-  check('render: locked bo\'lsa har doim belgilangan',
-    renderBlock.indexOf('s.locked || curRuxsatlar.indexOf(s.key) >= 0') >= 0, renderBlock.slice(0, 300));
-  check('render: locked klassi qo\'yiladi', renderBlock.indexOf("s.locked ? ' locked'") >= 0);
-  check('render: qulf belgisi chiziladi', renderBlock.indexOf('data-icon="lock"') >= 0);
-
-  /* Bosilganda O'CHIRILMASLIGI kerak — toggle funksiyasi `locked`
-     klassini tekshirib, shu holatda hech narsa qilmay chiqib ketishi
-     lozim. */
-  const toggleBlock = vsrc.slice(vsrc.indexOf("card.onclick = function () {"),
-                                  vsrc.indexOf('var btnPresetDef'));
-  check('toggle: qulflangan karta uchun chiqib ketadi',
-    toggleBlock.indexOf("card.classList.contains('locked')") >= 0, toggleBlock.slice(0, 300));
-  /* `return` chiqib ketish AYNAN klassni tekshirgan shartning ICHIDA
-     bo'lishi kerak, aks holda hech qanday karta o'zgarmay qolardi. */
-  const lockCheckIdx = toggleBlock.indexOf("card.classList.contains('locked')");
-  const nextReturn = toggleBlock.indexOf('return;', lockCheckIdx);
-  const nextIdx = toggleBlock.indexOf('var idx', lockCheckIdx);
-  check('toggle: return aynan shart ichida (idx qidirishdan oldin)',
-    lockCheckIdx >= 0 && nextReturn >= 0 && nextReturn < nextIdx);
-
-  /* Yangi foydalanuvchi va tahrirlashda ham `curRuxsatlar` "profile"
-     ni majburan o'z ichiga oladi (eski/kamchilikli yozuv bo'lsa ham). */
-  check('curRuxsatlar profilni majburan qo\'shadi',
-    vsrc.indexOf("if (curRuxsatlar.indexOf('profile') < 0) curRuxsatlar.push('profile');") >= 0);
-}
-
-/* =========================================================
-   ADMIN: "Darsliklar" preseti — Coding'ni ham qo'shib beradi
-   (o'rtoqlarga darsliklarni to'liq ochish uchun bitta tugma)
-   ========================================================= */
-{
-  const U = loadUserSections();
-
-  /* Default to'plamning ustiga — hech narsa yo'qolmasin. */
-  U.DEFAULTS.forEach((k) => check('darsliklar: default bo\'lim "' + k + '" saqlanadi',
-    U.LESSONS.indexOf(k) >= 0));
-
-  /* Coding qo'shimcha ravishda kiritiladi — aynan shu bo'lim
-     sabab foydalanuvchi "darsliklar ochilmayapti" deb shikoyat qilgan. */
-  check('darsliklar: coding qo\'shiladi', U.LESSONS.indexOf('coding') >= 0);
-
-  /* Learn (languages) allaqachon defaultda bor — qayta qo'shilib,
-     takrorlanib qolmasin. */
-  eq('darsliklar: languages takrorlanmaydi',
-    U.LESSONS.filter((k) => k === 'languages').length, 1);
-
-  /* Aloqasiz shaxsiy bo'limlar (sport/kun/goals/boost/arxiv/qoidalar/tarix)
-     bu presetga kirmasin — faqat darslik-turdagi bo'limlar. */
-  ['sport', 'kun', 'goals', 'boost', 'arxiv', 'qoidalar', 'tarix'].forEach((k) =>
-    check('darsliklar: shaxsiy bo\'lim "' + k + '" kirmaydi', U.LESSONS.indexOf(k) < 0));
-
-  /* Tugma HTML'da mavjud va bosilganda curRuxsatlar'ni LESSON_USER_SECTIONS
-     ga tenglashtiradi (Default/Barchasi tugmalari bilan bir xil naqsh). */
-  const vsrc2 = fs.readFileSync(path.join(ROOT, 'assets/js/app2/settings.js'), 'utf8');
-  check('tugma HTML\'da bor', vsrc2.indexOf('id="btn-preset-lessons"') >= 0);
-  const handlerBlock = vsrc2.slice(vsrc2.indexOf("var btnPresetLessons = body.querySelector"),
-                                    vsrc2.indexOf('var btnPresetAll = body.querySelector'));
-  check('tugma: curRuxsatlar = LESSON_USER_SECTIONS',
-    handlerBlock.indexOf('curRuxsatlar = LESSON_USER_SECTIONS.slice();') >= 0, handlerBlock);
+  const settSrc = fs.readFileSync(path.join(ROOT, 'assets/js/app2/settings.js'), 'utf8');
+  const otaSlice = settSrc.slice(settSrc.indexOf('function renderSyncSub()'), settSrc.indexOf('App.actions.sessiyaKun'));
+  check('settings.js: yangi OTA/sinxronizatsiya blokida emoji yoq',
+    otaSlice.length > 100 &&
+    otaSlice.indexOf('📱') < 0 && otaSlice.indexOf('📦') < 0 &&
+    otaSlice.indexOf('✨') < 0 && otaSlice.indexOf('✅') < 0 && otaSlice.indexOf('⚠️') < 0);
 }
 
 /* =========================================================

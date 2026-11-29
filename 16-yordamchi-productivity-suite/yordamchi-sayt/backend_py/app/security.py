@@ -20,8 +20,7 @@ from fastapi import Request
 from . import db
 from .config import settings
 from .errors import ApiError
-from .google_auth import is_admin_email
-from .owner import is_authenticated
+from .owner import authenticated_user, is_admin_email, is_authenticated
 
 # --- Xavfsizlik audit jurnali (STRIDE R — Repudiation) ----------------------
 # Ilgari 403/401/429 FAQAT foydalanuvchiga qaytarilardi va hech qayerda iz
@@ -40,12 +39,13 @@ def client_ip(request: Request) -> str:
 
 def log_security_event(request: Request, event: str, detail: str = "") -> None:
     """Rad etilgan urinishni jurnalga yozadi: kim, qayerdan, nimaga urindi."""
+    user = authenticated_user(request)
     security_logger.warning(
         "%s ip=%s email=%s role=%s action=%s path=%s%s",
         event,
         client_ip(request),
-        (request.session.get("doktor_email") or "-"),
-        (request.session.get("role") or "-"),
+        (user.get("doktor_email") or "-"),
+        (user.get("role") or "-"),
         (request.query_params.get("action") or "-"),
         request.url.path,
         f" {detail}" if detail else "",
@@ -183,15 +183,12 @@ def require_write_access(request: Request) -> None:
 # --- Admin ruxsati — YAGONA MANBA ------------------------------------------
 
 def is_admin(request: Request) -> bool:
-    """Sessiya admin huquqiga egami.
-
-    Ikki yo'l bilan admin bo'ladi: sessiyadagi `role` (kirish kodi orqali
-    kirganda qo'yiladi) yoki `.env` dagi `ALLOWED_EMAILS` ro'yxati
-    (`is_admin_email`). Ikkinchisi birlamchi: admin `foydalanuvchilar`
-    jadvalida turmaydi.
-    """
-    email = (request.session.get("doktor_email") or "").strip().lower()
-    return request.session.get("role") == "admin" or is_admin_email(email)
+    """Sessiya yoki ilova tokeni egasining huquqiga egami."""
+    user = authenticated_user(request)
+    if not user:
+        return False
+    email = (user.get("doktor_email") or "").strip().lower()
+    return user.get("role") == "admin" or is_admin_email(email)
 
 
 def require_admin(

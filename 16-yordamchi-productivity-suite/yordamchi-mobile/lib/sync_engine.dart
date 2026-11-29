@@ -1,0 +1,461 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'store.dart';
+
+class UpstreamResponse {
+  final int statusCode;
+  final Map<String, dynamic> body;
+  final bool networkError;
+
+  const UpstreamResponse({
+    required this.statusCode,
+    required this.body,
+    this.networkError = false,
+  });
+}
+
+/// Server (`https://y.wstore.uz`) bilan ikki tomonlama sinxronizatsiya va proxy dvigateli.
+///
+/// - Onlaynda so'rovlarni to'g'ridan-to'g'ri serverga yuboradi (`Authorization: Bearer <token>`).
+/// - Oflaynda o'qish amallarini lokal `api_cache` / `snapshot.json` dan beradi,
+///   yozish amallarini esa `X-Idempotency-Key` bilan `sync_queue.json` ga navbatlaydi.
+/// - Tarmoq qaytishi bilan navbatni ketma-ket (`FIFO`) serverga yetkazadi.
+class SyncEngine {
+  static const String defaultRemoteOrigin = 'https://y.wstore.uz';
+
+  /// `assets/js/core/read-actions.js` dagi o'qish amallari ro'yxati.
+  /// Bular POST bilan yuborilganda ham HECH QACHON oflayn yozuv navbatiga qo'yilmaydi.
+  static const Set<String> readActions = {
+    'get_dict_data',
+    'get_topics',
+    'get_topic',
+    'get_structure',
+    'get_data',
+    'get_quiz_results',
+    'get_mistakes',
+    'get_activity_log',
+    'sport_get_all',
+    'boost_get_all',
+    'boost_history',
+    'boost_stats',
+    'boost_check',
+    'storage_bootstrap',
+    'kun_reja_list',
+    'kun_reja_get',
+    'lms_jadval_holat',
+    'lms_jadval_olish',
+    'lms_sinxronlash',
+    'qoida_list',
+    'qoida_get',
+    'arxiv_list',
+    'arxiv_get',
+    'kirish_kodi_holati',
+    'app_tokens_list',
+    'app_manifest',
+    'sync_meta',
+    'get_file',
+  };
+
+  static bool isReadAction(String action) => readActions.contains(action);
+
+  static String generateIdempotencyKey() {
+    final r = Random.secure();
+    final bytes = List<int>.generate(16, (_) => r.nextInt(256));
+    return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  final Store store;
+  final String remoteOrigin;
+  final String deviceName;
+  final String shellVersion;
+  final void Function()? onStatusChanged;
+  final void Function()? onSessionExpired;
+  final void Function()? onRemoteChanged;
+
+  final HttpClient _http = HttpClient();
+  Future<void>? _flushInFlight;
+  String? _lastSyncMetaSig;
+  bool _syncing = false;
+
+  SyncEngine({
+    required this.store,
+    this.remoteOrigin = defaultRemoteOrigin,
+    this.deviceName = 'Android',
+    this.shellVersion = '2.0.0',
+    this.onStatusChanged,
+    this.onSessionExpired,
+    this.onRemoteChanged,
+  }) {
+    _http.connectionTimeout = const Duration(seconds: 10);
+  }
+
+  bool get isSyncing => _syncing;
+
+  void close() {
+    _http.close(force: true);
+  }
+
+  Future<UpstreamResponse> forwardJson({
+    required String method,
+    required Uri apiUri,
+    Map<String, dynamic>? jsonBody,
+    String? idempotencyKey,
+    bool includeAuth = true,
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    try {
+      final target = Uri.parse('$remoteOrigin/api').replace(
+        queryParameters: apiUri.queryParameters.isEmpty ? null : apiUri.queryParameters,
+      );
+      final req = await _http.openUrl(method, target).timeout(timeout);
+      req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      req.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
+      final token = store.authToken;
+      if (includeAuth && token != null && token.isNotEmpty) {
+        req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      }
+      if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
+        req.headers.set('X-Idempotency-Key', idempotencyKey);
+      }
+      if (method == 'POST') {
+        req.headers.contentType = ContentType.json;
+        req.write(jsonEncode(jsonBody ?? const {}));
+      }
+
+      final resp = await req.close().timeout(timeout);
+      final raw = await utf8.decoder.bind(resp).join().timeout(timeout);
+      Map<String, dynamic> decoded = {};
+      if (raw.trim().isNotEmpty) {
+        try {
+          final parsed = jsonDecode(raw);
+          if (parsed is Map) decoded = parsed.cast<String, dynamic>();
+        } catch (_) {}
+      }
+
+      if (resp.statusCode == 401 && includeAuth && token != null) {
+        await store.clearAuth();
+        onSessionExpired?.call();
+        onStatusChanged?.call();
+      }
+      return UpstreamResponse(statusCode: resp.statusCode, body: decoded);
+    } catch (_) {
+      return const UpstreamResponse(
+        statusCode: 503,
+        body: {'success': false, 'error': 'Tarmoq ulanmagan'},
+        networkError: true,
+      );
+    }
+  }
+
+  /// Tizimga kirish va chiqish so'rovlarini (`amal`) qayta ishlaydi.
+  Future<Map<String, dynamic>> handleAuthAmal(Map<String, dynamic> body) async {
+    final amal = body['amal']?.toString() ?? '';
+    final existingToken = store.authToken;
+
+    if (amal == 'sessiya_tekshir') {
+      final res = await forwardJson(
+        method: 'POST',
+        apiUri: Uri(path: '/api'),
+        jsonBody: {'amal': 'sessiya_tekshir'},
+        includeAuth: true,
+        timeout: const Duration(seconds: 7),
+      );
+      if (!res.networkError) {
+        if (res.statusCode == 200 && res.body['kirganmi'] == true) {
+          await store.saveAuth(user: res.body);
+          unawaited(flushQueue());
+          return res.body;
+        }
+        if (res.statusCode == 200 && res.body['kirganmi'] == false) {
+          await store.clearAuth();
+          return res.body;
+        }
+        return res.body;
+      }
+
+      // Oflayn: agar ilgari muvaffaqiyatli kirilgan bo'lsa — egasiga ruxsat beriladi
+      if (existingToken != null && store.authUser != null) {
+        final u = Map<String, dynamic>.from(store.authUser!);
+        u['holat'] = true;
+        u['kirganmi'] = true;
+        u['offline_mode'] = true;
+        return u;
+      }
+
+      return {
+        'holat': true,
+        'kirganmi': false,
+        'sozlanganmi': true,
+        'himoya': true,
+        'kirish_usuli': 'kod',
+        'offline_unauthenticated': true,
+      };
+    }
+
+    if (amal == 'kod_bilan_kirish') {
+      final payload = Map<String, dynamic>.from(body);
+      payload['app_client'] = true;
+      payload['platform'] = 'android';
+      payload['device_name'] = deviceName;
+      payload['app_version'] = shellVersion;
+
+      final res = await forwardJson(
+        method: 'POST',
+        apiUri: Uri(path: '/api'),
+        jsonBody: payload,
+        includeAuth: false,
+        timeout: const Duration(seconds: 12),
+      );
+      if (res.networkError) {
+        return {
+          'holat': false,
+          'xabar': 'Birinchi marta kirish uchun internet ulanishi kerak.',
+        };
+      }
+      final out = Map<String, dynamic>.from(res.body);
+      if (out['holat'] == true) {
+        final tok = out.remove('app_token')?.toString();
+        final tid = out['token_id'] is int
+            ? out['token_id'] as int
+            : int.tryParse('${out['token_id']}');
+        await store.saveAuth(token: tok, tokenId: tid, user: out);
+        onStatusChanged?.call();
+        unawaited(bootstrapAfterLogin());
+      }
+      return out;
+    }
+
+    if (amal == 'chiqish') {
+      if (existingToken != null) {
+        await forwardJson(
+          method: 'POST',
+          apiUri: Uri(path: '/api'),
+          jsonBody: {'amal': 'chiqish'},
+          includeAuth: true,
+          timeout: const Duration(seconds: 5),
+        );
+      }
+      await store.clearAuth();
+      onStatusChanged?.call();
+      return {'holat': true};
+    }
+
+    final res = await forwardJson(
+      method: 'POST',
+      apiUri: Uri(path: '/api'),
+      jsonBody: body,
+      includeAuth: true,
+    );
+    return res.body;
+  }
+
+  Future<void> bootstrapAfterLogin() async {
+    await flushQueue();
+    await refreshSyncMeta(triggerUiRefresh: true);
+  }
+
+  /// Navbatdagi oflayn o'zgarishlarni ketma-ket (`FIFO`) serverga yuboradi.
+  Future<bool> flushQueue() {
+    if (_flushInFlight != null) {
+      return _flushInFlight!.then((_) => store.queueLength == 0);
+    }
+    final completer = Completer<void>();
+    _flushInFlight = completer.future;
+    () async {
+      _syncing = true;
+      onStatusChanged?.call();
+      var didSyncAny = false;
+      try {
+        while (store.queueLength > 0 && store.authToken != null) {
+          final items = List<Map<String, dynamic>>.from(store.queue);
+          final item = Map<String, dynamic>.from(items.first);
+          final action = item['action']?.toString() ?? '';
+          final queryRaw = item['query'];
+          final q = queryRaw is Map
+              ? queryRaw.map((k, v) => MapEntry(k.toString(), v.toString()))
+              : <String, String>{};
+          q['action'] = action;
+          final body = (item['body'] is Map)
+              ? (item['body'] as Map).cast<String, dynamic>()
+              : <String, dynamic>{};
+          final idem = item['idempotencyKey']?.toString() ?? '';
+
+          final res = await forwardJson(
+            method: 'POST',
+            apiUri: Uri(path: '/api', queryParameters: q),
+            jsonBody: body,
+            idempotencyKey: idem.isEmpty ? null : idem,
+            timeout: const Duration(seconds: 15),
+          );
+
+          if (res.networkError || res.statusCode == 429 || res.statusCode >= 500) {
+            break;
+          }
+          if (res.statusCode == 401) {
+            // Token muddati tugagan bo'lsa ham navbatdagi foydalanuvchi o'zgarishlari yo'qolmaydi.
+            break;
+          }
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            items.removeAt(0);
+            await store.replaceQueue(items);
+            didSyncAny = true;
+            continue;
+          }
+
+          // Doimiy 4xx xato (400/404/422): zaharli element butun navbatni abadiy to'xtatib qo'ymasin.
+          final tries = ((item['tries'] is int) ? item['tries'] as int : 0) + 1;
+          if (tries >= 3) {
+            items.removeAt(0);
+          } else {
+            item['tries'] = tries;
+            items[0] = item;
+          }
+          await store.replaceQueue(items);
+          if (tries < 3) break;
+        }
+
+        if (didSyncAny) {
+          await store.clearApiCache();
+          await store.saveMeta({'lastSyncTime': DateTime.now().toUtc().toIso8601String()});
+          onRemoteChanged?.call();
+        }
+      } finally {
+        _syncing = false;
+        _flushInFlight = null;
+        completer.complete();
+        onStatusChanged?.call();
+      }
+    }();
+    return completer.future.then((_) => store.queueLength == 0);
+  }
+
+  /// `sync_meta` orqali serverda boshqa qurilmadan o'zgarish bo'lgan-bo'lmaganini tekshiradi.
+  Future<bool> refreshSyncMeta({bool triggerUiRefresh = false}) async {
+    if (store.authToken == null) return false;
+    final res = await forwardJson(
+      method: 'GET',
+      apiUri: Uri(path: '/api', queryParameters: const {'action': 'sync_meta'}),
+      timeout: const Duration(seconds: 8),
+    );
+    if (res.networkError || res.statusCode != 200 || res.body['success'] != true) {
+      return false;
+    }
+    final revs = res.body['revisions'];
+    if (revs is! Map) return false;
+    final sig = jsonEncode(revs);
+    final changed = _lastSyncMetaSig != null && _lastSyncMetaSig != sig;
+    _lastSyncMetaSig = sig;
+    if (changed) {
+      await store.clearApiCache();
+      await store.saveMeta({'lastSyncTime': DateTime.now().toUtc().toIso8601String()});
+      if (triggerUiRefresh) {
+        onRemoteChanged?.call();
+      }
+    } else if (store.lastSyncTime.isEmpty) {
+      await store.saveMeta({'lastSyncTime': DateTime.now().toUtc().toIso8601String()});
+    }
+    onStatusChanged?.call();
+    return changed;
+  }
+
+  Future<void> syncNow() async {
+    await flushQueue();
+    await refreshSyncMeta(triggerUiRefresh: true);
+  }
+
+  /// Lokal saqlangan ma'lumot oynasini serverdan kelgan javoblar bilan yangilab boradi.
+  void mirrorReadToStore(String action, Map<String, String> q, Map<String, dynamic> resp) {
+    if (resp['success'] != true) return;
+    if (action == 'storage_bootstrap') {
+      final items = resp['items'] ?? resp['storage'];
+      if (items is Map) {
+        store.storage
+          ..clear()
+          ..addAll(items.cast<String, dynamic>());
+        store.touch();
+      }
+    } else if (action == 'get_mistakes') {
+      final lang = q['lang'] ?? 'russian';
+      final list = resp['mistakes'];
+      if (list is List) {
+        final target = store.mistakes(lang);
+        target
+          ..clear()
+          ..addAll(list);
+        store.touch();
+      }
+    } else if (action == 'get_activity_log') {
+      final list = resp['items'] ?? resp['log'];
+      if (list is List) {
+        store.activity
+          ..clear()
+          ..addAll(list);
+        store.touch();
+      }
+    }
+  }
+
+  /// Yozish amali oflaynga tushganda yoki muvaffaqiyatli o'tganda lokal nusxani darhol moslaydi.
+  void applyLocalMutation(String action, Map<String, dynamic> body) {
+    if (action == 'storage_set') {
+      final k = body['key']?.toString();
+      if (k != null) {
+        store.storage[k] = body['value'];
+        store.touch();
+      }
+    } else if (action == 'storage_delete') {
+      final k = body['key']?.toString();
+      if (k != null) {
+        store.storage.remove(k);
+        store.touch();
+      }
+    } else if (action == 'storage_sync') {
+      final ops = body['ops'];
+      if (ops is List) {
+        for (final op in ops) {
+          if (op is! Map) continue;
+          final key = op['key']?.toString();
+          if (key == null) continue;
+          if (op['op'] == 'delete') {
+            store.storage.remove(key);
+          } else {
+            store.storage[key] = op['value'];
+          }
+          store.touch();
+        }
+      }
+    } else if (action == 'add_mistake') {
+      final lang = body['lang']?.toString() ?? 'russian';
+      final ru = body['ru']?.toString() ?? '';
+      final cat = body['category']?.toString() ?? '';
+      final list = store.mistakes(lang);
+      final exists = list.any((m) => m is Map && m['word_ru'] == ru && m['category'] == cat);
+      if (!exists && ru.isNotEmpty) {
+        list.add({
+          'word_ru': ru,
+          'word_uz': body['uz']?.toString() ?? '',
+          'category': cat,
+        });
+        store.touch();
+      }
+    } else if (action == 'remove_mistake') {
+      final lang = body['lang']?.toString() ?? 'russian';
+      final ru = body['ru']?.toString() ?? '';
+      final cat = body['category']?.toString() ?? '';
+      store.mistakes(lang).removeWhere(
+        (m) => m is Map && m['word_ru'] == ru && m['category'] == cat,
+      );
+      store.touch();
+    } else if (action == 'log_activity') {
+      store.activity.add({...body, 'created_at': DateTime.now().toIso8601String()});
+      if (store.activity.length > 2000) {
+        store.activity.removeRange(0, store.activity.length - 2000);
+      }
+      store.touch();
+    }
+  }
+}
+

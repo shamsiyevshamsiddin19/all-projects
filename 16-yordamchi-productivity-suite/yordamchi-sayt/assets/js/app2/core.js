@@ -1204,6 +1204,106 @@
     App.Pomo.init(); 
     App.syncOffline();
   });
-  window.addEventListener('online', function() { App.syncOffline(); });
+  window.addEventListener('online', function() {
+    App.syncOffline().then(function () { App.checkRemoteSync(true); });
+  });
+
+  /* ---- Qurilmalararo jonli sinxronizatsiya va ilova qobig'i ko'prigi ----
+     Saytda yoki mobil/kompyuter ilovalarida biror o'zgarish kiritilganda,
+     boshqa ochiq qurilma oynaga qaytganda yoki onlayn holatda `sync_meta`
+     orqali farqni sezadi va keshni yangilab ekranni qayta chizadi. */
+  App._lastRevs = null;
+  App._revChecking = false;
+  App._lastRevCheckTs = 0;
+
+  App.checkRemoteSync = function (force) {
+    var now = Date.now();
+    if (!force && (App._revChecking || (now - App._lastRevCheckTs) < 15000)) {
+      return Promise.resolve();
+    }
+    if (window.Auth && Auth.checked && !Auth.user) return Promise.resolve();
+    App._revChecking = true;
+    App._lastRevCheckTs = now;
+
+    return fetch(App.api + '?action=sync_meta&_=' + now, { method: 'GET', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        App._revChecking = false;
+        if (!j || !j.success || !j.revisions) return;
+        var prev = App._lastRevs;
+        var next = j.revisions;
+        App._lastRevs = next;
+        if (!prev) return;
+
+        var changedKeys = Object.keys(next).filter(function (k) {
+          return prev[k] !== undefined && prev[k] !== next[k];
+        });
+        if (!changedKeys.length) return;
+
+        try {
+          var sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+          if (sw) sw.postMessage({ type: 'invalidate-data' });
+        } catch (e) {}
+
+        var p = Promise.resolve();
+        if (changedKeys.indexOf('storage') >= 0 && window.RemoteStorageBridge && window.RemoteStorageBridge.reset) {
+          var em = (window.Auth && Auth.user && (Auth.user.doktor_email || Auth.user.email)) || '';
+          p = window.RemoteStorageBridge.reset(em).catch(function () {});
+        }
+        p.then(function () { App._onDataUpdated(); });
+      })
+      .catch(function () { App._revChecking = false; });
+  };
+
+  App.shellStatus = null;
+  App.onShellStatus = function (st) {
+    App.shellStatus = st || null;
+    try {
+      window.dispatchEvent(new CustomEvent('yordamchi:shell-status', { detail: App.shellStatus }));
+    } catch (e) {}
+    if (st && st.otaState === 'ready' && st.otaVersion && App._notifiedOtaVer !== st.otaVersion) {
+      App._notifiedOtaVer = st.otaVersion;
+      App.showOtaBanner(st);
+    }
+  };
+
+  App.showOtaBanner = function (st) {
+    var old = document.getElementById('ota-ready-banner');
+    if (old) old.remove();
+    var bar = document.createElement('div');
+    bar.id = 'ota-ready-banner';
+    bar.style.cssText = 'position:fixed;bottom:calc(var(--nav-h,62px) + 16px);right:16px;z-index:9500;' +
+      'display:flex;align-items:center;gap:12px;background:var(--bg-elev);color:var(--text);' +
+      'border:1px solid var(--border);border-radius:14px;padding:10px 14px;box-shadow:0 8px 24px rgba(0,0,0,0.35);font-size:13px';
+    bar.innerHTML =
+      '<span>Yangi talqin tayyor (' + App.esc(st.otaVersion || '') + ')</span>' +
+      '<button type="button" class="btn sm" id="ota-apply-btn">Yangilash</button>' +
+      '<button type="button" class="icon-btn ghost" id="ota-close-btn" aria-label="Yopish" style="width:26px;height:26px">&times;</button>';
+    document.body.appendChild(bar);
+    bar.querySelector('#ota-close-btn').onclick = function () { bar.remove(); };
+    bar.querySelector('#ota-apply-btn').onclick = function () {
+      this.disabled = true;
+      this.textContent = 'Qo\'llanmoqda...';
+      if (window.YordamchiShell && typeof window.YordamchiShell.applyUpdate === 'function') {
+        window.YordamchiShell.applyUpdate();
+      } else {
+        location.reload();
+      }
+    };
+  };
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) {
+      App.syncOffline().then(function () { App.checkRemoteSync(false); });
+    }
+  });
+  window.addEventListener('focus', function () {
+    App.syncOffline().then(function () { App.checkRemoteSync(false); });
+  });
+  setInterval(function () {
+    if (!document.hidden && navigator.onLine !== false) {
+      App.syncOffline().then(function () { App.checkRemoteSync(false); });
+    }
+  }, 45000);
 
 })();

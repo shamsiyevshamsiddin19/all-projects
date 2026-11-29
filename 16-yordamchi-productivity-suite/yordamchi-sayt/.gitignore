@@ -25,3 +25,9 @@ _eskirgan/
 #       (3) manbasi `yordamchi-app/` shu repoda, ya'ni qayta yasash mumkin.
 assets/downloads/*.apk
 assets/downloads/*.deb
+assets/downloads/*.AppImage
+assets/downloads/*.exe
+assets/downloads/*.dmg
+assets/downloads/*.zip
+assets/downloads/*.json.gz
+assets/downloads/app-manifest.json

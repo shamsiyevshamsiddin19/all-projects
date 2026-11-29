@@ -53,9 +53,9 @@ def test_require_auth_standarti_yoqilgan(muhitsiz_config):
     )
 
 
-def test_auth_mode_standarti_google(muhitsiz_config):
-    """`.env` yo'qolsa parol bilan kirish qaytib ochilmasligi kerak."""
-    assert muhitsiz_config.AUTH_MODE == "google"
+def test_auth_mode_standarti_code(muhitsiz_config):
+    """`.env` yo'qolsa standart 12 belgilik kod rejimi (`code`) qolishi kerak."""
+    assert muhitsiz_config.AUTH_MODE == "code"
 
 
 def test_allowed_emails_standarti_bosh_royxat(monkeypatch):
@@ -142,5 +142,5 @@ def test_env_example_standart_bilan_mos():
 
     assert "REQUIRE_AUTH=true" in matn, ".env.example da REQUIRE_AUTH=true bo'lishi kerak"
     assert "REQUIRE_AUTH=false" not in matn
-    assert "AUTH_MODE=google" in matn
+    assert "AUTH_MODE=code" in matn
     assert "\nAUTH_MODE=password" not in matn

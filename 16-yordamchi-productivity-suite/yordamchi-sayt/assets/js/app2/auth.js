@@ -39,33 +39,11 @@
     return '<img class="auth-logo-img" data-app-icon src="' + App.appIconSrc() + '" alt="">';
   }
 
-  /* --- Google orqali kirish (yagona ruxsat etilgan yo'l) ---
-     Google Identity Services (GIS) skripti FAQAT shu ekran kerak bo'lganda
-     yuklanadi — oddiy ochilishda tashqi so'rov qo'shilmasin. GIS bizga
-     Google IMZOLAGAN ID token beradi; email o'sha tokenning ichida keladi
-     va serverda Google'ning o'zida tekshiriladi. Shuning uchun bu yerdan
-     email/uid yuborilmaydi — faqat `credential`. */
-  function wantsLogin() {
-    try { return /[?&]login=1(&|$)/.test(location.search || ''); } catch (e) { return false; }
-  }
+  /* --- Yagona ega kirishi (12 belgilik maxfiy kod) ---
+     Google OAuth va ko'p foydalanuvchilik olib tashlangan: sayt, kompyuter
+     va mobil ilovalar faqat egasining 12 belgilik maxfiy kodi bilan ochiladi. */
 
-  var GSI_SRC = 'https://accounts.google.com/gsi/client';
-
-  function loadGsi() {
-    if (window.__gsiP) return window.__gsiP;
-    window.__gsiP = new Promise(function (resolve, reject) {
-      if (window.google && google.accounts && google.accounts.id) { resolve(); return; }
-      var sc = document.createElement('script');
-      sc.src = GSI_SRC; sc.async = true; sc.defer = true;
-      sc.onload = function () { resolve(); };
-      sc.onerror = function () { reject(new Error('Google skripti yuklanmadi')); };
-      document.head.appendChild(sc);
-    });
-    return window.__gsiP;
-  }
-
-  /* Telegram aloqasi — bo'sh bo'lsa blok umuman chizilmaydi.
-     Noto'g'ri havola qo'yilgandan ko'ra ko'rsatmagan yaxshi. */
+  /* Telegram aloqasi — bo'sh bo'lsa blok umuman chizilmaydi. */
   var TG_USER = 'shamsiyev_shamsiddin';
 
   function tgHtml() {
@@ -80,17 +58,7 @@
   /* `sessiya_tekshir` javobi — kirish ekrani shunga qarab chiziladi */
   var AUTH_INFO = {};
 
-  /* Favqulodda kod ekrani. Google bilan bir xil natija beradi: sessiya
-     ochiladi va ilova ishga tushadi. */
-      /* --- Zamonaviy Kirish Ekrani (Desktop ijodkorlik + Mobile to'liq ekran) ---
-     - Desktopda: chap tomonda boy vitrina va ilhomlantiruvchi brend zonasi, o'ngda karta.
-     - Telefondada: 100% to'liq ekranli (edge-to-edge) qora va oq organik dizayn.
-     - Google hisobi: Premium ko'rinish va "Tezkor" nishoni.
-     - YOKI (OR) ajratgichi.
-     - Maxfiy kalit: 4-4-4 guruhlangan "••••  ••••  ••••" format va brauzer parollar oynasini bloklash. */
-
-  function loginScreenModern(clientId, msg) {
-    var cId = clientId || (AUTH_INFO && AUTH_INFO.google_client_id) || '';
+  function loginScreenModern(msg) {
     var el = screen(
       '<div class="auth-desktop-wrap">' +
         '<!-- Desktop uchun video art paneli (omyznfqvll.mp4) -->' +
@@ -113,7 +81,6 @@
         '<!-- Kirish kartasi -->' +
         '<div class="auth-form-side">' +
           '<div class="login-card">' +
-            '<!-- Yuqori qora qavariq sarlavha (Avatar bilan) -->' +
             '<div class="login-header">' +
               '<svg class="login-avatar-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">' +
                 '<circle cx="32" cy="20" r="11"/>' +
@@ -124,7 +91,6 @@
               '</svg>' +
             '</div>' +
 
-            '<!-- Pastki oq kontent qismi -->' +
             '<div class="login-body">' +
               '<h1 class="login-title">Kirish</h1>' +
               '<p class="login-sub">Yordamchi — shaxsiy o\'quv maydoni</p>' +
@@ -138,36 +104,8 @@
                        '<span id="au-err-text"></span>' +
                      '</div>') +
 
-              '<!-- 1. Google hisobi bilan kirish -->' +
               '<div class="login-field">' +
-                '<label class="login-field-label">Google hisobi</label>' +
-                '<div class="login-google-slot" id="au-gslot">' +
-                  '<div id="au-gbtn"></div>' +
-                  '<button type="button" class="login-google-custom" id="au-gcustom">' +
-                    '<div class="login-google-left">' +
-                      '<svg width="20" height="20" viewBox="0 0 24 24">' +
-                        '<path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>' +
-                        '<path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.34 24 12 24z"/>' +
-                        '<path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 10.04 0 12s.45 3.82 1.25 5.42l4.03-3.15z"/>' +
-                        '<path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.34 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>' +
-                      '</svg>' +
-                      '<span>Google bilan kirish</span>' +
-                    '</div>' +
-                    '<span class="login-google-badge">Tezkor</span>' +
-                  '</button>' +
-                '</div>' +
-              '</div>' +
-
-              '<!-- YOKI ajratgichi -->' +
-              '<div class="login-divider">' +
-                '<span class="login-divider-line"></span>' +
-                '<span class="login-divider-text">yoki</span>' +
-                '<span class="login-divider-line"></span>' +
-              '</div>' +
-
-              '<!-- 2. Maxfiy kalit bilan kirish (4-4-4 dots) -->' +
-              '<div class="login-field">' +
-                '<label class="login-field-label">Maxfiy kalit (kirish kodi)</label>' +
+                '<label class="login-field-label" for="au-code-input">12 belgilik maxfiy kalit</label>' +
                 '<div class="login-input-wrap">' +
                   '<input type="text" class="login-input" id="au-code-input" ' +
                          'name="yordamchi_auth_key_' + Math.floor(Math.random()*9999) + '" ' +
@@ -183,12 +121,10 @@
                 '</div>' +
               '</div>' +
 
-              '<!-- 3. Kalitni unutdingizmi? -->' +
               '<div class="login-meta-row">' +
                 '<a class="login-meta-link" href="https://t.me/shamsiyev_shamsiddin" target="_blank" rel="noopener noreferrer">Kalitni unutdingizmi?</a>' +
               '</div>' +
 
-              '<!-- 4. Kirish tugmasi -->' +
               '<button type="button" class="login-btn" id="au-login-btn">Kirish</button>' +
             '</div>' +
           '</div>' +
@@ -213,7 +149,6 @@
     var eyeBtn = el.querySelector('#au-eye-toggle');
     var isPass = true;
 
-    /* 4-4-4 guruhlab kiritish formati */
     if (passInp) {
       passInp.addEventListener('input', function () {
         var raw = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
@@ -223,6 +158,7 @@
         }
         this.value = parts.join(' - ');
       });
+      setTimeout(function () { try { passInp.focus(); } catch (_) {} }, 50);
     }
 
     if (eyeBtn && passInp) {
@@ -238,12 +174,11 @@
       };
     }
 
-    /* Kalit orqali kirish */
     var loginBtn = el.querySelector('#au-login-btn');
     var submitCode = function () {
       var kod = (passInp.value || '').replace(/[^A-Z0-9]/gi, '').trim();
       if (!kod) {
-        setErr('Maxfiy kalitni kiriting yoki Google orqali kiring.');
+        setErr('12 belgilik maxfiy kalitni kiriting.');
         passInp.focus();
         return;
       }
@@ -258,21 +193,6 @@
           resyncThenStart();
         })
         .catch(function (e) {
-          if (AUTH_INFO && AUTH_INFO.kirish_usuli === 'parol') {
-            return post({ amal: 'kirish', email: 'admin', parol: kod })
-              .then(function (j) {
-                applyUser(j);
-                gateRemember(true);
-                closeScreen();
-                resyncThenStart();
-              })
-              .catch(function () {
-                throw e;
-              });
-          }
-          throw e;
-        })
-        .catch(function (e) {
           loginBtn.disabled = false;
           loginBtn.textContent = 'Kirish';
           setErr(e && e.message ? e.message : 'Kod noto\'g\'ri.');
@@ -284,76 +204,6 @@
     if (passInp) {
       passInp.onkeydown = function (e) { if (e.key === 'Enter') submitCode(); };
     }
-
-    /* Google bilan kirish */
-    var gCustom = el.querySelector('#au-gcustom');
-    var gBtnHost = el.querySelector('#au-gbtn');
-
-    if (!cId) {
-      if (gCustom) {
-        gCustom.onclick = function () {
-          setErr('Google kirishi hali sozlanmagan. Pastdagi Maxfiy kalit bilan kiring.');
-        };
-      }
-      return;
-    }
-
-    loadGsi().then(function () {
-      google.accounts.id.initialize({
-        client_id: cId,
-        callback: function (resp) {
-          var cred = resp && resp.credential;
-          if (!cred) { setErr('Google javobi bo\'sh keldi.'); return; }
-          setErr('Tekshirilmoqda...');
-          post({ amal: 'google_kirish', credential: cred })
-            .then(function (j) {
-              applyUser(j);
-              gateRemember(true);
-              closeScreen();
-              resyncThenStart();
-            })
-            .catch(function (e) {
-              setErr(e && e.message ? e.message : 'Google orqali kirib bo\'lmadi.');
-            });
-        }
-      });
-
-      if (gBtnHost) {
-        var gSlot = el.querySelector('#au-gslot') || gBtnHost.parentElement;
-        var slotW = (gSlot && gSlot.clientWidth) || 320;
-        var btnW = Math.min(400, Math.max(240, Math.floor(slotW)));
-
-        google.accounts.id.renderButton(gBtnHost, {
-          theme: 'outline',
-          size: 'large',
-          shape: 'rectangular',
-          text: 'signin_with',
-          width: btnW,
-          logo_alignment: 'left'
-        });
-      }
-
-      if (gCustom) {
-        gCustom.onclick = function () {
-          setErr('Google xizmati tekshirilmoqda...');
-          try {
-            google.accounts.id.prompt(function (notification) {
-              if (notification && (notification.isNotDisplayed() || notification.isSkippedMoment())) {
-                setErr('Google hisobiga ulanib bo\'lmadi. Pastdagi Maxfiy kalit bilan kiring.');
-              }
-            });
-          } catch (_) {
-            setErr('Google xizmati yuklanmadi. Maxfiy kalit bilan kiring.');
-          }
-        };
-      }
-    }).catch(function () {
-      if (gCustom) {
-        gCustom.onclick = function () {
-          setErr('Google xizmati yuklanmadi. Internetni tekshiring yoki Maxfiy kalit bilan kiring.');
-        };
-      }
-    });
 
     /* Desktop fon videosi uchun uzluksiz choksiz (seamless) loop kontrolleri */
     (function initSeamlessVideo() {
@@ -367,11 +217,6 @@
       var crossfadeSec = 0.8;
 
       function checkLoop() {
-        /* KIRISH EKRANI YOPILGANDA TO'XTAYDI.
-           Ilgari to'xtash sharti YO'Q edi: foydalanuvchi kirgach
-           `closeScreen()` elementni DOM dan olib tashlardi, lekin bu
-           halqa butun sessiya davomida sekundiga 60-120 marta ishlab
-           turaverardi — telefonda batareya bekorga yeyilardi. */
         if (!el.isConnected) return;
         if (active && active.duration && !isFading) {
           if (active.currentTime >= active.duration - crossfadeSec) {
@@ -408,43 +253,13 @@
   }
 
   function loginScreen(msg) {
-    loginScreenModern(AUTH_INFO.google_client_id, msg);
-  }
-
-  function googleScreen(clientId, msg) {
-    loginScreenModern(clientId, msg);
+    loginScreenModern(msg);
   }
 
   function codeScreen(msg) {
-    loginScreenModern(AUTH_INFO.google_client_id, msg);
+    loginScreenModern(msg);
   }
 
-  /* --- Ilk sozlash: birinchi (va yagona) akkaunt --- */
-  function setupScreen(msg) {
-    var el = screen(
-      logoHtml() +
-      '<h2>Ilk sozlash</h2>' +
-      '<p class="muted">Saytni himoyalash uchun o\'z akkauntingizni yarating. Bu bir martalik — keyin ro\'yxatdan o\'tish yopiladi.</p>' +
-      (msg ? '<div class="auth-err">' + App.esc(msg) + '</div>' : '') +
-      '<label class="field"><span>Ism</span><input class="input" id="au-name" autocomplete="name"></label>' +
-      '<label class="field"><span>Email</span><input class="input" id="au-email" type="email" autocomplete="username"></label>' +
-      '<label class="field"><span>Parol (kamida 6 belgi)</span><input class="input" id="au-pass" type="password" autocomplete="new-password"></label>' +
-      '<button class="btn" id="au-go">Akkaunt yaratish</button>'
-    );
-    el.querySelector('#au-go').onclick = function () {
-      var ism = el.querySelector('#au-name').value.trim();
-      var email = el.querySelector('#au-email').value.trim();
-      var parol = el.querySelector('#au-pass').value;
-      if (!ism || !email || !parol) return setupScreen('Barcha maydonlarni to\'ldiring.');
-      if (parol.length < 6) return setupScreen('Parol kamida 6 ta belgidan iborat bo\'lsin.');
-      var btn = el.querySelector('#au-go'); btn.disabled = true; btn.textContent = 'Yaratilmoqda...';
-      post({ amal: 'royxatdan_otish', ism: ism, email: email, parol: parol })
-        .then(function (j) { applyUser(j); closeScreen(); resyncThenStart(); })
-        .catch(function (e) { setupScreen(e.message); });
-    };
-  }
-
-  /* --- Chiqish --- */
   /* --- Chiqish --- */
   App.actions.logout = function () {
     App.confirm('Tizimdan chiqasizmi?', function () {
@@ -660,17 +475,13 @@
       return r.indexOf(mapped) >= 0;
     },
     loginScreen: loginScreenModern,
-    showLogin: function (msg) { loginScreenModern(AUTH_INFO.google_client_id, msg); },
+    showLogin: function (msg) { loginScreenModern(msg); },
     /* bootstrap.js shu orqali ishga tushadi */
     gate: function (onReady) {
       startApp = onReady;
 
-      /* Oxirgi safar hammasi joyida bo'lgan bo'lsa — kutmaymiz. */
       var opened = false;
       var open = function () { if (opened) return; opened = true; onReady(); };
-      /* Tez ochilish faqat KIM ekanini bilganda. Surat bo'lmasa (ilk kirish
-         yoki chiqishdan keyin) sessiya javobini kutamiz — bir martalik
-         kechikish, evaziga menyu hech qachon taxmin bilan qurilmaydi. */
       if (gateRemembered() && permSnap) open();
 
       post({ amal: 'sessiya_tekshir' }).then(function (j) {
@@ -678,30 +489,12 @@
 
         if (j.kirganmi) { applyUser(j); gateRemember(true); open(); return; }
 
-        /* Google rejimi: parol bilan kirish ham, ro'yxatdan o'tish ham yopiq.
-           Akkaunt bor-yo'qligi ahamiyatsiz — ruxsat etilgan email birinchi
-           kirganda server o'zi ochib beradi. */
         AUTH_INFO = j;
-        if (j.kirish_usuli === 'google') {
-          /* Himoya hali yoqilmagan bo'lsa sayt ochiq turadi, lekin `?login=1`
-             bilan kirish ekranini ataylab chaqirsa bo'ladi. Bu qulflashdan
-             OLDIN Google kirishini sinab ko'rish uchun kerak: ishlamasa,
-             egasi o'z saytidan tashqarida qolib ketmaydi. */
-          if (!j.himoya && !wantsLogin()) { gateRemember(true); open(); return; }
-          gateRemember(false);
-          showLocked(function () { googleScreen(j.google_client_id); });
-          return;
-        }
+        if (!j.himoya) { gateRemember(true); open(); return; }
 
-        // Hali akkaunt yo'q — himoya yoqilgan/yoqilmaganidan qat'i nazar ilk sozlash ko'rsatiladi.
-        if (!j.sozlanganmi) { gateRemember(false); showLocked(setupScreen); return; }
-        if (!j.himoya) { gateRemember(true); open(); return; }   // himoya o'chirilgan — ochiq rejim
-
-        gateRemember(false); showLocked(loginScreen);
+        gateRemember(false);
+        showLocked(function () { loginScreenModern(); });
       }).catch(function () {
-        /* Server javob bermadi (internet yo'q yoki uzilish) — bloklab
-           qo'ymaymiz, eskisidek ochamiz. Eslatmaga TEGMAYMIZ: tarmoq
-           nosozligi kirish holati haqida hech narsa demaydi. */
         open();
       });
     }
