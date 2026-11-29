@@ -22,6 +22,7 @@
     "directories": {
       "output": "dist-desktop"
     },
+    "afterPack": "scripts/after-pack.js",
     "files": [
       "main.js",
       "preload.js",
@@ -41,6 +42,9 @@
       "icon": "assets/icons/app-icon.png",
       "executableName": "yordamchi",
       "maintainer": "Shamsiddin <shamsiyevshamsiddin19@gmail.com>"
+    },
+    "deb": {
+      "afterInstall": "scripts/after-install.sh"
     },
     "win": {
       "target": [
