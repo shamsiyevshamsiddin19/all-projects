@@ -9,10 +9,11 @@
     [["Differensial tenglamalar (6 kr)",6,4],["Kiberxavfsizlik asoslari",6,4],["Sun’iy intellekt asoslari (M)",6,4],["Ehtimollar va statistika",6,5],["Hisoblash tafakkuri va dasturlashga kirish",6,5]],
     [["Algoritmlarni loyihalash",6,5],["Dasturiy injiniringga kirish",6,5],["Operatsion tizimlar",6,5],["IT/Mutaxassislik tanlov fani (4 kr)",4,5],["IT/Mutaxassislik tanlov fani (4 kr)",4,5],["Ochiq tanlov fan",4,5]],
     [["Dasturiy ta’minot tizimlarini loyihalash",6,5],["IT/Mutaxassislik tanlov fani (4 kr)",4,5],["IT/Mutaxassislik tanlov fani (4 kr)",4,5],["IT/Mutaxassislik tanlov fani",6,5],["IT/Mutaxassislik tanlov fani",6,5],["Ochiq tanlov fan",4,5]],
-    [["Dasturiy ta’minotni testlash (4 kr)",4,5],["DT arxitekturasi (4 kr)",4,5],["IT/Mutaxassislik tanlov fani",6,5],["IT/Mutaxassislik tanlov fani",6,5],["IT/Mutaxassislik tanlov fani",6,5],["Individual loyiha (DI)",4,5]]
+    [["Dasturiy ta’minotni testlash (4 kr)",4,5],["DT arxitekturasi (4 kr)",4,5],["IT/Mutaxassislik tanlov fani",6,5],["IT/Mutaxassislik tanlov fani",6,5],["IT/Mutaxassislik tanlov fani",6,5],["Individual loyiha (DI)",4,5]],
+    Array.from({length: 6}, function () { return ["IT muhandislik fani",5,5]; })
   ];
   var storageKey = 'tools_gpa_grades_v1';
-  var roman = ['I','II','III','IV','V','VI','VII'];
+  var roman = ['I','II','III','IV','V','VI','VII','VIII'];
 
   function defaults() {
     return semesters.map(function (courses) { return courses.map(function (course) { return course[2]; }); });
@@ -57,7 +58,7 @@
         '<button class="btn sec" id="gpa-reset">Boshlang‘ich baholar</button></div>' +
         '<div class="gpa-summary" aria-live="polite"><div><span>Umumiy GPA</span><strong id="gpa-total"></strong></div>' +
         '<div><span>I–IV semestr</span><strong id="gpa-current"></strong></div><div><span>Jami kredit</span><strong id="gpa-credits"></strong></div></div>' +
-        '<p class="muted gpa-note">V–VII semestrlardagi qo‘yilmagan baholar 5 deb olindi. Istalgan bahoni o‘zgartirib, natijani darhol ko‘rishingiz mumkin. GPA = Σ(kredit × baho) ÷ jami kredit.</p>' +
+        '<p class="muted gpa-note">V–VIII semestrlardagi qo‘yilmagan baholar 5 deb olindi. Istalgan bahoni o‘zgartirib, natijani darhol ko‘rishingiz mumkin. GPA = Σ(kredit × baho) ÷ jami kredit.</p>' +
         '<div class="gpa-semesters">' + semesters.map(function (courses, semester) {
           return '<section class="gpa-semester"><div class="gpa-semester-head"><h2>' + roman[semester] + ' semestr</h2><span id="gpa-sem-' + semester + '"></span></div>' +
             '<table class="gpa-table"><thead><tr><th scope="col">Fan</th><th scope="col">Kredit</th><th scope="col">Baho</th></tr></thead><tbody>' +
