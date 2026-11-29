@@ -128,7 +128,12 @@ jobs:
         run: flutter test --no-pub
 
       - name: Build Android APK
-        run: flutter build apk --release --no-pub
+        run: |
+          for attempt in 1 2 3; do
+            flutter build apk --release --no-pub && exit 0
+            if [ "$attempt" -lt 3 ]; then sleep 20; fi
+          done
+          exit 1
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
