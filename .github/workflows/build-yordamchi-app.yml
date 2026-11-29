@@ -30,6 +30,14 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /16-yordamchi-productivity-suite/yordamchi-app/
+            /16-yordamchi-productivity-suite/yordamchi-mobile/
+            /16-yordamchi-productivity-suite/yordamchi-sayt/
+            !/16-yordamchi-productivity-suite/yordamchi-sayt/database/
+
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -83,6 +91,14 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /16-yordamchi-productivity-suite/yordamchi-app/
+            /16-yordamchi-productivity-suite/yordamchi-mobile/
+            /16-yordamchi-productivity-suite/yordamchi-sayt/
+            !/16-yordamchi-productivity-suite/yordamchi-sayt/database/
+
 
       - name: Setup Java
         uses: actions/setup-java@v4
