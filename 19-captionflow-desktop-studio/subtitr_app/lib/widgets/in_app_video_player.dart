@@ -3302,12 +3302,14 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
   }
 
   void _scrollSidebarToCue(int idx) {
-    if (!_sidebarScrollController.hasClients || idx < 0) return;
-    const itemHeight = 68.0;
-    final viewport = _sidebarScrollController.position.viewportDimension;
+    if (!_sidebarScrollController.hasClients || idx < 0 || _cues.isEmpty) return;
+    final pos = _sidebarScrollController.position;
+    final viewport = pos.viewportDimension;
+    final totalHeight = pos.maxScrollExtent + viewport;
+    final itemHeight = totalHeight / _cues.length;
     final target = idx * itemHeight - viewport / 2 + itemHeight / 2;
     _sidebarScrollController.animateTo(
-      target.clamp(0.0, _sidebarScrollController.position.maxScrollExtent),
+      target.clamp(0.0, pos.maxScrollExtent),
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOut,
     );
