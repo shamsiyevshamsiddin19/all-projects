@@ -8,7 +8,7 @@ import logging
 import re
 from datetime import datetime, timedelta
 
-from . import db
+from . import db, tg
 from . import push as push_mod
 from .config import settings
 from .helpers import decode_task_groups, encode_task_groups, flatten_task_groups, now
@@ -879,5 +879,42 @@ def handle_action(action: str, params: dict) -> dict:
 
     if action == "stats":
         return {"ok": True, "message": "OK", **build_stats_payload(owner_id)}
+
+    if action == "send_document":
+        if owner_id <= 0:
+            raise JsonResult(False, "Avtorizatsiya kerak")
+        content = str(params.get("content", "") or "")
+        if not content.strip():
+            raise JsonResult(False, "Yuboriladigan matn bo'sh")
+        raw_bytes = content.encode("utf-8")
+        if len(raw_bytes) > 512 * 1024:
+            raise JsonResult(False, "Fayl hajmi juda katta (maks. 512 KB)")
+        raw_name = s("filename") or "xatolar.txt"
+        safe_name = re.sub(r'[\\/:*?"<>|\r\n]+', "-", raw_name).strip(" .-")[:120] or "xatolar.txt"
+        if not safe_name.lower().endswith(".txt"):
+            safe_name += ".txt"
+        caption = s("caption")[:1024]
+        target_chat = s("channel_id")
+        if target_chat:
+            if not channel_belongs_to(target_chat, owner_id):
+                raise JsonResult(False, "Bu kanal sizga tegishli emas")
+            chat_id = target_chat
+        else:
+            user_row = db.one("SELECT chat_id FROM users WHERE id = :id LIMIT 1", {"id": owner_id})
+            chat_id = int(user_row["chat_id"]) if user_row and user_row.get("chat_id") else 0
+            if not chat_id:
+                raise JsonResult(False, "Telegram chat_id topilmadi (botga /start bosing)")
+        data = {"chat_id": chat_id}
+        if caption:
+            data["caption"] = caption
+        res = tg.telegram_upload(
+            "sendDocument",
+            files={"document": (safe_name, raw_bytes, "text/plain; charset=utf-8")},
+            data=data,
+        )
+        if not res or not res.get("ok"):
+            desc = (res or {}).get("description") if isinstance(res, dict) else ""
+            raise JsonResult(False, f"Telegramga yuborib bo'lmadi{': ' + desc if desc else ''}")
+        return {"ok": True, "message": "Telegramga yuborildi", "filename": safe_name}
 
     raise JsonResult(False, "Noma'lum action")

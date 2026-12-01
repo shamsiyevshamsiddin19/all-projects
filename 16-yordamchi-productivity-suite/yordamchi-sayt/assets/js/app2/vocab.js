@@ -3694,7 +3694,8 @@
       '\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
       '<h1>' + (FC.src === 'snapshot' ? 'Saqlangan versiya'
         : FC.src === 'mistakes' ? 'Xatolar' : FC.src === 'due' ? 'Takrorlash' : 'Flashcardlar') + '</h1>' +
-      '<button class="icon-btn ghost" id="fc-mute" style="margin-left:auto"><span data-icon="volume" data-icon-size="18"></span></button>' +
+      '<button class="icon-btn ghost" id="fc-mis-btn" style="margin-left:auto" aria-label="Xato qilganlar ro\'yxati" title="Xato qilganlar ro\'yxati"><span data-icon="list" data-icon-size="18"></span></button>' +
+      '<button class="icon-btn ghost" id="fc-mute" style="margin-left:4px"><span data-icon="volume" data-icon-size="18"></span></button>' +
       finishBtnHtml('vocabFlashFinish').replace('margin-left:auto', 'margin-left:4px') + '</div>' +
 
       '<div id="fc-body" style="display:flex;flex-direction:column">' +
@@ -3712,7 +3713,7 @@
       '<div class="stat-strip" style="margin:0 0 10px">' +
       '<div class="s"><div class="n" id="fc-idx">1/' + FC.list.length + '</div><div class="l">Progress</div></div>' +
       '<div class="s"><div class="n" style="color:var(--success)" id="fc-good">0</div><div class="l">Bildim</div></div>' +
-      '<div class="s"><div class="n" style="color:var(--danger)" id="fc-bad">0</div><div class="l">Bilmadim</div></div>' +
+      '<div class="s" id="fc-bad-box" style="cursor:pointer" title="Xato qilganlarni ko\'rish"><div class="n" style="color:var(--danger)" id="fc-bad">0</div><div class="l">Bilmadim</div></div>' +
       '</div>' +
 
       '<div class="fc-wrap" id="fc-card-wrap">' +
@@ -3754,6 +3755,8 @@
         renderCard(page);
       };
     });
+    App.el('fc-mis-btn').onclick = function () { openFcMistakesSheet(); };
+    App.el('fc-bad-box').onclick = function () { openFcMistakesSheet(); };
     App.el('fc-mute').onclick = function () {
       FC.muted = !FC.muted; localStorage.setItem('vocab_muted', FC.muted ? '1' : '0');
       App.toast(FC.muted ? '🔇 Ovoz o\'chirildi' : '🔊 Ovoz yoqildi');
@@ -3951,9 +3954,123 @@
     window.addEventListener('touchend', end);
   }
 
+  function uniqueFcMistakes() {
+    var list = (FC && FC.mistakes) ? FC.mistakes : [];
+    var seen = {};
+    var out = [];
+    list.forEach(function (w) {
+      var cat = w.cat || FC.cat || 'Xatolar';
+      var key = cat + '::' + w.ru;
+      if (seen[key]) return;
+      seen[key] = true;
+      out.push({ ru: w.ru, uz: w.uz, cat: cat });
+    });
+    return out;
+  }
+
+  function mistakesToTxt(list, lang, titleLabel) {
+    var byCat = {};
+    list.forEach(function (w) {
+      var c = w.cat || 'Umumiy';
+      (byCat[c] = byCat[c] || []).push(w);
+    });
+    var lines = [
+      'Xato qilingan so\'zlar — ' + misLabel(lang) + (titleLabel ? ' (' + titleLabel + ')' : ''),
+      'Jami: ' + list.length + ' ta so\'z',
+      '========================================',
+      ''
+    ];
+    Object.keys(byCat).forEach(function (cat) {
+      lines.push('[' + cat + ']');
+      byCat[cat].forEach(function (w, idx) {
+        lines.push((idx + 1) + '. ' + w.ru + ' — ' + w.uz);
+      });
+      lines.push('');
+    });
+    return lines.join('\n');
+  }
+
+  function fcMistakesFileMeta() {
+    var words = uniqueFcMistakes();
+    var today = new Date();
+    var dateLabel = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
+    var timeLabel = ('0' + today.getHours()).slice(-2) + ':' + ('0' + today.getMinutes()).slice(-2);
+    var catName = FC.cat || (FC.src === 'mistakes' ? 'Xatolar' : 'Flashcard');
+    var filename = 'Xatolar — ' + misLabel(FC.lang) + ' (' + dateLabel + ').txt';
+    var text = mistakesToTxt(words, FC.lang, catName + ', ' + dateLabel + ' ' + timeLabel);
+    return { words: words, filename: filename, text: text, dateLabel: dateLabel };
+  }
+
+  function downloadFcMistakesToDevice() {
+    var meta = fcMistakesFileMeta();
+    if (!meta.words.length) { App.toast('⚠️ Xato qilingan so\'z yo\'q'); return; }
+    App.download(meta.filename, meta.text, 'text/plain');
+    App.toast('✅ Qurilmaga yuklandi');
+  }
+
+  function sendFcMistakesToTelegram(btn) {
+    var meta = fcMistakesFileMeta();
+    if (!meta.words.length) { App.toast('⚠️ Xato qilingan so\'z yo\'q'); return; }
+    var origHtml = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Yuborilmoqda...'; }
+    var caption = '📝 Flashcard xatolari (' + misLabel(FC.lang) + ') · ' + meta.words.length + ' ta so\'z';
+    App.call('boost_send_document', {
+      filename: meta.filename,
+      content: meta.text,
+      caption: caption
+    }).then(function () {
+      App.toast('✅ Boostday orqali Telegramga yuborildi');
+    }).catch(function (e) {
+      App.toast('⚠️ ' + (e && e.message ? e.message : 'Yuborib bo\'lmadi'));
+    }).finally(function () {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+        App.icons(btn);
+      }
+    });
+  }
+
+  function openFcMistakesSheet() {
+    var meta = fcMistakesFileMeta();
+    var words = meta.words;
+    if (!words.length) {
+      var emptySh = App.sheet(
+        App.empty({ icon: 'trophy', title: 'Xato so\'z yo\'q', text: 'Bu sessiyada hali "Bilmadim" bosilmagan.' }),
+        { title: 'Xato qilganlar' }
+      );
+      App.icons(emptySh);
+      return;
+    }
+    var html =
+      '<p class="muted" style="font-size:13px;margin:-4px 0 12px">' + words.length + ' ta so\'zda xato qilindi. Ustiga bossangiz o\'qib beradi.</p>' +
+      '<div class="btn-row" style="margin:0 0 14px">' +
+      '<button class="btn sec" id="fc-mis-dl-dev"><span data-icon="download" data-icon-size="16"></span>Qurilmaga (.txt)</button>' +
+      '<button class="btn" id="fc-mis-dl-tg"><span data-icon="message" data-icon-size="16"></span>Telegramga (.txt)</button>' +
+      '</div>' +
+      '<div id="fc-mis-sheet-list">' +
+      words.map(function (w, i) {
+        return '<div class="list-row fc-mis-row" data-i="' + i + '" style="cursor:pointer">' +
+          '<div class="li-main"><div class="li-title">' + App.esc(w.ru) + '</div>' +
+          '<div class="li-sub">' + App.esc(w.uz) + ' · <span class="muted">' + App.esc(w.cat) + '</span></div></div>' +
+          '<span data-icon="volume" data-icon-size="16" style="color:var(--hint)"></span></div>';
+      }).join('') +
+      '</div>';
+    var sh = App.sheet(html, { title: 'Xato qilganlar (' + words.length + ')' });
+    App.icons(sh);
+    sh.querySelector('#fc-mis-dl-dev').onclick = function () { downloadFcMistakesToDevice(); };
+    var tgBtn = sh.querySelector('#fc-mis-dl-tg');
+    tgBtn.onclick = function () { sendFcMistakesToTelegram(tgBtn); };
+    sh.querySelectorAll('.fc-mis-row').forEach(function (row) {
+      var w = words[+row.getAttribute('data-i')];
+      row.onclick = function () { speakWord(w.ru, FC.lang); };
+    });
+  }
+
   function showFlashResult(page) {
     var total = FC.good + FC.bad;
     var pct = total ? Math.round((FC.good / total) * 100) : 0;
+    var misWords = uniqueFcMistakes();
     page.innerHTML =
       '<div style="text-align:center;padding-top:8px">' +
       '<div class="res-circle"><span>' + pct + '%</span></div>' +
@@ -3963,10 +4080,16 @@
       '<div class="s"><div class="n" style="color:var(--danger)">' + FC.bad + '</div><div class="l">Bilmadim</div></div>' +
       '<div class="s"><div class="n">' + total + '</div><div class="l">Jami</div></div>' +
       '</div>' +
-      (FC.mistakes.length
-        ? '<button class="btn" id="fc-retry">⚠ Bilmagan (' + FC.mistakes.length + ') so\'zlarni qaytarish</button>'
+      (misWords.length
+        ? '<button class="btn" id="fc-retry">⚠ Bilmagan (' + misWords.length + ') so\'zlarni qaytarish</button>' +
+          '<button class="btn sec" style="margin-top:10px" id="fc-show-mistakes">' +
+          '<span data-icon="list" data-icon-size="16"></span>Xato qilganlar ro\'yxatini ko\'rish (' + misWords.length + ')</button>' +
+          '<div class="btn-row" style="margin-top:10px">' +
+          '<button class="btn sec" id="fc-dl-device"><span data-icon="download" data-icon-size="16"></span>Qurilmaga (.txt)</button>' +
+          '<button class="btn sec" id="fc-dl-telegram"><span data-icon="message" data-icon-size="16"></span>Telegramga (.txt)</button>' +
+          '</div>'
         : '<p class="muted">Barchasini bildingiz! 🎉</p>') +
-      '<button class="btn ' + (FC.mistakes.length ? 'ghost' : '') + '" style="margin-top:10px" id="fc-finish">Tugatish</button>' +
+      '<button class="btn ' + (misWords.length ? 'ghost' : '') + '" style="margin-top:10px" id="fc-finish">Tugatish</button>' +
       '</div>';
     App.icons(page);
     if (total > 0 && !FC.logged) {
@@ -3984,6 +4107,12 @@
       FC.list = mistakes; FC.idx = 0; FC.good = 0; FC.bad = 0; FC.mistakes = []; FC.logged = false;
       renderFlashPage(page);
     };
+    var showMis = App.el('fc-show-mistakes');
+    if (showMis) showMis.onclick = function () { openFcMistakesSheet(); };
+    var dlDev = App.el('fc-dl-device');
+    if (dlDev) dlDev.onclick = function () { downloadFcMistakesToDevice(); };
+    var dlTg = App.el('fc-dl-telegram');
+    if (dlTg) dlTg.onclick = function () { sendFcMistakesToTelegram(dlTg); };
     App.el('fc-finish').onclick = function () {
       App.go(isMistakeSrc(FC.src) ? 'vocab_mistakes' : 'vocab_practice', { lang: FC.lang, cat: FC.cat });
     };

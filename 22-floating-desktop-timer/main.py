@@ -8,6 +8,8 @@ import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 from gi.repository import Gtk, Gdk, GLib
+GLib.set_prgname("floating-timer")
+GLib.set_application_name("Suzuvchi Taymer")
 
 CSS_STYLES = b"""
 /* Main Card Container */

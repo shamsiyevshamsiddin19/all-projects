@@ -18,6 +18,7 @@ from .cache import _cache_enabled, _load_json, _save_json, cache_dir_for, load_t
 from .translate import ai_translate_batch, build_glossary, translate_segments
 from .clean import clean_transcription, enforce_reading_speed, filter_words, polish_segments
 from .vocab import build_vocabulary, entry_helper, is_translit_only
+from .yordamchi_sync import auto_upload_for_video
 from .subtitles import ass_fonts_option, attach_soft_subtitles, burn_subtitles, write_ass
 from .documents import build_reading_blocks, build_sentence_pairs, reading_meta, reading_title, reading_vocab_map, write_csv_vocab, write_docx_transcript, write_docx_vocab, write_md_reading, write_pdf_reading, write_txt_reading, write_txt_transcript, write_txt_vocab
 
@@ -328,7 +329,7 @@ def _render_data(job: dict[str, Any]) -> RenderData:
         video=video,
         stem=safe_stem(str(job.get("stem") or video.name)),
         mode=str(job["mode"]),
-        source_lang=str(job.get("sourceLang") or "en"),
+        source_lang=str(job.get("sourceLang") or "auto"),
         target_lang=str(job.get("targetLang") or "uz"),
         transcriber=str(job.get("transcriber") or ""),
         translator=str(job.get("translator") or "none"),
@@ -614,6 +615,16 @@ def _render_outputs(
         if not txt.exists():
             write_txt_vocab(txt, entries)
         add_output("txt", "Lug'at TXT", txt)
+
+    # Yordamchi (y.shamsiyev.uz) avtomatik yuklash yoqilgan bo'lsa — so'z turkumiga ajratib yuklaymiz.
+    try:
+        sentences = [seg.text for seg in (display_original or []) if getattr(seg, "text", "").strip()]
+        uploaded_packs = auto_upload_for_video(video, sentences, effective_lang)
+        if uploaded_packs:
+            emit("progress", message=f"Yordamchiga {len(uploaded_packs)} ta lug'at paketi yuklandi", progress=0.99)
+    except Exception as exc:
+        import logging
+        logging.getLogger("subtitr").warning("Yordamchiga avtomatik yuklashda xatolik: %s", exc)
 
     shutil.rmtree(job_tmp, ignore_errors=True)
     emit("progress", message="Yakunlandi", progress=1.0)

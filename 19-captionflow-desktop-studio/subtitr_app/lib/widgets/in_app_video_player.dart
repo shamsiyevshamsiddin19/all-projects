@@ -686,6 +686,7 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
   List<SubtitleCue> _cues = const [];
   int _activeCueIndex = -1;
   bool _showTranscriptSidebar = false;
+  double _sidebarWidth = 320.0;
   bool _autoPausePerLine = false;
   int _lastAutoPausedCueIdx = -1;
   String _sidebarSearchQuery = '';
@@ -3302,12 +3303,11 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
 
   void _scrollSidebarToCue(int idx) {
     if (!_sidebarScrollController.hasClients || idx < 0) return;
-    final offset = (idx * 68.0 - 120.0).clamp(
-      0.0,
-      _sidebarScrollController.position.maxScrollExtent,
-    );
+    const itemHeight = 68.0;
+    final viewport = _sidebarScrollController.position.viewportDimension;
+    final target = idx * itemHeight - viewport / 2 + itemHeight / 2;
     _sidebarScrollController.animateTo(
-      offset,
+      target.clamp(0.0, _sidebarScrollController.position.maxScrollExtent),
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOut,
     );
@@ -3319,8 +3319,33 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
         ? _cues
         : _cues.where((c) => c.text.toLowerCase().contains(q)).toList();
 
-    return Container(
-      width: 320,
+    final themeColor = _subTheme.badgeColor;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Drag handle — chapga/o'ngga tort
+        MouseRegion(
+          cursor: SystemMouseCursors.resizeColumn,
+          child: GestureDetector(
+            onHorizontalDragUpdate: (d) {
+              setState(() {
+                _sidebarWidth = (_sidebarWidth - d.delta.dx).clamp(220.0, 600.0);
+              });
+            },
+            child: Container(
+              width: 6,
+              color: Colors.transparent,
+              child: Center(
+                child: Container(
+                  width: 2,
+                  color: const Color(0xFF334155),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Container(
+      width: _sidebarWidth,
       decoration: const BoxDecoration(
         color: Color(0xFF0B1120),
         border: Border(left: BorderSide(color: Color(0xFF1E293B), width: 1)),
@@ -3465,12 +3490,12 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                           decoration: BoxDecoration(
                             color: isActive
-                                ? const Color(0xFF0284C7).withValues(alpha: 0.22)
+                                ? themeColor.withValues(alpha: 0.15)
                                 : Colors.transparent,
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
                               color: isActive
-                                  ? const Color(0xFF38BDF8).withValues(alpha: 0.6)
+                                  ? themeColor.withValues(alpha: 0.6)
                                   : Colors.transparent,
                             ),
                           ),
@@ -3482,7 +3507,7 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontFamily: 'monospace',
-                                  color: isActive ? const Color(0xFF38BDF8) : const Color(0xFF64748B),
+                                  color: isActive ? themeColor : const Color(0xFF64748B),
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -3506,6 +3531,8 @@ class _StudioVideoPlayerState extends State<StudioVideoPlayer> {
           ),
         ],
       ),
+        ),
+      ],
     );
   }
 

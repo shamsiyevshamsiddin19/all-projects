@@ -4,10 +4,21 @@ from __future__ import annotations
 import argparse
 import traceback
 
+from pathlib import Path
+
 from .cache import cache_usage, clear_cache, prune_transcript_cache
 from .core import KINO_DIR, LOG_DIR, OUT_DIR, TMP_DIR, clean_orphan_tmp, current_log_file, emit, ensure_dirs, init_utf8, install_signal_handlers, log, redact, setup_logging
 from .media import DEFAULT_QUALITY, QUALITY_HEIGHTS, download_video, playlist_entries, prune_download_cache, scan, update_ytdlp
 from .pipeline import install_deps, prepare_session, preview_frame, process, render_session, retranslate_session_segment, subtitle_file
+from .yordamchi_sync import (
+    DEFAULT_BASE_URL,
+    DEFAULT_ROOT_FOLDER,
+    YordamchiClient,
+    extract_pos_packs_from_srt,
+    infer_movie_folder,
+    load_yordamchi_config,
+    save_yordamchi_config,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -124,6 +135,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_retranslate.add_argument("--session", required=True)
     p_retranslate.add_argument("--segments", default=None)
     p_retranslate.add_argument("--index", required=True, type=int)
+
+    p_y_login = sub.add_parser("yordamchi-login")
+    p_y_login.add_argument("--code", required=True, help="Yordamchi 12 belgilik kirish kodi")
+    p_y_login.add_argument("--base-url", default=DEFAULT_BASE_URL)
+    p_y_login.add_argument("--root-folder", default=DEFAULT_ROOT_FOLDER)
+    p_y_login.add_argument("--auto-upload", action="store_true", default=True)
+
+    sub.add_parser("yordamchi-status")
+
+    p_y_up = sub.add_parser("yordamchi-upload")
+    p_y_up.add_argument("--srt", required=True, help="Ruscha SRT fayl yo'li")
+    p_y_up.add_argument("--folder", default=None, help="Yordamchidagi to'liq papka yo'li")
+    p_y_up.add_argument("--lang", default="russian")
     return parser
 
 
@@ -215,6 +239,30 @@ def main() -> int:
                 no_sidecar=args.no_sidecar,
             )
             emit("done", **result)
+        elif args.command == "yordamchi-login":
+            client = YordamchiClient(base_url=args.base_url)
+            token = client.login_with_code(args.code)
+            cfg_path = save_yordamchi_config({
+                "base_url": args.base_url,
+                "app_token": token,
+                "auto_upload": bool(args.auto_upload),
+                "root_folder": args.root_folder,
+            })
+            emit("done", connected=True, config=str(cfg_path), autoUpload=bool(args.auto_upload))
+        elif args.command == "yordamchi-status":
+            cfg = load_yordamchi_config()
+            emit("done", connected=bool(cfg.get("app_token")), baseUrl=cfg["base_url"],
+                 autoUpload=cfg["auto_upload"], rootFolder=cfg["root_folder"])
+        elif args.command == "yordamchi-upload":
+            srt_path = Path(args.srt)
+            cfg = load_yordamchi_config()
+            if not cfg.get("app_token"):
+                raise RuntimeError("Yordamchiga ulanilmagan. Avval `yordamchi-login --code ...` bajaring.")
+            packs = extract_pos_packs_from_srt(srt_path, translate=True)
+            folder = args.folder or infer_movie_folder(srt_path, root_folder=cfg.get("root_folder") or DEFAULT_ROOT_FOLDER)
+            client = YordamchiClient.from_config()
+            uploaded = client.upload_pos_packs(packs, movie_folder=folder, lang=args.lang)
+            emit("done", folder=folder, uploaded=uploaded)
         return 0
     except KeyboardInterrupt:
         # Ilova "Bekor qilish" bosganda SIGINT yuboradi — bu xato emas.

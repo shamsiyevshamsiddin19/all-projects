@@ -25,11 +25,14 @@ ALLOWED_ACTIONS = {
     "habits_list", "habits_save", "habits_delete", "habits_toggle",
     # Telefon bildirishnomasi (Web Push) obunasi
     "push_key", "push_subscribe", "push_unsubscribe", "push_test",
+    # Matnli fayl (.txt) ni Telegramga yuborish
+    "send_document",
 }
 # Yozuv amallari — saytda tizimga kirgan bo'lish shart (main.py tekshiradi)
 WRITE_ACTIONS = {"save", "delete", "add_channel", "delete_channel", "toggle_task", "set_channel_topics",
                  "habits_save", "habits_delete", "habits_toggle",
-                 "push_subscribe", "push_unsubscribe", "push_test"}
+                 "push_subscribe", "push_unsubscribe", "push_test",
+                 "send_document"}
 
 
 async def proxy(request: Request, body: dict, action: str):

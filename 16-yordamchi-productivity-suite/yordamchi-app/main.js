@@ -17,6 +17,10 @@ if (!gotLock) {
   process.exit(0);
 }
 
+if (process.platform === 'linux' && typeof app.setDesktopName === 'function') {
+  app.setDesktopName('yordamchi.desktop');
+}
+
 let mainWindow = null;
 let store = null;
 let sync = null;

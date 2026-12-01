@@ -69,7 +69,7 @@ def folders() -> dict[str, Path]:
     """norm(fan nomi) -> papka"""
     out = {}
     for d in sorted(ROOT.iterdir()):
-        if d.is_dir() and d.name not in SKIP_DIRS:
+        if d.is_dir() and d.name not in SKIP_DIRS and not d.name.startswith("."):
             out[norm(d.name)] = d
     return out
 
@@ -135,12 +135,80 @@ def clean_input(prompt: str) -> str:
     return out
 
 
+SESSION_FILE = Path(__file__).resolve().parent.parent / ".lms_session"
+
+
+def save_session_cookies(c: LmsClient) -> None:
+    try:
+        import json
+        cookies = dict(c.c.cookies)
+        if cookies:
+            SESSION_FILE.write_text(json.dumps(cookies))
+    except Exception:
+        pass
+
+
+async def try_saved_session() -> LmsClient | None:
+    if "--new-login" in sys.argv:
+        return None
+    if SESSION_FILE.exists():
+        try:
+            import json
+            cookies = json.loads(SESSION_FILE.read_text())
+            c = LmsClient()
+            for k, v in cookies.items():
+                c.c.cookies.set(k, v)
+            c._authed = True
+            r = await c.c.get("/student/info")
+            if "/auth/login" not in str(r.url):
+                print(f"✓ Saqlangan faol sessiya orqali ulandi ({SESSION_FILE.name}).")
+                return c
+            await c.close()
+        except Exception:
+            pass
+    return None
+
+
 async def ask_client() -> LmsClient:
-    print("Kirish usuli:  1) OneID (id.egov.uz)   2) LMS login/parol")
+    saved = await try_saved_session()
+    if saved:
+        return saved
+
+    cookie_arg = None
+    for i, a in enumerate(sys.argv):
+        if a == "--cookie" and i + 1 < len(sys.argv):
+            cookie_arg = sys.argv[i + 1]
+            break
+        if a.startswith("--cookie="):
+            cookie_arg = a.split("=", 1)[1]
+            break
+
+    c = LmsClient()
+    if cookie_arg:
+        try:
+            await c.set_session_cookie(cookie_arg)
+            print("✓ Brauzer sessiya cookie orqali muvaffaqiyatli ulandi.")
+            save_session_cookies(c)
+            return c
+        except Exception:
+            await c.close()
+            raise
+
+    print("Kirish usuli:  1) OneID (id.egov.uz)   2) LMS login/parol   3) Brauzer sessiya cookie'si")
     choice = (clean_input("Tanlang [1]: ") or "1")
+    if choice == "3":
+        ck = clean_input("laravel_session cookie qiymatini kiriting: ")
+        try:
+            await c.set_session_cookie(ck)
+            print("✓ Sessiya ochildi.")
+            save_session_cookies(c)
+            return c
+        except Exception:
+            await c.close()
+            raise
+
     login = clean_input("Login: ")
     password = getpass.getpass("Parol (ko'rinmaydi): ")
-    c = LmsClient()
     try:
         if choice == "1":
             try:
@@ -150,6 +218,7 @@ async def ask_client() -> LmsClient:
                 await c.oneid_login_sms(login, code)
         else:
             await c.login(login, password)
+        save_session_cookies(c)
     except Exception:
         await c.close()
         raise
@@ -158,6 +227,15 @@ async def ask_client() -> LmsClient:
 
 async def main():
     dry = "--dry-run" in sys.argv
+    subj_filter = None
+    for i, a in enumerate(sys.argv):
+        if a in ("--subject", "-s") and i + 1 < len(sys.argv):
+            subj_filter = sys.argv[i + 1].lower()
+            break
+        if a.startswith("--subject="):
+            subj_filter = a.split("=", 1)[1].lower()
+            break
+
     if not ROOT.exists():
         print(f"Papka topilmadi: {ROOT}")
         return
@@ -173,6 +251,8 @@ async def main():
         taken: set[Path] = set()
         missing_folder = []
         for co in courses:
+            if subj_filter and subj_filter not in co.subject.lower():
+                continue
             base = match_folder(co.subject, fmap)
             if base is None:
                 missing_folder.append(co.subject)

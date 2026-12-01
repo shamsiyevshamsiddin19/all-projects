@@ -249,6 +249,21 @@ class LmsClient:
         token = await self.oneid_confirm(login, code)
         await self._oneid_finish(token, tid, cid)
 
+    async def set_session_cookie(self, cookie_val: str) -> None:
+        """Brauzerdagi mavjud laravel_session cookie orqali sessiya ochish."""
+        val = cookie_val.strip()
+        if "laravel_session=" in val:
+            val = val.split("laravel_session=")[1].split(";")[0].strip()
+        self.c.cookies.set("laravel_session", val)
+        self._authed = True
+        r = await self.c.get("/student/info")
+        if "/auth/login" in str(r.url):
+            self._authed = False
+            raise LoginError("Session cookie muddati o'tgan yoki yaroqsiz")
+        cm = _META_CSRF_RE.search(r.text)
+        if cm:
+            self._csrf = cm.group(1)
+
     def _check(self, r: httpx.Response):
         if "/auth/login" in str(r.url):
             self._authed = False
