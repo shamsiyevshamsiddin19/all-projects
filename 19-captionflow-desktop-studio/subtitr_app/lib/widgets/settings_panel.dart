@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -447,7 +448,11 @@ class SettingsPanel extends StatelessWidget {
               ),
             ],
 
-            // 6. Namunali ko'rinish
+            // 6. Yordamchi avtomatik lug'at yuklash
+            const SizedBox(height: 16),
+            const _YordamchiSection(),
+
+            // 7. Namunali ko'rinish
             if (showPreview)
               Expanded(
                 child: AnimatedSwitcher(
@@ -1666,6 +1671,203 @@ class _PaperLine extends StatelessWidget {
           borderRadius: BorderRadius.circular(height / 2),
         ),
       ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────
+// Yordamchi auto-upload section
+// ─────────────────────────────────────────────────────────
+
+class _YordamchiSection extends StatefulWidget {
+  const _YordamchiSection();
+
+  @override
+  State<_YordamchiSection> createState() => _YordamchiSectionState();
+}
+
+class _YordamchiSectionState extends State<_YordamchiSection> {
+  static const _configPath =
+      '/home/shamsiddin/.config/subtitr_desktop/yordamchi.json'; // ignore: avoid_hard_coded_strings
+
+  String? _appToken;
+  bool _autoUpload = true;
+  String _rootFolder = 'Кино и сериалы/Фильмы на русском';
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadConfig();
+  }
+
+  Future<void> _loadConfig() async {
+    final file = File(_configPath);
+    if (await file.exists()) {
+      try {
+        final raw = await file.readAsString();
+        final Map<String, dynamic> cfg =
+            (json.decode(raw) as Map<String, dynamic>?) ?? {};
+        setState(() {
+          _appToken = cfg['app_token'] as String?;
+          _autoUpload = (cfg['auto_upload'] as bool?) ?? true;
+          _rootFolder = (cfg['root_folder'] as String?) ??
+              'Кино и сериалы/Фильмы на русском';
+        });
+      } catch (_) {}
+    }
+    setState(() => _loading = false);
+  }
+
+  Future<void> _saveConfig() async {
+    final file = File(_configPath);
+    await file.parent.create(recursive: true);
+    await file.writeAsString(json.encode({
+      'app_token': _appToken,
+      'auto_upload': _autoUpload,
+      'root_folder': _rootFolder,
+    }));
+  }
+
+  Future<void> _showConnectDialog() async {
+    final ctrl = TextEditingController(text: _appToken ?? '');
+    final folderCtrl = TextEditingController(text: _rootFolder);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E293B),
+        title: const Text('Yordamchi ulash',
+            style: TextStyle(color: Colors.white)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('App token',
+                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
+            const SizedBox(height: 4),
+            TextField(
+              controller: ctrl,
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(
+                hintText: 'Token kiriting...',
+                hintStyle: TextStyle(color: Color(0xFF64748B)),
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text('Asosiy papka',
+                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
+            const SizedBox(height: 4),
+            TextField(
+              controller: folderCtrl,
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(
+                hintText: 'Кино и сериалы/Фильмы на русском',
+                hintStyle: TextStyle(color: Color(0xFF64748B)),
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Bekor', style: TextStyle(color: Color(0xFF94A3B8))),
+          ),
+          TextButton(
+            onPressed: () async {
+              final token = ctrl.text.trim();
+              final folder = folderCtrl.text.trim();
+              setState(() {
+                _appToken = token.isEmpty ? null : token;
+                if (folder.isNotEmpty) _rootFolder = folder;
+              });
+              await _saveConfig();
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('Saqlash',
+                style: TextStyle(color: Color(0xFF38BDF8))),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const SizedBox.shrink();
+    final connected = _appToken != null && _appToken!.isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Text('Yordamchi lug\'at',
+                style: TextStyle(
+                    color: Color(0xFFCBD5E1),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600)),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: connected
+                    ? const Color(0xFF166534)
+                    : const Color(0xFF7F1D1D),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                connected ? 'Ulangan' : 'Ulanmagan',
+                style: const TextStyle(fontSize: 11, color: Colors.white),
+              ),
+            ),
+            const Spacer(),
+            TextButton.icon(
+              onPressed: _showConnectDialog,
+              icon: Icon(
+                connected ? Icons.edit_outlined : Icons.link,
+                size: 14,
+                color: const Color(0xFF38BDF8),
+              ),
+              label: Text(
+                connected ? 'O\'zgartirish' : 'Ulash',
+                style:
+                    const TextStyle(fontSize: 12, color: Color(0xFF38BDF8)),
+              ),
+              style: TextButton.styleFrom(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4)),
+            ),
+          ],
+        ),
+        if (connected) ...[
+          const SizedBox(height: 6),
+          Text(
+            'Papka: $_rootFolder',
+            style: const TextStyle(
+                color: Color(0xFF64748B), fontSize: 11),
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Text('Avtomatik yuklash',
+                  style: TextStyle(color: Color(0xFFCBD5E1), fontSize: 12)),
+              const Spacer(),
+              Switch(
+                value: _autoUpload,
+                activeThumbColor: const Color(0xFF38BDF8),
+                onChanged: (v) async {
+                  setState(() => _autoUpload = v);
+                  await _saveConfig();
+                },
+              ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 }

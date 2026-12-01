@@ -833,6 +833,20 @@ class DesktopProcessorService {
   /// configured transport. Calling it while idle is harmless.
   Future<void> cancel() => _transport.cancel();
 
+  Future<Map<String, dynamic>> yordamchiLogin(
+    String accessCode, {
+    bool autoUpload = true,
+    String rootFolder = 'Кино и сериалы/Фильмы на русском',
+  }) => _runJson([
+    'yordamchi-login',
+    '--code', accessCode.trim(),
+    '--root-folder', rootFolder,
+    if (autoUpload) '--auto-upload',
+  ]);
+
+  Future<Map<String, dynamic>> yordamchiStatus() =>
+      _runJson(['yordamchi-status']);
+
   static Directory _findRoot() {
     // The processor (desktop_processor.exe/.py) ships next to the app. Search
     // from the running executable's own directory first so we do not depend on
