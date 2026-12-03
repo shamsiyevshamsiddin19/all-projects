@@ -1414,20 +1414,10 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .hm-stats{ display:flex; gap:14px; font-size:11.5px; color:var(--hint); font-weight:600; }
 .hm-stats b{ color:var(--text-2); }
 
-/* 12 oy DOIM bitta qatorda. Katak o'lchami home.js'da hisoblanadi: ekranga
-   sig'sa kengayadi, sig'masa eng kichik o'lchamda qolib qator gorizontal
-   SILJIYDI (telefon). Kataklarni ekranga tiqishtirib maydalashtirmaymiz. */
 .hm-wrap{ width:100%; margin-top:10px; }
-/* Siljitish YO'Q: ko'rsatiladigan oylar soni ekranga qarab tanlanadi
-   (home.js `monthsToShow` — telefonda 6, kengroqda 12), shuning uchun
-   qator doim to'liq sig'adi. */
 .hm-row{ display:flex; align-items:flex-start; gap:6px; }
 .hm-mo{ flex:0 0 auto; }
 .hm-mo-grid{ display:grid; grid-auto-flow:column; }
-/* Katak rangi — kunlik Boostday vazifa foizi bo'yicha 4 daraja (home.js
-   `heatLevel`): 50-69% miltillovchi yashil, 70-79% ochroq yashil, 80-99%
-   yashil, 100% to'q yashil. Har daraja ANIQ farqlansin deb to'q-och
-   zanjiri emas, alohida rang tanlangan — "bir qarashda" ajratish uchun. */
 .hm-mo-grid i{ width:100%; height:100%; border-radius:2.5px; background:var(--card-2); display:block; }
 .hm-mo-grid i[data-l="1"]{ background:#86efac; }               /* 50% — miltillovchi yashil */
 .hm-mo-grid i[data-l="2"]{ background:#4ade80; }                /* 70% — ochroq yashil */
@@ -1448,7 +1438,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   .hm-stats{ gap:10px; font-size:10.5px; }
 }
 
-/* ---------- Kunlik statistika (bosh sahifa pastidagi halqalar) ---------- */
+/* ---------- Kunlik statistika (profil halqalari) ---------- */
 .wd-card{
   display:flex; align-items:center; gap:18px; flex-wrap:wrap;
   background:var(--card); border:1px solid var(--border-soft);
@@ -1477,13 +1467,6 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
             padding-bottom:14px; width:100%; text-align:center; }
   .wd-sub{ min-width:0; width:100%; }
 }
-
-/* --- Desktop: ikki ustun --- */
-@media (min-width:980px){
-  .hgrid{ display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:40px; align-items:start; }
-  .hgrid-side{ position:sticky; top:28px; }
-}
-
 
 /* ---------- Brend plitkasi (rangli belgi) ----------
    Rasmiy brend rangi + qisqa harf. Chiziqli bir rangli ikonalar o'rniga
@@ -1515,7 +1498,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .li-ic{ border-radius:10px; }
 
 
-/* Faollik karuseli (bosh sahifa) */
+/* Faollik karuseli */
 .hm-nav{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 2px 10px; }
 .hm-arrow{
   width:26px; height:26px; border-radius:8px; flex-shrink:0;
@@ -2192,7 +2175,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 }
 
 /* ============================================================
-   Bildirishnomalar (notify.js) — bosh sahifa yuqorisidagi qo'ng'iroq
+   Bildirishnomalar (notify.js) — profil yuqorisidagi qo'ng'iroq
    ============================================================ */
 .h-top{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
 .h-top-actions{ display:flex; align-items:center; gap:8px; flex-shrink:0; }
@@ -2433,7 +2416,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 /* ============================================================
    Kunlik odatlar (habits.js)
    ============================================================ */
-/* Bosh sahifadagi panelning CHAP YUQORI burchagidagi kichik halqa */
+/* Profildagi panelning CHAP YUQORI burchagidagi kichik halqa */
 /* Odat yo'q bo'lsa slot butunlay yo'qoladi — bo'sh joy ham qolmaydi */
 .hb-slot:empty{ display:none; }
 /* Telefonda halqa kartaning chap yuqori burchagida "suzib" turadi
@@ -2622,38 +2605,6 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   font-weight: 700;
 }
 
-/* Details Accordion */
-.vr-details-accordion {
-  margin-top: 6px;
-}
-.vr-details-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--card) 85%, var(--border-soft));
-  border: 1px solid var(--border-strong, var(--border));
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all .2s;
-}
-.vr-details-btn:hover {
-  background: var(--card-hover, var(--border-soft));
-  color: var(--text);
-}
-.vr-details-content {
-  display: none;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 12px;
-  animation: vrFadeIn .2s ease;
-}
-.vr-details-content.open {
-  display: flex;
-}
 @keyframes vrFadeIn {
   from { opacity: 0; transform: translateY(-4px); }
   to { opacity: 1; transform: translateY(0); }

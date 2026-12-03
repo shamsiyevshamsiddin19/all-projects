@@ -2228,11 +2228,6 @@
     });
   }
 
-  /* Tashqi modullar uchun (bosh sahifa "Bugungi reja" bloki).
-     Jadval kun.js ichida yopiq bo'lgani uchun kichik API ochamiz — home.js
-     localStorage'ni o'zi o'qib, standart jadvalni bilmay qolmasin.
-     `dayLessons` endi haftalik jadval + o'sha sanadagi bir martalik
-     voqealarni birga qaytaradi (bosh sahifada ham butun kun ko'rinsin). */
   /* ---------- Qo'lda kiritish (Kun hisobi UI) ---------- */
   App.actions.kunAdd = function () {
     var d = parseKey(SEL_DATE) || new Date();

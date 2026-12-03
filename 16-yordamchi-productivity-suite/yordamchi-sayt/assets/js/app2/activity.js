@@ -1,4 +1,4 @@
-/* Faollik: qaysi kunlar ishlagansiz — seriya (streak) va haftalik ko'rinish.
+/* Faollik: qaysi kunlar ishlagansiz — seriya va profil taqvimi.
    localStorage'da saqlanadi, remote-storage ko'prigi orqali serverga sinxronlanadi. */
 (function () {
   'use strict';
@@ -44,30 +44,6 @@
     return n;
   }
 
-  /* Oxirgi 7 kun: [{label, active, today}] — bosh sahifadagi mayda ko'rsatkich uchun */
-  function lastWeek() {
-    var names = ['Ya', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh'];
-    var set = {};
-    read().forEach(function (d) { set[d] = true; });
-    var out = [], now = new Date();
-    for (var i = 6; i >= 0; i--) {
-      var d = new Date(now);
-      d.setDate(now.getDate() - i);
-      var k = todayKey(d);
-      out.push({ label: names[d.getDay()], active: !!set[k], today: i === 0 });
-    }
-    return out;
-  }
-
-  function totalDays() { return read().length; }
-
-  /* ---------- Boostday intensivligi (GitHub uslubidagi kunlar) ----------
-     Boostday `stats` javobidagi `daily_series` (14 kun: date, total_tasks,
-     completed_tasks) asosida har kun uchun 0-4 daraja hisoblaymiz.
-     Daraja MUTLAQ son emas, oynadagi ENG KATTA qiymatga nisbatan beriladi —
-     shunda kam vazifa qiladigan kunlarda ham farq ko'rinadi (GitHub ham
-     foydalanuvchi taqsimotiga moslashadi). */
-
   var boostCache = null; // {at: ms, map: {date: {total, completed, percent}}}
   var BOOST_TTL = 60000;
 
@@ -92,46 +68,10 @@
     });
   }
 
-  function levelOf(count, max) {
-    if (!count) return 0;
-    if (max <= 0) return 0;
-    var q = count / max;
-    if (q > 0.75) return 4;
-    if (q > 0.5) return 3;
-    if (q > 0.25) return 2;
-    return 1;
-  }
-
-  /* lastWeek() ning Boostday bilan boyitilgan varianti:
-     [{label, active, today, count, level}] — level 0..4 */
-  function lastWeekBoost() {
-    var base = lastWeek();
-    return boostSeries().then(function (map) {
-      if (!map) return base; // fallback: eski on/off ko'rinish
-      var now = new Date(), counts = [];
-      for (var i = 6; i >= 0; i--) {
-        var d = new Date(now);
-        d.setDate(now.getDate() - i);
-        counts.push((map[todayKey(d)] || {}).completed || 0);
-      }
-      // Darajani oxirgi 14 kunning eng kattasiga nisbatan beramiz — bir hafta
-      // sust bo'lsa ham masshtab sakrab ketmasin.
-      var max = 0;
-      Object.keys(map).forEach(function (k) { if (map[k].completed > max) max = map[k].completed; });
-      return base.map(function (d, i) {
-        d.count = counts[i];
-        d.level = levelOf(counts[i], max);
-        if (d.count > 0) d.active = true;
-        return d;
-      });
-    });
-  }
-
   window.Activity = {
-    mark: mark, streak: streak, lastWeek: lastWeek, totalDays: totalDays,
-    lastWeekBoost: lastWeekBoost,
+    mark: mark, streak: streak,
     /* Kun bo'yicha Boostday vazifa foizi: {date: {total, completed, percent}}.
-       Bosh sahifadagi faollik heatmap kataklarining rangi shundan olinadi. */
+       Profildagi faollik heatmap kataklarining rangi shundan olinadi. */
     dailyStats: boostSeries
   };
 })();

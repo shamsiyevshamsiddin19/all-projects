@@ -7,8 +7,8 @@
  *   - kunlik Boostday xabariga ham BOT qo'shadi
  * Shu sabab ro'yxat bitta joyda — sayt va bot hech qachon ajralib qolmaydi.
  *
- * Bosh sahifadagi "Kunlik statistika" panelining CHAP YUQORI burchagida
- * kichik halqa turadi (home.js chizadi, `Habits.ringHtml()` beradi) —
+ * Profildagi "Kunlik statistika" panelining CHAP YUQORI burchagida
+ * kichik halqa turadi (`Habits.ringHtml()`) —
  * bosilsa shu bo'lim ochiladi.
  */
 (function () {
@@ -46,7 +46,7 @@
     return { done: done, total: t.length, pct: t.length ? Math.round((done / t.length) * 100) : 0 };
   }
 
-  /* ---------- Bosh sahifadagi kichik halqa ---------- */
+  /* ---------- Profildagi kichik halqa ---------- */
   function ringHtml(st) {
     var size = 54, stroke = 9;                    // 100 birlikli viewBox
     var r = (100 - stroke) / 2, c = 2 * Math.PI * r;

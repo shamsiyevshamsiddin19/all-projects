@@ -1,5 +1,5 @@
 /* ---------- Juftlash yadrosi: o'xshash/adashtiriladigan so'zlarni topish ----------
-   Bitta manba: vocab.js ham, home.js ham SHU yerdan foydalanadi (`window.PairCore`).
+   Lug'at mashqlari uchun juftlash algoritmi (`window.PairCore`).
    Ilgari algoritm ikki faylda nusxalangan edi va ular bir-biridan uzoqlashib
    ketishi mumkin edi.
 

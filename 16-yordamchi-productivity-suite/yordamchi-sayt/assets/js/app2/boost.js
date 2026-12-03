@@ -1791,15 +1791,13 @@
       return found;
     },
 
-    /* Bugungi ishlarni GURUHLAR bo'yicha yig'adi (bosh sahifadagi vidjet uchun).
+    /* Bugungi ishlarni GURUHLAR bo'yicha yig'adi (profil uchun).
        Guruh — botda kiritilgan bo'lim nomi (`task_groups[].name`). Rejada
        bo'lim ochilmagan bo'lsa, rejaning o'zi bitta guruh sifatida olinadi
        (nomi: preview yoki kanal nomi yoki reja turi).
        Qaytaradi: [{ name, total, done, color }]. */
     dayGroups: function (dateStr, dow) {
       var d = B.data || {}, map = {}, order = [];
-      /* `items` — kompyuterda bo'sh joyni to'ldirib, vazifa nomlarini
-         ko'rsatish uchun (home.js kengaytirilgan vidjeti). */
       function add(gname, color, done, text) {
         if (!map[gname]) { map[gname] = { name: gname, total: 0, done: 0, color: color, items: [] }; order.push(gname); }
         map[gname].total++;
