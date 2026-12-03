@@ -48,6 +48,34 @@
   object-position: center;
 }
 
+.home-gallery-place {
+  position: absolute;
+  inset-inline-start: clamp(16px, 3.5vw, 52px);
+  bottom: calc(var(--nav-h) + var(--safe-b) + 30px);
+  z-index: 1;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 9px 15px;
+  border: 1px solid rgb(255 255 255 / .25);
+  border-radius: 10px;
+  background: rgb(15 18 22 / .74);
+  color: #fff;
+  font-size: clamp(17px, 1.8vw, 26px);
+  font-weight: 670;
+  line-height: 1.2;
+  letter-spacing: -.025em;
+  box-shadow: 0 8px 28px rgb(0 0 0 / .17);
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+
+@media (min-width: 920px) {
+  .home-gallery-place {
+    bottom: clamp(22px, 4vh, 48px);
+    padding: 10px 17px;
+  }
+}
+
 .home-gallery-zone {
   position: absolute;
   inset: 0 auto 0 0;
