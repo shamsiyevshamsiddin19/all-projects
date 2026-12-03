@@ -30,9 +30,8 @@
         '<span style="position:absolute;inset:0;background:url(assets/img/vocab/kino-i-serialy.png) center/160% auto no-repeat"></span></span>';
     }
 
-    // Master 1-8000 badge
     if (name === '1-8000') {
-      return '<span class="chat-av" style="background:linear-gradient(135deg,#6366f1,#a855f7,#ec4899);color:#fff;font-size:14.5px;font-weight:900;box-shadow:0 4px 14px rgba(168,85,247,0.45);letter-spacing:-0.5px">8K</span>';
+      return '<span class="chat-av lexicon-8000-mark" aria-hidden="true">8K</span>';
     }
 
     /* Тематический 9000 — nishon sifatida kitobning O'Z MUQOVASI.
@@ -558,18 +557,18 @@
             var f = map[path];
             var isTema   = (f.name === TEMA_ROOT);
             var isSlovar = (f.name === SLOVAR_ROOT);
-            var isMagic  = (f.name === '1-8000' || (f.name === '1-1000' && !folder));
+            var is8000 = f.name === '1-8000' && !folder;
+            var isMagic = f.name === '1-1000' && !folder;
             /* Ichki tugma barcha holatda ham shaffof bo'ladi — rang
                o'ram `div` da, aks holda ikki fon ustma-ust tushardi.
                Slova 5000 porlamaydi (magicClass qo'shilmaydi), bosiq qahrabo. */
             var magicClass = (isMagic || isTema) ? ' chat-row-magic' : '';
-            var itemClass = isTema ? ' chat-item-tema' : (isSlovar ? ' chat-item-slovar' : (isMagic ? ' chat-item-magic' : ''));
+            var itemClass = is8000 ? ' lexicon-8000' : isTema ? ' chat-item-tema' : (isSlovar ? ' chat-item-slovar' : (isMagic ? ' chat-item-magic' : ''));
             var titleExtra = isTema
               ? ' <span class="tag-tema">9 000 So\'z · 257 mavzu</span>'
               : (isSlovar
                 ? ' <span class="tag-slovar">5 200 So\'z · 25 toifa</span>'
-                : (f.name === '1-8000' ? ' <span class="tag-magic">✨ 8 000 So\'z</span>'
-                  : (isMagic ? ' <span class="tag-magic">✨ 1 000 So\'z</span>' : '')));
+                : (isMagic ? ' <span class="tag-magic">✨ 1 000 So\'z</span>' : ''));
             /* Qulflangan papka KO'RINADI (nima kutayotgani bilinsin),
                lekin bosilganda ichiga o'tmaydi — tushuntirish chiqadi. */
             var lockedF = !!(window.WordLock && WordLock.isLocked(path));
@@ -583,7 +582,7 @@
                 (lockedF ? '' : holdAttrs('dictfolder', path, f.name)) + '>' +
               avatarHtml(vocabBadgeHtml(f.name, lang === 'russian' ? path : ''), doneF) +
               '<span class="chat-main">' +
-                '<span class="chat-title">' + App.esc(f.name) + titleExtra + '</span>' +
+                '<span class="chat-title">' + (is8000 ? '8 000 so‘zlik lug‘at' : App.esc(f.name)) + titleExtra + '</span>' +
                 '<span class="chat-sub">' + f.items + ' bo\'lim · ' + f.words + ' so\'z' +
                 (doneF ? ' · yodlandi' : '') + '</span>' +
               '</span>' +

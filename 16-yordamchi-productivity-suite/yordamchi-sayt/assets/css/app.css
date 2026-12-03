@@ -7181,3 +7181,85 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .gpa-table select{width:100%;min-height:34px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);font:inherit;text-align:center}
 .gpa-table select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:700px){.gpa-semesters{grid-template-columns:1fr;gap:12px}.gpa-table th,.gpa-table td{padding:4px 8px}.gpa-summary{justify-content:space-between;gap:12px}.gpa-summary span{font-size:11px}}
+
+/* Featured 8 000-word collection. Photo: Eléonore Bommart, Unsplash (K2Rrug-aWAg). */
+.chat-item.lexicon-8000 {
+  --lex-gold: #ffda93;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid #aa774b;
+  border-radius: 22px;
+  background: #221519;
+  box-shadow: 0 10px 26px #190d2338, inset 0 0 0 1px #ffda931f;
+}
+.chat-item.lexicon-8000::before,
+.chat-item.lexicon-8000::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  pointer-events: none;
+}
+.chat-item.lexicon-8000::before {
+  z-index: -2;
+  background: linear-gradient(90deg, #190e24 5%, #27162be8 43%, #321f2d46),
+    url('../img/vocab/8000-library.webp') right 43% / cover;
+  transition: transform .65s cubic-bezier(.2,.75,.25,1);
+}
+.chat-item.lexicon-8000::after {
+  z-index: -1;
+  background: linear-gradient(110deg, transparent 26%, #ffe4ad25 48%, transparent 68%);
+  transform: translateX(-120%);
+}
+.lexicon-8000 .chat-row,
+.lexicon-8000 .chat-row:hover,
+.lexicon-8000 .chat-row:active {
+  position: relative;
+  min-height: 108px;
+  padding: 14px clamp(12px, 3vw, 24px);
+  gap: clamp(10px, 3vw, 18px);
+  color: #fff5e4;
+  background: transparent;
+}
+.lexicon-8000 .chat-row:focus-visible {
+  outline: 2px solid var(--lex-gold);
+  outline-offset: -4px;
+  border-radius: inherit;
+}
+.lexicon-8000 .lexicon-8000-mark {
+  width: clamp(42px, 8vw, 58px);
+  height: clamp(48px, 9vw, 65px);
+  border: 1px solid #ffdf9f99;
+  border-radius: 6px 11px 11px 6px;
+  background: linear-gradient(100deg,#351d4c 0 8%,#8f5672 9%,#452447 23%,#28172f);
+  color: var(--lex-gold);
+  box-shadow: 4px 4px 0 #ad845b, 0 7px 18px #130c21a0;
+  font: bold clamp(19px, 4vw, 27px) Georgia, serif;
+  transition: transform .45s cubic-bezier(.2,.75,.25,1);
+}
+.lexicon-8000 .chat-title {
+  color: #fff5e4;
+  font-family: Georgia, serif;
+  font-size: clamp(17px, 4.6vw, 27px);
+  white-space: normal;
+}
+.lexicon-8000 .chat-sub { color: #ebd7c7; }
+.lexicon-8000 .chat-arrow,
+.lexicon-8000 .chat-lock { color: var(--lex-gold); }
+.lexicon-8000:focus-within::after { animation: lexicon-8000-shine .85s ease-out; }
+.lexicon-8000:not(.chat-item-locked) .chat-row:active .lexicon-8000-mark { transform: scale(.94); }
+@media (hover: hover) {
+  .lexicon-8000:hover::before { transform: scale(1.065); }
+  .lexicon-8000:hover::after { animation: lexicon-8000-shine .85s ease-out; }
+  .lexicon-8000:hover .lexicon-8000-mark { transform: translateY(-4px) rotate(-5deg); }
+}
+@keyframes lexicon-8000-shine {
+  to { transform: translateX(120%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lexicon-8000::before,
+  .lexicon-8000::after,
+  .lexicon-8000 .lexicon-8000-mark { transition: none; animation: none !important; }
+}
