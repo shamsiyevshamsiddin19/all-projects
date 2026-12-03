@@ -1,5 +1,5 @@
 /* Yordamchi service worker — OFFLINE REJIM. */
-const VERSION = '20261203-201111';
+const VERSION = '20261203-202033';
 const SHELL_CACHE = 'yordamchi-shell-' + VERSION;
 const DATA_CACHE = 'yordamchi-data-' + VERSION;
 
@@ -9,7 +9,7 @@ async function shellUrls() {
   try {
     const res = await fetch('./index.html', { cache: 'no-store' });
     const html = await res.text();
-    const re = /(?:src|href)="((?:\.\/)?(?:assets\/|manifest\.webmanifest)[^"]*)"/g;
+    const re = /(?:src|srcset|href)="((?:\.\/)?(?:assets\/|manifest\.webmanifest)[^"]*)"/g;
     let m;
     while ((m = re.exec(html)) !== null) {
       urls.add(m[1].startsWith('./') ? m[1] : './' + m[1]);

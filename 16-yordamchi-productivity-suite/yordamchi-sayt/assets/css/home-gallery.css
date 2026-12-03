@@ -38,6 +38,7 @@
   transition-delay: 0s;
 }
 
+.home-gallery-slide picture,
 .home-gallery-slide img {
   position: relative;
   display: block;
@@ -47,77 +48,43 @@
   object-position: center;
 }
 
-.home-gallery-stage::after {
-  content: '';
+.home-gallery-zone {
   position: absolute;
-  inset: 52% 0 0;
-  pointer-events: none;
-  background: linear-gradient(transparent, rgb(0 0 0 / .52));
-}
-
-.home-gallery-bar {
-  position: absolute;
-  right: 0;
-  left: 0;
-  bottom: calc(var(--nav-h) + var(--safe-b) + 32px);
+  inset: 0 auto 0 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: calc(100% - 32px);
-  max-width: 420px;
-  margin-inline: auto;
-  padding: 5px 6px 5px 15px;
-  border: 1px solid rgb(255 255 255 / .22);
-  border-radius: 18px;
-  background: rgb(18 20 25 / .82);
+  width: 50%;
+  padding: 0 18px;
+  border: 0;
   color: white;
-}
-
-.home-gallery-caption {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  font-size: clamp(13px, 2.5vw, 16px);
-}
-
-.home-gallery-count {
-  color: #d7dbe2;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-
-.home-gallery-actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: 3px;
-}
-
-.home-gallery-actions button {
-  display: inline-grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 12px;
   background: transparent;
-  color: inherit;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.home-gallery-actions button:hover,
-.home-gallery-actions button:focus-visible {
-  background: rgb(255 255 255 / .13);
-  border-color: rgb(255 255 255 / .24);
+.home-gallery-next {
+  inset: 0 0 0 auto;
+  justify-content: flex-end;
 }
 
+.home-gallery-zone span {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / .6);
+  visibility: hidden;
+}
+
+.home-gallery-zone:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -4px;
+}
+
+.home-gallery-zone:focus-visible span { visibility: visible; }
 .home-gallery-next svg { transform: rotate(180deg); }
-
-@media (min-width: 920px) {
-  .home-gallery-bar { bottom: 24px; }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .home-gallery-slide { transition: none; }

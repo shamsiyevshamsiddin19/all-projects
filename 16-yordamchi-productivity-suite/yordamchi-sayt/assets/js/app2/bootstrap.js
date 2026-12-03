@@ -113,9 +113,10 @@
     if (!el) return;
     el.innerHTML = visibleNav().map(function (i) {
       var ic = SIDE_ICONS[i.v] || ('<span data-icon="' + (i.ic || 'circle') + '" data-icon-size="20"></span>');
-      return '<button class="side-link" data-nav="' + i.v + '" data-act="go" data-arg=\'' + App.arg({ v: i.v }) + '\'>' +
+      var label = App.esc(i.n);
+      return '<button class="side-link" aria-label="' + label + '" title="' + label + '" data-nav="' + i.v + '" data-act="go" data-arg=\'' + App.arg({ v: i.v }) + '\'>' +
         '<span class="side-rail-slot">' + ic + '</span>' +
-        '<span class="side-link-txt">' + i.n + '</span></button>';
+        '<span class="side-link-txt">' + label + '</span></button>';
     }).join('');
     
     var oldPomo = document.getElementById('global-pomo-btn');
@@ -227,11 +228,42 @@
     } catch (e) {}
   }
 
+  function bindSidebarToggle() {
+    var toggle = App.el('side-toggle');
+    var sidebar = toggle.closest('.side');
+    var key = 'sidebar_collapsed';
+    var storage = window.RemoteStorageBridge;
+
+    function setCollapsed(collapsed) {
+      sidebar.classList.toggle('side-collapsed', collapsed);
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+      var label = collapsed ? 'Chap menyuni ochish' : 'Chap menyuni yig‘ish';
+      toggle.setAttribute('aria-label', label);
+      toggle.title = label;
+    }
+
+    try {
+      var value = storage ? storage.localGet(key) : localStorage.getItem(key);
+      setCollapsed(value === '1');
+    } catch (e) {}
+    toggle.onclick = function () {
+      var collapsed = !sidebar.classList.contains('side-collapsed');
+      setCollapsed(collapsed);
+      try {
+        var value = collapsed ? '1' : '0';
+        if (storage) storage.localSet(key, value);
+        else localStorage.setItem(key, value);
+      } catch (e) {}
+    };
+    App.icons(toggle);
+  }
+
   function boot() {
     // Serverdan sinxronlangan belgini hamma joyga qo'llaymiz (yangi qurilmada ham to'g'ri chiqsin)
     App.applyAppIcon();
     syncIconToServer();
     buildSidebar();
+    bindSidebarToggle();
     buildBottom();
     bindDial();
     bindSwipe();
