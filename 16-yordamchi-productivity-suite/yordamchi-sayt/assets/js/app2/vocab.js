@@ -4142,9 +4142,6 @@
      keyingi guruhga o'tiladi. */
   var PS = null; // pairing session state
 
-  /* Juftlash algoritmi `assets/js/core/paircore.js` da — YAGONA manba.
-     Ilgari aynan shu kod bu yerda ham, home.js da ham nusxa bo'lib turardi;
-     biri tuzatilib, ikkinchisi eskirib qolish xavfi bor edi. */
   function buildPairGroups(words, lang) {
     return window.PairCore ? PairCore.build(words, lang) : [];
   }

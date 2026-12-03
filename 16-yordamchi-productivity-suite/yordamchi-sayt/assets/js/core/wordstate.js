@@ -1,15 +1,8 @@
 /* ---------- So'z holati: o'rgandim / saqlangan / rang guruhi ----------
  *
- * Bitta manba (`window.WordState`). Ilgari bu holat home.js ichida
- * yashiringan edi va FAQAT filtr sifatida ishlatilardi — ya'ni "o'rgandim"
- * deb belgilangan so'z baribir flashcard, reels va svayp mashqlarida
- * chiqaverardi. Endi u chinakam holat: mashqlar shu modul orqali so'z
- * so'raydi va o'rganilganlar butunlay chiqib ketadi.
- *
  * SAQLASH KALITLARI ATAYLAB ESKISICHA QOLDIRILDI
  * ----------------------------------------------
- * `vocab_mastered_v1` / `vocab_bookmarks_v1` — home.js allaqachon shu
- * kalitlarni o'qiydi va foydalanuvchida bu ma'lumot bor. Kalit formatini
+ * `vocab_mastered_v1` / `vocab_bookmarks_v1` — mavjud foydalanuvchi ma'lumotlari. Kalit formatini
  * o'zgartirish mavjud belgilarni yo'qotardi, shuning uchun format bir xil:
  * oddiy `w.ru` satrlari massivi.
  *
