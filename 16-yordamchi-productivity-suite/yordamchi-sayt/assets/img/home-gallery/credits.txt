@@ -51,12 +51,12 @@ Arne Müseler — CC BY-SA 3.0 de
 https://commons.wikimedia.org/wiki/File:Apple_park_cupertino_2019.jpg
 https://creativecommons.org/licenses/by-sa/3.0/de/deed.en
 
-meta-desktop.webp — Aerial view of Facebook campus in Menlo Park, September 2019.JPG
-Pi.1415926535 — CC BY-SA 3.0
-https://commons.wikimedia.org/wiki/File:Aerial_view_of_Facebook_campus_in_Menlo_Park,_September_2019.JPG
-https://creativecommons.org/licenses/by-sa/3.0
+meta-campus-desktop.webp — Facebook Headquarters Building.jpg
+Minette Lontsie — CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:Facebook_Headquarters_Building.jpg
+https://creativecommons.org/licenses/by-sa/4.0
 
-meta-mobile.webp — Meta Platforms Headquarters Menlo Park California.jpg
-LPS.1 — CC0
-https://commons.wikimedia.org/wiki/File:Meta_Platforms_Headquarters_Menlo_Park_California.jpg
-http://creativecommons.org/publicdomain/zero/1.0/deed.en
+meta-campus-mobile.webp — Entrance to the Facebook Campus.jpg
+victorgrigas — CC BY-SA 3.0
+https://commons.wikimedia.org/wiki/File:Entrance_to_the_Facebook_Campus.jpg
+https://creativecommons.org/licenses/by-sa/3.0
