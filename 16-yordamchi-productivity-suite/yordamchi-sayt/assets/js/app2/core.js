@@ -687,7 +687,7 @@
     esc: function (v) { var d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML; },
     /* --- Ilova belgisi (icon) — bitta manba, hamma joyda bir xil ---
        `data-app-icon` atributi qo'yilgan har qanday <img>/<link> avtomatik yangilanadi:
-       splash, sidebar, favicon, apple-touch-icon, kirish ekrani, sozlamalar. */
+       splash, favicon, apple-touch-icon, kirish ekrani, sozlamalar. */
     appIconSrc: function () {
       try {
         var ic = localStorage.getItem('app_custom_icon_192') ||

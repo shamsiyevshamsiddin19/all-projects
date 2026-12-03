@@ -1,0 +1,62 @@
+Yordamchi — Bosh sahifa fon rasmlari
+Manba: Wikimedia Commons. Suratlar ekran nisbatiga mos kesildi va WebP formatiga o‘tkazildi.
+
+mit-desktop.webp — MIT Killian Court.jpg
+Madcoverboy — CC BY-SA 3.0
+https://commons.wikimedia.org/wiki/File:MIT_Killian_Court.jpg
+https://creativecommons.org/licenses/by-sa/3.0
+
+mit-mobile.webp — MIT Building 10 on an August Afternoon.jpg
+Crispin Ali Basah — CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:MIT_Building_10_on_an_August_Afternoon.jpg
+https://creativecommons.org/licenses/by-sa/4.0
+
+stanford-desktop.webp — Stanford main quad sunset.jpg
+Suiren2022 — CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:Stanford_main_quad_sunset.jpg
+https://creativecommons.org/licenses/by-sa/4.0
+
+stanford-mobile.webp — Hoover Tower Stanford April 2013.jpg
+King of Hearts — CC BY-SA 3.0
+https://commons.wikimedia.org/wiki/File:Hoover_Tower_Stanford_April_2013.jpg
+https://creativecommons.org/licenses/by-sa/3.0
+
+harvard-desktop.webp — Memorial Hall, Harvard University.jpg
+Meihe Chen — CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:Memorial_Hall,_Harvard_University.jpg
+https://creativecommons.org/licenses/by-sa/4.0
+
+harvard-mobile.webp — Memorial Hall from Kirkland Street in a wider view, Harvard University, Cambridge, Massachusetts.jpg
+Z3lvs — CC0
+https://commons.wikimedia.org/wiki/File:Memorial_Hall_from_Kirkland_Street_in_a_wider_view,_Harvard_University,_Cambridge,_Massachusetts.jpg
+http://creativecommons.org/publicdomain/zero/1.0/deed.en
+
+google-desktop.webp — Googleplex HQ (cropped).jpg
+Asoundd — CC BY-SA 4.0
+https://commons.wikimedia.org/wiki/File:Googleplex_HQ_(cropped).jpg
+https://creativecommons.org/licenses/by-sa/4.0
+
+google-mobile.webp — Google Maps Building car and pin.jpg
+Runner1928 — CC BY-SA 3.0
+https://commons.wikimedia.org/wiki/File:Google_Maps_Building_car_and_pin.jpg
+https://creativecommons.org/licenses/by-sa/3.0
+
+apple-desktop.webp — Apple Park aerial view, June 2024.jpg
+Nils Huenerfuerst — CC0
+https://commons.wikimedia.org/wiki/File:Apple_Park_aerial_view,_June_2024.jpg
+http://creativecommons.org/publicdomain/zero/1.0/deed.en
+
+apple-mobile.webp — Apple park cupertino 2019.jpg
+Arne Müseler — CC BY-SA 3.0 de
+https://commons.wikimedia.org/wiki/File:Apple_park_cupertino_2019.jpg
+https://creativecommons.org/licenses/by-sa/3.0/de/deed.en
+
+meta-desktop.webp — Aerial view of Facebook campus in Menlo Park, September 2019.JPG
+Pi.1415926535 — CC BY-SA 3.0
+https://commons.wikimedia.org/wiki/File:Aerial_view_of_Facebook_campus_in_Menlo_Park,_September_2019.JPG
+https://creativecommons.org/licenses/by-sa/3.0
+
+meta-mobile.webp — Meta Platforms Headquarters Menlo Park California.jpg
+LPS.1 — CC0
+https://commons.wikimedia.org/wiki/File:Meta_Platforms_Headquarters_Menlo_Park_California.jpg
+http://creativecommons.org/publicdomain/zero/1.0/deed.en
