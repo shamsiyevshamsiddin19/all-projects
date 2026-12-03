@@ -12,7 +12,6 @@
     { v: 'stats', n: 'Statistika', ic: 'chart' },
     { v: 'tarix', n: 'Tarix', ic: 'clock' },
     { v: 'fanlar', n: 'Testlar', ic: 'book' },
-    { v: 'coding', n: 'Coding', ic: 'code' },
     { v: 'tools', n: 'Tools', ic: 'sliders' },
     { v: 'boost', n: 'Boostday', ic: 'message' },
     { v: 'arxiv', n: 'Arxiv', ic: 'archive' },
@@ -21,7 +20,7 @@
   ];
 
   var NAV_IMG = {
-    home: 1, profile: 1, goals: 1, stats: 1, tarix: 1, fanlar: 1, languages: 1, coding: 1,
+    home: 1, profile: 1, goals: 1, stats: 1, tarix: 1, fanlar: 1, languages: 1,
     sport: 1, boost: 1, kun: 1, arxiv: 1, qoidalar: 1, settings: 1, pomodoro: 1
   };
   var NAV_IMG_V = '?v=20260820v10';       // rasm almashtirilsa shu raqam oshiriladi
@@ -101,7 +100,6 @@
     stats: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M4 19h16a1 1 0 0 0 0-2H4a1 1 0 0 0 0 2zm1-5h3a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1zm6 0h3a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-3a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1zm6 0h3a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1h-3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1z"/></svg>',
     tarix: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8zm.8-13H11v6.2l4.8 2.8.8-1.3-4.1-2.4V7z"/></svg>',
     fanlar: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-3 2v6l-2.5-1.5L11 11V5h5zm-9 4h2v2H7V9zm0 4h7v2H7v-2zm10 4H7v-2h10v2z"/></svg>',
-    coding: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8.7 15.3L4.4 11l4.3-4.3a1 1 0 0 0-1.4-1.4l-5 5a1 1 0 0 0 0 1.4l5 5a1 1 0 0 0 1.4-1.4zm6.6-8.6l4.3 4.3-4.3 4.3a1 1 0 0 0 1.4 1.4l5-5a1 1 0 0 0 0-1.4l-5-5a1 1 0 0 0-1.4 1.4zm-4.7 12a1 1 0 0 0 1.2-.7l3-12a1 1 0 0 0-1.9-.5l-3 12a1 1 0 0 0 .7 1.2z"/></svg>',
     boost: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M13 2L4 13.5h6L9 22l11-12.5h-7L13 2z"/></svg>',
     arxiv: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M20 4H4a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zM4 6h16v2H4V6zm14 13H6v-9h12v9zm-3-6H9a1 1 0 0 0 0 2h6a1 1 0 0 0 0-2z"/></svg>',
     qoidalar: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm4 18H6V4h7v5h5v11zM8 12h8v2H8v-2zm0 4h8v2H8v-2z"/></svg>',
@@ -353,7 +351,7 @@
   var LEARN_VIEWS = [
     'languages', 'english', 'russian', 'grammar', 'grammar_topic',
     'vocab', 'vocab_browse', 'vocab_practice', 'library', 'library_doc',
-    'reading_doc', 'listening_doc', 'coding', 'qoidalar', 'test_results'
+    'reading_doc', 'listening_doc', 'qoidalar', 'test_results'
   ];
 
   function isLearnView(v) {
@@ -485,7 +483,7 @@
     function blocked(t) {
       var cur = App.currentView && App.currentView();
       if (isLearnView(cur)) return true;
-      if (document.querySelector('.page-languages, .page-grammar, .page-vocab, .page-library, .page-reading, .page-coding')) return true;
+      if (document.querySelector('.page-languages, .page-grammar, .page-vocab, .page-library, .page-reading')) return true;
       if (!t || !t.closest) return true;
       if (t.closest('input,textarea,select,.sheet,.rd-pop,.rd-player,.vocab-screen,.reading-screen,.grammar-view,.page-languages')) return true;
       var el = t;

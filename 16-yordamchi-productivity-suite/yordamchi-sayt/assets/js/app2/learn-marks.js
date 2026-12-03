@@ -47,7 +47,6 @@
        Learn (languages)      -> hamma belgilar
        Ingliz tili / Русский  -> o'sha tilnikilar (grammatika + materiallar)
        Python, Django, ...    -> o'sha bo'limnikilar
-       Coding                 -> coding bo'liminikilar
 
      Papka ICHIDA ko'rsatilmaydi — o'sha yerda diqqat mavzularga qaratilgan
      bo'lishi kerak. Darslik matni ochilganda Reels yo'qolmaydi: o'ng
@@ -74,7 +73,6 @@
     if (v === 'russian') return function (k, d) {
       var l = docLang(d); return l === 'russian' || l.indexOf('ru_') === 0;
     };
-    if (v === 'coding') return byLang('coding');
     /* Papka ichida emas, faqat bo'lim ildizida */
     if (v === 'grammar' && p.lang && !p.folder) return byLang(p.lang);
     if (v === 'library' && p.sec && !p.path) return byLang(p.sec);

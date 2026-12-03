@@ -454,7 +454,7 @@
         sport: 'sport', workout: 'sport',
         sport_cat: 'sport', sport_exercise: 'sport', sport_mine: 'sport',
         workout_skill: 'sport',
-        coding: 'coding', coding_tech: 'coding',
+        coding: 'coding',
         goals: 'goals',
         tarix: 'tarix', tarix_day: 'tarix',
         boost: 'boost', boost_plan: 'boost', boost_stats: 'boost',
