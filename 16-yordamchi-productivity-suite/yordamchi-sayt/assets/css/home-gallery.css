@@ -1,0 +1,103 @@
+.home-gallery {
+  width: 100%;
+  max-width: 920px;
+  margin: clamp(8px, 4vh, 48px) auto 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: clamp(16px, 3vw, 26px);
+  background: var(--card);
+}
+
+.home-gallery-stage {
+  display: grid;
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  aspect-ratio: 4 / 3;
+  max-height: 60vh;
+  max-height: 60svh;
+  overflow: hidden;
+  background: radial-gradient(ellipse at center, #282c33, #101216 80%);
+}
+
+.home-gallery-slide {
+  grid-area: 1 / 1;
+  display: grid;
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .45s ease, visibility 0s linear .45s;
+}
+
+.home-gallery-slide.is-current {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.home-gallery-slide img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.home-gallery-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px clamp(8px, 2vw, 16px);
+  border-top: 1px solid var(--border-soft);
+}
+
+.home-gallery-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-left: 3px;
+  color: var(--text);
+  font-size: clamp(13px, 2.5vw, 16px);
+}
+
+.home-gallery-count {
+  color: var(--text-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-gallery-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 3px;
+}
+
+.home-gallery-actions button {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.home-gallery-actions button:hover,
+.home-gallery-actions button:focus-visible {
+  background: var(--card-2);
+  border-color: var(--border);
+}
+
+.home-gallery-next svg { transform: rotate(180deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .home-gallery-slide { transition: none; }
+}
