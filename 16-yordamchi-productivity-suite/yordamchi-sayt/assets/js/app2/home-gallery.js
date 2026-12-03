@@ -8,6 +8,9 @@
     var allowed = new Map(window.NavConfig.visible().map(function (item) {
       return [item.v, item.n];
     }));
+    if (window.Auth && Auth.isAllowed('coding') && !window.NavConfig.hidden().includes('coding')) {
+      allowed.set('coding', 'Coding');
+    }
 
     function link(view, label, params) {
       if (!allowed.has(view)) return null;
@@ -78,7 +81,7 @@
       link('languages', 'Ingliz tili', { view: 'english' }),
       group('Dasturlash', [
         link('coding', 'Dasturlash darsliklari', { view: 'grammar', route: { lang: 'coding' } }),
-        link('coding', 'Texnologiyalar'),
+        link('coding', 'Texnologiyalar', { view: 'grammar', route: { lang: 'coding' } }),
         group('Boshqa darsliklar', otherCourses),
         group('Reja', [link('kun'), link('goals'), link('boost'), link('stats'), link('tarix')]),
         group('Boshqa bo‘limlar', [

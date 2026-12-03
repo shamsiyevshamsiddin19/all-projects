@@ -13,7 +13,6 @@
     { v: 'stats', n: 'Statistika', d: "Rivojlanish va o'qish ko'rsatkichlari", ic: 'chart', c: '#3b82f6' },
     { v: 'tarix', n: 'Tarix', d: "Faollik va o'rganishlar arxivi", ic: 'clock', c: '#8b5cf6' },
     { v: 'fanlar', n: 'Testlar', d: 'Bilimni sinash uchun testlar', ic: 'book', c: '#f59e0b' },
-    { v: 'coding', n: 'Coding', d: 'Dasturlash darsliklari va amaliyot', ic: 'code', c: '#06b6d4' },
     { v: 'boost', n: 'Boostday', d: 'Intensiv rivojlanish rejasi', ic: 'message', c: '#ec4899' },
     { v: 'arxiv', n: 'Arxiv', d: 'Bajarilgan maqsadlar ombori', ic: 'archive', c: '#64748b' },
     { v: 'qoidalar', n: 'Qoidalar', d: 'Hayotiy qoidalar va tamoyillar', ic: 'file', c: '#14b8a6' },

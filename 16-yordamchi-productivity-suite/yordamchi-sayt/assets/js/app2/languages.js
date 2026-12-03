@@ -257,37 +257,72 @@
      jadvali faqat shu yerda. */
   window.TechIcon = { find: findIcon, html: iconHtml, color: hashColor };
 
+  var FEATURED_COURSES = [
+    { name: 'Aiogram', icon: 'aiogram-original.svg', match: /^aiogram(?:\b|3)/i,
+      route: { lang: 'coding', folder: '04. Telegram Bot Dasturlash' } },
+    { name: 'Django', icon: 'django-original.svg', match: /^django\b/i,
+      route: { lang: 'lang_1785561197511' } },
+    { name: 'Docker', icon: 'docker-original.svg', match: /^docker\b/i,
+      route: { lang: 'lang_1785562058041' } },
+    { name: 'Git && Github', icon: 'git-original.svg', match: /^git(?:\b|hub\b)/i,
+      route: { lang: 'coding', folder: '03. Versiyalar Nazorati (Git)' } }
+  ];
+
+  function learnCourses() {
+    var courses = [];
+    try {
+      var saved = JSON.parse(localStorage.getItem('custom_langs') || '[]');
+      if (Array.isArray(saved)) {
+        courses = saved.filter(function (item) {
+          return item && typeof item.id === 'string' && typeof item.name === 'string';
+        });
+      }
+    } catch (e) {}
+
+    var selected = new Set();
+    var featured = FEATURED_COURSES.map(function (entry) {
+      var found = courses.find(function (course) { return course.id === entry.route.lang; }) ||
+        courses.find(function (course) { return entry.match.test(course.name.trim()); });
+      if (found) selected.add(found.id);
+      return { name: entry.name, icon: entry.icon, route: found ? { lang: found.id } : entry.route };
+    });
+
+    return {
+      featured: featured,
+      other: courses.filter(function (course) { return !selected.has(course.id); })
+    };
+  }
+
+  window.LearnCourses = {
+    otherCards: function () {
+      var other = learnCourses().other;
+      if (!other.length) return '';
+      return '<div class="list-label">Boshqa darsliklar</div><div class="chat-list">' +
+        other.map(customLangCard).join('') + '</div>';
+    }
+  };
+
   /* ---------- Tillar sahifasi ---------- */
   App.view('languages', {
     nav: 'languages',
     render: function (page) {
-      var customLangs = '';
-      try {
-        var arr = JSON.parse(localStorage.getItem('custom_langs') || '[]');
-        customLangs = arr.map(function(l) {
-          return customLangCard(l);
-        }).join('');
-      } catch(e){}
+      var canManage = !(window.Auth && Auth.isReadOnly && Auth.isReadOnly());
+      var programming = canManage
+        ? langCard('grammar', 'assets/icons/tech/vscode-original.svg', 'Dasturlash',
+          'Mavzular va boshqa darsliklar', { lang: 'coding' }) +
+          learnCourses().featured.map(function (course) {
+            return langCard('grammar', DEVICON + course.icon, course.name, 'Darslikni ochish', course.route);
+          }).join('')
+        : '';
 
       page.innerHTML =
         '<div class="topbar" style="margin:-16px -15px 12px"><h1>Learn</h1>' +
-        /* O'ng yuqorida: darsliklarni o'qish uslubi. Aynan shu yerda,
-           chunki bu bo'lim darsliklarga kiradigan eshik — uslubni
-           ichkariga kirishdan OLDIN tanlash mantiqiy. */
         mdThemeSwitchHtml() +
-        (window.Auth && Auth.isReadOnly && Auth.isReadOnly() ? '' : '<button class="icon-btn ghost" data-act="langAdd"><span data-icon="plus" data-icon-size="20"></span></button>') + '</div>' +
-        '<div class="chat-list">' +
+        (canManage ? '<button class="icon-btn ghost" data-act="langAdd" aria-label="Darslik qo‘shish"><span data-icon="plus" data-icon-size="20"></span></button>' : '') +
+        '</div><div class="chat-list">' +
+        langCard('russian', 'assets/icons/tech/flag-ru.png', 'Rus tili', 'Grammatika, lug‘at, o‘qish va tinglash') +
         langCard('english', 'assets/icons/tech/flag-gb.png', 'Ingliz tili', 'Listening, Reading, Grammar, Vocabulary') +
-        langCard('russian', 'assets/icons/tech/flag-ru.png', 'Русский язык', 'Грамматика, Словарь, Чтение, Аудирование') +
-        /* Ingliz va rus tili — HAMMAGA. Dasturlash va qo'shimcha tillar
-           esa faqat adminga: boshqa foydalanuvchilar bu ilovaga aynan shu
-           ikki tilni o'rganish uchun taklif qilinadi, qolgani ularni
-           chalkashtiradi. (`custom_langs` baribir har foydalanuvchining
-           o'z xotirasida, ya'ni ularda bo'sh — bu qo'shimcha himoya.) */
-        (window.Auth && Auth.isReadOnly && Auth.isReadOnly() ? '' :
-          langCard('grammar', 'assets/icons/tech/vscode-original.svg', 'Dasturlash', 'Mavzular, testlar va o\'yinlar', { lang: 'coding' }) +
-          customLangs) +
-        '</div>';
+        programming + '</div>';
       App.icons(page);
     }
   });
@@ -363,7 +398,7 @@
         if (exists) { App.toast('⚠️ "' + name + '" allaqachon mavjud'); return; }
         arr.push({ id: id, name: name });
         localStorage.setItem('custom_langs', JSON.stringify(arr));
-        App.reload();
+        App.go('grammar', { lang: 'coding' });
       } catch(e) {}
     });
   };
