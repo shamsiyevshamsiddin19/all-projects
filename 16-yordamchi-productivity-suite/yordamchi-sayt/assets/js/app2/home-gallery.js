@@ -21,7 +21,6 @@
         }
         App.go((params && params.view) || view, params && params.route);
       };
-      if (view === 'home') button.setAttribute('aria-current', 'page');
       return button;
     }
 
@@ -47,23 +46,51 @@
       return details;
     }
 
+    var courses = [];
+    try {
+      var saved = JSON.parse(localStorage.getItem('custom_langs') || '[]');
+      if (Array.isArray(saved)) {
+        courses = saved.filter(function (course) {
+          return course && typeof course.id === 'string' && typeof course.name === 'string';
+        });
+      }
+    } catch (e) {}
+
+    function courseLink(label, names, fallback) {
+      var course = courses.find(function (item) {
+        return names.test(item.name.trim().toLowerCase());
+      });
+      return link('coding', label, {
+        view: 'grammar',
+        route: course ? { lang: course.id } : fallback
+      });
+    }
+
+    var featuredNames = /^(aiogram(?:\b|3)|django\b|docker\b|git(?:\b|hub\b))/i;
+    var otherCourses = courses.filter(function (course) {
+      return !featuredNames.test(course.name.trim());
+    }).map(function (course) {
+      return link('coding', course.name, { view: 'grammar', route: { lang: course.id } });
+    });
+
     var items = [
-      link('home'),
-      group('Learn', [
-        link('languages', 'Barcha tillar'),
-        group('Lug‘atlar', [
-          link('languages', 'Rus tili', { view: 'vocab', route: { lang: 'russian' } }),
-          link('languages', 'Ingliz tili', { view: 'vocab', route: { lang: 'english' } })
-        ]),
-        link('fanlar'), link('coding')
+      link('languages', 'Rus tili', { view: 'russian' }),
+      link('languages', 'Ingliz tili', { view: 'english' }),
+      group('Dasturlash', [
+        link('coding', 'Dasturlash darsliklari', { view: 'grammar', route: { lang: 'coding' } }),
+        link('coding', 'Texnologiyalar'),
+        group('Boshqa darsliklar', otherCourses),
+        group('Reja', [link('kun'), link('goals'), link('boost'), link('stats'), link('tarix')]),
+        group('Boshqa bo‘limlar', [
+          link('home'), link('languages', 'Barcha tillar'), link('sport'), link('profile'), link('fanlar'),
+          link('tools'), link('tools', 'GPA kalkulyatori', { view: 'gpa' }),
+          link('arxiv'), link('qoidalar'), link('settings')
+        ])
       ]),
-      group('Reja', [link('kun'), link('goals'), link('boost'), link('stats'), link('tarix')]),
-      link('sport'),
-      group('Yana', [
-        link('profile'),
-        group('Tools', [link('tools', 'Barcha vositalar'), link('tools', 'GPA kalkulyatori', { view: 'gpa' })]),
-        link('arxiv'), link('qoidalar'), link('settings')
-      ])
+      courseLink('Aiogram', /^aiogram(?:\b|3)/, { lang: 'coding', folder: '04. Telegram Bot Dasturlash' }),
+      courseLink('Django', /^django\b/, { lang: 'lang_1785561197511' }),
+      courseLink('Docker', /^docker\b/, { lang: 'lang_1785562058041' }),
+      courseLink('Git && Github', /^git(?:\b|hub\b)/, { lang: 'coding', folder: '03. Versiyalar Nazorati (Git)' })
     ];
     nav.append.apply(nav, items.filter(Boolean));
 
