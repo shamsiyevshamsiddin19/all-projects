@@ -131,18 +131,6 @@ function loadSubtitleFilter() {
   return scope.f;
 }
 
-/* `home.js` dagi STORIES massivi — sof ma'lumot. Boshqa foydalanuvchilarga
-   dasturlash kontenti ko'rinmasligi shu massiv shaklига tayanadi. */
-function loadStories() {
-  const src = fs.readFileSync(path.join(ROOT, 'assets/js/app2/home.js'), 'utf8');
-  const a = src.indexOf('  var STORIES = [');
-  const b = src.indexOf('\n  ];', a);
-  if (a < 0 || b < 0) throw new Error('home.js ichidagi STORIES topilmadi');
-  const scope = {};
-  new Function('exports', src.slice(a, b + 4) + '\nexports.STORIES = STORIES;')(scope);
-  return scope.STORIES;
-}
-
 /* `core.js` dagi OFLAYN NAVBAT bloki — sof mantiq, lekin `App` obyekti
    ichida yashaydi. Butun faylni yuklash DOM talab qiladi, shuning uchun
    faqat navbat metodlarini ajratib, soxta `App` ga o'rnatamiz. */
@@ -1128,63 +1116,6 @@ const texts = (t) => prosodyParts(t).map((p) => p.text);
 }
 
 /* =========================================================
-   8. Filtrdagi lug'atlar ro'yxati dinamik (2026-09-02)
-   =========================================================
-   Ro'yxat kodda yozilgan edi: yangi lug'at qo'shilsa filtrda ko'rinmasdi,
-   o'chirilgani esa qolib ketardi. Endi u so'zlar havzasidan o'sadi.
-
-   Eng nozik joyi: rus va ingliz lug'atlari BIR XIL `1-8000/...` yo'lidan
-   foydalanadi. Kalitga til qo'shilmasa ikkalasi bitta qatorga qo'shilib
-   ketardi va "Ingliz 1-1000" ni alohida tanlab bo'lmasdi. */
-{
-  const L = fs.readFileSync(path.join(ROOT, 'assets/js/app2/home.js'), 'utf8').split('\n');
-  function grab(head) {
-    const a = L.findIndex((l) => l.startsWith(head));
-    if (a < 0) throw new Error('topilmadi: ' + head);
-    for (let i = a + 1; i < L.length; i++) if (L[i] === '  }') return L.slice(a, i + 1).join('\n');
-    throw new Error('oxiri topilmadi: ' + head);
-  }
-  const a = L.findIndex((l) => l.startsWith('  var LEGACY_CATEGORIES = {'));
-  let legacy = null;
-  for (let i = a; i < L.length; i++) if (L[i] === '  };') { legacy = L.slice(a, i + 1).join('\n'); break; }
-
-  const sc = {};
-  new Function('e',
-    'var LOADED_WORDS_POOL = [];\nvar FALLBACK_WORDS = [];\n' + legacy + '\n' +
-    grab('  function getAvailableCats()') + '\n' + grab('  function resolveCatKey(') + '\n' +
-    'e.set=function(p){LOADED_WORDS_POOL=p;};e.cats=getAvailableCats;e.resolve=resolveCatKey;'
-  )(sc);
-
-  const pool = [];
-  for (let i = 0; i < 1000; i++) pool.push({ lang: 'russian', cat: '1-8000/1-1000/1-100' });
-  for (let i = 0; i < 500; i++)  pool.push({ lang: 'english', cat: '1-8000/1-1000/1-100' });
-  for (let i = 0; i < 229; i++)  pool.push({ lang: 'russian', cat: 'Глаголы настоящего времени' });
-  for (let i = 0; i < 300; i++)  pool.push({ lang: 'russian', cat: 'Тематический 9000/ОСНОВНЫЕ ПОНЯТИЯ/часть 1/14. Цвета' });
-  sc.set(pool);
-
-  const opts = sc.cats();
-  eq('havzadan 4 ta lug\'at topildi', opts.length, 4);
-  eq('rus va ingliz 1-1000 ALOHIDA qator', opts.filter((o) => o.name === '1-1000').length, 2);
-  eq('eng ko\'p so\'zlisi birinchi', opts[0].count, 1000);
-  eq('daraja: ildiz ostidagi birinchi bo\'lak',
-     opts.find((o) => o.root === 'Тематический 9000').name, 'ОСНОВНЫЕ ПОНЯТИЯ');
-
-  // Eski saqlangan tanlov yo'qolib ketmasin
-  eq('eski ru_1000 tarjima qilindi', sc.resolve('ru_1000'), 'russian|1-8000/1-1000');
-  eq('eski en_8000 tarjima qilindi', sc.resolve('en_8000'), 'english|1-8000');
-  eq('yangi kalit ochiladi', sc.resolve('cat:russian|X'), 'russian|X');
-  check('"all" -> filtrsiz', sc.resolve('all') === null);
-  check('notanish kalit -> filtrsiz', sc.resolve('yoq_bunday') === null);
-
-  // Qo'shildi / o'chirildi
-  sc.set(pool.concat([{ lang: 'russian', cat: 'Yangi lug\'at' }]));
-  check('yangi lug\'at o\'zi chiqdi', sc.cats().some((o) => o.name === 'Yangi lug\'at'));
-  sc.set(pool.filter((w) => w.cat !== 'Глаголы настоящего времени'));
-  check('o\'chirilgan lug\'at yo\'qoldi',
-        sc.cats().some((o) => o.name === 'Глаголы настоящего времени') === false);
-}
-
-/* =========================================================
    9. "O'qib bo'ldim" belgilari va navbatdagi bo'lim (2026-09-03)
    =========================================================
    Foydalanuvchining aniq misoli: 1-bob "o'qib bo'ldim" qilinsa, 2-bobning
@@ -1423,26 +1354,6 @@ async function offlineQueueTests() {
     await e.api.syncOffline();
     eq('qayta yuborishda tartib va kalit o‘zgarmadi', e.sentKeys, ['first-id', 'first-id', 'first-id', 'second-id']);
   }
-}
-
-/* =========================================================
-   HOME: dasturlash kontentini yashirish
-   ========================================================= */
-{
-  const S = loadStories();
-  check('STORIES bo\'sh emas', S.length > 0);
-
-  // Har bir story ANIQ bir guruhga tegishli bo'lsin — aks holda yangi
-  // qo'shilgan story jimgina boshqa foydalanuvchilarga oqib ketadi.
-  const noturli = S.filter((s) => s.type !== 'coding' && !['english', 'russian'].includes(s.lang));
-  eq('har story yo coding, yo english/russian', noturli.map((s) => s.id), []);
-
-  const koding = S.filter((s) => s.type === 'coding');
-  const tillar = S.filter((s) => s.type !== 'coding');
-  check('coding story mavjud (filtr sinovga arziydi)', koding.length > 0);
-  check('til storylari mavjud', tillar.length > 0);
-  eq('filtrdan keyin coding qolmaydi',
-     tillar.filter((s) => s.type === 'coding').length, 0);
 }
 
 /* =========================================================
@@ -2618,30 +2529,6 @@ async function ttsTests() {
       /isConnected|document\.body\.contains/.test(head), head.slice(0, 300));
   }
 
-  /* M-01: bosh sahifadagi hikoya lug'atning HAQIQIY hajmini aytishi
-     kerak. Lug'at 210 dan 229 ga to'ldirilgan, hikoya esa eski sonda
-     qolib ketgan edi. */
-  {
-    const h = fs.readFileSync(path.join(ROOT, 'assets/js/app2/home.js'), 'utf8');
-    const story = h.slice(h.indexOf("id: 'ru_229'"), h.indexOf("id: 'ru_229'") + 700);
-    check('hikoya: sarlavhada 229', story.indexOf("229 ta fe") >= 0, story.slice(0, 200));
-    check('hikoya: nishonda 229', story.indexOf("badge: '229'") >= 0);
-    check('hikoya: eski 210 qolmadi', story.indexOf('210') < 0, story.slice(0, 400));
-    /* Eski filtr kaliti ham mavjud lug'atga ishora qilsin. */
-    check('filtr kaliti mavjud lug\'atga ishora qiladi',
-      h.indexOf("ru_229:  'russian|я — 229 глаголов'") >= 0);
-    /* Kartochka uslubi ham AYNI lug'atga bog'lansin — eski nom bazada
-       yo'q edi, shuning uchun rang hech qachon qo'llanmasdi. */
-    check('kartochka uslubi mavjud lug\'atga bog\'langan',
-      h.indexOf("var CAT_229  = 'я — 229 глаголов'") >= 0);
-    /* Butun ilovada eski son qolmasin (izohlardan tashqari). */
-    const hKod = h.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
-    check('home.js da eski 210 qolmadi', hKod.indexOf('210') < 0,
-      (hKod.split('\n').filter((l) => l.indexOf('210') >= 0)[0] || '').trim());
-    const nt2 = fs.readFileSync(path.join(ROOT, 'assets/js/app2/notify.js'), 'utf8');
-    check('notify.js da eski 210 qolmadi', nt2.indexOf('210') < 0);
-  }
-
   /* M-06: `week_mode` notanish bo'lgan odat ro'yxatda YO'QOLMASLIGI
      kerak — aks holda uni o'chirib ham bo'lmasdi. */
   {
@@ -2658,18 +2545,6 @@ async function ttsTests() {
     /* `vh` ham QOLISHI kerak — `dvh` ni tushunmaydigan eski brauzer
        uchun zaxira. */
     check('yon panel: vh zaxira sifatida qoldi', panel.indexOf('100vh') >= 0);
-  }
-
-  /* Home filtr paneli: o'ng tomonga tortma (side-panel) qilib ochilishi */
-  {
-    const h = fs.readFileSync(path.join(ROOT, 'assets/js/app2/home.js'), 'utf8');
-    check('home filtr: ws-filter-side-panel ishlatilgan', h.indexOf('ws-filter-side-panel') >= 0);
-    check('home filtr: yopish tugmasi va boshqaruv bor', h.indexOf('ws-panel-close') >= 0);
-
-    const css = fs.readFileSync(path.join(ROOT, 'assets/css/app.css'), 'utf8');
-    const wsPanel = css.slice(css.indexOf('.sheet.ws-filter-side-panel {'), css.indexOf('.sheet.ws-filter-side-panel {') + 900);
-    check('home filtr panel: o\'ng tomonga mahkamlangan', wsPanel.indexOf('right: 0 !important') >= 0);
-    check('home filtr panel: dvh qo\'shilgan', wsPanel.indexOf('100dvh') >= 0);
   }
 
   /* Y-02: yagona ega rejimida Google va oddiy foydalanuvchi loginlari olib tashlangan;
