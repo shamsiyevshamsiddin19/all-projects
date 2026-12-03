@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  var views = {};        // name -> { title, icon, render(page, params) }
+  var views = { home: {} }; // name -> { title, icon, render(page, params) }
   var current = null;
   var pageEl = null;
 
@@ -47,7 +47,7 @@
       window.scrollTo(0, 0);
       pageEl.innerHTML = '';
       try {
-        v.render(pageEl, params || {});
+        if (v.render) v.render(pageEl, params);
       } catch (e) {
         console.error('View render error', name, e);
         pageEl.innerHTML = '<div class="empty"><b>Xatolik</b><span>' + App.esc(e.message) + '</span></div>';
