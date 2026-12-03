@@ -35,18 +35,22 @@
       return '<span class="chat-av" style="background:linear-gradient(135deg,#6366f1,#a855f7,#ec4899);color:#fff;font-size:14.5px;font-weight:900;box-shadow:0 4px 14px rgba(168,85,247,0.45);letter-spacing:-0.5px">8K</span>';
     }
 
-    /* Тематический 9000 — 1-8000 ning yonidagi ikkinchi katta to'plam.
-       Rangi ATAYLAB butunlay boshqa: 8K binafsha-pushti, bu esa
-       ko'kish-yashil. Ikkalasi yonma-yon turadi, farqi bir qarashda
-       bilinishi kerak. Qizil olinmadi — u xato/o'chirish rangi. */
+    /* Тематический 9000 — nishon sifatida kitobning O'Z MUQOVASI.
+       Manba: `04_Kutubxona_va_Manbalar/славарь/Тематический словарь.pdf`
+       1-sahifasi, sarlavha sohasidan kvadrat kesilgan (nishon 52px doira,
+       butun muqova sig'dirilsa harflar o'qilmas darajada kichrayardi).
+       Qora-sariq muqova 1-8000 ning binafsha nishonidan bir qarashda farq qiladi. */
     if (name === TEMA_ROOT) {
-      return '<span class="chat-av" style="background:linear-gradient(135deg,#0d9488,#10b981,#84cc16);color:#fff;font-size:14.5px;font-weight:900;box-shadow:0 4px 14px rgba(16,185,129,0.45);letter-spacing:-0.5px">9K</span>';
+      return '<span class="chat-av" aria-hidden="true" style="position:relative;background:#111">' +
+        '<span style="position:absolute;inset:0;background:url(assets/img/vocab/tematicheskiy-9000.webp) center/cover no-repeat"></span></span>';
     }
 
-    /* Словарь 5000 — 1-8000 va Тематический 9000 yonidagi uchinchi katta to'plam.
-       Olovrang-oltin rang: 5K belgisi, porlamaydigan toza bosiq dizayn. */
+    /* Словарь 5000 — nishon sifatida darslikning O'Z MUQOVASI
+       ("Русский язык за 2 месяца", Smart Plus). Oq-to'q sariq muqova
+       Тематический 9000 ning qora muqovasidan ajralib turadi. */
     if (name === SLOVAR_ROOT) {
-      return '<span class="chat-av" style="background:#d97706;color:#fff;font-size:14px;font-weight:800;letter-spacing:-0.5px">5K</span>';
+      return '<span class="chat-av" aria-hidden="true" style="position:relative;background:#f3f4f6">' +
+        '<span style="position:absolute;inset:0;background:url(assets/img/vocab/slovar-5000.webp) center/cover no-repeat"></span></span>';
     }
 
     // Словарь 5000 ichidagi 4 asosiy so'z turkumlari uchun maxsus nishonlar
