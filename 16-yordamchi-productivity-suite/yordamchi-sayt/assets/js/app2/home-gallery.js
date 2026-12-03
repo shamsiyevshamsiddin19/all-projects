@@ -1,6 +1,7 @@
 (function () {
   'use strict';
 
+  var ROTATION_MS = 5 * 60 * 1000;
   var stopGallery;
 
   App.view('home', {
@@ -8,6 +9,7 @@
       page.appendChild(document.getElementById('home-gallery-template').content.cloneNode(true));
       var gallery = page.querySelector('.home-gallery');
       var slides = Array.from(gallery.querySelectorAll('.home-gallery-slide'));
+      var place = gallery.querySelector('.home-gallery-place');
       var motion = window.matchMedia('(prefers-reduced-motion: reduce)');
       var playing = !motion.matches;
       var active = 0;
@@ -19,6 +21,7 @@
           slide.classList.toggle('is-current', i === active);
           slide.setAttribute('aria-hidden', String(i !== active));
         });
+        place.textContent = slides[active].querySelector('img').alt;
       }
 
       function schedule() {
@@ -27,7 +30,7 @@
         timer = setTimeout(function () {
           show(active + 1);
           schedule();
-        }, 6500);
+        }, ROTATION_MS);
       }
 
       function step(direction) {
