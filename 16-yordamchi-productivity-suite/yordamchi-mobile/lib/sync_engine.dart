@@ -223,6 +223,20 @@ class SyncEngine {
   Future<void> bootstrapAfterLogin() async {
     await flushQueue();
     await refreshSyncMeta(triggerUiRefresh: true);
+    final token = store.authToken;
+    if (token == null) return;
+    await Future.wait(['russian', 'english'].map((lang) async {
+      final query = {'action': 'get_dict_data', 'lang': lang};
+      final result = await forwardJson(
+        method: 'GET',
+        apiUri: Uri(path: '/api', queryParameters: query),
+        timeout: const Duration(seconds: 30),
+      );
+      if (store.authToken == token && result.statusCode == 200 &&
+          result.body['success'] == true && result.body['items'] is List) {
+        await store.writeApiCache('get_dict_data', query, result.body);
+      }
+    }));
   }
 
   /// Navbatdagi oflayn o'zgarishlarni ketma-ket (`FIFO`) serverga yuboradi.

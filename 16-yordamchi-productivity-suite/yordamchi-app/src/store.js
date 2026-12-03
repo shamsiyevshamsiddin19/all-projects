@@ -144,6 +144,7 @@ class DesktopStore {
 
   clearAuth() {
     this._auth = {};
+    this.clearApiCache({ preserveDictionaries: false });
     try { fs.unlinkSync(this._authFile); } catch (_) {}
   }
 
@@ -223,9 +224,14 @@ class DesktopStore {
     this._atomicWriteJson(this._cacheFile(action, query, requestBody), body);
   }
 
-  clearApiCache() {
+  clearApiCache({ preserveDictionaries = true } = {}) {
     if (!fs.existsSync(this.apiCacheDir)) return;
+    const dictionaries = new Set(['russian', 'english'].flatMap((lang) => [
+      path.basename(this._cacheFile('get_dict_data', { lang })),
+      crypto.createHash('sha256').update(`get_dict_data?lang=${lang}`).digest('hex') + '.json',
+    ]));
     for (const f of fs.readdirSync(this.apiCacheDir)) {
+      if (preserveDictionaries && dictionaries.has(f)) continue;
       try { fs.rmSync(path.join(this.apiCacheDir, f), { recursive: true, force: true }); } catch (_) {}
     }
   }
