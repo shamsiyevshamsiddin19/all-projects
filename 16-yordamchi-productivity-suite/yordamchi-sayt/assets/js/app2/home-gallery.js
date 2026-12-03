@@ -4,10 +4,97 @@
   var ROTATION_MS = 5 * 60 * 1000;
   var stopGallery;
 
+  function mountTopNav(nav) {
+    var allowed = new Map(window.NavConfig.visible().map(function (item) {
+      return [item.v, item.n];
+    }));
+
+    function link(view, label, params) {
+      if (!allowed.has(view)) return null;
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label || allowed.get(view);
+      button.onclick = function () {
+        if (view === 'home') {
+          closeMenus();
+          return;
+        }
+        App.go((params && params.view) || view, params && params.route);
+      };
+      if (view === 'home') button.setAttribute('aria-current', 'page');
+      return button;
+    }
+
+    function group(label, children) {
+      children = children.filter(Boolean);
+      if (!children.length) return null;
+      var details = document.createElement('details');
+      var summary = document.createElement('summary');
+      var panel = document.createElement('div');
+      summary.textContent = label;
+      panel.className = 'home-top-panel';
+      panel.append.apply(panel, children);
+      details.append(summary, panel);
+      details.addEventListener('toggle', function () {
+        if (details.open) {
+          Array.from(details.parentElement.children).forEach(function (sibling) {
+            if (sibling !== details && sibling.tagName === 'DETAILS') sibling.open = false;
+          });
+        } else {
+          details.querySelectorAll('details[open]').forEach(function (child) { child.open = false; });
+        }
+      });
+      return details;
+    }
+
+    var items = [
+      link('home'),
+      group('Learn', [
+        link('languages', 'Barcha tillar'),
+        group('Lug‘atlar', [
+          link('languages', 'Rus tili', { view: 'vocab', route: { lang: 'russian' } }),
+          link('languages', 'Ingliz tili', { view: 'vocab', route: { lang: 'english' } })
+        ]),
+        link('fanlar'), link('coding')
+      ]),
+      group('Reja', [link('kun'), link('goals'), link('boost'), link('stats'), link('tarix')]),
+      link('sport'),
+      group('Yana', [
+        link('profile'),
+        group('Tools', [link('tools', 'Barcha vositalar'), link('tools', 'GPA kalkulyatori', { view: 'gpa' })]),
+        link('arxiv'), link('qoidalar'), link('settings')
+      ])
+    ];
+    nav.append.apply(nav, items.filter(Boolean));
+
+    function closeMenus() {
+      nav.querySelectorAll('details[open]').forEach(function (item) { item.open = false; });
+    }
+
+    function onOutsideClick(event) {
+      if (nav.contains(event.target) || !nav.querySelector('details[open]')) return;
+      if (event.target.closest('.home-gallery-zone')) event.stopPropagation();
+      closeMenus();
+    }
+
+    nav.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape') return;
+      var open = nav.querySelectorAll('details[open]');
+      if (!open.length) return;
+      event.preventDefault();
+      var last = open[open.length - 1];
+      last.open = false;
+      last.firstElementChild.focus();
+    });
+    document.addEventListener('click', onOutsideClick, true);
+    return function () { document.removeEventListener('click', onOutsideClick, true); };
+  }
+
   App.view('home', {
     render: function (page) {
       page.appendChild(document.getElementById('home-gallery-template').content.cloneNode(true));
       var gallery = page.querySelector('.home-gallery');
+      var unmountTopNav = mountTopNav(gallery.querySelector('.home-top-nav'));
       var slides = Array.from(gallery.querySelectorAll('.home-gallery-slide'));
       var place = gallery.querySelector('.home-gallery-place');
       var motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -41,6 +128,7 @@
       gallery.querySelector('.home-gallery-prev').onclick = function () { step(-1); };
       gallery.querySelector('.home-gallery-next').onclick = function () { step(1); };
       gallery.addEventListener('keydown', function (event) {
+        if (!event.target.closest('.home-gallery-zone')) return;
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
         event.preventDefault();
         step(event.key === 'ArrowLeft' ? -1 : 1);
@@ -57,6 +145,7 @@
       schedule();
 
       stopGallery = function () {
+        unmountTopNav();
         clearTimeout(timer);
         document.removeEventListener('visibilitychange', schedule);
         motion.removeEventListener('change', onMotionChange);

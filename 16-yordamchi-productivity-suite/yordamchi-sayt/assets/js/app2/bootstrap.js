@@ -87,7 +87,7 @@
       return true;
     }));
   }
-  window.NavConfig = { all: NAV, hidden: hiddenSet };
+  window.NavConfig = { all: NAV, hidden: hiddenSet, visible: visibleNav };
   // Sozlamalardan bo'lim yashirilganda menyuni darhol qayta quradi
   window.NavRebuild = function () { buildSidebar(); buildBottom(); };
 
