@@ -171,6 +171,16 @@ class SyncEngine {
   async bootstrapAfterLogin() {
     await this.flushQueue();
     await this.refreshSyncMeta(true);
+    const token = this.store.authToken;
+    if (!token) return;
+    await Promise.all(['russian', 'english'].map(async (lang) => {
+      const query = { action: 'get_dict_data', lang };
+      const result = await this.forwardJson({ query, timeoutMs: 30000 });
+      if (this.store.authToken === token && result.statusCode === 200 &&
+          result.body.success === true && Array.isArray(result.body.items)) {
+        this.store.writeApiCache(query.action, query, result.body);
+      }
+    }));
   }
 
   flushQueue() {

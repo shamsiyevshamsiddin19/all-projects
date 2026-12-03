@@ -175,6 +175,7 @@ class Store {
 
   Future<void> clearAuth() async {
     _auth = {};
+    await clearApiCache(preserveDictionaries: false);
     if (await _authFile.exists()) {
       await _authFile.delete();
     }
@@ -293,9 +294,16 @@ class Store {
     await _atomicWriteJson(f, body);
   }
 
-  Future<void> clearApiCache() async {
+  Future<void> clearApiCache({bool preserveDictionaries = true}) async {
     if (!await apiCacheDir.exists()) return;
+    final dictionaries = {
+      for (final lang in ['russian', 'english']) ...[
+        _cacheFileFor('get_dict_data', {'lang': lang}, null).path,
+        '${apiCacheDir.path}/${sha256.convert(utf8.encode('get_dict_data?lang=$lang'))}.json',
+      ],
+    };
     await for (final entity in apiCacheDir.list()) {
+      if (preserveDictionaries && dictionaries.contains(entity.path)) continue;
       try {
         await entity.delete(recursive: true);
       } catch (_) {}
