@@ -75,10 +75,11 @@
 
   App.view('habits', {
     nav: 'home',
-    render: function (page) {
+    render: function (page, params) {
+      var back = params.from === 'kun' ? 'kun' : 'home';
       page.innerHTML =
         '<div class="topbar" style="margin:-16px -15px 12px">' +
-        '<button class="icon-btn ghost" data-act="go" data-arg=\'{"v":"home"}\'>' +
+        '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({ v: back }) + '\'>' +
         '<span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
         '<h1>Kunlik odatlar</h1>' +
         '<button class="icon-btn ghost" data-act="hbNew" aria-label="Qo\'shish">' +

@@ -533,18 +533,15 @@
     if (kunView() === 'grid') renderGrid(); else renderDay();
   }
 
-  /* ODATLAR tugmasi — sarlavhaning o'ng burchagida.
-     Ko'rinishi ataylab MINIMAL va MONOXROM: ingichka halqa + mil.
-     "Har kuni, hozir qilinadigan ish" ma'nosini beradi va yonidagi
-     yuklash tugmasi bilan bir xil og'irlikda turadi. */
-  function habitsBtnHtml() {
-    return '<button class="icon-btn ghost kun-habits-btn" data-act="go" data-arg=\'' +
-      App.arg({ v: 'habits' }) + '\' title="Kunlik odatlar" aria-label="Kunlik odatlar">' +
-      '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" ' +
-      'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
-      '<circle cx="12" cy="12" r="9"></circle>' +
-      '<path d="M12 7v5l3.2 2"></path>' +
-      '</svg></button>';
+  function dayNavHtml() {
+    var sections = NavConfig.daySections();
+    if (!sections.length) return '';
+    return '<nav class="kun-section-nav" aria-label="Kun hisobi bo‘limlari">' + sections.map(function (item) {
+      var params = item.v === 'habits' ? { from: 'kun' } : undefined;
+      return '<button type="button" data-act="go" data-arg=\'' +
+        App.arg({ v: item.v, p: params }) + '\'><span data-icon="' + item.ic +
+        '" data-icon-size="17" aria-hidden="true"></span><span>' + App.esc(item.n) + '</span></button>';
+    }).join('') + '</nav>';
   }
 
   App.view('kun', {
@@ -564,15 +561,10 @@
       var mode = kunView();
 
       page.innerHTML =
-        '<div class="topbar" style="margin:-16px -15px 12px">' +
+        '<div class="topbar kun-topbar" style="margin:-16px -15px 12px">' +
         '<h1 style="display:flex;align-items:center;gap:6px">Kun hisobi <label style="cursor:pointer;color:var(--accent);display:flex"><span data-icon="calendar" data-icon-size="18"></span><input type="date" style="position:absolute;opacity:0;width:1px;height:1px;overflow:hidden;padding:0;border:0" onchange="App.go(\'kun\', {date: this.value})"></label></h1>' +
-        '<div style="flex:1"></div>' +
-        '<button class="icon-btn ghost" data-act="kunImport" aria-label="Fayldan yuklash" title="Fayldan yuklash"><span data-icon="upload" data-icon-size="19"></span></button>' +
-        /* ODATLAR — har kuni takrorlanadigan ishlar. Ilgari bu joyda
-           "Qo'shish" (+) turardi, lekin u kunda bir marta bosiladi;
-           odatlar esa har kuni ko'riladi. Shuning uchun o'rin
-           almashtirildi: `+` pastdagi qatorga tushdi. */
-        habitsBtnHtml() + '</div>' +
+        dayNavHtml() +
+        '<button class="icon-btn ghost kun-import-btn" data-act="kunImport" aria-label="Rejani fayldan yuklash" title="Rejani fayldan yuklash"><span data-icon="upload" data-icon-size="19"></span></button></div>' +
         /* Bitta ixcham qator: chapda hafta o'qlari, o'ngda rejim tanlagichi
            va qo'shish tugmasi */
         '<div class="kun-bar">' +

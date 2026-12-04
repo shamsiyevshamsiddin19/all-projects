@@ -83,8 +83,13 @@
 
     _renderChrome: function (name, v) {
       v = v || views[name] || {};
+      var navView = v.nav || name;
+      var groupedView = window.NavConfig && NavConfig.daySections().some(function (item) {
+        return item.v === navView || item.v === name;
+      });
       document.querySelectorAll('[data-nav]').forEach(function (a) {
-        a.classList.toggle('active', a.getAttribute('data-nav') === (v.nav || name));
+        var activeView = groupedView && a.classList.contains('side-link') ? 'kun' : navView;
+        a.classList.toggle('active', a.getAttribute('data-nav') === activeView);
       });
       /* `nav-off` bir vaqtning o'zida panelni yashiradi VA `--nav-h` ni
          nolga tushiradi — aks holda pastdagi pleyer va sahifa to'ldirmasi
