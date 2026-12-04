@@ -13,6 +13,7 @@
     { v: 'tarix', n: 'Tarix', ic: 'clock' },
     { v: 'fanlar', n: 'Testlar', ic: 'book' },
     { v: 'tools', n: 'Tools', ic: 'sliders' },
+    { v: 'manage', n: 'Manage', ic: 'list' },
     { v: 'boost', n: 'Boostday', ic: 'message' },
     { v: 'arxiv', n: 'Arxiv', ic: 'archive' },
     { v: 'qoidalar', n: 'Qoidalar', ic: 'file' },
@@ -130,7 +131,7 @@
     'home', 'languages', 'fanlar',
     'kun', 'goals', 'boost', 'sport',
     'stats', 'tarix', 'arxiv',
-    'tools', 'qoidalar', 'profile', 'settings'
+    'tools', 'manage', 'qoidalar', 'profile', 'settings'
   ];
 
   var SIDEBAR_LINE_ICONS = {
