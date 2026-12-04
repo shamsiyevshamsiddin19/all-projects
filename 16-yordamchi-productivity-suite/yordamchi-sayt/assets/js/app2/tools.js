@@ -71,17 +71,6 @@
     return !['school', 'university', 'masters'].includes(program.id);
   }
 
-  function archivedPrograms(programs) {
-    var archived = programs.filter(function (program) { return program.archived; });
-    if (!archived.length) return '';
-    return '<details class="gpa-add-program"><summary>Olib tashlangan bo‘limlar</summary>' +
-      archived.map(function (program) {
-        return '<button type="button" class="list-row" data-act="gpaRestoreProgram" data-arg=\'' +
-          App.arg({ id: program.id }) + '\'><span class="li-main">' + App.esc(program.name) +
-          '</span><span>Qaytarish</span></button>';
-      }).join('') + '</details>';
-  }
-
   function save(programs) {
     try {
       localStorage.setItem(storageKey, JSON.stringify(programs));
@@ -159,7 +148,7 @@
               (result.count ? ' · ' + (item.weighted ? 'GPA ' : 'O‘rtacha ') + result.value : '') +
               '</span></span><span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span></button>';
           }).join('') + '</div><button type="button" class="btn sec gpa-add-program" data-act="gpaAddProgram">' +
-          '<span data-icon="plus" data-icon-size="16"></span>Boshqa ta’lim qo‘shish</button>' + archivedPrograms(programs) + '</section>';
+          '<span data-icon="plus" data-icon-size="16"></span>Boshqa ta’lim qo‘shish</button></section>';
         return;
       }
 
@@ -217,16 +206,15 @@
         : '<div class="chat-list">' + rows + '</div>') + '</section>';
   }
 
-  function setProgramArchived(id, archived) {
+  function archiveProgram(id) {
     var programs = load();
     var program = programs.find(function (item) { return item.id === id; });
     if (!program || !isCustom(program)) return;
-    program.archived = archived;
+    program.archived = true;
     if (save(programs)) App.go('gpa');
   }
 
-  App.actions.gpaArchiveProgram = function (args) { setProgramArchived(args.id, true); };
-  App.actions.gpaRestoreProgram = function (args) { setProgramArchived(args.id, false); };
+  App.actions.gpaArchiveProgram = function (args) { archiveProgram(args.id); };
 
   App.actions.gpaAddProgram = function () {
     var form = App.sheet(
