@@ -12,33 +12,85 @@
     [["Dasturiy ta’minotni testlash (4 kr)",4,5],["DT arxitekturasi (4 kr)",4,5],["IT/Mutaxassislik tanlov fani",6,5],["IT/Mutaxassislik tanlov fani",6,5],["IT/Mutaxassislik tanlov fani",6,5],["Individual loyiha (DI)",4,5]],
     Array.from({length: 6}, function () { return ["IT muhandislik fani",5,5]; })
   ];
-  var storageKey = 'tools_gpa_grades_v1';
-  var roman = ['I','II','III','IV','V','VI','VII','VIII'];
+  var legacyKey = 'tools_gpa_grades_v1';
+  var storageKey = 'tools_gpa_education_v1';
+  // Shopify Burst — https://www.shopify.com/stock-photos/photos/books-and-graduation-cap
+  var cover = 'assets/img/tools/gpa-graduation.webp';
+  var roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 
-  function defaults() {
-    return semesters.map(function (courses) { return courses.map(function (course) { return course[2]; }); });
+  function read(key) {
+    try { return JSON.parse(localStorage.getItem(key)); } catch (_) { return null; }
   }
 
-  function loadGrades() {
-    var saved;
-    try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch (_) {}
-    return defaults().map(function (grades, semester) {
-      return grades.map(function (grade, index) {
-        var value = saved && saved[semester] && saved[semester][index];
-        return Number.isInteger(value) && value >= 2 && value <= 5 ? value : grade;
-      });
-    });
+  function validGrade(value) {
+    return Number.isInteger(value) && value >= 2 && value <= 5;
   }
 
-  function calculate(grades, first, last) {
-    var credits = 0, points = 0;
-    semesters.slice(first, last).forEach(function (courses, offset) {
-      courses.forEach(function (course, index) {
-        credits += course[1];
-        points += course[1] * grades[first + offset][index];
+  function newProgram(id, name, weighted) {
+    return { id: id, name: name, weighted: weighted, groups: [{ name: 'Fanlar', courses: [] }] };
+  }
+
+  function load() {
+    var saved = read(storageKey);
+    if (Array.isArray(saved)) return saved;
+    var grades = read(legacyKey);
+    var university = newProgram('university', 'Universitet', true);
+    university.groups = semesters.map(function (courses, semester) {
+      return {
+        name: roman[semester] + ' semestr',
+        courses: courses.map(function (course, index) {
+          var grade = grades && grades[semester] && grades[semester][index];
+          return { id: 'initial-' + index, name: course[0], credits: course[1], grade: validGrade(grade) ? grade : course[2], seed: index };
+        })
+      };
+    });
+    return [newProgram('school', 'Maktab', false), university, newProgram('masters', 'Magistratura', true)];
+  }
+
+  function save(programs) {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(programs));
+      return true;
+    } catch (_) {
+      App.toast('Saqlanmadi. Qayta urinib ko‘ring.');
+      return false;
+    }
+  }
+
+  function calculate(groups, weighted) {
+    var weight = 0, points = 0, count = 0;
+    groups.forEach(function (group) {
+      group.courses.forEach(function (course) {
+        var credits = weighted ? course.credits : 1;
+        weight += credits;
+        points += credits * course.grade;
+        count++;
       });
     });
-    return { credits: credits, value: credits ? points / credits : 0 };
+    return { credits: weight, count: count, value: weight ? (points / weight).toFixed(2) : '—' };
+  }
+
+  function goButton(label, view, params) {
+    return '<button type="button" class="btn ghost" data-act="go" data-arg=\'' +
+      App.arg({ v: view, p: params }) + '\'>' + App.esc(label) + '</button>';
+  }
+
+  function subjectTable(program, group, index) {
+    var result = calculate([group], program.weighted);
+    var creditsHeading = program.weighted ? '<th scope="col" class="gpa-number">Kredit</th>' : '';
+    var rows = group.courses.map(function (course) {
+      return '<tr><td><button type="button" class="gpa-course" data-act="gpaCourse" data-arg=\'' +
+        App.arg({ id: program.id, group: index, course: course.id }) + '\'>' +
+        App.esc(course.name) + '<span data-icon="edit" data-icon-size="13" aria-hidden="true"></span></button></td>' +
+        (program.weighted ? '<td class="gpa-number">' + App.esc(course.credits) + '</td>' : '') +
+        '<td class="gpa-number">' + App.esc(course.grade) + '</td></tr>';
+    }).join('');
+    return '<section class="gpa-semester"><div class="gpa-semester-head"><h2>' + App.esc(group.name) + '</h2>' +
+      '<span>' + (program.weighted ? 'GPA ' : 'O‘rtacha ') + result.value + '</span></div>' +
+      (rows ? '<table class="gpa-table"><thead><tr><th scope="col">Fan</th>' + creditsHeading +
+        '<th scope="col" class="gpa-number">Baho</th></tr></thead><tbody>' + rows + '</tbody></table>' : '') +
+      '<button type="button" class="gpa-add-course" data-act="gpaCourse" data-arg=\'' +
+        App.arg({ id: program.id, group: index }) + '\'><span data-icon="plus" data-icon-size="15"></span>Fan qo‘shish</button></section>';
   }
 
   App.view('tools', {
@@ -46,7 +98,7 @@
     render: function (page) {
       page.innerHTML = '<div class="chat-list tools-list"><button type="button" class="chat-row" data-act="go" data-arg=\'' +
         App.arg({ v: 'gpa' }) + '\'>' +
-        '<span class="chat-av"><img src="assets/img/nav/stats.svg" alt="" width="52" height="52"></span>' +
+        '<span class="chat-av gpa-cover"><img src="' + cover + '" alt="" width="52" height="52"></span>' +
         '<span class="chat-main"><span class="chat-title">GPA kalkulyatori</span>' +
         '<span class="chat-sub">Fanlar, kreditlar va baholar bo‘yicha hisoblash</span></span>' +
         '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16" aria-hidden="true"></span></button></div>';
@@ -54,57 +106,147 @@
   });
 
   App.view('gpa', {
+    nav: 'tools',
     title: 'GPA kalkulyatori', icon: 'chart',
-    render: function (page) {
-      var grades = loadGrades();
-      page.innerHTML = '<div class="gpa-page"><div class="gpa-toolbar"><button class="btn ghost" data-act="go" data-arg=\'' + App.arg({v:'tools'}) + '\'>Tools</button>' +
-        '<button class="btn sec" id="gpa-reset">Boshlang‘ich baholar</button></div>' +
-        '<div class="gpa-summary" aria-live="polite"><div><span>Umumiy GPA</span><strong id="gpa-total"></strong></div>' +
-        '<div><span>I–IV semestr</span><strong id="gpa-current"></strong></div><div><span>Jami kredit</span><strong id="gpa-credits"></strong></div></div>' +
-        '<p class="muted gpa-note">V–VIII semestr baholari dastlab 5. GPA = Σ(kredit × baho) ÷ jami kredit.</p>' +
-        '<div class="gpa-semesters">' + semesters.map(function (courses, semester) {
-          return '<section class="gpa-semester"><div class="gpa-semester-head"><h2>' + roman[semester] + ' semestr</h2><span id="gpa-sem-' + semester + '"></span></div>' +
-            '<table class="gpa-table"><thead><tr><th scope="col">Fan</th><th scope="col">Kredit</th><th scope="col">Baho</th></tr></thead><tbody>' +
-            courses.map(function (course, index) {
-              return '<tr><td>' + App.esc(course[0]) + '</td><td>' + course[1] + '</td><td><select data-semester="' + semester + '" data-course="' + index +
-                '" aria-label="' + App.esc(roman[semester] + ' semestr, ' + course[0] + ', ' + (index + 1) + '-fan bahosi') + '">' +
-                [2,3,4,5].map(function (grade) { return '<option value="' + grade + '"' + (grade === grades[semester][index] ? ' selected' : '') + '>' + grade + '</option>'; }).join('') +
-                '</select></td></tr>';
-            }).join('') + '</tbody></table></section>';
-        }).join('') + '</div><p class="muted" id="gpa-save-status" role="status"></p></div>';
-
-      function update() {
-        var total = calculate(grades, 0, semesters.length);
-        page.querySelector('#gpa-total').textContent = total.value.toFixed(2);
-        page.querySelector('#gpa-current').textContent = calculate(grades, 0, 4).value.toFixed(2);
-        page.querySelector('#gpa-credits').textContent = total.credits;
-        semesters.forEach(function (_, index) {
-          page.querySelector('#gpa-sem-' + index).textContent = 'GPA ' + calculate(grades, index, index + 1).value.toFixed(2);
-        });
+    render: function (page, params) {
+      var programs = load();
+      var program = programs.find(function (item) { return item.id === params.education; });
+      if (!program) {
+        page.innerHTML = '<section class="gpa-page"><div class="gpa-toolbar">' + goButton('← Tools', 'tools') + '</div>' +
+          '<div class="gpa-heading"><img src="' + cover + '" width="56" height="56" alt="">' +
+          '<h1>GPA kalkulyatori</h1></div><div class="chat-list">' + programs.map(function (item) {
+            var result = calculate(item.groups, item.weighted);
+            var icon = item.id === 'school' ? 'book' : 'chart';
+            return '<button type="button" class="chat-row" data-act="go" data-arg=\'' +
+              App.arg({ v: 'gpa', p: { education: item.id } }) + '\'><span class="chat-av gpa-program-icon" data-icon="' +
+              icon + '" data-icon-size="21"></span><span class="chat-main"><span class="chat-title">' +
+              App.esc(item.name) + '</span><span class="chat-sub">' + result.count + ' ta fan' +
+              (result.count ? ' · ' + (item.weighted ? 'GPA ' : 'O‘rtacha ') + result.value : '') +
+              '</span></span><span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span></button>';
+          }).join('') + '</div><button type="button" class="btn sec gpa-add-program" data-act="gpaAddProgram">' +
+          '<span data-icon="plus" data-icon-size="16"></span>Boshqa ta’lim qo‘shish</button></section>';
+        return;
       }
-      page.querySelector('.gpa-semesters').onchange = function (event) {
-        var select = event.target;
-        if (!select.matches('select[data-course]')) return;
-        var value = Number(select.value);
-        if (!Number.isInteger(value) || value < 2 || value > 5) return;
-        grades[Number(select.dataset.semester)][Number(select.dataset.course)] = value;
-        update();
-        try {
-          localStorage.setItem(storageKey, JSON.stringify(grades));
-          page.querySelector('#gpa-save-status').textContent = '';
-        } catch (_) {
-          page.querySelector('#gpa-save-status').textContent = 'Baholar saqlanmadi. Xotirada joy bo‘shatib, qayta urining.';
-        }
-      };
-      page.querySelector('#gpa-reset').onclick = function () {
-        App.confirm('Barcha baholar rasmdagi boshlang‘ich qiymatlariga qaytarilsinmi?', function () {
-          try {
-            localStorage.removeItem(storageKey);
-            App.reload();
-          } catch (_) { App.toast('Baholarni qaytarib bo‘lmadi. Qayta urining.'); }
-        });
-      };
-      update();
+
+      var result = calculate(program.groups, program.weighted);
+      var isUniversity = program.id === 'university';
+      page.innerHTML = '<section class="gpa-page"><div class="gpa-toolbar">' + goButton('← GPA kalkulyatori', 'gpa') +
+        (isUniversity ? '<button type="button" class="btn sec" data-act="gpaReset">Boshlang‘ich baholar</button>' : '') +
+        '</div><div class="gpa-heading"><h1>' + App.esc(program.name) + '</h1></div>' +
+        '<div class="gpa-summary"><div><span>' + (program.weighted ? 'Umumiy GPA' : 'O‘rtacha baho') +
+        '</span><strong id="gpa-total">' + result.value + '</strong></div>' +
+        (isUniversity ? '<div><span>I–IV semestr</span><strong>' + calculate(program.groups.slice(0, 4), true).value +
+          '</strong></div>' : '') +
+        '<div><span>' + (program.weighted ? 'Jami kredit' : 'Fanlar') + '</span><strong>' +
+        (program.weighted ? result.credits : result.count) + '</strong></div></div>' +
+        '<div class="gpa-semesters">' + program.groups.map(function (group, index) {
+          return subjectTable(program, group, index);
+        }).join('') + '</div></section>';
     }
   });
+
+  App.actions.gpaAddProgram = function () {
+    var form = App.sheet(
+      '<form id="gpa-program-form"><label class="field"><span>Ta’lim nomi</span>' +
+      '<input class="input" name="title" maxlength="100" required></label>' +
+      '<label class="field"><span>Hisoblash usuli</span><select class="input" name="method">' +
+      '<option value="average">Oddiy o‘rtacha</option><option value="weighted">Kreditli GPA</option></select></label>' +
+      '<button class="btn" type="submit">Qo‘shish</button></form>', { title: 'Boshqa ta’lim qo‘shish' }
+    ).querySelector('form');
+    form.onsubmit = function (event) {
+      event.preventDefault();
+      var name = form.elements.title.value.trim();
+      if (!name) return App.toast('Ta’lim nomini kiriting.');
+      var programs = load();
+      var program = newProgram(App._uuid(), name, form.elements.method.value === 'weighted');
+      programs.push(program);
+      if (!save(programs)) return;
+      App.closeSheet();
+      App.go('gpa', { education: program.id });
+    };
+  };
+
+  function getCourseGroup(programs, args) {
+    var program = programs.find(function (item) { return item.id === args.id; });
+    return program && program.groups[args.group];
+  }
+
+  App.actions.gpaCourse = function (args) {
+    var programs = load();
+    var program = programs.find(function (item) { return item.id === args.id; });
+    var group = getCourseGroup(programs, args);
+    if (!group) return;
+    var course = group.courses.find(function (item) { return item.id === args.course; });
+    if (args.course && !course) return App.reload();
+
+    function updateCourses(entry) {
+      var latest = load();
+      var current = getCourseGroup(latest, args);
+      if (!current) return App.reload();
+      if (course) {
+        var index = current.courses.findIndex(function (item) { return item.id === course.id; });
+        if (index < 0) {
+          App.closeSheet();
+          App.toast('Bu fan ro‘yxatdan o‘chirilgan.');
+          return App.reload();
+        }
+        if (entry) current.courses[index] = entry;
+        else current.courses.splice(index, 1);
+      } else {
+        current.courses.push(entry);
+      }
+      if (!save(latest)) return;
+      App.closeSheet();
+      App.reload();
+    }
+    var form = App.sheet(
+      '<form id="gpa-course-form"><label class="field"><span>Fan nomi</span>' +
+      '<input class="input" name="subject" maxlength="160" required></label>' +
+      (program.weighted ? '<label class="field"><span>Kredit</span>' +
+        '<input class="input" type="number" name="credits" min="0.01" step="0.01" required></label>' : '') +
+      '<label class="field"><span>Baho</span><select class="input" name="grade" required>' +
+      '<option value="">Bahoni tanlang</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>' +
+      '<div class="btn-row"><button class="btn" type="submit">Saqlash</button>' +
+      (course ? '<button class="btn sec" type="button" id="gpa-delete-course">O‘chirish</button>' : '') +
+      '</div></form>', { title: course ? 'Fanni tahrirlash' : 'Fan qo‘shish' }
+    ).querySelector('form');
+
+    if (course) {
+      form.elements.subject.value = course.name;
+      form.elements.grade.value = course.grade;
+      if (program.weighted) form.elements.credits.value = course.credits;
+      form.querySelector('#gpa-delete-course').onclick = function () {
+        App.confirm('Bu fan va uning bahosi o‘chirilsinmi?', function () {
+          updateCourses(null);
+        }, { danger: true, yes: 'O‘chirish' });
+      };
+    }
+
+    form.onsubmit = function (event) {
+      event.preventDefault();
+      var name = form.elements.subject.value.trim();
+      var grade = Number(form.elements.grade.value);
+      var credits = program.weighted ? Number(form.elements.credits.value) : 1;
+      if (!name || !validGrade(grade) || !Number.isFinite(credits) || credits <= 0) {
+        return App.toast('Fan nomi, baho va tegishli kreditni tekshiring.');
+      }
+      updateCourses({ id: course ? course.id : App._uuid(), seed: course ? course.seed : undefined,
+        name: name, grade: grade, credits: credits });
+    };
+  };
+
+  App.actions.gpaReset = function () {
+    App.confirm('Universitetdagi boshlang‘ich fanlarning baholari qaytarilsinmi?', function () {
+      var programs = load();
+      var university = programs.find(function (item) { return item.id === 'university'; });
+      if (!university) return;
+      university.groups.forEach(function (group, index) {
+        group.courses.forEach(function (course) {
+          var initial = semesters[index] && semesters[index][course.seed];
+          if (initial) course.grade = initial[2];
+        });
+      });
+      if (save(programs)) App.reload();
+    }, { danger: true });
+  };
 })();
