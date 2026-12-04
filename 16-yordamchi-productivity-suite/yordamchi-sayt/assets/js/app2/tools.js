@@ -67,6 +67,21 @@
       ? years : program.groups.slice(0, 1);
   }
 
+  function isCustom(program) {
+    return !['school', 'university', 'masters'].includes(program.id);
+  }
+
+  function archivedPrograms(programs) {
+    var archived = programs.filter(function (program) { return program.archived; });
+    if (!archived.length) return '';
+    return '<details class="gpa-add-program"><summary>Olib tashlangan bo‘limlar</summary>' +
+      archived.map(function (program) {
+        return '<button type="button" class="list-row" data-act="gpaRestoreProgram" data-arg=\'' +
+          App.arg({ id: program.id }) + '\'><span class="li-main">' + App.esc(program.name) +
+          '</span><span>Qaytarish</span></button>';
+      }).join('') + '</details>';
+  }
+
   function save(programs) {
     try {
       localStorage.setItem(storageKey, JSON.stringify(programs));
@@ -130,11 +145,11 @@
     title: 'GPA kalkulyatori', icon: 'chart',
     render: function (page, params) {
       var programs = load();
-      var program = programs.find(function (item) { return item.id === params.education; });
+      var program = programs.find(function (item) { return !item.archived && item.id === params.education; });
       if (!program) {
         page.innerHTML = '<section class="gpa-page"><div class="gpa-toolbar">' + goButton('← Tools', 'tools') + '</div>' +
           '<div class="gpa-heading"><img src="' + cover + '" width="56" height="56" alt="">' +
-          '<h1>GPA kalkulyatori</h1></div><div class="chat-list">' + programs.map(function (item) {
+          '<h1>GPA kalkulyatori</h1></div><div class="chat-list">' + programs.filter(function (item) { return !item.archived; }).map(function (item) {
             var result = calculate(item.id === 'school' ? schoolGroups(item) : item.groups, item.weighted);
             var icon = item.id === 'school' ? 'book' : 'chart';
             return '<button type="button" class="chat-row" data-act="go" data-arg=\'' +
@@ -144,7 +159,7 @@
               (result.count ? ' · ' + (item.weighted ? 'GPA ' : 'O‘rtacha ') + result.value : '') +
               '</span></span><span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span></button>';
           }).join('') + '</div><button type="button" class="btn sec gpa-add-program" data-act="gpaAddProgram">' +
-          '<span data-icon="plus" data-icon-size="16"></span>Boshqa ta’lim qo‘shish</button></section>';
+          '<span data-icon="plus" data-icon-size="16"></span>Boshqa ta’lim qo‘shish</button>' + archivedPrograms(programs) + '</section>';
         return;
       }
 
@@ -157,6 +172,8 @@
       var isUniversity = program.id === 'university';
       page.innerHTML = '<section class="gpa-page"><div class="gpa-toolbar">' + goButton('← GPA kalkulyatori', 'gpa') +
         (isUniversity ? '<button type="button" class="btn sec" data-act="gpaReset">Boshlang‘ich baholar</button>' : '') +
+        (isCustom(program) ? '<button type="button" class="btn sec" data-act="gpaArchiveProgram" data-arg=\'' +
+          App.arg({ id: program.id }) + '\'>Ro‘yxatdan olib tashlash</button>' : '') +
         '</div><div class="gpa-heading"><h1>' + App.esc(program.name) + '</h1></div>' +
         '<div class="gpa-summary"><div><span>' + (program.weighted ? 'Umumiy GPA' : 'O‘rtacha baho') +
         '</span><strong id="gpa-total">' + result.value + '</strong></div>' +
@@ -199,6 +216,17 @@
       (group ? '<div class="gpa-semesters">' + subjectTable(program, group, selected) + '</div>'
         : '<div class="chat-list">' + rows + '</div>') + '</section>';
   }
+
+  function setProgramArchived(id, archived) {
+    var programs = load();
+    var program = programs.find(function (item) { return item.id === id; });
+    if (!program || !isCustom(program)) return;
+    program.archived = archived;
+    if (save(programs)) App.go('gpa');
+  }
+
+  App.actions.gpaArchiveProgram = function (args) { setProgramArchived(args.id, true); };
+  App.actions.gpaRestoreProgram = function (args) { setProgramArchived(args.id, false); };
 
   App.actions.gpaAddProgram = function () {
     var form = App.sheet(
