@@ -46,12 +46,6 @@ function main() {
     if (fs.existsSync(src)) copyRecursive(src, path.join(wwwDest, 'assets', dir));
   }
 
-  const iconSrc = path.join(siteDir, 'assets', 'icons', 'custom-app-icon-512.png');
-  if (fs.existsSync(iconSrc)) {
-    fs.mkdirSync(path.join(appDir, 'assets', 'icons'), { recursive: true });
-    fs.copyFileSync(iconSrc, path.join(appDir, 'assets', 'icons', 'app-icon.png'));
-  }
-
   console.log('Desktop web assets synced to www/');
 }
 

@@ -19,15 +19,6 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   // Tizim panellari shaffof, WebView chegaralarini esa SafeArea belgilaydi.
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: Colors.transparent,
-      systemNavigationBarDividerColor: Colors.transparent,
-      systemNavigationBarIconBrightness: Brightness.light,
-    ),
-  );
   runApp(const YordamchiApp());
 }
 
@@ -39,10 +30,8 @@ class YordamchiApp extends StatelessWidget {
     return MaterialApp(
       title: 'Yordamchi',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0F1216),
-      ),
+      theme: ThemeData.light(),
+      darkTheme: ThemeData.dark(),
       home: const AppShell(),
     );
   }
@@ -129,7 +118,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     );
   }
 
-  String _bridgeJs(String initialStatusJson) => '''
+  String _bridgeJs(String initialStatusJson) =>
+      '''
 (function () {
   window.__yordamchiShellStatus = $initialStatusJson;
 
@@ -224,7 +214,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
       final c = WebViewController()
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
-        ..setBackgroundColor(const Color(0xFF0F1216))
+        ..setBackgroundColor(Colors.transparent)
         ..addJavaScriptChannel(
           'YordamchiBridge',
           onMessageReceived: (JavaScriptMessage msg) {
@@ -299,10 +289,23 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final c = _controller;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final background = dark ? const Color(0xFF111111) : const Color(0xFFF4F6F9);
+    final ink = dark ? Colors.white : const Color(0xFF111111);
+    final systemIcons = dark ? Brightness.light : Brightness.dark;
+    SystemChrome.setSystemUIOverlayStyle(
+      SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: systemIcons,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarIconBrightness: systemIcons,
+      ),
+    );
 
     if (_error != null) {
       return Scaffold(
-        backgroundColor: const Color(0xFF0F1216),
+        backgroundColor: background,
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(28),
@@ -315,10 +318,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   size: 44,
                 ),
                 const SizedBox(height: 14),
-                const Text(
+                Text(
                   'Ilova ochilmadi',
                   style: TextStyle(
-                    color: Color(0xFFE7ECF3),
+                    color: ink,
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
                   ),
@@ -327,10 +330,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 Text(
                   _error!,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Color(0xFF7B8798),
-                    fontSize: 13,
-                  ),
+                  style: TextStyle(color: ink.withAlpha(178), fontSize: 13),
                 ),
                 const SizedBox(height: 18),
                 FilledButton(
@@ -348,10 +348,46 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
 
     if (c == null) {
-      return const Scaffold(
-        backgroundColor: Color(0xFF0F1216),
-        body: Center(
-          child: CircularProgressIndicator(color: Color(0xFF2CBB5D)),
+      final colorFolder = dark ? 'oq' : 'qora';
+      return Scaffold(
+        backgroundColor: background,
+        body: SafeArea(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Center(
+                child: Image.asset(
+                  'assets/www/assets/icons/sh-png/$colorFolder/sh-192.png',
+                  width: 96,
+                  height: 96,
+                  semanticLabel: 'Yordamchi yuklanmoqda',
+                ),
+              ),
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: 28,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Powered by',
+                      style: TextStyle(color: ink.withAlpha(178), fontSize: 12),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Shamsiyev Shamsiddin',
+                      style: TextStyle(
+                        color: ink,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -367,7 +403,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         }
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFF0F1216),
+        backgroundColor: background,
         // resizeToAvoidBottomInset: klaviatura ochilganda WebView o'lchamini kamaytiradi
         resizeToAvoidBottomInset: true,
         body: SafeArea(child: WebViewWidget(controller: c)),

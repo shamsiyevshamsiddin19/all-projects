@@ -4,7 +4,7 @@ const { spawn } = require('node:child_process');
 const { installDeb } = require('./src/deb-installer');
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain, safeStorage, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, nativeTheme, safeStorage, shell } = require('electron');
 
 const { DesktopStore } = require('./src/store');
 const { SyncEngine } = require('./src/sync-engine');
@@ -132,7 +132,7 @@ async function createWindow() {
     minHeight: 600,
     title: 'Yordamchi',
     icon: fs.existsSync(iconPng) ? iconPng : undefined,
-    backgroundColor: '#0f1216',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#111111' : '#f4f6f9',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

@@ -689,7 +689,7 @@
     esc: function (v) { var d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML; },
     /* --- Ilova belgisi (icon) — bitta manba, hamma joyda bir xil ---
        `data-app-icon` atributi qo'yilgan har qanday <img>/<link> avtomatik yangilanadi:
-       splash, favicon, apple-touch-icon, kirish ekrani, sozlamalar. */
+       Apple Touch belgisi va sozlamalardagi ko‘rish oynasi. */
     appIconSrc: function () {
       try {
         var ic = localStorage.getItem('app_custom_icon_192') ||
@@ -699,8 +699,8 @@
            `?v=` SHART: `save_app_icon` faylning USTIGA yozadi, manzil esa
            o'zgarmaydi — versiyasiz brauzer eski keshlangan rasmni qaytaradi. */
         var v = localStorage.getItem('app_icon_version') || '';
-        return 'assets/icons/custom-app-icon-192.png' + (v ? '?v=' + v : '');
-      } catch (e) { return 'assets/icons/custom-app-icon-192.png'; }
+        return v ? 'assets/icons/custom-app-icon-192.png?v=' + encodeURIComponent(v) : 'assets/icons/app-icon.png';
+      } catch (e) { return 'assets/icons/app-icon.png'; }
     },
     applyAppIcon: function () {
       var src = App.appIconSrc();
@@ -741,6 +741,13 @@
       var root = document.documentElement;
       if (t === 'dark' || t === 'light') root.setAttribute('data-theme', t);
       else root.removeAttribute('data-theme');
+
+      var favicon = document.getElementById('brand-favicon');
+      if (favicon) {
+        var filename = t === 'dark' ? 'sh-oq.svg' : (t === 'light' ? 'sh-qora.svg' : 'favicon.svg');
+        var nextIcon = favicon.href.replace(/(?:favicon|sh-oq|sh-qora)\.svg(?=\?|$)/, filename);
+        if (favicon.href !== nextIcon) favicon.href = nextIcon;
+      }
 
       // Mobil brauzer paneli rangi joriy fon bilan bir xil bo'lsin
       try {

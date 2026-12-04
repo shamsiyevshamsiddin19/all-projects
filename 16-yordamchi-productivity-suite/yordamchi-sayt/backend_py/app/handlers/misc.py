@@ -184,6 +184,10 @@ def _update_manifest_version(version: str) -> bool:
     for icon in manifest.get("icons", []):
         if isinstance(icon, dict) and "src" in icon:
             base = icon["src"].split("?", 1)[0]
+            if base.startswith("assets/icons/sh-launcher-"):
+                size = str(icon.get("sizes", "")).split("x", 1)[0]
+                if size in {"192", "512"}:
+                    base = f"assets/icons/custom-app-icon-{size}.png"
             if "custom-app-icon" in base:
                 icon["src"] = f"{base}?v={safe_version}"
     try:

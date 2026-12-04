@@ -42,7 +42,7 @@
   }
 
   function logoHtml() {
-    return '<img class="auth-logo-img" data-app-icon src="' + App.appIconSrc() + '" alt="">';
+    return '<span class="brand-mark auth-logo-img" aria-hidden="true"></span>';
   }
 
   /* --- Yagona ega kirishi (12 belgilik maxfiy kod) ---
@@ -75,7 +75,7 @@
           '</div>' +
           '<div class="art-video-overlay">' +
             '<div class="art-brand">' +
-              '<img class="art-brand-img" data-app-icon src="' + App.appIconSrc() + '" alt="Logo">' +
+              '<span class="brand-mark art-brand-img" aria-hidden="true"></span>' +
               '<span class="art-brand-name">Yordamchi</span>' +
             '</div>' +
             '<div class="art-footer">' +
