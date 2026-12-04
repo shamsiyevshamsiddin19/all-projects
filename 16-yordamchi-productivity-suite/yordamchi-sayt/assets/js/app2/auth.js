@@ -5,17 +5,23 @@
   var Auth = { user: null, checked: false };
 
   function post(payload) {
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 10000);
     return fetch(App.api, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-      cache: 'no-store'
+      cache: 'no-store',
+      signal: controller.signal
     }).then(function (r) {
-      return r.json().catch(function () { return {}; }).then(function (j) {
+      return r.json().then(function (j) {
         if (!j || j.holat !== true) throw new Error((j && j.xabar) || 'Xatolik yuz berdi');
         return j;
       });
-    });
+    }).catch(function (error) {
+      if (controller.signal.aborted) throw new Error('Server javob bermadi. Qayta urinib ko‘ring.');
+      throw error;
+    }).finally(function () { clearTimeout(timer); });
   }
 
   function screen(html) {
@@ -496,7 +502,9 @@
         gateRemember(false);
         showLocked(function () { loginScreenModern(); });
       }).catch(function () {
-        open();
+        if (!opened) showLocked(function () {
+          loginScreenModern('Server bilan bog‘lanib bo‘lmadi. Qayta urinib ko‘ring.');
+        });
       });
     }
   };

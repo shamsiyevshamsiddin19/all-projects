@@ -1,5 +1,5 @@
 /* Yordamchi service worker — OFFLINE REJIM. */
-const VERSION = '20261204-074725';
+const VERSION = '20261204-075541';
 const SHELL_CACHE = 'yordamchi-shell-' + VERSION;
 const DATA_CACHE = 'yordamchi-data-' + VERSION;
 
@@ -277,19 +277,37 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // --- Navigatsiya (HTML) — network-first, offline'da shell ---
+  // Navigatsiya uzilib qolsa, oxirgi ishlagan sahifani ochamiz.
   if (req.mode === 'navigate') {
-    e.respondWith(
-      fetch(req)
-        .then((r) => {
-          const copy = r.clone();
-          caches.open(SHELL_CACHE).then((c) => c.put('./index.html', copy));
-          return r;
-        })
-        .catch(() => caches.match('./index.html', { ignoreSearch: true }))
-    );
+    e.respondWith((async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        const response = await fetch(req, { signal: controller.signal });
+        if (response.status >= 500) throw new Error('Server xatosi');
+        if (response.ok && (url.pathname === '/' || url.pathname === '/index.html') &&
+            (response.headers.get('Content-Type') || '').includes('text/html')) {
+          const cachedCopy = response.clone();
+          await response.clone().text();
+          try {
+            const cache = await caches.open(SHELL_CACHE);
+            await cache.put('./index.html', cachedCopy);
+          } catch (_) {}
+        }
+        return response;
+      } catch (_) {
+        return await caches.match('./index.html', { ignoreSearch: true }) ||
+          new Response('Sahifa yuklanmadi. Ulanishni tekshirib, qayta yuklang.', {
+            status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+          });
+      } finally {
+        clearTimeout(timer);
+      }
+    })());
     return;
   }
+
+  if (url.pathname === '/index.html' && url.searchParams.has('app_update')) return;
 
   // --- Statik (css/js/img/font) — stale-while-revalidate ---
   e.respondWith(
