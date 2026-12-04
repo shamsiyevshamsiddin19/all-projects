@@ -84,20 +84,6 @@
   }
 
   /* ---------- Ma'lumot ---------- */
-  function load(lang) {
-    return App.call('get_dict_data', null, { query: 'lang=' + lang }).then(function (j) {
-      var data = {}, order = j.order || [];
-      (j.items || []).forEach(function (it) {
-        (data[it.category] = data[it.category] || []).push({
-          ru: it.word_ru, uz: it.word_uz, note: it.note || ''
-        });
-      });
-      order.forEach(function (c) { if (!data[c]) data[c] = []; });
-      Object.keys(data).forEach(function (c) { if (order.indexOf(c) < 0) order.push(c); });
-      return { data: data, order: order };
-    });
-  }
-
   /* ---------- Ko'rinish ---------- */
   App.view('vocab_browse', {
     nav: 'languages',
@@ -146,22 +132,38 @@
         App.go('vocab_browse', { lang: B.lang === 'russian' ? 'english' : 'russian' });
       };
 
-      load(B.lang).then(function (res) {
+      var body = page.querySelector('#vb-body');
+      function renderData(res) {
+        if (!body.isConnected) return;
+        if (res.unavailable) {
+          body.innerHTML = App.empty({ icon: 'alert', title: 'Lug‘at yuklanmadi', text: 'Ulanishni tekshirib qayta urinib ko‘ring.' }) +
+            '<button type="button" class="btn sec">Qayta urinish</button>';
+          body.querySelector('button').onclick = App.reload;
+          App.icons(body);
+          return;
+        }
         B.data = res.data;
+        var order = new Set(res.order);
+        Object.keys(res.data).forEach(function (cat) { order.add(cat); });
         /* IKKI filtr, bir joyda:
              1) papka — "C" qaysi sahifada bosilgan bo'lsa, o'shanisi;
              2) qulf — qulflangan bo'lim bu yerda ham ko'rinmasligi kerak.
            Ikkinchisi ilgari YO'Q edi: bu ekran to'g'ridan-to'g'ri serverdan
            o'qigani uchun qulflangan 22 ming so'z shu yerda ochiq chiqardi. */
-        B.order = (res.order || []).filter(function (c) {
+        B.order = Array.from(order).filter(function (c) {
           if (!inScope(c)) return false;
           return !(window.WordLock && WordLock.isLocked(c));
         });
         paint(page);
-      }).catch(function (e) {
-        var b = App.el('vb-body');
-        if (b) b.innerHTML = App.empty({ icon: 'alert', title: 'Yuklanmadi', text: e.message });
-      });
+      }
+
+      var cached = App.vocabData.cached(B.lang);
+      if (cached) {
+        renderData(cached);
+        App.vocabData.get(B.lang);
+      } else {
+        App.vocabData.get(B.lang).then(renderData);
+      }
     }
   });
 

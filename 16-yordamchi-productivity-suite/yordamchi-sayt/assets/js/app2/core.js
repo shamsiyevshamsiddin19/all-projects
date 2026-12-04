@@ -141,15 +141,18 @@
       var clear = function () { if (timer) { clearTimeout(timer); timer = null; } };
 
       return fetch(url, init).then(function (r) {
-        clear();
-        return r.json().catch(function () { return {}; }).then(function (j) {
+        return r.json().catch(function (error) {
+          if (timedOut) throw error;
+          return {};
+        }).then(function (j) {
+          clear();
           if (!r.ok || (j && j.success === false)) {
             // SW oflayn bo'lganda 503 qaytaradi
             if (r.status === 503) throw new Error('OFFLINE_503');
             throw new Error((j && (j.error || j.message)) || ('HTTP ' + r.status));
           }
           /* Yozuv o'tdi — service worker'dagi o'qish keshi endi eskirdi. */
-          App._invalidateData(action);
+          App._invalidateData(action, payload);
           return j;
         });
       }).catch(function(e) {
@@ -201,7 +204,10 @@
        keyin eski kesh noto'g'ri bo'lib qoladi (masalan yangi mavzu ro'yxatda
        ko'rinmasdi), shuning uchun yozuvdan so'ng SW ga "keshni bo'shat"
        deymiz va keyingi o'qish tarmoqdan keladi. */
-    _invalidateData: function (action) {
+    _invalidateData: function (action, payload) {
+      if (App.vocabData && /^(save|rename|delete)_dict_cat$/.test(action)) {
+        App.vocabData.invalidate(payload && payload.lang);
+      }
       try {
         if ((window.READ_ACTIONS || []).indexOf(action) >= 0) return;   // o'qish — tegmaymiz
         var sw = navigator.serviceWorker && navigator.serviceWorker.controller;
@@ -359,7 +365,12 @@
             }
             // Tarmoqdan javob kelguncha qo'shilgan yozuvlarni joyida qoldiramiz.
             if (!App._qSettle(item.id)) break;
-            if (accepted) sent++;
+            if (accepted) {
+              sent++;
+              if (App.vocabData && /^(save|rename|delete)_dict_cat$/.test(item.action)) {
+                App.vocabData.invalidate(item.payload && item.payload.lang);
+              }
+            }
             else failed++;
           }
         } finally {
