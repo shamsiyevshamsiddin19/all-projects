@@ -373,7 +373,7 @@ body.lm-noscroll .lm-pull{ display:none; }
 
 /* --- 6.4 Planshet gorizontal / kichik noutbuk (920–1279px) --- */
 @media (min-width:920px) and (max-width:1279px){
-  .page{ padding:28px 30px; max-width:100%; }
+  .page{ padding:28px 30px; }
   :root{ --sidebar-w:232px; }
   .side{ padding:14px 10px; }
 }
@@ -381,15 +381,15 @@ body.lm-noscroll .lm-pull{ display:none; }
 /* --- 6.5 Keng monitor (≥ 1440px) --- */
 @media (min-width:1440px){
   :root{ --sidebar-w:288px; }
-  .page{ max-width:1360px; padding:40px 56px; }
+  .page{ padding:40px 56px; }
   .dash{ grid-template-columns:minmax(0,760px) 400px; gap:56px; }
   .dash-main{ max-width:760px; }
 }
 
-/* --- 6.6 Juda keng monitor (≥ 1920px) — kontent markazga tortiladi --- */
+/* --- 6.6 Juda keng monitor (≥ 1920px) --- */
 @media (min-width:1920px){
   :root{ --sidebar-w:312px; }
-  .page{ max-width:1560px; padding:48px 72px; }
+  .page{ padding:48px 72px; }
   .tiles{ grid-template-columns:repeat(6,1fr); }
   .stat-grid{ grid-template-columns:repeat(4,1fr); }
   .sp-grid{ grid-template-columns:repeat(5,1fr); }

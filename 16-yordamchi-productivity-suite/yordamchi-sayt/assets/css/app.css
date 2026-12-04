@@ -273,7 +273,7 @@ button{ font-family:inherit; cursor:pointer; }
 @media (min-width:920px){
   .main{ padding-bottom:24px; }
   .side{ display:flex; }
-  .page{ padding:36px 40px; max-width:1240px; margin:0; }
+  .page{ padding:36px 40px; max-width:none; }
 }
 
 /* ---------- Dashboard grid (desktopda ikki ustun: asosiy + yon panel) ---------- */
