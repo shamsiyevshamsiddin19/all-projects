@@ -536,6 +536,8 @@
            Ilgari faqat BIRINCHI "/" hisobga olinardi, shuning uchun ichma-ich
            papka yasab bo'lmasdi — qolgan qismi uzun nom bo'lib ko'rinardi. */
         var folder = params.folder || '';
+        var isSlovarList = folder === SLOVAR_ROOT;
+        var sectionNumber = 0;
         var order = [], map = {}, root = [];
         var hid = hiddenCats(lang);
         var hidF = hiddenFolders(lang);
@@ -569,12 +571,13 @@
             if (ib >= 0) return 1;
             return 0;
           });
-        } else if (folder === SLOVAR_ROOT) {
+        } else if (isSlovarList) {
           var sectionOrder = [
+            'СУЩЕСТВИТЕЛЬНЫЕ', 'ПРИЛАГАТЕЛЬНЫЕ', 'ГЛАГОЛЫ', 'НАРЕЧИЯ',
             'ЛЮДИ', 'ПРИРОДА', 'УЛИЦА', 'ДОМ', 'РЫНОК', 'ПРОДУКТЫ ПИТАНИЯ',
             'ОДЕЖДА', 'ОРГАНЫ', 'ЖИВОТНЫЕ И ПТИЦЫ', 'ТРАНСПОРТ И ИНСТРУМЕНТЫ',
             'РЕСТОРАН, ГОСТИНИЦА, АЭРОПОРТ, ВОКЗАЛ', 'ВРЕМЯ', 'ДРУГИЕ СЛОВА',
-            'РАЗГОВОРНЫЕ ФРАЗЫ', 'СУЩЕСТВИТЕЛЬНЫЕ', 'ПРИЛАГАТЕЛЬНЫЕ', 'ГЛАГОЛЫ', 'НАРЕЧИЯ'
+            'РАЗГОВОРНЫЕ ФРАЗЫ'
           ];
           function rank(section) {
             var index = sectionOrder.indexOf(section.name.trim().toUpperCase());
@@ -607,11 +610,12 @@
             posTag = ' <span class="tag-pos-adv">РВ · Наречия</span>';
           }
 
+          var badge = isSlovarList && !posClass ? String(++sectionNumber) : it.name;
           return '<div class="chat-item' + posClass + (lockedC ? ' chat-item-locked' : '') +
             (doneC ? ' rm-done' : '') + '">' +
             '<button class="chat-row" ' + actC +
               (lockedC ? '' : holdAttrs('dict', it.full, it.name)) + '>' +
-            avatarHtml(vocabBadgeHtml(it.name), doneC) +
+            avatarHtml(vocabBadgeHtml(badge), doneC) +
             '<span class="chat-main">' +
               '<span class="chat-title">' + App.esc(it.name) + posTag + '</span>' +
               '<span class="chat-sub">' + it.count + ' so\'z' + (doneC ? ' · yodlandi' : '') + '</span>' +
@@ -626,6 +630,9 @@
         /* Papka qatori: asosiy qismi ichkariga kiradi, yonidagi tugma menyu
            (button ichida button bo'lmaydi — shuning uchun o'ram div). */
         var html = '';
+        if (isSlovarList && root.length) {
+          html = '<div class="chat-list">' + root.map(catRow).join('') + '</div>';
+        }
         if (order.length) {
           html += '<div class="chat-list">' + order.map(function (path) {
             var f = map[path];
@@ -654,7 +661,8 @@
               (doneF ? ' rm-done' : '') + '">' +
               '<button class="chat-row' + magicClass + '" ' + actF +
                 (lockedF ? '' : holdAttrs('dictfolder', path, f.name)) + '>' +
-              avatarHtml(vocabBadgeHtml(f.name, lang === 'russian' ? path : ''), doneF) +
+              avatarHtml(vocabBadgeHtml(isSlovarList ? String(++sectionNumber) : f.name,
+                lang === 'russian' ? path : ''), doneF) +
               '<span class="chat-main">' +
                 '<span class="chat-title">' + (is8000 ? '8 000 so‘zlik lug‘at' : App.esc(f.name)) + titleExtra + '</span>' +
                 '<span class="chat-sub">' + f.items + ' bo\'lim · ' + f.words + ' so\'z' +
@@ -667,7 +675,7 @@
               '</button></div>';
           }).join('') + '</div>';
         }
-        if (root.length) {
+        if (root.length && !isSlovarList) {
           if (order.length) html += '<div class="list-label" style="margin-top:16px">Lug\'atlar</div>';
           html += '<div class="chat-list">' + root.map(catRow).join('') + '</div>';
         }
