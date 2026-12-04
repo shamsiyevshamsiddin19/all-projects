@@ -1240,8 +1240,49 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 /* Odatlar tugmasi — yuklash tugmasi bilan bir xil og'irlikda.
    Sozlamalar tugmasidagi kabi burilish YO'Q: soat mili aylanib ketsa
    vaqtni ko'rsatmay qo'yadi. */
-.kun-habits-btn{ transition:background .2s, color .2s, transform .15s; }
-.kun-habits-btn:active{ transform:scale(.94); }
+.topbar.kun-topbar {
+  display: grid;
+  grid-template-columns: minmax(135px, 1fr) auto minmax(135px, 1fr);
+  gap: clamp(12px, 2vw, 32px);
+}
+.kun-section-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+.kun-section-nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  min-height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.kun-section-nav button:hover {
+  background: var(--card-hover, var(--card));
+  color: var(--text);
+}
+.kun-import-btn { grid-column: 3; justify-self: end; }
+@media (max-width: 1100px) {
+  .topbar.kun-topbar { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
+  .kun-import-btn { grid-column: 2; grid-row: 1; }
+  .kun-section-nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: safe center;
+    overflow-x: auto;
+    padding: 2px;
+  }
+  .kun-section-nav button { flex: 0 0 auto; }
+}
 
 .kun-wknav{ display:flex; align-items:center; gap:6px; margin:0; }
 .kun-wklabel{ font-size:12px; font-weight:700; color:var(--text-2); min-width:104px; text-align:center; }

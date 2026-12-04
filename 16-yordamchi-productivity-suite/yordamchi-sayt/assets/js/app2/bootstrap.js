@@ -90,7 +90,23 @@
     }
     return orderForUser(items);
   }
-  window.NavConfig = { all: NAV, hidden: hiddenSet, visible: visibleNav };
+  var DAY_SECTIONS = [
+    { v: 'goals', n: 'Maqsadlar', ic: 'target' },
+    { v: 'boost', n: 'Boostday', ic: 'activity' },
+    { v: 'tarix', n: 'Tarix', ic: 'clock' },
+    { v: 'habits', n: 'Odatlar', ic: 'check' },
+    { v: 'stats', n: 'Statistika', ic: 'chart' }
+  ];
+
+  function daySections() {
+    var allowed = new Set(visibleNav().map(function (item) { return item.v; }));
+    if (!allowed.has('kun')) return [];
+    return DAY_SECTIONS.filter(function (item) {
+      return item.v === 'habits' || allowed.has(item.v);
+    });
+  }
+
+  window.NavConfig = { all: NAV, hidden: hiddenSet, visible: visibleNav, daySections: daySections };
   // Sozlamalardan bo'lim yashirilganda menyuni darhol qayta quradi
   window.NavRebuild = function () { buildSidebar(); buildBottom(); };
 
@@ -127,7 +143,8 @@
   function buildSidebar() {
     var el = document.getElementById('side-nav');
     if (!el) return;
-    var items = visibleNav();
+    var dayViews = new Set(daySections().map(function (item) { return item.v; }));
+    var items = visibleNav().filter(function (item) { return !dayViews.has(item.v); });
     if (isAdminUser()) {
       var positions = new Map(SIDEBAR_ORDER.map(function (view, index) { return [view, index]; }));
       items.sort(function (a, b) {
