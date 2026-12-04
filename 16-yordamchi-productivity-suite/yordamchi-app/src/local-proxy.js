@@ -303,7 +303,10 @@ class LocalProxyServer {
       const retryable = [408, 409, 425, 429].includes(up.statusCode);
       if (!up.networkError && up.statusCode < 500 && (onlineOnly || !retryable)) {
         if (up.statusCode >= 200 && up.statusCode < 300 && up.body?.success !== false) {
-          if (!onlineOnly) this.sync.applyLocalMutation(action, body);
+          if (!onlineOnly) {
+            this.sync.applyLocalMutation(action, body);
+            this.sync.applyStorageResolution(action, up.body);
+          }
           this.store.clearApiCache();
           this.sync.refreshSyncMeta(false).catch(() => {});
         }

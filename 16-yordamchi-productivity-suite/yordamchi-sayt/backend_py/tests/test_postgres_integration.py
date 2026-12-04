@@ -130,3 +130,29 @@ def test_health_reports_unreachable_database(monkeypatch):
     response = TestClient(app).get("/healthz")
     assert response.status_code == 503
     assert response.json() == {"ok": False}
+
+
+def test_storage_uses_edit_time_and_keeps_delete_version(postgres_schema, monkeypatch):
+    with TestClient(app, base_url="https://testserver") as client:
+        login(client, monkeypatch)
+
+        def send(stamp, value=None, kind="set"):
+            response = client.post("/api?action=storage_sync", json={"ops": [
+                {"key": "school-grade", "type": kind, "value": value, "stamp": stamp},
+            ]})
+            assert response.status_code == 200
+            return response.json()
+
+        assert send(200, "5")["applied"] == 1
+        assert send(100, "4")["resolved"] == [
+            {"key": "school-grade", "type": "set", "value": "5", "stamp": 200},
+        ]
+        assert send(200, "5")["applied"] == 0
+        assert client.get("/api?action=storage_bootstrap").json()["items"]["school-grade"] == "5"
+
+        assert send(300, kind="delete")["applied"] == 1
+        assert send(250, "4")["resolved"] == [
+            {"key": "school-grade", "type": "delete", "value": None, "stamp": 300},
+        ]
+        assert "school-grade" not in client.get("/api?action=storage_bootstrap").json()["items"]
+        assert send(400, "3")["applied"] == 1

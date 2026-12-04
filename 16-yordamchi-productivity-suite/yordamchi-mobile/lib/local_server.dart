@@ -371,7 +371,10 @@ class LocalServer {
       final retryable = const {408, 409, 425, 429}.contains(up.statusCode);
       if (!up.networkError && up.statusCode < 500 && (onlineOnly || !retryable)) {
         if (up.statusCode >= 200 && up.statusCode < 300 && up.body['success'] != false) {
-          if (!onlineOnly) sync.applyLocalMutation(action, body);
+          if (!onlineOnly) {
+            sync.applyLocalMutation(action, body);
+            sync.applyStorageResolution(action, up.body);
+          }
           await store.clearApiCache();
           unawaited(sync.refreshSyncMeta(triggerUiRefresh: false));
         }

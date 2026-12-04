@@ -209,6 +209,7 @@ class SyncEngine {
           }
           if (res.statusCode >= 200 && res.statusCode < 300 && res.body?.success !== false) {
             this.store.settleMutation(item.id);
+            this.applyStorageResolution(item.action, res.body);
             didSync = true;
             continue;
           }
@@ -282,6 +283,14 @@ class SyncEngine {
     }
   }
 
+  applyStorageResolution(action, response) {
+    if (action !== 'storage_sync' || !Array.isArray(response?.resolved)) return;
+    const edits = response.resolved.filter((edit) => !this.store.queue.some((item) =>
+      item.action === 'storage_sync' && (item.body?.ops || []).some((pending) =>
+        pending.key === edit.key && Number(pending.stamp) > Number(edit.stamp))));
+    if (edits.length) this.applyLocalMutation(action, { ops: edits });
+  }
+
   applyLocalMutation(action, body) {
     if (action === 'storage_set' && body && body.key !== undefined) {
       this.store.storage[String(body.key)] = body.value;
@@ -292,7 +301,7 @@ class SyncEngine {
     } else if (action === 'storage_sync' && body && Array.isArray(body.ops)) {
       for (const op of body.ops) {
         if (!op || op.key === undefined) continue;
-        if (op.op === 'delete') delete this.store.storage[String(op.key)];
+        if ((op.type || op.op) === 'delete') delete this.store.storage[String(op.key)];
         else this.store.storage[String(op.key)] = op.value;
         this.store.touch();
       }

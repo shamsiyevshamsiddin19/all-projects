@@ -36,7 +36,7 @@
         syncRetryDelayMs: 600,
         maxSyncRetryDelayMs: 30000,
         tabId: 'tab-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2),
-        sequence: 0,
+        lastStamp: 0,
         keyVersions: {},
         clearStamp: 0,
         channel: null,
@@ -141,7 +141,7 @@
     }
 
     function rememberPendingOp(op) {
-        if (!op || !op.key || op.type !== 'set') {
+        if (!op || !op.key || (op.type !== 'set' && op.type !== 'delete')) {
             return;
         }
 
@@ -152,7 +152,7 @@
         ops.push({
             key: op.key,
             type: op.type,
-            value: String(op.value || ''),
+            value: op.type === 'delete' ? null : String(op.value || ''),
             stamp: normalizeStamp(op.stamp) || makeStamp(),
         });
         writePendingOps(ops);
@@ -182,21 +182,6 @@
         }
     }
 
-    function forgetPendingKey(key) {
-        var pending = safeParsePendingOps();
-        if (!pending.length) {
-            return;
-        }
-
-        var next = pending.filter(function (pendingOp) {
-            return pendingOp.key !== key;
-        });
-
-        if (next.length !== pending.length) {
-            writePendingOps(next);
-        }
-    }
-
     function forgetPendingBeforeStamp(stamp) {
         var pending = safeParsePendingOps();
         if (!pending.length) {
@@ -218,8 +203,8 @@
     }
 
     function makeStamp() {
-        state.sequence += 1;
-        return Date.now() * 1000 + state.sequence;
+        state.lastStamp = Math.max(state.lastStamp + 1, Date.now() * 1000);
+        return state.lastStamp;
     }
 
     function normalizeStamp(stamp) {
@@ -344,7 +329,6 @@
             delete state.cache[key];
             rememberKeyVersion(key, stamp);
             pruneQueuedKey(key, stamp);
-            forgetPendingKey(key);
 
             if (!state.syncEnabled && canPatchStorage) {
                 nativeRemoveItem.call(window.localStorage, key);
@@ -355,7 +339,6 @@
         state.cache[key] = String(op.value || '');
         rememberKeyVersion(key, stamp);
         pruneQueuedKey(key, stamp);
-        forgetPendingKey(key);
 
         if (!state.syncEnabled && canPatchStorage) {
             nativeSetItem.call(window.localStorage, key, state.cache[key]);
@@ -426,7 +409,7 @@
             };
         });
 
-        logger.info('Pending large storage ops restored', {
+        logger.info('Pending storage edits restored', {
             count: ops.length,
         });
         scheduleFlush(0);
@@ -578,12 +561,9 @@
     function applyServerItems(items) {
         var next = Object.assign({}, items || {});
 
-        Object.keys(state.queue).forEach(function (key) {
-            if (state.queue[key].type === 'delete') {
-                delete next[key];
-            } else {
-                next[key] = state.queue[key].value;
-            }
+        safeParsePendingOps().concat(buildOps()).forEach(function (op) {
+            if (op.type === 'delete') delete next[op.key];
+            else next[op.key] = op.value;
         });
 
         var changed = JSON.stringify(next) !== JSON.stringify(state.cache || {});
@@ -729,7 +709,8 @@
                tiklanganda yuboriladi. Surat bo'lmagandagina (hech narsa
                bilmaymiz) eski xavfsiz rejimga tushamiz. */
             if (!instant) {
-                state.syncEnabled = false;
+                state.syncEnabled = safeParsePendingOps().length > 0;
+                restorePendingBackups();
                 migrateLegacyLocalStorage();
             }
 
@@ -805,6 +786,32 @@
         });
     }
 
+    function applyResolvedEdits(edits) {
+        if (!Array.isArray(edits)) return;
+        var pending = safeParsePendingOps();
+        var changed = false;
+        edits.forEach(function (edit) {
+            if (!edit || typeof edit.key !== 'string' || isInternalKey(edit.key)) return;
+            var stamp = normalizeStamp(edit.stamp);
+            if (!stamp || !canApplyIncoming(edit.key, stamp) || pending.some(function (op) {
+                return op.key === edit.key && normalizeStamp(op.stamp) > stamp;
+            })) return;
+            rememberKeyVersion(edit.key, stamp);
+            pruneQueuedKey(edit.key, stamp);
+            if (edit.type === 'delete') {
+                changed = Object.prototype.hasOwnProperty.call(state.cache, edit.key) || changed;
+                delete state.cache[edit.key];
+            } else if (state.cache[edit.key] !== edit.value) {
+                state.cache[edit.key] = edit.value;
+                changed = true;
+            }
+        });
+        if (changed) {
+            writeSnapshot();
+            emitRefreshed();
+        }
+    }
+
     function flushQueue() {
         if (!state.syncEnabled) {
             return;
@@ -839,15 +846,16 @@
                 throw new Error('HTTP ' + response.status);
             }
 
-            return response.json().catch(function () {
-                return { success: true };
-            });
+            return response.json();
         }).then(function (json) {
             if (json && json.success === false) {
                 throw new Error(json.error || json.message || 'Storage sync rejected');
             }
             state.syncRetryDelayMs = 600;
-            forgetPendingOps(ops);
+            if (json) {
+                forgetPendingOps(ops);
+                applyResolvedEdits(json.resolved);
+            }
         }).catch(function (error) {
             restoreOps(ops);
 
@@ -897,30 +905,24 @@
 
         if (navigator.sendBeacon) {
             var blob = new Blob([payload], { type: 'application/json' });
-            if (navigator.sendBeacon(state.endpoint + '?action=storage_sync', blob)) {
-                removeQueuedOps(ops);
-                forgetPendingOps(ops);
-                return true;
-            }
+            if (navigator.sendBeacon(state.endpoint + '?action=storage_sync', blob)) return true;
         }
 
         if (window.fetch) {
             fetch(state.endpoint + '?action=storage_sync', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
+                headers: { 'Content-Type': 'application/json' },
                 body: payload,
                 keepalive: true,
-            }).catch(function (error) {
-                restoreOps(ops);
-                logger.warn('Final Server storage sync failed', {
-                    count: ops.length,
-                    error: error.message,
+            }).then(function (response) {
+                if (!response.ok) return;
+                return response.json().then(function (json) {
+                    if (json.success === false) return;
+                    removeQueuedOps(ops);
+                    forgetPendingOps(ops);
+                    applyResolvedEdits(json.resolved);
                 });
-            });
-            removeQueuedOps(ops);
-            forgetPendingOps(ops);
+            }).catch(function () {});
             return true;
         }
 
@@ -1039,18 +1041,9 @@
                     stamp: stamp,
                 });
 
-                if (stringValue.length > state.largeValueThreshold || isLargeSetOp(state.queue[key])) {
-                    rememberPendingOp({
-                        key: key,
-                        type: 'set',
-                        value: stringValue,
-                        stamp: stamp,
-                    });
-                    flushQueue();
-                } else {
-                    forgetPendingKey(key);
-                    scheduleFlush();
-                }
+                rememberPendingOp({ key: key, type: 'set', value: stringValue, stamp: stamp });
+                if (stringValue.length > state.largeValueThreshold || isLargeSetOp(state.queue[key])) flushQueue();
+                else scheduleFlush();
             } else {
                 nativeSetItem.call(window.localStorage, key, stringValue);
                 broadcastStorageOp({
@@ -1080,7 +1073,6 @@
 
             delete state.cache[key];
             rememberKeyVersion(key, stamp);
-            forgetPendingKey(key);
             scheduleSnapshot();
 
             if (state.syncEnabled) {
@@ -1089,6 +1081,7 @@
                     value: null,
                     stamp: stamp,
                 };
+                rememberPendingOp({ key: key, type: 'delete', stamp: stamp });
                 broadcastStorageOp({
                     key: key,
                     type: 'delete',
@@ -1208,6 +1201,7 @@
             scheduleFlush(0);
         }
     });
+    window.addEventListener('online', function () { scheduleFlush(0); });
     window.addEventListener('pagehide', flushQueueSync);
     window.addEventListener('beforeunload', flushQueueSync);
 
