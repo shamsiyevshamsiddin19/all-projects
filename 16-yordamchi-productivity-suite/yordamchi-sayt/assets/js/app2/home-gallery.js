@@ -55,7 +55,7 @@
       });
 
       if (view === 'vocab') return row(label, view, params, async function () {
-        var dict = data || await App.vocabData.get(lang);
+        var dict = data || await App.vocabData.catalog(lang);
         if (dict.unavailable) throw new Error('Lug‘at yuklanmadi');
         var list = App.vocabData.sections(dict, lang, folder);
         return list.order.map(function (key) {
