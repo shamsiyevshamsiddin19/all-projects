@@ -57,7 +57,7 @@
       });
     }
 
-    if (window.Auth && Auth.isAllowed('coding') && !window.NavConfig.hidden().includes('coding')) {
+    if (window.Auth && Auth.isAllowed('coding')) {
       var courses = LearnCourses.featured().filter(function (course) {
         return course.name === 'Python' || course.name === 'Django';
       });
