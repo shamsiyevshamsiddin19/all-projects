@@ -40,6 +40,14 @@ CREATE TABLE IF NOT EXISTS app_storage (
 
 CREATE INDEX IF NOT EXISTS idx_app_storage_lookup ON app_storage (owner_type, owner_key);
 
+CREATE TABLE IF NOT EXISTS app_storage_edit_versions (
+    owner_type VARCHAR(32) NOT NULL,
+    owner_key VARCHAR(191) NOT NULL,
+    storage_key VARCHAR(191) NOT NULL,
+    edit_stamp BIGINT NOT NULL,
+    PRIMARY KEY (owner_type, owner_key, storage_key)
+);
+
 CREATE TABLE IF NOT EXISTS reja_files (
     id BIGSERIAL PRIMARY KEY,
     owner_type VARCHAR(32) NOT NULL,

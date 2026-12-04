@@ -280,6 +280,7 @@ class SyncEngine {
               res.statusCode < 300 &&
               res.body['success'] != false) {
             await store.settleMutation(item['id']);
+            applyStorageResolution(action, res.body);
             didSyncAny = true;
             continue;
           }
@@ -374,6 +375,21 @@ class SyncEngine {
   }
 
   /// Yozish amali oflaynga tushganda yoki muvaffaqiyatli o'tganda lokal nusxani darhol moslaydi.
+  void applyStorageResolution(String action, Map<String, dynamic> response) {
+    final resolved = response['resolved'];
+    if (action != 'storage_sync' || resolved is! List) return;
+    final edits = resolved.whereType<Map>().where((edit) {
+      return !store.queue.any((item) {
+        final body = item['body'];
+        final pending = body is Map ? body['ops'] : null;
+        return item['action'] == 'storage_sync' && pending is List &&
+            pending.whereType<Map>().any((op) => op['key'] == edit['key'] &&
+                (num.tryParse('${op['stamp']}') ?? 0) > (num.tryParse('${edit['stamp']}') ?? 0));
+      });
+    }).toList();
+    if (edits.isNotEmpty) applyLocalMutation(action, {'ops': edits});
+  }
+
   void applyLocalMutation(String action, Map<String, dynamic> body) {
     if (action == 'storage_set') {
       final k = body['key']?.toString();
@@ -394,7 +410,7 @@ class SyncEngine {
           if (op is! Map) continue;
           final key = op['key']?.toString();
           if (key == null) continue;
-          if (op['op'] == 'delete') {
+          if ((op['type'] ?? op['op']) == 'delete') {
             store.storage.remove(key);
           } else {
             store.storage[key] = op['value'];
