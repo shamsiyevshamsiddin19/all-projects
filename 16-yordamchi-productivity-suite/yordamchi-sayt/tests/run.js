@@ -1442,7 +1442,7 @@ async function offlineQueueTests() {
 
     // Barcha guruhlarga ruxsati bor foydalanuvchi HAMMA ekranni ocha olsin.
     const HAMMA_GURUH = ['home', 'languages', 'fanlar', 'stats', 'kun', 'sport',
-      'coding', 'tools', 'goals', 'tarix', 'boost', 'arxiv', 'qoidalar', 'profile', 'settings'];
+      'coding', 'tools', 'manage', 'goals', 'tarix', 'boost', 'arxiv', 'qoidalar', 'profile', 'settings'];
     const P = loadAuthPerms();
     P.A.user = { role: 'user', ruxsatlar: HAMMA_GURUH };
     const yopiq = [...views].filter((v) => !P.A.isAllowed(v)).sort();
@@ -2760,33 +2760,25 @@ async function ttsTests() {
     check('Habits.save ochiq', /save:\s*function/.test(hbjs));
   }
 
-  /* "Kun hisobi" sarlavhasi: `+` o'rnida endi ODATLAR tugmasi.
-     `+` yo'qolmadi — pastdagi qatorga ko'chdi. */
+  /* Kun hisobi navigatsiyasi va reja tugmalari. */
   {
-    const kun2 = fs.readFileSync(path.join(ROOT, 'assets/js/app2/kun.js'), 'utf8');
-    const top = kun2.slice(kun2.indexOf("'<div class=\"topbar\""), kun2.indexOf("'<div id=\"kun-week\">'"));
-    check('kun: sarlavhada odatlar tugmasi', top.indexOf('habitsBtnHtml()') >= 0, top.slice(0, 400));
-    /* Sarlavha qismida (kun-bar dan OLDIN) `+` qolmasligi kerak. */
-    const barAt = top.indexOf("'<div class=\"kun-bar\">'");
-    check('kun: sarlavhada + qolmadi',
-      barAt > 0 && top.slice(0, barAt).indexOf('kunAdd') < 0,
-      top.slice(0, barAt > 0 ? barAt : 300));
-    /* `+` pastdagi qatorda va hamon ishlaydi. */
-    check('kun: + qatorga ko\'chdi', top.indexOf('kun-add-btn') >= 0);
-    check('kun: + amali saqlandi', top.indexOf('data-act="kunAdd"') >= 0);
-    /* Bo'sh kun yozuvi `+` ni QAYERDA deb ko'rsatishi ham to'g'ri
-       bo'lsin — u endi sarlavhada emas, quyi qatorda. */
-    check('kun: bo\'sh holat yozuvi yangilandi',
-      kun2.indexOf('Yuqoridagi + tugmasi') < 0);
-    /* Odatlar tugmasi bo'limga olib boradi. */
-    check('kun: odatlar bo\'limiga olib boradi', kun2.indexOf("v: 'habits'") >= 0);
-    /* Sarlavhada odatlar tugmasi `+` dan OLDIN kelishi kerak: ular
-       o'rin almashdi, ya'ni `habitsBtnHtml` topbar ichida, `kunAdd`
-       esa `kun-bar` ichida. */
-    const iTopbarEnd = top.indexOf("'<div class=\"kun-bar\">'");
-    check('kun: odatlar sarlavhada, + esa quyi qatorda',
-      top.indexOf('habitsBtnHtml()') < iTopbarEnd && top.indexOf('kun-add-btn') > iTopbarEnd,
-      'habits=' + top.indexOf('habitsBtnHtml()') + ' bar=' + iTopbarEnd + ' add=' + top.indexOf('kun-add-btn'));
+    const kun = fs.readFileSync(path.join(ROOT, 'assets/js/app2/kun.js'), 'utf8');
+    const nav = fs.readFileSync(path.join(ROOT, 'assets/js/app2/bootstrap.js'), 'utf8');
+    const sections = nav.match(/var DAY_SECTIONS = \[([\s\S]*?)\];/);
+    const views = [...(sections?.[1] || '').matchAll(/v: '([^']+)'/g)].map((match) => match[1]);
+    eq('kun: odatlar markaziy menyuda to‘rtinchi', views, ['goals', 'boost', 'tarix', 'habits', 'stats']);
+
+    const headerAt = kun.indexOf('<div class="topbar kun-topbar"');
+    const barAt = kun.indexOf('<div class="kun-bar">', headerAt);
+    const weekAt = kun.indexOf('<div id="kun-week">', barAt);
+    check('kun: sarlavha va quyi qator topildi', headerAt >= 0 && barAt > headerAt && weekAt > barAt);
+    const header = kun.slice(headerAt, barAt);
+    const bar = kun.slice(barAt, weekAt);
+    check('kun: menyu sarlavhada importdan oldin', /dayNavHtml\(\)[\s\S]*data-act="kunImport"/.test(header));
+    check('kun: bo‘lim tugmasi tegishli sahifaga olib boradi',
+      /data-act="go"[\s\S]*App\.arg\(\{ v: item\.v, p: params \}/.test(kun.slice(kun.indexOf('function dayNavHtml()'), headerAt)));
+    check('kun: qo‘shish tugmasi quyi qatorda', !header.includes('data-act="kunAdd"') && bar.includes('data-act="kunAdd"'));
+    check('kun: bo‘sh holat yozuvi quyi qatorga mos', !kun.includes('Yuqoridagi + tugmasi'));
   }
 
   /* Profil sarlavhasi TEGILMAGAN: Sozlamalar tugmasi o'z joyida. */
@@ -2826,61 +2818,21 @@ async function ttsTests() {
   const KEY = 'notify_v1';
   const list = (N) => JSON.parse(N.mem[KEY] || '[]');
 
-  /* Ilk ochilish — uchta tanishtiruv xabari qo'yiladi. */
   {
     const N = loadNotify();
-    eq('ilk ochilishda uchta xabar', N.Notify.unreadCount(), 3);
-    eq('ular saqlandi', list(N).length, 3);
-    check('bir marta qo\'yilgani belgilandi', N.mem['notify_seeded_v1'] === '1');
+    eq('ilk ochilishda tanishtiruv xabarlari yaratilmaydi', N.Notify.unreadCount(), 0);
+    eq('bo‘sh ro‘yxatga hech narsa yozilmadi', N.mem[KEY], undefined);
   }
 
-  /* ENG MUHIMI: uchalasini o'chirsa — QAYTIB KELMASIN.
-     Ilgari ular "ro'yxat bo'sh bo'lsa" shartiga bog'langan edi:
-     oxirgisini o'chirgan zahoti ro'yxat bo'shab, keyingi o'qishda
-     uchalasi qaytadan yozilardi. */
   {
-    const N = loadNotify();
-    N.Notify.unreadCount();                 // ilk o'qish — xabarlar qo'yiladi
-    const ids = list(N).map((n) => n.id);
-    eq('o\'chirishdan oldin uchta bor', ids.length, 3);
-    ids.forEach((id) => N.actions.ntDelete({ id: id }));
-    eq('uchalasi o\'chirildi', list(N).length, 0);
-    eq('qayta o\'qilganda ham bo\'sh', N.Notify.unreadCount(), 0);
-    /* Yana bir marta — takroriy o'qish ham tiklamasligi kerak. */
-    eq('ikkinchi o\'qishda ham bo\'sh', N.Notify.unreadCount(), 0);
-  }
-
-  /* Bittasini o'chirish qolganlariga tegmasin. */
-  {
-    const N = loadNotify();
-    N.Notify.unreadCount();
-    N.actions.ntDelete({ id: 'n_welcome_2' });
-    eq('bittasi o\'chdi', list(N).length, 2);
-    eq('qolganlari joyida',
-      list(N).map((n) => n.id), ['n_welcome_1', 'n_welcome_3']);
-  }
-
-  /* YANGILANISHDAN OLDINGI foydalanuvchi: xabarlari bor, lekin belgi
-     yo'q. U ham hammasini o'chirgach tinch qolishi kerak. */
-  {
-    const eski = {};
-    eski[KEY] = JSON.stringify([
-      { id: 'n_welcome_1', text: 'a', date: '2020-01-01', read: 0 },
-      { id: 'n_welcome_2', text: 'b', date: '2020-01-01', read: 0 },
-    ]);
-    const N = loadNotify(eski);
-    eq('eski ro\'yxat tegilmadi', N.Notify.unreadCount(), 2);
-    check('eski foydalanuvchi ham belgilandi', N.mem['notify_seeded_v1'] === '1');
-    N.actions.ntDelete({ id: 'n_welcome_1' });
-    N.actions.ntDelete({ id: 'n_welcome_2' });
-    eq('eski foydalanuvchida ham qaytmadi', N.Notify.unreadCount(), 0);
-  }
-
-  /* Belgi qo'yilgan, ro'yxat bo'sh — hech narsa qo'yilmasin. */
-  {
-    const N = loadNotify({ notify_seeded_v1: '1' });
-    eq('belgi bor, ro\'yxat bo\'sh qoladi', N.Notify.unreadCount(), 0);
-    eq('hech narsa yozilmadi', list(N).length, 0);
+    const old = ['n_welcome_1', 'n_welcome_2', 'n_welcome_3', 'eslatma'].map((id) => ({
+      id, text: id, date: '2020-01-01', read: 0,
+    }));
+    const N = loadNotify({ [KEY]: JSON.stringify(old) });
+    eq('eski qurilmadan kelgan xabarlardan faqat eslatma ko‘rinadi', N.Notify.unreadCount(), 1);
+    N.actions.ntDelete({ id: 'eslatma' });
+    eq('eslatma o‘chirilgach ro‘yxat bo‘sh', list(N), []);
+    eq('tanishtiruv xabarlari qaytmaydi', N.Notify.unreadCount(), 0);
   }
 
   /* Buzuq ma'lumot ilovani yiqitmasin. */
