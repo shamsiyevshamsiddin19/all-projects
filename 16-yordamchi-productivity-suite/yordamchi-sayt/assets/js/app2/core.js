@@ -1307,9 +1307,29 @@
       this.textContent = 'Qo\'llanmoqda...';
       if (window.YordamchiShell && typeof window.YordamchiShell.applyUpdate === 'function') {
         window.YordamchiShell.applyUpdate();
-      } else {
-        location.reload();
+        return;
       }
+
+      var button = this;
+      var entry = new URL('index.html', location.href);
+      entry.searchParams.set('app_update', st.otaVersion);
+      var controller = new AbortController();
+      var timer = setTimeout(function () { controller.abort(); }, 8000);
+      fetch(entry.href, { cache: 'no-store', signal: controller.signal })
+        .then(function (response) {
+          if (!response.ok) throw new Error('Yangilanish yuklanmadi');
+          return response.text();
+        }).then(function (html) {
+          var doc = new DOMParser().parseFromString(html, 'text/html');
+          var meta = doc.querySelector('meta[name="app-build"]');
+          if (!meta || meta.content < st.otaVersion) throw new Error('Yangilanish hali tayyor emas');
+          if (bar.isConnected) location.reload();
+        }).catch(function () {
+          if (!bar.isConnected) return;
+          button.disabled = false;
+          button.textContent = 'Qayta urinish';
+          App.toast('Yangilanish yuklanmadi. Qayta urinib ko‘ring.');
+        }).finally(function () { clearTimeout(timer); });
     };
   };
 
