@@ -256,8 +256,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
       _bgTimer?.cancel();
       _bgTimer = Timer.periodic(const Duration(seconds: 90), (_) {
-        unawaited(sync.flushQueue());
-        unawaited(sync.refreshSyncMeta(triggerUiRefresh: true));
+        unawaited(sync.syncNow().catchError((Object _) {}));
       });
 
       if (!mounted) return;
@@ -269,7 +268,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       });
 
       // Dastlabki fonda sinxronlash va OTA yangilanishni tekshirish
-      unawaited(sync.flushQueue());
+      if (_store.authToken != null &&
+          _store.offlinePreparedVersion != sync.shellVersion) {
+        unawaited(sync.bootstrapAfterLogin().catchError((Object _) {}));
+      } else {
+        unawaited(sync.flushQueue());
+      }
       unawaited(ota.checkUpdates(silent: true));
     } catch (e) {
       if (!mounted) return;

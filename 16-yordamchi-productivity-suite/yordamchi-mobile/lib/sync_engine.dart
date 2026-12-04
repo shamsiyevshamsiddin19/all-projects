@@ -22,7 +22,7 @@ class UpstreamResponse {
 ///
 /// - Onlaynda so'rovlarni to'g'ridan-to'g'ri serverga yuboradi (`Authorization: Bearer <token>`).
 /// - Oflaynda o'qish amallarini lokal `api_cache` / `snapshot.json` dan beradi,
-///   yozish amallarini esa `X-Idempotency-Key` bilan `sync_queue.json` ga navbatlaydi.
+///   yozish amallarini esa `X-Idempotency-Key` bilan SQLite navbatiga yozadi.
 /// - Tarmoq qaytishi bilan navbatni ketma-ket (`FIFO`) serverga yetkazadi.
 class SyncEngine {
   static const String defaultRemoteOrigin = 'https://y.wstore.uz';
@@ -45,6 +45,7 @@ class SyncEngine {
 
   final HttpClient _http = HttpClient();
   Future<bool>? _flushInFlight;
+  Future<void>? _prepareInFlight;
   String? _lastSyncMetaSig;
   bool _syncing = false;
 
@@ -76,7 +77,9 @@ class SyncEngine {
   }) async {
     try {
       final target = Uri.parse('$remoteOrigin/api').replace(
-        queryParameters: apiUri.queryParameters.isEmpty ? null : apiUri.queryParameters,
+        queryParameters: apiUri.queryParameters.isEmpty
+            ? null
+            : apiUri.queryParameters,
       );
       final req = await _http.openUrl(method, target).timeout(timeout);
       req.headers.set(HttpHeaders.acceptHeader, 'application/json');
@@ -220,23 +223,62 @@ class SyncEngine {
     return res.body;
   }
 
-  Future<void> bootstrapAfterLogin() async {
-    await flushQueue();
-    await refreshSyncMeta(triggerUiRefresh: true);
+  Future<void> bootstrapAfterLogin() {
+    return _prepareInFlight ??= _prepareOffline().whenComplete(() {
+      _prepareInFlight = null;
+    });
+  }
+
+  Future<void> _prepareOffline() async {
+    if (!await flushQueue()) return;
     final token = store.authToken;
     if (token == null) return;
-    await Future.wait(['russian', 'english'].map((lang) async {
-      final query = {'action': 'get_dict_data', 'lang': lang};
-      final result = await forwardJson(
-        method: 'GET',
-        apiUri: Uri(path: '/api', queryParameters: query),
-        timeout: const Duration(seconds: 30),
+    const reads = <Map<String, String>>[
+      {'action': 'storage_bootstrap'},
+      {'action': 'get_dict_data', 'lang': 'russian'},
+      {'action': 'get_dict_data', 'lang': 'english'},
+      {'action': 'get_data', 'db': 'Global_Data'},
+      {'action': 'sport_get_all'},
+      {'action': 'get_quiz_results'},
+      {'action': 'get_structure'},
+      {'action': 'get_mistakes', 'lang': 'russian'},
+      {'action': 'get_mistakes', 'lang': 'english'},
+      {'action': 'boost_habits_list'},
+      {'action': 'boost_list'},
+    ];
+    final prepared = <String>{};
+    for (var i = 0; i < reads.length && store.authToken == token; i += 2) {
+      await Future.wait(
+        reads.skip(i).take(2).map((query) async {
+          final action = query['action']!;
+          final body = action.startsWith('boost_') ? <String, dynamic>{} : null;
+          final result = await forwardJson(
+            method: body == null ? 'GET' : 'POST',
+            apiUri: Uri(path: '/api', queryParameters: query),
+            jsonBody: body,
+            timeout: const Duration(seconds: 30),
+          );
+          if (store.authToken != token ||
+              result.statusCode != 200 ||
+              result.body['success'] != true)
+            return;
+          await store.writeApiCache(
+            action,
+            query,
+            result.body,
+            requestBody: body,
+          );
+          if (action == 'storage_bootstrap' || action == 'get_dict_data') {
+            prepared.add(query['lang'] ?? action);
+          }
+          mirrorReadToStore(action, query, result.body);
+          await store.flush();
+        }),
       );
-      if (store.authToken == token && result.statusCode == 200 &&
-          result.body['success'] == true && result.body['items'] is List) {
-        await store.writeApiCache('get_dict_data', query, result.body);
-      }
-    }));
+    }
+    if (prepared.length == 3 && store.authToken == token) {
+      await store.saveMeta({'offlinePreparedVersion': shellVersion});
+    }
   }
 
   /// Navbatdagi oflayn o'zgarishlarni ketma-ket (`FIFO`) serverga yuboradi.
@@ -247,7 +289,10 @@ class SyncEngine {
       try {
         onStatusChanged?.call();
         while (store.queueLength > 0 && store.authToken != null) {
-          final item = store.queue.first;
+          final item = store.queue
+              .where((entry) => ((entry['tries'] as int?) ?? 0) < 3)
+              .firstOrNull;
+          if (item == null) break;
           final action = item['action']?.toString() ?? '';
           if (isReadAction(action) || onlineOnlyWriteActions.contains(action)) {
             await store.settleMutation(item['id']);
@@ -285,15 +330,17 @@ class SyncEngine {
             continue;
           }
 
-          // Doimiy 4xx xato (400/404/422): zaharli element butun navbatni abadiy to'xtatib qo'ymasin.
+          // Keyingi yozuvlar jo‘natiladi, rad etilgan yozuv diskda qoladi.
           final tries = ((item['tries'] is int) ? item['tries'] as int : 0) + 1;
-          await store.settleMutation(item['id'], retryCount: tries < 3 ? tries : null);
+          await store.settleMutation(item['id'], retryCount: tries);
           if (tries < 3) break;
         }
 
         if (didSyncAny) {
-          await store.clearApiCache();
-          await store.saveMeta({'lastSyncTime': DateTime.now().toUtc().toIso8601String()});
+          await store.flush();
+          await store.saveMeta({
+            'lastSyncTime': DateTime.now().toUtc().toIso8601String(),
+          });
           onRemoteChanged?.call();
         }
         return store.queueLength == 0;
@@ -316,7 +363,9 @@ class SyncEngine {
       apiUri: Uri(path: '/api', queryParameters: const {'action': 'sync_meta'}),
       timeout: const Duration(seconds: 8),
     );
-    if (res.networkError || res.statusCode != 200 || res.body['success'] != true) {
+    if (res.networkError ||
+        res.statusCode != 200 ||
+        res.body['success'] != true) {
       return false;
     }
     final revs = res.body['revisions'];
@@ -325,13 +374,16 @@ class SyncEngine {
     final changed = _lastSyncMetaSig != null && _lastSyncMetaSig != sig;
     _lastSyncMetaSig = sig;
     if (changed) {
-      await store.clearApiCache();
-      await store.saveMeta({'lastSyncTime': DateTime.now().toUtc().toIso8601String()});
+      await store.saveMeta({
+        'lastSyncTime': DateTime.now().toUtc().toIso8601String(),
+      });
       if (triggerUiRefresh) {
         onRemoteChanged?.call();
       }
     } else if (store.lastSyncTime.isEmpty) {
-      await store.saveMeta({'lastSyncTime': DateTime.now().toUtc().toIso8601String()});
+      await store.saveMeta({
+        'lastSyncTime': DateTime.now().toUtc().toIso8601String(),
+      });
     }
     onStatusChanged?.call();
     return changed;
@@ -340,10 +392,18 @@ class SyncEngine {
   Future<void> syncNow() async {
     await flushQueue();
     await refreshSyncMeta(triggerUiRefresh: true);
+    if (store.authToken != null &&
+        store.offlinePreparedVersion != shellVersion) {
+      unawaited(bootstrapAfterLogin().catchError((Object _) {}));
+    }
   }
 
   /// Lokal saqlangan ma'lumot oynasini serverdan kelgan javoblar bilan yangilab boradi.
-  void mirrorReadToStore(String action, Map<String, String> q, Map<String, dynamic> resp) {
+  void mirrorReadToStore(
+    String action,
+    Map<String, String> q,
+    Map<String, dynamic> resp,
+  ) {
     if (resp['success'] != true) return;
     if (action == 'storage_bootstrap') {
       final items = resp['items'] ?? resp['storage'];
@@ -351,6 +411,7 @@ class SyncEngine {
         store.storage
           ..clear()
           ..addAll(items.cast<String, dynamic>());
+        store.replayStorageQueue();
         store.touch();
       }
     } else if (action == 'get_mistakes') {
@@ -382,9 +443,14 @@ class SyncEngine {
       return !store.queue.any((item) {
         final body = item['body'];
         final pending = body is Map ? body['ops'] : null;
-        return item['action'] == 'storage_sync' && pending is List &&
-            pending.whereType<Map>().any((op) => op['key'] == edit['key'] &&
-                (num.tryParse('${op['stamp']}') ?? 0) > (num.tryParse('${edit['stamp']}') ?? 0));
+        return item['action'] == 'storage_sync' &&
+            pending is List &&
+            pending.whereType<Map>().any(
+              (op) =>
+                  op['key'] == edit['key'] &&
+                  (num.tryParse('${op['stamp']}') ?? 0) >
+                      (num.tryParse('${edit['stamp']}') ?? 0),
+            );
       });
     }).toList();
     if (edits.isNotEmpty) applyLocalMutation(action, {'ops': edits});
@@ -423,7 +489,9 @@ class SyncEngine {
       final ru = body['ru']?.toString() ?? '';
       final cat = body['category']?.toString() ?? '';
       final list = store.mistakes(lang);
-      final exists = list.any((m) => m is Map && m['word_ru'] == ru && m['category'] == cat);
+      final exists = list.any(
+        (m) => m is Map && m['word_ru'] == ru && m['category'] == cat,
+      );
       if (!exists && ru.isNotEmpty) {
         list.add({
           'word_ru': ru,
@@ -436,12 +504,17 @@ class SyncEngine {
       final lang = body['lang']?.toString() ?? 'russian';
       final ru = body['ru']?.toString() ?? '';
       final cat = body['category']?.toString() ?? '';
-      store.mistakes(lang).removeWhere(
-        (m) => m is Map && m['word_ru'] == ru && m['category'] == cat,
-      );
+      store
+          .mistakes(lang)
+          .removeWhere(
+            (m) => m is Map && m['word_ru'] == ru && m['category'] == cat,
+          );
       store.touch();
     } else if (action == 'log_activity') {
-      store.activity.add({...body, 'created_at': DateTime.now().toIso8601String()});
+      store.activity.add({
+        ...body,
+        'created_at': DateTime.now().toIso8601String(),
+      });
       if (store.activity.length > 2000) {
         store.activity.removeRange(0, store.activity.length - 2000);
       }
@@ -449,4 +522,3 @@ class SyncEngine {
     }
   }
 }
-

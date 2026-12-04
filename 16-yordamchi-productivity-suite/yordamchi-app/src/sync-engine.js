@@ -29,6 +29,7 @@ class SyncEngine {
     this.onRemoteChanged = opts.onRemoteChanged || (() => {});
 
     this._flushPromise = null;
+    this._preparePromise = null;
     this._lastSyncSig = null;
   }
 
@@ -168,19 +169,45 @@ class SyncEngine {
     return res.body;
   }
 
-  async bootstrapAfterLogin() {
-    await this.flushQueue();
-    await this.refreshSyncMeta(true);
+  bootstrapAfterLogin() {
+    if (!this._preparePromise) {
+      this._preparePromise = this.prepareOffline().finally(() => { this._preparePromise = null; });
+    }
+    return this._preparePromise;
+  }
+
+  async prepareOffline() {
+    if (!await this.flushQueue()) return;
     const token = this.store.authToken;
     if (!token) return;
-    await Promise.all(['russian', 'english'].map(async (lang) => {
-      const query = { action: 'get_dict_data', lang };
-      const result = await this.forwardJson({ query, timeoutMs: 30000 });
-      if (this.store.authToken === token && result.statusCode === 200 &&
-          result.body.success === true && Array.isArray(result.body.items)) {
-        this.store.writeApiCache(query.action, query, result.body);
-      }
-    }));
+    const reads = [
+      { action: 'storage_bootstrap' },
+      { action: 'get_dict_data', lang: 'russian' },
+      { action: 'get_dict_data', lang: 'english' },
+      { action: 'get_data', db: 'Global_Data' },
+      { action: 'sport_get_all' },
+      { action: 'get_quiz_results' },
+      { action: 'get_structure' },
+      { action: 'get_mistakes', lang: 'russian' },
+      { action: 'get_mistakes', lang: 'english' },
+      { action: 'boost_habits_list' },
+      { action: 'boost_list' },
+    ];
+    const prepared = new Set();
+    for (let i = 0; i < reads.length && this.store.authToken === token; i += 2) {
+      await Promise.all(reads.slice(i, i + 2).map(async (query) => {
+        const jsonBody = query.action.startsWith('boost_') ? {} : null;
+        const result = await this.forwardJson({ query, method: jsonBody ? 'POST' : 'GET', jsonBody, timeoutMs: 30000 });
+        if (this.store.authToken !== token || result.statusCode !== 200 || result.body.success !== true) return;
+        if (query.action === 'storage_bootstrap' || query.action === 'get_dict_data') prepared.add(query.lang || query.action);
+        this.store.writeApiCache(query.action, query, result.body, jsonBody);
+        this.mirrorReadToStore(query.action, query, result.body);
+        this.store.flush();
+      }));
+    }
+    if (prepared.size === 3 && this.store.authToken === token) {
+      this.store.saveMeta({ offlinePreparedVersion: this.shellVersion });
+    }
   }
 
   flushQueue() {
@@ -191,7 +218,8 @@ class SyncEngine {
       let didSync = false;
       try {
         while (this.store.queueLength > 0 && this.store.authToken) {
-          const item = this.store.queue[0];
+          const item = this.store.queue.find(entry => Number(entry.tries || 0) < 3);
+          if (!item) break;
           if (SyncEngine.isReadAction(item.action) || onlineOnlyWriteActions.has(item.action)) {
             this.store.settleMutation(item.id);
             continue;
@@ -214,11 +242,11 @@ class SyncEngine {
             continue;
           }
           const tries = Number(item.tries || 0) + 1;
-          this.store.settleMutation(item.id, tries < 3 ? tries : undefined);
+          this.store.settleMutation(item.id, tries);
           if (tries < 3) break;
         }
         if (didSync) {
-          this.store.clearApiCache();
+          this.store.flush();
           this.store.saveMeta({ lastSyncTime: new Date().toISOString() });
           this.onRemoteChanged();
         }
@@ -246,7 +274,6 @@ class SyncEngine {
     const changed = this._lastSyncSig !== null && this._lastSyncSig !== sig;
     this._lastSyncSig = sig;
     if (changed) {
-      this.store.clearApiCache();
       this.store.saveMeta({ lastSyncTime: new Date().toISOString() });
       if (triggerUiRefresh) this.onRemoteChanged();
     } else if (!this.store.lastSyncTime) {
@@ -259,6 +286,9 @@ class SyncEngine {
   async syncNow() {
     await this.flushQueue();
     await this.refreshSyncMeta(true);
+    if (this.store.authToken && this.store.offlinePreparedVersion !== this.shellVersion) {
+      this.bootstrapAfterLogin().catch(() => {});
+    }
   }
 
   mirrorReadToStore(action, query, resp) {
@@ -268,6 +298,7 @@ class SyncEngine {
       if (items && typeof items === 'object') {
         for (const k of Object.keys(this.store.storage)) delete this.store.storage[k];
         Object.assign(this.store.storage, items);
+        this.store.replayStorageQueue();
         this.store.touch();
       }
     } else if (action === 'get_mistakes' && Array.isArray(resp.mistakes)) {

@@ -264,27 +264,29 @@ class LocalProxyServer {
     if (isRead) {
       const canCache = isKnownRead && !nonCacheableReadActions.has(action);
       const requestBody = req.method === 'POST' ? body : null;
+      const cached = canCache ? this.store.readApiCache(action, q, requestBody) : null;
+      const offlineReady = cached || action === 'storage_bootstrap' ||
+        (action === 'get_dict_data' && this.store.readApiCache(action, { lang: q.lang === 'english' ? 'english' : 'russian' }));
       if (action === 'app_manifest' || this.store.authToken) {
         const up = await this.sync.forwardJson({
           method: req.method,
           query: q,
           jsonBody: requestBody,
           includeAuth: action !== 'app_manifest',
-          timeoutMs: 10000,
+          timeoutMs: offlineReady ? 1500 : 5500,
         });
         if (!up.networkError && up.statusCode >= 200 && up.statusCode < 300) {
           if (canCache && up.body.success !== false) {
             this.store.writeApiCache(action, q, up.body, requestBody);
             this.sync.mirrorReadToStore(action, q, up.body);
+            if (action === 'storage_bootstrap') up.body.items = this.store.storage;
           }
           return up;
         }
         if (!up.networkError && up.statusCode < 500 && ![408, 429].includes(up.statusCode)) return up;
       }
-      if (canCache) {
-        const cached = this.store.readApiCache(action, q, requestBody);
-        if (cached) return { statusCode: 200, body: cached };
-      }
+      if (action === 'storage_bootstrap') return { statusCode: 200, body: this._dispatchOffline(action, q) };
+      if (cached) return { statusCode: 200, body: cached };
       return { statusCode: 200, body: this._dispatchOffline(action, q) };
     }
 
@@ -307,7 +309,6 @@ class LocalProxyServer {
             this.sync.applyLocalMutation(action, body);
             this.sync.applyStorageResolution(action, up.body);
           }
-          this.store.clearApiCache();
           this.sync.refreshSyncMeta(false).catch(() => {});
         }
         return up;
@@ -351,8 +352,24 @@ class LocalProxyServer {
     switch (action) {
       case 'get_dict_data': {
         const lang = q.lang === 'english' ? 'english' : 'russian';
-        const d = (this._snap().dict || {})[lang] || { items: [], order: [] };
-        return ok({ items: d.items || [], order: d.order || [] });
+        const d = this.store.readApiCache(action, { lang }) || this._snap().dict?.[lang];
+        if (!Array.isArray(d?.items)) return { success: false, error: 'Lug‘at hali yuklab olinmagan.' };
+        const order = Array.isArray(d.order) ? d.order : [];
+        if (q.mode === 'catalog') {
+          const counts = Object.create(null);
+          for (const item of d.items) counts[item.category] = (counts[item.category] || 0) + 1;
+          return ok({ counts, order: [...new Set([...order, ...Object.keys(counts)])] });
+        }
+        if (q.mode === 'category') {
+          return ok({ items: d.items.filter((item) => item.category === q.category), order: [q.category] });
+        }
+        if (q.mode === 'search') {
+          const term = String(q.q || '').trim().toLowerCase();
+          const items = term ? d.items.filter((item) => [item.word_ru, item.word_uz].some(
+            (word) => String(word || '').toLowerCase().includes(term))) : [];
+          return ok({ items, order });
+        }
+        return ok({ items: d.items, order });
       }
       case 'get_topics': {
         const lang = q.lang || '';

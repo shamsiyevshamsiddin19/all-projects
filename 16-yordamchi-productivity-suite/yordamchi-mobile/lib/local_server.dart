@@ -309,13 +309,24 @@ class LocalServer {
     if (isRead) {
       final canCache = isKnownRead && !nonCacheableReadActions.contains(action);
       final requestBody = req.method == 'POST' ? body : null;
+      final cached = canCache
+          ? await store.readApiCache(action, q, requestBody: requestBody)
+          : null;
+      final offlineReady =
+          cached != null ||
+          action == 'storage_bootstrap' ||
+          (action == 'get_dict_data' &&
+              await store.readApiCache(action, {
+                    'lang': q['lang'] == 'english' ? 'english' : 'russian',
+                  }) !=
+                  null);
       if (action == 'app_manifest' || store.authToken != null) {
         final up = await sync.forwardJson(
           method: req.method,
           apiUri: req.uri,
           jsonBody: requestBody,
           includeAuth: action != 'app_manifest',
-          timeout: const Duration(seconds: 10),
+          timeout: Duration(milliseconds: offlineReady ? 1500 : 5500),
         );
         if (up.statusCode == 401) {
           if (_onSessionExpiredUi != null) {
@@ -325,20 +336,43 @@ class LocalServer {
         }
         if (!up.networkError && up.statusCode >= 200 && up.statusCode < 300) {
           if (canCache && up.body['success'] != false) {
-            await store.writeApiCache(action, q, up.body, requestBody: requestBody);
+            await store.writeApiCache(
+              action,
+              q,
+              up.body,
+              requestBody: requestBody,
+            );
             sync.mirrorReadToStore(action, q, up.body);
+            if (action == 'storage_bootstrap') {
+              return UpstreamResponse(
+                statusCode: 200,
+                body: _ok({'items': store.storage}),
+              );
+            }
           }
           return up;
         }
-        if (!up.networkError && up.statusCode < 500 &&
-            up.statusCode != 408 && up.statusCode != 429) {
+        if (!up.networkError &&
+            up.statusCode < 500 &&
+            up.statusCode != 408 &&
+            up.statusCode != 429) {
           return up;
         }
       }
 
+      if (action == 'storage_bootstrap') {
+        return UpstreamResponse(
+          statusCode: 200,
+          body: await _dispatchOffline(action, q, body),
+        );
+      }
       // Oflayn: keshdan yoki snapshot/store dan o'qiymiz
       if (canCache) {
-        final cached = await store.readApiCache(action, q, requestBody: requestBody);
+        final cached = await store.readApiCache(
+          action,
+          q,
+          requestBody: requestBody,
+        );
         if (cached != null) {
           return UpstreamResponse(statusCode: 200, body: cached);
         }
@@ -352,7 +386,8 @@ class LocalServer {
         req.headers.value('X-Idempotency-Key') ??
         SyncEngine.generateIdempotencyKey();
 
-    final canSend = store.authToken != null &&
+    final canSend =
+        store.authToken != null &&
         (onlineOnly || store.queueLength == 0 || await sync.flushQueue());
     if (canSend && store.authToken != null) {
       final up = await sync.forwardJson(
@@ -369,13 +404,16 @@ class LocalServer {
         return up;
       }
       final retryable = const {408, 409, 425, 429}.contains(up.statusCode);
-      if (!up.networkError && up.statusCode < 500 && (onlineOnly || !retryable)) {
-        if (up.statusCode >= 200 && up.statusCode < 300 && up.body['success'] != false) {
+      if (!up.networkError &&
+          up.statusCode < 500 &&
+          (onlineOnly || !retryable)) {
+        if (up.statusCode >= 200 &&
+            up.statusCode < 300 &&
+            up.body['success'] != false) {
           if (!onlineOnly) {
             sync.applyLocalMutation(action, body);
             sync.applyStorageResolution(action, up.body);
           }
-          await store.clearApiCache();
           unawaited(sync.refreshSyncMeta(triggerUiRefresh: false));
         }
         return up;
@@ -415,7 +453,8 @@ class LocalServer {
         statusCode: 507,
         body: {
           'success': false,
-          'error': 'Oflayn o‘zgarish saqlanmadi. Joyni tekshirib, qayta urining.',
+          'error':
+              'Oflayn o‘zgarish saqlanmadi. Joyni tekshirib, qayta urining.',
         },
       );
     }
@@ -448,16 +487,58 @@ class LocalServer {
   ) async {
     switch (action) {
       case 'get_dict_data':
-        {
-          final lang = (q['lang'] == 'english') ? 'english' : 'russian';
-          final d = (await _snap())['dict'] as Map<String, dynamic>;
-          final v = (d[lang] as Map).cast<String, dynamic>();
-          return _ok({'items': v['items'], 'order': v['order']});
+        final lang = q['lang'] == 'english' ? 'english' : 'russian';
+        final snapshot = (await _snap())['dict'];
+        final cached = await store.readApiCache(action, {'lang': lang});
+        final d = cached ?? (snapshot is Map ? snapshot[lang] : null);
+        if (d is! Map || d['items'] is! List) {
+          return {'success': false, 'error': 'Lug‘at hali yuklab olinmagan.'};
         }
+        final items = (d['items'] as List).whereType<Map>().toList();
+        final order = d['order'] is List
+            ? (d['order'] as List).whereType<String>().toList()
+            : <String>[];
+        if (q['mode'] == 'catalog') {
+          final counts = <String, int>{};
+          for (final item in items) {
+            final category = item['category'].toString();
+            counts[category] = (counts[category] ?? 0) + 1;
+          }
+          return _ok({
+            'counts': counts,
+            'order': {...order, ...counts.keys}.toList(),
+          });
+        }
+        if (q['mode'] == 'category') {
+          final category = q['category'] ?? '';
+          return _ok({
+            'items': items
+                .where((item) => item['category'] == category)
+                .toList(),
+            'order': [category],
+          });
+        }
+        if (q['mode'] == 'search') {
+          final term = (q['q'] ?? '').trim().toLowerCase();
+          final matches = term.isEmpty
+              ? []
+              : items
+                    .where(
+                      (item) => [item['word_ru'], item['word_uz']].any(
+                        (word) => (word ?? '')
+                            .toString()
+                            .toLowerCase()
+                            .contains(term),
+                      ),
+                    )
+                    .toList();
+          return _ok({'items': matches, 'order': order});
+        }
+        return _ok({'items': items, 'order': order});
       case 'get_topics':
         {
           final lang = q['lang'] ?? '';
-          final all = (await _snap())['topics'] as List;
+          final all = (await _snap())['topics'] as List? ?? const [];
           final items = all
               .where((t) => lang.isEmpty || t['lang'] == lang)
               .map(
@@ -475,7 +556,7 @@ class LocalServer {
       case 'get_topic':
         {
           final id = int.tryParse(q['id'] ?? '') ?? -1;
-          final all = (await _snap())['topics'] as List;
+          final all = (await _snap())['topics'] as List? ?? const [];
           for (final t in all) {
             if (t['id'] == id) return _ok(Map<String, dynamic>.from(t));
           }
