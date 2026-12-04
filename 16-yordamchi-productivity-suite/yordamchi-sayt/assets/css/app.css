@@ -222,20 +222,8 @@ button{ font-family:inherit; cursor:pointer; }
   flex-shrink: 0;
 }
 
-.side-avatar {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  overflow: hidden;
-  color: #fff;
-  background: #2b807b;
-  box-shadow: 0 2px 5px rgb(0 0 0 / .16);
-}
-.side-avatar img { display: block; object-fit: cover; opacity: 1; }
-.side-avatar svg { display: block; }
-.side-link.active .side-avatar { outline: 1px solid var(--accent); outline-offset: 1px; }
+.side-rail-slot svg { display: block; stroke-width: 1.65; }
+.side-link.active .side-rail-slot { color: var(--accent); }
 
 .side-link-txt {
   min-width: 0;

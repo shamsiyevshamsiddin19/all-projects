@@ -113,6 +113,13 @@
     'tools', 'qoidalar', 'profile', 'settings'
   ];
 
+  var SIDEBAR_LINE_ICONS = {
+    languages: 'book',
+    fanlar: 'fileText',
+    goals: 'target',
+    boost: 'activity'
+  };
+
   function buildSidebar() {
     var el = document.getElementById('side-nav');
     if (!el) return;
@@ -125,11 +132,10 @@
       });
     }
     el.innerHTML = items.map(function (i) {
-      var avatar = NAV_IMG[i.v] ? navIcon(i.v, i.ic, 30) :
-        '<span data-icon="' + i.ic + '" data-icon-size="17"></span>';
+      var icon = SIDEBAR_LINE_ICONS[i.v] || i.ic;
       var label = App.esc(i.n);
       return '<button class="side-link" aria-label="' + label + '" title="' + label + '" data-nav="' + i.v + '" data-act="go" data-arg=\'' + App.arg({ v: i.v }) + '\'>' +
-        '<span class="side-rail-slot" aria-hidden="true"><span class="side-avatar">' + avatar + '</span></span>' +
+        '<span class="side-rail-slot" aria-hidden="true"><span data-icon="' + icon + '" data-icon-size="20"></span></span>' +
         '<span class="side-link-txt">' + label + '</span></button>';
     }).join('');
     
