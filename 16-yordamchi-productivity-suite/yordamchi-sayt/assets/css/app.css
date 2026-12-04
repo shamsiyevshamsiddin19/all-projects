@@ -254,12 +254,21 @@ button{ font-family:inherit; cursor:pointer; }
   flex-shrink: 0;
 }
 
-.side-rail-slot svg { display: block; }
-.side-rail-slot .app-icon {
+.side-avatar {
   display: grid;
   place-items: center;
-  color: inherit;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  overflow: hidden;
+  color: #fff;
+  background: #2b807b;
+  box-shadow: 0 2px 5px rgb(0 0 0 / .16);
 }
+.side-avatar img { display: block; object-fit: cover; opacity: 1; }
+.side-avatar svg { display: block; }
+.side-link.active .side-avatar { outline: 1px solid var(--accent); outline-offset: 1px; }
+
 .side-link-txt {
   min-width: 0;
   padding-right: 8px;
@@ -276,7 +285,6 @@ button{ font-family:inherit; cursor:pointer; }
   color: var(--text);
 }
 
-.side-link.active .side-rail-slot { color: var(--accent); }
 .side-link.active .side-link-txt { font-weight: 700; }
 
 .side-footer {

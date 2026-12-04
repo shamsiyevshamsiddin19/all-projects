@@ -44,9 +44,12 @@
   App.view('tools', {
     title: 'Tools', icon: 'sliders',
     render: function (page) {
-      page.innerHTML = '<div class="tools-list"><button class="list-row" data-act="go" data-arg=\'' + App.arg({v:'gpa'}) + '\'>' +
-        '<span class="li-ic" data-icon="chart" data-icon-size="22"></span><span class="li-main"><span class="li-title">GPA kalkulyatori</span>' +
-        '<span class="li-sub">Fanlar, kreditlar va baholar bo‘yicha hisoblash</span></span><span aria-hidden="true">›</span></button></div>';
+      page.innerHTML = '<div class="chat-list tools-list"><button type="button" class="chat-row" data-act="go" data-arg=\'' +
+        App.arg({ v: 'gpa' }) + '\'>' +
+        '<span class="chat-av"><img src="assets/img/nav/stats.svg" alt="" width="52" height="52"></span>' +
+        '<span class="chat-main"><span class="chat-title">GPA kalkulyatori</span>' +
+        '<span class="chat-sub">Fanlar, kreditlar va baholar bo‘yicha hisoblash</span></span>' +
+        '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16" aria-hidden="true"></span></button></div>';
     }
   });
 

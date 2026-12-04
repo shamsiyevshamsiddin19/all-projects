@@ -125,10 +125,11 @@
       });
     }
     el.innerHTML = items.map(function (i) {
-      var ic = SIDE_ICONS[i.v] || ('<span data-icon="' + (i.ic || 'circle') + '" data-icon-size="20"></span>');
+      var avatar = NAV_IMG[i.v] ? navIcon(i.v, i.ic, 30) :
+        '<span data-icon="' + i.ic + '" data-icon-size="17"></span>';
       var label = App.esc(i.n);
       return '<button class="side-link" aria-label="' + label + '" title="' + label + '" data-nav="' + i.v + '" data-act="go" data-arg=\'' + App.arg({ v: i.v }) + '\'>' +
-        '<span class="side-rail-slot">' + ic + '</span>' +
+        '<span class="side-rail-slot" aria-hidden="true"><span class="side-avatar">' + avatar + '</span></span>' +
         '<span class="side-link-txt">' + label + '</span></button>';
     }).join('');
     
