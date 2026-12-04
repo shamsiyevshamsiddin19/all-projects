@@ -20,7 +20,10 @@
   ];
 
   function renderMoreSectionsGrid() {
-    var cards = PROFILE_SECTIONS.map(function (sec) {
+    var visible = NavConfig.visible().map(function (item) { return item.v; });
+    var cards = PROFILE_SECTIONS.filter(function (sec) {
+      return sec.v !== 'qoidalar' || visible.indexOf('qoidalar') >= 0;
+    }).map(function (sec) {
       return '<button class="prof-card" data-act="go" data-arg=\'' + App.arg({ v: sec.v }) + '\'>' +
         '<div class="prof-card-icon" style="background:color-mix(in srgb, ' + sec.c + ' 16%, transparent);color:' + sec.c + '">' +
           '<span data-icon="' + sec.ic + '" data-icon-size="22"></span>' +
