@@ -265,6 +265,8 @@
   }
 
   /* ---------- Mavzular ro'yxati ---------- */
+  App.grammarSections = groupTopics;
+
   App.view('grammar', {
     nav: 'languages',
     render: function (page, params) {
