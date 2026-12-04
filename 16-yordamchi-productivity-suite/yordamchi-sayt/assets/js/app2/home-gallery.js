@@ -5,31 +5,17 @@
   var stopGallery;
 
   function mountTopNav(nav) {
-    var allowed = new Map(window.NavConfig.visible().map(function (item) {
-      return [item.v, item.n];
-    }));
-    if (window.Auth && Auth.isAllowed('coding') && !window.NavConfig.hidden().includes('coding')) {
-      allowed.set('coding', 'Coding');
-    }
+    var allowed = new Set(window.NavConfig.visible().map(function (item) { return item.v; }));
 
-    function link(view, label, params) {
-      if (!allowed.has(view)) return null;
+    function link(label, view, params) {
       var button = document.createElement('button');
       button.type = 'button';
-      button.textContent = label || allowed.get(view);
-      button.onclick = function () {
-        if (view === 'home') {
-          closeMenus();
-          return;
-        }
-        App.go((params && params.view) || view, params && params.route);
-      };
+      button.textContent = label;
+      button.onclick = function () { App.go(view, params); };
       return button;
     }
 
     function group(label, children) {
-      children = children.filter(Boolean);
-      if (!children.length) return null;
       var details = document.createElement('details');
       var summary = document.createElement('summary');
       var panel = document.createElement('div');
@@ -38,64 +24,40 @@
       panel.append.apply(panel, children);
       details.append(summary, panel);
       details.addEventListener('toggle', function () {
-        if (details.open) {
-          Array.from(details.parentElement.children).forEach(function (sibling) {
-            if (sibling !== details && sibling.tagName === 'DETAILS') sibling.open = false;
-          });
-        } else {
-          details.querySelectorAll('details[open]').forEach(function (child) { child.open = false; });
-        }
+        if (!details.open) return;
+        nav.querySelectorAll('details[open]').forEach(function (other) {
+          if (other !== details) other.open = false;
+        });
+      });
+      details.addEventListener('pointerenter', function (event) {
+        if (event.pointerType !== 'mouse') return;
+        closeMenus();
+        details.open = true;
+      });
+      details.addEventListener('pointerleave', function (event) {
+        if (event.pointerType === 'mouse' && !details.contains(document.activeElement)) details.open = false;
       });
       return details;
     }
 
-    var courses = [];
-    try {
-      var saved = JSON.parse(localStorage.getItem('custom_langs') || '[]');
-      if (Array.isArray(saved)) {
-        courses = saved.filter(function (course) {
-          return course && typeof course.id === 'string' && typeof course.name === 'string';
-        });
-      }
-    } catch (e) {}
-
-    function courseLink(label, names, fallback) {
-      var course = courses.find(function (item) {
-        return names.test(item.name.trim().toLowerCase());
-      });
-      return link('coding', label, {
-        view: 'grammar',
-        route: course ? { lang: course.id } : fallback
+    if (allowed.has('languages')) {
+      [['russian', 'Rus tili'], ['english', 'Ingliz tili']].forEach(function (language) {
+        var links = LearnCourses.skills(language[0]).filter(function (skill) {
+          return skill.ready;
+        }).map(function (skill) { return link(skill.n, skill.v, skill.p); });
+        nav.appendChild(group(language[1], links));
       });
     }
 
-    var featuredNames = /^(aiogram(?:\b|3)|django\b|docker\b|git(?:\b|hub\b))/i;
-    var otherCourses = courses.filter(function (course) {
-      return !featuredNames.test(course.name.trim());
-    }).map(function (course) {
-      return link('coding', course.name, { view: 'grammar', route: { lang: course.id } });
-    });
-
-    var items = [
-      link('languages', 'Rus tili', { view: 'russian' }),
-      link('languages', 'Ingliz tili', { view: 'english' }),
-      group('Dasturlash', [
-        link('coding', 'Dasturlash darsliklari', { view: 'grammar', route: { lang: 'coding' } }),
-        link('coding', 'Texnologiyalar', { view: 'grammar', route: { lang: 'coding' } }),
-        group('Boshqa darsliklar', otherCourses),
-        group('Reja', [link('kun'), link('goals'), link('boost'), link('stats'), link('tarix')]),
-        group('Boshqa bo‘limlar', [
-          link('home'), link('languages', 'Barcha tillar'), link('sport'), link('profile'), link('fanlar'),
-          link('tools'), link('tools', 'GPA kalkulyatori', { view: 'gpa' }),
-          link('arxiv'), link('qoidalar'), link('settings')
-        ])
-      ]),
-      courseLink('Aiogram', /^aiogram(?:\b|3)/, { lang: 'coding', folder: '04. Telegram Bot Dasturlash' }),
-      courseLink('Django', /^django\b/, { lang: 'lang_1785561197511' }),
-      courseLink('Docker', /^docker\b/, { lang: 'lang_1785562058041' }),
-      courseLink('Git && Github', /^git(?:\b|hub\b)/, { lang: 'coding', folder: '03. Versiyalar Nazorati (Git)' })
-    ];
-    nav.append.apply(nav, items.filter(Boolean));
+    if (window.Auth && Auth.isAllowed('coding') && !window.NavConfig.hidden().includes('coding')) {
+      var courses = LearnCourses.featured().filter(function (course) {
+        return course.name === 'Python' || course.name === 'Django';
+      });
+      nav.appendChild(group('Dasturlash', courses.map(function (course) {
+        return link(course.name, 'grammar', course.route);
+      })));
+    }
+    nav.hidden = !nav.children.length;
 
     function closeMenus() {
       nav.querySelectorAll('details[open]').forEach(function (item) { item.open = false; });
