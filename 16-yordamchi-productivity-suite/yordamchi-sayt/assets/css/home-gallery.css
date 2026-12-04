@@ -177,19 +177,18 @@
 .home-top-nav :is(button, summary):focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
 
 .home-top-panel {
-  position: absolute;
-  top: 100%;
-  left: 50%;
+  position: fixed;
+  width: max-content;
   min-width: 182px;
+  max-width: 270px;
+  max-height: min(70vh, calc(100vh - 16px));
+  overflow: auto;
   border: 1px solid var(--home-menu-border);
   border-radius: 7px;
   background: var(--home-menu-panel);
   box-shadow: 0 10px 22px rgb(0 0 0 / .3);
 }
 
-@media (max-width: 1240px) {
-  .home-top-nav > :last-child .home-top-panel { left: auto; right: 0; }
-}
 .home-top-panel :is(button, summary) {
   min-height: 43px;
   justify-content: space-between;
@@ -213,4 +212,26 @@
 .home-top-split:last-child summary {
   border-start-end-radius: 9px;
   border-end-end-radius: 9px;
+}
+
+.home-top-panel .home-top-split > button {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-top-panel summary {
+  width: 34px;
+  justify-content: center;
+  padding: 0;
+}
+
+.home-top-panel summary::after {
+  margin-top: 0;
+  transform: rotate(-45deg);
+}
+
+.home-top-status {
+  padding: 12px 14px;
+  font-size: 13px;
 }

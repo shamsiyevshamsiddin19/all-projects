@@ -197,7 +197,60 @@
     });
   }
 
+  function vocabSections(dict, lang, folder) {
+    var isSlovarList = folder === SLOVAR_ROOT;
+    var order = [], map = {}, root = [];
+    var hid = hiddenCats(lang);
+    var hidF = hiddenFolders(lang);
+
+    dict.order.forEach(function (cat) {
+      if (hid.indexOf(cat) >= 0) return;              // lug'at yashiringan
+      if (underHiddenFolder(cat, hidF)) return;        // papkasi (yoki yuqorigi) yashiringan
+
+      var parent = catParent(cat);                     // to'liq papka yo'li
+      if (parent === folder) {                         // shu darajadagi lug'at
+        root.push({ full: cat, name: lastSeg(cat), count: (dict.data[cat] || []).length });
+        return;
+      }
+      // Ichkaridami? Bevosita KEYINGI bo'lakni papka sifatida olamiz
+      var sub = childSeg(folder, parent);
+      if (!sub) return;
+      var path = folder ? folder + '/' + sub : sub;
+      if (!map[path]) { map[path] = { name: sub, items: 0, words: 0 }; order.push(path); }
+      map[path].items++;
+      map[path].words += (dict.data[cat] || []).length;
+    });
+
+    if (!folder) {
+      /* Asosiy lug'atlar ro'yxatida: 1-o'rinda 1-8000, 2-o'rinda Тематический 9000, 3-o'rinda Словарь 5000 */
+      var ROOT_PRIO = ['1-8000', TEMA_ROOT, SLOVAR_ROOT];
+      order.sort(function (a, b) {
+        var ia = ROOT_PRIO.indexOf(a);
+        var ib = ROOT_PRIO.indexOf(b);
+        if (ia >= 0 && ib >= 0) return ia - ib;
+        if (ia >= 0) return -1;
+        if (ib >= 0) return 1;
+        return 0;
+      });
+    } else if (isSlovarList) {
+      var sectionOrder = [
+        'СУЩЕСТВИТЕЛЬНЫЕ', 'ПРИЛАГАТЕЛЬНЫЕ', 'ГЛАГОЛЫ', 'НАРЕЧИЯ',
+        'ЛЮДИ', 'ПРИРОДА', 'УЛИЦА', 'ДОМ', 'РЫНОК', 'ПРОДУКТЫ ПИТАНИЯ',
+        'ОДЕЖДА', 'ОРГАНЫ', 'ЖИВОТНЫЕ И ПТИЦЫ', 'ТРАНСПОРТ И ИНСТРУМЕНТЫ',
+        'РЕСТОРАН, ГОСТИНИЦА, АЭРОПОРТ, ВОКЗАЛ', 'ВРЕМЯ', 'ДРУГИЕ СЛОВА',
+        'РАЗГОВОРНЫЕ ФРАЗЫ'
+      ];
+      function rank(section) {
+        var index = sectionOrder.indexOf(section.name.trim().toUpperCase());
+        return index < 0 ? sectionOrder.length : index;
+      }
+      root.sort(function (a, b) { return rank(a) - rank(b); });
+    }
+    return { order: order, map: map, root: root };
+  }
+
   App.vocabData = {
+    sections: vocabSections,
     get: getDict,
     cached: function (lang) {
       var entry = dictionaries.get(lang);
@@ -538,53 +591,8 @@
         var folder = params.folder || '';
         var isSlovarList = folder === SLOVAR_ROOT;
         var sectionNumber = 0;
-        var order = [], map = {}, root = [];
-        var hid = hiddenCats(lang);
-        var hidF = hiddenFolders(lang);
-
-        dict.order.forEach(function (cat) {
-          if (hid.indexOf(cat) >= 0) return;              // lug'at yashiringan
-          if (underHiddenFolder(cat, hidF)) return;        // papkasi (yoki yuqorigi) yashiringan
-
-          var parent = catParent(cat);                     // to'liq papka yo'li
-          if (parent === folder) {                         // shu darajadagi lug'at
-            root.push({ full: cat, name: lastSeg(cat), count: (dict.data[cat] || []).length });
-            return;
-          }
-          // Ichkaridami? Bevosita KEYINGI bo'lakni papka sifatida olamiz
-          var sub = childSeg(folder, parent);
-          if (!sub) return;
-          var path = folder ? folder + '/' + sub : sub;
-          if (!map[path]) { map[path] = { name: sub, items: 0, words: 0 }; order.push(path); }
-          map[path].items++;
-          map[path].words += (dict.data[cat] || []).length;
-        });
-
-        if (!folder) {
-          /* Asosiy lug'atlar ro'yxatida: 1-o'rinda 1-8000, 2-o'rinda Тематический 9000, 3-o'rinda Словарь 5000 */
-          var ROOT_PRIO = ['1-8000', TEMA_ROOT, SLOVAR_ROOT];
-          order.sort(function (a, b) {
-            var ia = ROOT_PRIO.indexOf(a);
-            var ib = ROOT_PRIO.indexOf(b);
-            if (ia >= 0 && ib >= 0) return ia - ib;
-            if (ia >= 0) return -1;
-            if (ib >= 0) return 1;
-            return 0;
-          });
-        } else if (isSlovarList) {
-          var sectionOrder = [
-            'СУЩЕСТВИТЕЛЬНЫЕ', 'ПРИЛАГАТЕЛЬНЫЕ', 'ГЛАГОЛЫ', 'НАРЕЧИЯ',
-            'ЛЮДИ', 'ПРИРОДА', 'УЛИЦА', 'ДОМ', 'РЫНОК', 'ПРОДУКТЫ ПИТАНИЯ',
-            'ОДЕЖДА', 'ОРГАНЫ', 'ЖИВОТНЫЕ И ПТИЦЫ', 'ТРАНСПОРТ И ИНСТРУМЕНТЫ',
-            'РЕСТОРАН, ГОСТИНИЦА, АЭРОПОРТ, ВОКЗАЛ', 'ВРЕМЯ', 'ДРУГИЕ СЛОВА',
-            'РАЗГОВОРНЫЕ ФРАЗЫ'
-          ];
-          function rank(section) {
-            var index = sectionOrder.indexOf(section.name.trim().toUpperCase());
-            return index < 0 ? sectionOrder.length : index;
-          }
-          root.sort(function (a, b) { return rank(a) - rank(b); });
-        }
+        var sections = vocabSections(dict, lang, folder);
+        var order = sections.order, map = sections.map, root = sections.root;
 
         function catRow(it) {
           var lockedC = !!(window.WordLock && WordLock.isLocked(it.full));
@@ -1850,6 +1858,18 @@
   };
 
   /* ---------- Amaliyot tanlash ---------- */
+  var practiceMethods = [
+    ['vocab_reels', 'play', 'Reels', 'btn-reels-ig'],
+    ['vocab_flash', 'refresh', 'Flashcardlar', 'sec m-flash'],
+    ['vocab_dict', 'book', 'Lug\'at (so\'z va tarjima)', 'sec m-dict'],
+    ['vocab_memo', 'check', 'Yodlash (svayp)', 'sec m-memo'],
+    ['vocab_speaker', 'volume', 'Tinglash (Speaker)', 'sec m-speaker'],
+    ['vocab_quiz', 'target', 'Test (4 variantdan)', 'sec m-quiz'],
+    ['vocab_list', 'list', 'So\'zlar ro\'yxati', 'sec m-list']
+  ];
+
+  App.vocabData.practiceMethods = practiceMethods;
+
   function methodBtn(v, lang, cat, icon, label, cls) {
     return '<button class="btn ' + (cls || 'sec') + '" data-act="go" data-arg=\'' + App.arg({ v: v, p: { lang: lang, cat: cat } }) +
       '\'><span data-icon="' + icon + '" data-icon-size="16"></span>' + label + '</button>';
@@ -1944,18 +1964,9 @@
         /* Har bir mashqning o'z rangi bor (uslublar: learn.css, `.m-*`).
            Reels — eng yorqini, u asosiy rejim bo'lgani uchun shunday qoladi.
            Qolganlari yumshoqroq: ro'yxat chalkash bo'lib ketmasin. */
-        methodBtn('vocab_reels', lang, cat, 'play', 'Reels', 'btn-reels-ig') +
-        methodBtn('vocab_flash', lang, cat, 'refresh', 'Flashcardlar', 'sec m-flash') +
-        methodBtn('vocab_dict', lang, cat, 'book', 'Lug\'at (so\'z va tarjima)', 'sec m-dict') +
-        /* Juftlash va Ovozli lug'at VAQTINCHA yashirilgan (foydalanuvchi
-           so'rovi). Rejimlarning o'zi joyida — to'g'ridan-to'g'ri havola
-           bilan ochiladi, faqat bu ro'yxatda ko'rinmaydi. */
-        /* methodBtn('vocab_pair', lang, cat, 'copy', 'Juftlash (o\'xshash so\'zlar)', 'sec m-pair') + */
-        methodBtn('vocab_memo', lang, cat, 'check', 'Yodlash (svayp)', 'sec m-memo') +
-        methodBtn('vocab_speaker', lang, cat, 'volume', 'Tinglash (Speaker)', 'sec m-speaker') +
-        /* methodBtn('vocab_speech', lang, cat, 'mic', 'Ovozli lug\'at', 'sec m-speech') + */
-        methodBtn('vocab_quiz', lang, cat, 'target', 'Test (4 variantdan)', 'sec m-quiz') +
-        methodBtn('vocab_list', lang, cat, 'list', 'So\'zlar ro\'yxati', 'sec m-list') +
+        practiceMethods.map(function (method) {
+          return methodBtn(method[0], lang, cat, method[1], method[2], method[3]);
+        }).join('') +
         '</div>';
       App.icons(page);
       if (!loaded) loadDict(lang).then(App.reload);
