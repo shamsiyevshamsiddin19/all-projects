@@ -139,7 +139,7 @@
 
 .home-top-nav details { position: relative; }
 .home-top-nav[hidden] { display: none; }
-.home-top-nav > :is(details, .home-top-split) { flex: 1; min-width: 0; }
+.home-top-nav > .home-top-split { flex: 1; min-width: 0; }
 .home-top-nav > :not(:last-child) { border-inline-end: 1px solid var(--home-menu-border); }
 
 .home-top-nav :is(button, summary) {
@@ -160,8 +160,7 @@
   cursor: pointer;
 }
 
-.home-top-nav > :first-child > summary { border-start-start-radius: 9px; border-end-start-radius: 9px; }
-.home-top-nav > :last-child > summary { border-start-end-radius: 9px; border-end-end-radius: 9px; }
+.home-top-nav > :first-child > button { border-start-start-radius: 9px; border-end-start-radius: 9px; }
 .home-top-nav summary::-webkit-details-marker { display: none; }
 .home-top-nav summary::after {
   content: '';
@@ -210,6 +209,8 @@
 .home-top-split summary {
   width: 42px;
   border-inline-start: 1px solid var(--home-menu-border);
+}
+.home-top-split:last-child summary {
   border-start-end-radius: 9px;
   border-end-end-radius: 9px;
 }

@@ -19,15 +19,10 @@
       var details = document.createElement('details');
       var summary = document.createElement('summary');
       var panel = document.createElement('div');
-      var trigger = details;
-      if (mainLink) {
-        trigger = document.createElement('div');
-        trigger.className = 'home-top-split';
-        summary.setAttribute('aria-label', label + ' ichki bo‘limlari');
-        trigger.append(mainLink, details);
-      } else {
-        summary.textContent = label;
-      }
+      var trigger = document.createElement('div');
+      trigger.className = 'home-top-split';
+      summary.setAttribute('aria-label', label + ' ichki bo‘limlari');
+      trigger.append(mainLink, details);
       panel.className = 'home-top-panel';
       panel.append.apply(panel, children);
       details.append(summary, panel);
@@ -53,7 +48,7 @@
         var links = LearnCourses.skills(language[0]).filter(function (skill) {
           return skill.ready;
         }).map(function (skill) { return link(skill.n, skill.v, skill.p); });
-        nav.appendChild(group(language[1], links));
+        nav.appendChild(group(language[1], links, link(language[1], language[0])));
       });
     }
 
