@@ -193,3 +193,25 @@ test('Server javobini kutishda navbatga qo‘shilgan yozuv saqlanadi', async () 
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+test('SQLite migration preserves old data and replays pending edits after reopening', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'yordamchi-sqlite-'));
+  try {
+    fs.writeFileSync(path.join(root, 'store.json'), JSON.stringify({ storage: { grade: '3' } }));
+    fs.writeFileSync(path.join(root, 'sync_queue.json'), JSON.stringify([{
+      id: 'pending', action: 'storage_sync', body: { ops: [{ key: 'grade', type: 'set', value: '4' }] },
+    }]));
+    const store = new DesktopStore({ rootDir: root });
+    store.init();
+    assert.equal(store.storage.grade, '4');
+    assert.equal(store.queueLength, 1);
+    assert.equal(fs.readFileSync(path.join(root, 'offline.sqlite3')).subarray(0, 15).toString(), 'SQLite format 3');
+    store.settleMutation('pending');
+    const reopened = new DesktopStore({ rootDir: root });
+    reopened.init();
+    assert.equal(reopened.storage.grade, '4');
+    assert.equal(reopened.queueLength, 0);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -3,12 +3,12 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const Database = require('better-sqlite3');
 const { legacyCacheReadActions } = require('./api-actions');
 
 /**
- * Kompyuter ilovasining doimiy disk xotirasi (`store.json`, `auth.json`,
- * `meta.json`, `sync_queue.json`, `api_cache/`, `ota/`).
- * Barcha yozuvlar atomik (`tmp -> rename`) bajariladi.
+ * Lokal ma’lumotlar va oflayn navbat SQLite’da.
+ * Token, OTA sozlamalari va katta API javoblari alohida saqlanadi.
  */
 class DesktopStore {
   constructor(opts = {}) {
@@ -25,10 +25,9 @@ class DesktopStore {
     this.updatesDir = path.join(this.cacheDir, 'updates');
     this.otaSnapshotFile = path.join(this.otaDir, 'snapshot.json');
 
-    this._dbFile = path.join(this.root, 'store.json');
+    this._dbFile = path.join(this.root, 'offline.sqlite3');
     this._authFile = path.join(this.root, 'auth.json');
     this._metaFile = path.join(this.root, 'meta.json');
-    this._queueFile = path.join(this.root, 'sync_queue.json');
 
     this._data = { storage: {}, mistakes: {}, activity: [] };
     this._auth = {};
@@ -41,15 +40,45 @@ class DesktopStore {
     for (const d of [this.root, this.apiCacheDir, this.otaDir, this.updatesDir]) {
       fs.mkdirSync(d, { recursive: true });
     }
-    const db = this._readJsonMap(this._dbFile, true);
+    this._db = new Database(this._dbFile);
+    this._db.pragma('journal_mode = WAL');
+    this._db.exec('CREATE TABLE IF NOT EXISTS local_state (name TEXT PRIMARY KEY, payload TEXT NOT NULL)');
+    const get = (name) => this._db.prepare('SELECT payload FROM local_state WHERE name = ?').get(name);
+    if (!get('data')) {
+      const legacyData = this._readJsonMap(path.join(this.root, 'store.json'), true);
+      const legacyQueue = this._readJsonList(path.join(this.root, 'sync_queue.json'));
+      this._db.transaction(() => {
+        this._writeState('data', legacyData);
+        this._writeState('queue', legacyQueue);
+      })();
+    }
+    const data = JSON.parse(get('data').payload);
     this._data = {
-      storage: (db.storage && typeof db.storage === 'object') ? db.storage : {},
-      mistakes: (db.mistakes && typeof db.mistakes === 'object') ? db.mistakes : {},
-      activity: Array.isArray(db.activity) ? db.activity : [],
+      storage: data.storage || {},
+      mistakes: data.mistakes || {},
+      activity: Array.isArray(data.activity) ? data.activity : [],
     };
     this._auth = this._readJsonMap(this._authFile, false);
     this._meta = this._readJsonMap(this._metaFile, false);
-    this._queue = this._readJsonList(this._queueFile);
+    this._queue = JSON.parse(get('queue').payload);
+    this.replayStorageQueue();
+    this.flush();
+  }
+
+  _writeState(name, payload) {
+    this._db.prepare('INSERT OR REPLACE INTO local_state (name, payload) VALUES (?, ?)').run(name, JSON.stringify(payload));
+  }
+
+  replayStorageQueue() {
+    for (const item of this._queue) {
+      if (item.action !== 'storage_sync' || !Array.isArray(item.body?.ops)) continue;
+      for (const op of item.body.ops) {
+        if (typeof op?.key !== 'string') continue;
+        if ((op.type || op.op) === 'delete') delete this.storage[op.key];
+        else this.storage[op.key] = op.value;
+        this.touch();
+      }
+    }
   }
 
   _readJsonMap(file, quarantine) {
@@ -96,8 +125,8 @@ class DesktopStore {
 
   flush() {
     if (!this._dirty) return;
+    this._writeState('data', this._data);
     this._dirty = false;
-    this._atomicWriteJson(this._dbFile, this._data);
   }
 
   // ---------------- Auth token ----------------
@@ -144,6 +173,7 @@ class DesktopStore {
 
   clearAuth() {
     this._auth = {};
+    this.saveMeta({ offlinePreparedVersion: '' });
     this.clearApiCache({ preserveDictionaries: false });
     try { fs.unlinkSync(this._authFile); } catch (_) {}
   }
@@ -154,6 +184,7 @@ class DesktopStore {
   get activeSnapshotVersion() { return String(this._meta.activeSnapshotVersion || ''); }
   get pendingOtaVersion() { return String(this._meta.pendingOtaVersion || ''); }
   get otaFailCount() { return Number(this._meta.otaFailCount || 0); }
+  get offlinePreparedVersion() { return String(this._meta.offlinePreparedVersion || ''); }
   get lastSyncTime() { return String(this._meta.lastSyncTime || ''); }
   get pendingShellPath() { return String(this._meta.pendingShellPath || ''); }
   get pendingShellVersion() { return String(this._meta.pendingShellVersion || ''); }
@@ -184,7 +215,7 @@ class DesktopStore {
   }
 
   _writeQueue(next) {
-    this._atomicWriteJson(this._queueFile, next);
+    this._writeState('queue', next);
     this._queue = next;
   }
 

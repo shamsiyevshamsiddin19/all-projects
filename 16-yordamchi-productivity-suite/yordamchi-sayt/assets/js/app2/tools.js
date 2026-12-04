@@ -14,6 +14,7 @@
   ];
   var legacyKey = 'tools_gpa_grades_v1';
   var storageKey = 'tools_gpa_education_v1';
+  var recordPrefix = 'tools_gpa_record_v2:';
   // Shopify Burst — https://www.shopify.com/stock-photos/photos/books-and-graduation-cap
   var cover = 'assets/img/tools/gpa-graduation.webp';
   var roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
@@ -30,7 +31,7 @@
     return { id: id, name: name, weighted: weighted, groups: [{ name: 'Fanlar', courses: [] }] };
   }
 
-  function load() {
+  function loadBase() {
     var saved = read(storageKey);
     if (Array.isArray(saved)) {
       var school = saved.find(function (program) { return program.id === 'school'; });
@@ -71,9 +72,71 @@
     return !['school', 'university', 'masters'].includes(program.id);
   }
 
+  // Eski to‘plam saqlanadi. Yangi tahrirlar fan yoki ta’lim bo‘limi uchun alohida kalitga yoziladi.
+  function load() {
+    var programs = loadBase();
+    var records = [];
+    for (var i = 0; i < localStorage.length; i++) {
+      var key = localStorage.key(i);
+      if (!key || key.indexOf(recordPrefix) !== 0) continue;
+      var record = read(key);
+      if (record && record.program) records.push(record);
+    }
+    records.forEach(function (record) {
+      if (record.course !== undefined) return;
+      var existing = programs.find(function (program) { return program.id === record.program; });
+      if (existing) {
+        existing.archived = record.value.archived;
+      } else {
+        var created = newProgram(record.program, record.value.name, record.value.weighted);
+        created.archived = record.value.archived;
+        programs.push(created);
+      }
+    });
+    records.forEach(function (record) {
+      if (record.course === undefined) return;
+      var group = getCourseGroup(programs, { id: record.program, group: record.group });
+      if (!group) return;
+      var index = group.courses.findIndex(function (course) { return course.id === record.course; });
+      if (index < 0) {
+        if (record.value) group.courses.push(record.value);
+      } else if (record.value) {
+        group.courses[index] = record.value;
+      } else {
+        group.courses.splice(index, 1);
+      }
+    });
+    return programs;
+  }
+
+  function recordsFor(programs) {
+    var records = new Map();
+    programs.forEach(function (program) {
+      var programKey = recordPrefix + encodeURIComponent(program.id);
+      records.set(programKey, { program: program.id, value: {
+        name: program.name, weighted: program.weighted, archived: !!program.archived
+      } });
+      program.groups.forEach(function (group, groupIndex) {
+        group.courses.forEach(function (course) {
+          var key = programKey + ':' + groupIndex + ':' + encodeURIComponent(course.id);
+          records.set(key, { program: program.id, group: groupIndex, course: course.id, value: course });
+        });
+      });
+    });
+    return records;
+  }
+
   function save(programs) {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(programs));
+      var before = recordsFor(load());
+      var after = recordsFor(programs);
+      after.forEach(function (record, key) {
+        var value = JSON.stringify(record);
+        if (value !== JSON.stringify(before.get(key))) localStorage.setItem(key, value);
+      });
+      before.forEach(function (record, key) {
+        if (!after.has(key)) localStorage.setItem(key, JSON.stringify(Object.assign({}, record, { value: null })));
+      });
       return true;
     } catch (_) {
       App.toast('Saqlanmadi. Qayta urinib ko‘ring.');

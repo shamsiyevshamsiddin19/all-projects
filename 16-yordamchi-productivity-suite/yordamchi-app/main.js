@@ -176,11 +176,11 @@ async function createWindow() {
   await mainWindow.loadURL(origin);
 
   bgTimer = setInterval(() => {
-    sync.flushQueue().catch(() => {});
-    sync.refreshSyncMeta(true).catch(() => {});
+    sync.syncNow().catch(() => {});
   }, 90000);
 
-  sync.flushQueue().catch(() => {});
+  if (store.authToken && store.offlinePreparedVersion !== shellVer) sync.bootstrapAfterLogin().catch(() => {});
+  else sync.flushQueue().catch(() => {});
   ota.checkUpdates(true).catch(() => {});
 }
 

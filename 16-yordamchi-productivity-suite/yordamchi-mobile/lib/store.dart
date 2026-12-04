@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 import 'api_actions.dart';
 
@@ -23,10 +24,9 @@ class Store {
   late final Directory updatesDir;
   late final File otaSnapshotFile;
 
-  late final File _dbFile;
+  late final Database _db;
   late final File _authFile;
   late final File _metaFile;
-  late final File _queueFile;
 
   Map<String, dynamic> _data = {};
   Map<String, dynamic> _auth = {};
@@ -63,19 +63,79 @@ class Store {
       }
     }
 
-    _dbFile = File('${root.path}/store.json');
     _authFile = File('${root.path}/auth.json');
     _metaFile = File('${root.path}/meta.json');
-    _queueFile = File('${root.path}/sync_queue.json');
+    _db = sqlite3.open('${root.path}/offline.sqlite3');
+    _db.execute('PRAGMA journal_mode = WAL');
+    _db.execute(
+      'CREATE TABLE IF NOT EXISTS local_state (name TEXT PRIMARY KEY, payload TEXT NOT NULL)',
+    );
+    if (_readState('data') == null) {
+      final legacyData = await _readJsonMap(
+        File('${root.path}/store.json'),
+        quarantineOnError: true,
+      );
+      final legacyQueue = await _readJsonList(
+        File('${root.path}/sync_queue.json'),
+      );
+      _db.execute('BEGIN IMMEDIATE');
+      try {
+        _writeState('data', legacyData);
+        _writeState('queue', legacyQueue);
+        _db.execute('COMMIT');
+      } catch (_) {
+        _db.execute('ROLLBACK');
+        rethrow;
+      }
+    }
 
-    _data = await _readJsonMap(_dbFile, quarantineOnError: true);
+    _data = (_readState('data') as Map).cast<String, dynamic>();
     _data.putIfAbsent('storage', () => <String, dynamic>{});
     _data.putIfAbsent('mistakes', () => <String, dynamic>{});
     _data.putIfAbsent('activity', () => <dynamic>[]);
 
     _auth = await _readJsonMap(_authFile);
     _meta = await _readJsonMap(_metaFile);
-    _queue = await _readJsonList(_queueFile);
+    _queue = (_readState('queue') as List).cast<Map<String, dynamic>>();
+    replayStorageQueue();
+    await flush();
+  }
+
+  Object? _readState(String name) {
+    final result = _db.select(
+      'SELECT payload FROM local_state WHERE name = ?',
+      [name],
+    );
+    return result.isEmpty
+        ? null
+        : jsonDecode(result.first['payload'] as String);
+  }
+
+  void _writeState(String name, Object payload) {
+    _db.execute(
+      'INSERT OR REPLACE INTO local_state (name, payload) VALUES (?, ?)',
+      [name, jsonEncode(payload)],
+    );
+  }
+
+  void replayStorageQueue() {
+    for (final item in _queue) {
+      final body = item['body'];
+      if (item['action'] != 'storage_sync' ||
+          body is! Map ||
+          body['ops'] is! List)
+        continue;
+      for (final op in (body['ops'] as List).whereType<Map>()) {
+        final key = op['key'];
+        if (key is! String) continue;
+        if ((op['type'] ?? op['op']) == 'delete') {
+          storage.remove(key);
+        } else {
+          storage[key] = op['value'];
+        }
+        touch();
+      }
+    }
   }
 
   Future<Map<String, dynamic>> _readJsonMap(
@@ -137,8 +197,8 @@ class Store {
 
   Future<void> flush() async {
     if (!_dirty) return;
+    _writeState('data', _data);
     _dirty = false;
-    await _atomicWriteJson(_dbFile, _data);
   }
 
   // ---------------- Ilova tokeni (xavfsiz alohida faylda) ----------------
@@ -175,6 +235,7 @@ class Store {
 
   Future<void> clearAuth() async {
     _auth = {};
+    await saveMeta({'offlinePreparedVersion': ''});
     await clearApiCache(preserveDictionaries: false);
     if (await _authFile.exists()) {
       await _authFile.delete();
@@ -189,6 +250,8 @@ class Store {
   String get pendingOtaVersion => _meta['pendingOtaVersion']?.toString() ?? '';
   int get otaFailCount =>
       (_meta['otaFailCount'] is int) ? _meta['otaFailCount'] as int : 0;
+  String get offlinePreparedVersion =>
+      _meta['offlinePreparedVersion']?.toString() ?? '';
   String get lastSyncTime => _meta['lastSyncTime']?.toString() ?? '';
   String get pendingApkPath => _meta['pendingApkPath']?.toString() ?? '';
   String get pendingApkVersion => _meta['pendingApkVersion']?.toString() ?? '';
@@ -228,12 +291,15 @@ class Store {
     final update = _queueUpdate.then((_) async {
       final next = prepare();
       if (next == null) return false;
-      await _atomicWriteJson(_queueFile, next);
+      _writeState('queue', next);
       _queue = next;
       return true;
     });
     // Qolgan yozuvlar birinchi disk xatosidan keyin ham bajarila oladi.
-    _queueUpdate = update.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    _queueUpdate = update.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
     return update;
   }
 
@@ -245,7 +311,8 @@ class Store {
     Map<String, dynamic>? requestBody,
   ) {
     const ignored = {'action', '_', 't', 'cb'};
-    final sortedKeys = query.keys.where((k) => !ignored.contains(k)).toList()..sort();
+    final sortedKeys = query.keys.where((k) => !ignored.contains(k)).toList()
+      ..sort();
     final params = [
       for (final key in sortedKeys) [key, query[key]],
     ];
@@ -269,9 +336,14 @@ class Store {
       // Eski formatdagi ko'p parametrli kalitlar bir qiymat bilan ham
       // ustma-ust tushishi mumkin, shuning uchun ular qayta yuklanadi.
       if (params.length <= 1 &&
-          params.every((entry) =>
-              RegExp(r'^\w+$').hasMatch(entry.key) && !entry.value.contains('&'))) {
-        final legacyQuery = params.map((entry) => '${entry.key}=${entry.value}').join();
+          params.every(
+            (entry) =>
+                RegExp(r'^\w+$').hasMatch(entry.key) &&
+                !entry.value.contains('&'),
+          )) {
+        final legacyQuery = params
+            .map((entry) => '${entry.key}=${entry.value}')
+            .join();
         final hash = sha256.convert(utf8.encode('$action?$legacyQuery'));
         f = File('${apiCacheDir.path}/$hash.json');
       }
