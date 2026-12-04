@@ -15,11 +15,19 @@
       return button;
     }
 
-    function group(label, children) {
+    function group(label, children, mainLink) {
       var details = document.createElement('details');
       var summary = document.createElement('summary');
       var panel = document.createElement('div');
-      summary.textContent = label;
+      var trigger = details;
+      if (mainLink) {
+        trigger = document.createElement('div');
+        trigger.className = 'home-top-split';
+        summary.setAttribute('aria-label', label + ' ichki bo‘limlari');
+        trigger.append(mainLink, details);
+      } else {
+        summary.textContent = label;
+      }
       panel.className = 'home-top-panel';
       panel.append.apply(panel, children);
       details.append(summary, panel);
@@ -29,15 +37,15 @@
           if (other !== details) other.open = false;
         });
       });
-      details.addEventListener('pointerenter', function (event) {
+      trigger.addEventListener('pointerenter', function (event) {
         if (event.pointerType !== 'mouse') return;
         closeMenus();
         details.open = true;
       });
-      details.addEventListener('pointerleave', function (event) {
-        if (event.pointerType === 'mouse' && !details.contains(document.activeElement)) details.open = false;
+      trigger.addEventListener('pointerleave', function (event) {
+        if (event.pointerType === 'mouse' && !trigger.contains(document.activeElement)) details.open = false;
       });
-      return details;
+      return trigger;
     }
 
     if (allowed.has('languages')) {
@@ -55,7 +63,7 @@
       });
       nav.appendChild(group('Dasturlash', courses.map(function (course) {
         return link(course.name, 'grammar', course.route);
-      })));
+      }), link('Dasturlash', 'grammar', { lang: 'coding' })));
     }
     nav.hidden = !nav.children.length;
 
