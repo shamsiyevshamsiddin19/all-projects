@@ -496,7 +496,7 @@
         'Oflayn rejimda ham to\'liq ishlaydi va yangilanishlarni fonda avtomatik yuklaydi.' +
       '</p>' +
       '<a id="apk-dl-link" href="/assets/downloads/yordamchi.apk" download="yordamchi.apk" class="btn" ' +
-        'style="display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;width:100%;margin-bottom:10px;background:var(--accent);color:#fff">' +
+        'style="display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;width:100%;margin-bottom:10px;background:var(--accent);color:var(--accent-ink)">' +
         '<span data-icon="download" data-icon-size="16"></span>' +
         '<span id="apk-dl-label">Android APK yuklab olish</span>' +
       '</a>' +
@@ -540,7 +540,7 @@
         'Oflayn kesh, xavfsiz token va avtomatik OTA yangilanish bilan ishlaydi.' +
       '</p>' +
       '<a id="deb-dl-link" href="/assets/downloads/yordamchi_2.0.0_amd64.deb" download="yordamchi_2.0.0_amd64.deb" class="btn" ' +
-        'style="display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;width:100%;margin-bottom:10px;background:var(--accent);color:#fff">' +
+        'style="display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;width:100%;margin-bottom:10px;background:var(--accent);color:var(--accent-ink)">' +
         '<span data-icon="download" data-icon-size="16"></span>' +
         '<span id="deb-dl-label">Ubuntu / Debian (.deb) yuklab olish</span>' +
       '</a>' +
@@ -650,7 +650,7 @@
               '<span data-icon="download" data-icon-size="14"></span> Yangilanishni tekshirish' +
             '</button>' +
             (stateKey === 'ready' && nativeApi && nativeApi.applyUpdate
-              ? '<button type="button" class="btn sm" id="ota-sheet-apply-btn" style="width:100%;background:var(--accent);color:#fff">Yangi talqinni qo\'llash</button>'
+              ? '<button type="button" class="btn sm" id="ota-sheet-apply-btn" style="width:100%;background:var(--accent);color:var(--accent-ink)">Yangi talqinni qo\'llash</button>'
               : '') +
           '</div>' +
         '</div>';

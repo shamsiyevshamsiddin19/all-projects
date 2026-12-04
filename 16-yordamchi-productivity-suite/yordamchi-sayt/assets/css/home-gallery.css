@@ -119,10 +119,10 @@
 }
 
 .home-top-nav {
-  --home-menu-bg: #15181e;
-  --home-menu-panel: #1d212a;
-  --home-menu-border: #3b414d;
-  --home-menu-selected: #a9264a;
+  --home-menu-bg: var(--menu-surface, #15181e);
+  --home-menu-panel: var(--menu-panel, #1d212a);
+  --home-menu-border: var(--menu-border, #3b414d);
+  --home-menu-selected: var(--menu-active, #a9264a);
   position: absolute;
   z-index: 3;
   top: calc(env(safe-area-inset-top, 0px) + clamp(16px, 4vh, 48px));

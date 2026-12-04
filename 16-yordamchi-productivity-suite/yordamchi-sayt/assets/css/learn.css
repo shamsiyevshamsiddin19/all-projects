@@ -523,7 +523,7 @@ body.lm-noscroll .lm-pull{ display:none; }
 .vr-speak-btn:active{
   transform:scale(0.88);
   background:var(--accent);
-  color:#fff;
+  color:var(--accent-ink);
 }
 
 .vr-trans{
