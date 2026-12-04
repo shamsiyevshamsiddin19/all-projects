@@ -46,7 +46,9 @@
 
 
         '<button class="list-row" data-act="pickIcon">' +
-        '<img data-app-icon src="' + icon + '" style="width:34px;height:34px;border-radius:10px;object-fit:cover;flex-shrink:0">' +
+        (icon === 'assets/icons/app-icon.png'
+          ? '<span class="brand-mark" style="width:34px;height:34px" aria-hidden="true"></span>'
+          : '<img data-app-icon src="' + App.esc(icon) + '" alt="" style="width:34px;height:34px;object-fit:contain;flex-shrink:0">') +
         '<div class="li-main"><div class="li-title">Ilova belgisi</div><div class="li-sub">Bosh ekran yorlig\'i uchun</div></div>' +
         '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>' +
 
@@ -170,7 +172,7 @@
         var f = e.target.files[0]; if (!f) return;
         resizeImage(f, 512, function (data) {
           localStorage.setItem('app_custom_icon', data);
-          // 192px nusxa tayyor bo'lgach hamma joyni (splash, sidebar, favicon, kirish ekrani) yangilaymiz
+          // Yorliq belgisi va sozlamalardagi ko‘rish oynasini yangilaymiz.
           resizeImage(f, 192, function (d192) {
             localStorage.setItem('app_custom_icon_192', d192);
             App.applyAppIcon();

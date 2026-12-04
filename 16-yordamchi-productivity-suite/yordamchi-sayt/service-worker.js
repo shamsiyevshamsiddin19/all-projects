@@ -1,5 +1,5 @@
 /* Yordamchi service worker — OFFLINE REJIM. */
-const VERSION = '20261204-235235';
+const VERSION = '20261204-235751';
 const SHELL_CACHE = 'yordamchi-shell-' + VERSION;
 const DATA_CACHE = 'yordamchi-data-' + VERSION;
 
@@ -109,8 +109,8 @@ self.addEventListener('push', (e) => {
   const title = d.title || 'Yordamchi';
   e.waitUntil(self.registration.showNotification(title, {
     body: d.body || '',
-    icon: './assets/icons/custom-app-icon-192.png',
-    badge: './assets/icons/custom-app-icon-192.png',
+    icon: './assets/icons/sh-launcher-192.png',
+    badge: './assets/icons/sh-launcher-192.png',
     /* `tag` — bir xil eslatma ustma-ust to'planib ketmasin: yangisi
        eskisining o'rnini oladi. */
     tag: d.tag || 'yordamchi',

@@ -12,6 +12,7 @@
   --border:        #383838;
   --border-soft:   #292929;
   --text:          #e8e8e8;
+  --brand-ink:     #fff;
   --text-2:        #bcbcbc;
   --hint:          #999999;
   --accent:        #e8e8e8;
@@ -57,7 +58,7 @@
 @media (prefers-color-scheme: light){
   :root:not([data-theme="dark"]){
     --bg:#f4f6f9; --bg-elev:#fff; --card:#fff; --card-2:#f5f7fa; --border:#e3e8ef; --border-soft:#eceff4;
-    --text:#16202b; --text-2:#47535f; --hint:#8a97a6; --accent:#2cbb5d; --accent-ink:#fff;
+    --brand-ink:#111; --text:#16202b; --text-2:#47535f; --hint:#8a97a6; --accent:#2cbb5d; --accent-ink:#fff;
     --accent-soft:#e3f6ea; --success-soft:#e2f6ec; --danger-soft:#fdeae8;
     --button-secondary:var(--card);
     --menu-surface:initial; --menu-panel:initial; --menu-border:initial; --menu-active:initial;
@@ -68,7 +69,7 @@
 :root[data-theme="light"]{
   color-scheme: light;
   --bg:#f4f6f9; --bg-elev:#fff; --card:#fff; --card-2:#f5f7fa; --border:#e3e8ef; --border-soft:#eceff4;
-  --text:#16202b; --text-2:#47535f; --hint:#8a97a6; --accent:#2cbb5d; --accent-ink:#fff;
+  --brand-ink:#111; --text:#16202b; --text-2:#47535f; --hint:#8a97a6; --accent:#2cbb5d; --accent-ink:#fff;
   --accent-soft:#e3f6ea; --success-soft:#e2f6ec; --danger-soft:#fdeae8;
   --button-secondary:var(--card);
   --menu-surface:initial; --menu-panel:initial; --menu-border:initial; --menu-active:initial;
@@ -107,6 +108,39 @@ button{ font-family:inherit; cursor:pointer; }
 .app-icon{ display:inline-flex; align-items:center; justify-content:center; }
 .app-icon-svg{ display:block; }
 
+/* Ilova belgisi foniga mos rang oladigan shaffof monogramma. */
+.brand-mark {
+  display: block;
+  flex: none;
+  background: var(--brand-ink);
+  mask: url("../icons/sh-oq.svg") center / contain no-repeat;
+}
+#splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  transition: opacity .18s ease, visibility .18s;
+}
+#splash.gone { opacity: 0; visibility: hidden; pointer-events: none; }
+.splash-mark { width: clamp(74px, 14vw, 104px); aspect-ratio: 1; }
+.splash-credit {
+  position: absolute;
+  inset-inline: 16px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + clamp(20px, 5vh, 48px));
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  text-align: center;
+  color: var(--text-2);
+  font-size: 12px;
+  letter-spacing: .06em;
+}
+.splash-credit strong { color: var(--text); font-size: 14px; letter-spacing: .02em; }
+@media (prefers-reduced-motion: reduce) { #splash { transition: none; } }
+
 /* ---------- App layout (responsive shell) ---------- */
 .app{ min-height:100vh; display:flex; flex-direction:column; }
 .app-body{ display:flex; flex:1; width:100%; }
@@ -140,9 +174,6 @@ button{ font-family:inherit; cursor:pointer; }
 .side-brand-img {
   width: 27px;
   height: 27px;
-  border-radius: 7px;
-  object-fit: contain;
-  flex-shrink: 0;
 }
 
 .side-brand-title {
@@ -1128,7 +1159,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .auth-box h2{ font-size:24px; font-weight:800; margin:0 0 6px; }
 .auth-box > .muted{ font-size:13.5px; margin:0 0 20px; line-height:1.5; }
 .auth-logo{ width:56px; height:56px; border-radius:17px; background:var(--accent-soft); color:var(--accent); display:flex; align-items:center; justify-content:center; margin-bottom:16px; }
-.auth-logo-img{ width:64px; height:64px; border-radius:19px; object-fit:cover; display:block; margin-bottom:16px; box-shadow:0 8px 24px rgba(0,0,0,0.3); border:1px solid var(--border-soft); }
+.auth-logo-img{width:64px;height:64px;margin-bottom:16px}
 .auth-err{ background:var(--danger-soft); color:var(--danger); font-size:13px; font-weight:600; padding:10px 13px; border-radius:11px; margin-bottom:14px; }
 .auth-box .btn{ margin-top:4px; }
 
@@ -4961,20 +4992,12 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
     display: flex;
     align-items: center;
     gap: 12px;
-    background: rgba(0, 0, 0, 0.45);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    padding: 8px 18px 8px 10px;
-    border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
     width: fit-content;
   }
   .art-brand-img {
     width: 32px;
     height: 32px;
-    border-radius: 9px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    --brand-ink: #fff;
   }
   .art-brand-name {
     font-size: 16px;
