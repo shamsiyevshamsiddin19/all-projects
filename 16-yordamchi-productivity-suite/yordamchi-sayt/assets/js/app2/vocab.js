@@ -570,16 +570,17 @@
             return 0;
           });
         } else if (folder === SLOVAR_ROOT) {
-          /* Словарь 5000 ichida: Ot, Sifat, Fe'l, Ravish qat'iy ketma-ketlikda eng boshida */
-          var POS_PRIO = ['СУЩЕСТВИТЕЛЬНЫЕ', 'ПРИЛАГАТЕЛЬНЫЕ', 'ГЛАГОЛЫ', 'НАРЕЧИЯ'];
-          root.sort(function (a, b) {
-            var ia = POS_PRIO.indexOf(a.name);
-            var ib = POS_PRIO.indexOf(b.name);
-            if (ia >= 0 && ib >= 0) return ia - ib;
-            if (ia >= 0) return -1;
-            if (ib >= 0) return 1;
-            return 0;
-          });
+          var sectionOrder = [
+            'ЛЮДИ', 'ПРИРОДА', 'УЛИЦА', 'ДОМ', 'РЫНОК', 'ПРОДУКТЫ ПИТАНИЯ',
+            'ОДЕЖДА', 'ОРГАНЫ', 'ЖИВОТНЫЕ И ПТИЦЫ', 'ТРАНСПОРТ И ИНСТРУМЕНТЫ',
+            'РЕСТОРАН, ГОСТИНИЦА, АЭРОПОРТ, ВОКЗАЛ', 'ВРЕМЯ', 'ДРУГИЕ СЛОВА',
+            'РАЗГОВОРНЫЕ ФРАЗЫ', 'СУЩЕСТВИТЕЛЬНЫЕ', 'ПРИЛАГАТЕЛЬНЫЕ', 'ГЛАГОЛЫ', 'НАРЕЧИЯ'
+          ];
+          function rank(section) {
+            var index = sectionOrder.indexOf(section.name.trim().toUpperCase());
+            return index < 0 ? sectionOrder.length : index;
+          }
+          root.sort(function (a, b) { return rank(a) - rank(b); });
         }
 
         function catRow(it) {
