@@ -8,43 +8,6 @@
   function ls(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
 
   
-  var PROFILE_SECTIONS = [
-    { v: 'goals', n: 'Maqsadlar', d: 'Kunlik vazifalar va odatlar', ic: 'check', c: '#10b981' },
-    { v: 'stats', n: 'Statistika', d: "Rivojlanish va o'qish ko'rsatkichlari", ic: 'chart', c: '#3b82f6' },
-    { v: 'tarix', n: 'Tarix', d: "Faollik va o'rganishlar arxivi", ic: 'clock', c: '#8b5cf6' },
-    { v: 'fanlar', n: 'Testlar', d: 'Bilimni sinash uchun testlar', ic: 'book', c: '#f59e0b' },
-    { v: 'boost', n: 'Boostday', d: 'Intensiv rivojlanish rejasi', ic: 'message', c: '#ec4899' },
-    { v: 'arxiv', n: 'Arxiv', d: 'Bajarilgan maqsadlar ombori', ic: 'archive', c: '#64748b' },
-    { v: 'qoidalar', n: 'Qoidalar', d: 'Hayotiy qoidalar va tamoyillar', ic: 'file', c: '#14b8a6' },
-    { v: 'settings', n: 'Sozlamalar', d: 'Ilova, mavzu va hisob sozlamalari', ic: 'settings', c: '#6366f1' }
-  ];
-
-  function renderMoreSectionsGrid() {
-    var visible = NavConfig.visible().map(function (item) { return item.v; });
-    var cards = PROFILE_SECTIONS.filter(function (sec) {
-      return sec.v !== 'qoidalar' || visible.indexOf('qoidalar') >= 0;
-    }).map(function (sec) {
-      return '<button class="prof-card" data-act="go" data-arg=\'' + App.arg({ v: sec.v }) + '\'>' +
-        '<div class="prof-card-icon" style="background:color-mix(in srgb, ' + sec.c + ' 16%, transparent);color:' + sec.c + '">' +
-          '<span data-icon="' + sec.ic + '" data-icon-size="22"></span>' +
-        '</div>' +
-        '<div class="prof-card-info">' +
-          '<div class="prof-card-title">' + App.esc(sec.n) + '</div>' +
-          '<div class="prof-card-desc">' + App.esc(sec.d) + '</div>' +
-        '</div>' +
-        '<span class="prof-card-arrow" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span>' +
-      '</button>';
-    }).join('');
-
-    return '<div class="prof-more-wrap">' +
-      '<div class="prof-more-head">' +
-        '<h3>Barcha bo\'limlar va xizmatlar</h3>' +
-        '<span>Tezkor o\'tish</span>' +
-      '</div>' +
-      '<div class="prof-grid">' + cards + '</div>' +
-    '</div>';
-  }
-
   App.view('profile', {
     nav: 'profile',
     render: function (page) {
@@ -76,7 +39,7 @@
           '</div>' +
           '<div class="hm-wrap" id="hm-wrap"></div>' +
         '</div>' +
-        '<div id="h-widget"></div>' + renderMoreSectionsGrid();
+        '<div id="h-widget"></div>';
 
       App.icons(page);
       renderHello();

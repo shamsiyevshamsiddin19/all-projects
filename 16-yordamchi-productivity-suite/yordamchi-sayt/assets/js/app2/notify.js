@@ -16,81 +16,23 @@
   'use strict';
 
   var KEY = 'notify_v1';
-  /* Tanishtiruv xabarlari BIR MARTA qo'yilganini eslab qolamiz.
-
-     Ilgari bunday belgi yo'q edi va ular "ro'yxat BO'SH bo'lsa" shartiga
-     bog'langan edi. Natijada ularni o'chirib bo'lmasdi: uchtasini ham
-     o'chirgan zahoti ro'yxat bo'sh qolar, keyingi o'qishda esa shart
-     qayta ishlab, uchalasini qaytadan yozib qo'yardi. Foydalanuvchi
-     uchun bu "xabar ketmayapti" bo'lib ko'rinardi.
-
-     Belgi oddiy kalit — remote-storage uni serverga sinxronlaydi, ya'ni
-     bir joyda o'chirilgani boshqa qurilmada ham qaytib kelmaydi. */
-  var SEEDED_KEY = 'notify_seeded_v1';
+  // Eski qurilmadan sinxronlangan tanishtiruv xabarlari ham ko‘rsatilmaydi.
+  var RETIRED_IDS = new Set(['n_welcome_1', 'n_welcome_2', 'n_welcome_3']);
 
   function todayStr() {
     var d = new Date();
     return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
   }
 
-  function seeded() {
-    try { return localStorage.getItem(SEEDED_KEY) === '1'; } catch (e) { return false; }
-  }
-  function markSeeded() {
-    try { localStorage.setItem(SEEDED_KEY, '1'); } catch (e) {}
-  }
-
   function load() {
     try {
-      var v = JSON.parse(localStorage.getItem(KEY) || '[]');
-      if (!Array.isArray(v)) v = [];
-
-      /* Faqat ILK MARTA. Belgi qo'yilgach bo'sh ro'yxat bo'sh qoladi.
-         Belgisi yo'q, lekin xabari bor foydalanuvchi (yangilanishdan
-         oldingi holat) ham "qo'yilgan" hisoblanadi — aks holda u
-         hammasini o'chirganda ular qaytib kelardi. */
-      if (!seeded()) {
-        if (!v.length) {
-          v = defaults();
-          try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (x) {}
-        }
-        markSeeded();
-      }
-      return v;
+      var list = JSON.parse(localStorage.getItem(KEY) || '[]');
+      return Array.isArray(list) ? list.filter(function (item) {
+        return item && !RETIRED_IDS.has(item.id);
+      }) : [];
     } catch (e) { return []; }
   }
 
-  function defaults() {
-    return [
-      {
-        id: 'n_welcome_1',
-        text: "Yangi 229 ta rus tili fe'llari to'liq yuklandi! Lug'at bo'limida o'rganing.",
-        note: "229 ta hozirgi zamon fe'li",
-        date: todayStr(),
-        sec: 'languages',
-        read: 0,
-        created: todayStr()
-      },
-      {
-        id: 'n_welcome_2',
-        text: "Kunlik rejalar va odatlarni bajarishni unutmang.",
-        note: "Kunlik maqsadlar",
-        date: todayStr(),
-        sec: 'goals',
-        read: 0,
-        created: todayStr()
-      },
-      {
-        id: 'n_welcome_3',
-        text: "Barcha qo'shimcha bo'limlar uchun o'ng tomondagi yangi tortmadan foydalaning.",
-        note: "Yordamchi menyusi",
-        date: todayStr(),
-        sec: 'boost',
-        read: 0,
-        created: todayStr()
-      }
-    ];
-  }
   function save(list) {
     try { localStorage.setItem(KEY, JSON.stringify(list.slice(-300))); } catch (e) {}
   }
