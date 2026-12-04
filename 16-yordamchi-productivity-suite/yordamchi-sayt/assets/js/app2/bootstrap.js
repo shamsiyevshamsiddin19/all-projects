@@ -273,35 +273,20 @@
   // Storage bridge tayyor bo'lgach ishga tushiramiz (localStorage server bilan sinxron)
   function afterAuth() {
     if (window.RemoteStorageBridge && window.RemoteStorageBridge.whenReady) {
-      var done = false, safetyFired = false;
+      var done = false;
       var go = function () { if (done) return; done = true; boot(); };
-      window.RemoteStorageBridge.whenReady().then(function () {
-        go();
-        /* Xavfsizlik chegarasi (pastda, 4000ms) ALLAQACHON ishga tushirgan
-           bo'lsa — bootstrap SEKIN javob berdi, ya'ni ilova localStorage
-           hali TO'LIQ sinxronlanmagan holda chizilgan. Masalan foydalanuvchi
-           qo'shgan maxsus tillar (custom_langs) ko'rinmay qolardi va hech
-           qachon o'zi tuzalmasdi — yangi sahifaga o'tilgunga qadar. Endi
-           bootstrap oxiri kelganda joriy bo'lim QAYTA chiziladi. */
-        if (safetyFired) { try { App.reload(); } catch (e) {} }
-      }).catch(go);
-      setTimeout(function () { safetyFired = true; go(); }, 4000);
+      window.RemoteStorageBridge.whenReady().then(go, go);
+      setTimeout(go, 4000);
     } else {
       boot();
     }
   }
 
-  /* Ko'prik endi mahalliy SURATdan darhol tayyor bo'ladi (remote-storage.js),
-     ya'ni yuqoridagi `whenReady()` tarmoqni kutmaydi. Serverdagi holat orqa
-     fonda kelib SURATDAN FARQ qilsa — menyu va joriy bo'lim qayta chiziladi.
-     Odatda farq bo'lmaydi va foydalanuvchi hech narsa sezmaydi; boshqa
-     qurilmada o'zgarish bo'lgan bo'lsa, u bir lahzada o'zi paydo bo'ladi. */
   window.addEventListener('remote-storage:refreshed', function () {
-    try {
-      buildSidebar();
-      buildBottom();
-      App.reload();
-    } catch (e) {}
+    buildSidebar();
+    buildBottom();
+    var current = App.currentView();
+    if (current) App._renderChrome(current);
   });
 
   /* ============================================================
@@ -543,73 +528,40 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 
-  // Service worker
-  /* ---------------- Versiya qo'riqchisi ----------------
-     MUAMMO: navigatsiya "avval tarmoq" tartibida ishlaydi, lekin tarmoq
-     UZILSA service worker keshdagi ESKI index.html ni beradi. Eski
-     index.html esa eski `?v=` manzillarini chaqiradi va ular ham keshda
-     bor — natijada internet sekin/uzuq bo'lgan bir lahzada butun ilova
-     ESKI holatda ochilib qolardi va shundayligicha qolib ketardi.
-
-     YECHIM: sahifa ochilgach serverdan `version.json` so'raladi (kesh
-     butunlay chetlab o'tiladi). Serverdagi build sahifadagidan farq qilsa
-     — hamma kesh tozalanadi, service worker ro'yxatdan chiqariladi va
-     sahifa BIR MARTA qayta yuklanadi.
-
-     Tarmoq yo'q bo'lsa hech narsa qilinmaydi: oflaynda eski nusxa bilan
-     ishlash — bu xato emas, ataylab shunday. */
-  function currentBuild() {
-    var m = document.querySelector('meta[name="app-build"]');
-    return m ? (m.getAttribute('content') || '') : '';
-  }
+  var versionCheckPending = false;
+  var offeredBuild = '';
 
   function guardVersion() {
-    var mine = currentBuild();
-    if (!mine || mine === 'dev') return;          // mahalliy ishlash — tekshirilmaydi
+    var meta = document.querySelector('meta[name="app-build"]');
+    var build = meta && meta.content;
+    if (!build || build === 'dev' || window.YordamchiShell ||
+        document.hidden || versionCheckPending) return;
 
-    fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) {
-        if (!j || !j.build || j.build === mine) return;
+    versionCheckPending = true;
+    var options = { cache: 'no-store' };
+    if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
+      options.signal = AbortSignal.timeout(8000);
+    }
 
-        /* Qayta yuklash HALQASIGA tushmaslik uchun: shu build uchun bir
-           marta urinamiz. Agar tozalashdan keyin ham eski nusxa kelsa
-           (masalan server orqada), cheksiz yangilanib turmaydi. */
-        var mark = 'app_build_reload_' + j.build;
-        try {
-          if (sessionStorage.getItem(mark)) return;
-          sessionStorage.setItem(mark, '1');
-        } catch (e) {}
-
-        var jobs = [];
-        if (window.caches) {
-          jobs.push(caches.keys().then(function (keys) {
-            return Promise.all(keys.map(function (k) { return caches.delete(k); }));
-          }));
-        }
-        if (navigator.serviceWorker) {
-          jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
-            return Promise.all(rs.map(function (r) { return r.unregister(); }));
-          }));
-        }
-        Promise.all(jobs).catch(function () {}).then(function () {
-          location.reload();
-        });
+    fetch('version.json', options)
+      .then(function (response) { return response.ok ? response.json() : null; })
+      .then(function (result) {
+        var next = result && result.build;
+        if (typeof next !== 'string' || !/^\d{8}-\d{6}$/.test(next) ||
+            next <= build || next <= offeredBuild) return;
+        offeredBuild = next;
+        App.showOtaBanner({ otaVersion: next });
       })
-      .catch(function () {});                     // oflayn — tegmaymiz
+      .catch(function () {})
+      .finally(function () { versionCheckPending = false; });
   }
 
   window.addEventListener('load', guardVersion);
-  /* Ulanish qaytganda ham tekshiramiz: ilova oflayn ochilgan bo'lsa,
-     internet kelishi bilan o'zi eng so'nggisiga o'tadi. */
   window.addEventListener('online', guardVersion);
-  window.addEventListener('hashchange', guardVersion);
-  setInterval(guardVersion, 30000);
+  setInterval(guardVersion, 60000);
 
   if ('serviceWorker' in navigator) {
-    /* SW o'qish javoblarini keshdan DARHOL beradi, yangisini esa orqa fonda
-       oladi. Yangisi eskisidan farq qilsa shu xabar keladi — joriy bo'lim
-       o'zi jimgina yangilanadi (foydalanuvchi hech narsa bosmaydi). */
+    /* Yangilangan ma’lumot keyingi ochishda ishlatiladi. */
     navigator.serviceWorker.addEventListener('message', function (e) {
       if (!e.data || e.data.type !== 'data-updated') return;
       if (e.data.action === 'get_dict_data' && App.vocabData) {
