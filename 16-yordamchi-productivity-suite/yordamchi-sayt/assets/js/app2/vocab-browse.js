@@ -91,6 +91,7 @@
       B.lang = params.lang === 'english' ? 'english' : 'russian';
       B.tab = params.tab || 'all';
       B.q = '';
+      B.searchResult = null;
       B.folder = params.folder || '';
       B.flip = readFlip();
 
@@ -158,7 +159,9 @@
       }
 
       var cached = App.vocabData.cached(B.lang);
-      if (cached) {
+      if (params.back === 'practice' && B.folder) {
+        App.vocabData.category(B.lang, B.folder).then(renderData);
+      } else if (cached) {
         renderData(cached);
         App.vocabData.get(B.lang);
       } else {
@@ -231,7 +234,19 @@
       var timer = null;
       inp.oninput = function () {
         clearTimeout(timer);
-        timer = setTimeout(function () { B.q = inp.value; paintContent(page); }, 180);
+        B.searchResult = null;
+        timer = setTimeout(function () {
+          if (!inp.isConnected) return;
+          B.q = inp.value;
+          paintContent(page);
+          var term = B.q.trim();
+          if (B.folder || B.tab !== 'all' || term.length < 2) return;
+          App.vocabData.search(B.lang, term).then(function (result) {
+            if (!result || !inp.isConnected || inp.value.trim() !== term) return;
+            B.searchResult = result;
+            paintContent(page);
+          });
+        }, 180);
       };
     }
     paintContent(page);
@@ -296,8 +311,11 @@
        229 lik ro'yxat ketma-ket oqib ketardi va qaysi lug'at qayerda
        tugaganini bilib bo'lmasdi. */
     var groups = [], byTop = {};
-    B.order.forEach(function (cat) {
-      var words = (B.data[cat] || []).filter(matches);
+    var data = B.searchResult && B.q ? B.searchResult.data : B.data;
+    var order = B.searchResult && B.q ? B.searchResult.order : B.order;
+    order.forEach(function (cat) {
+      if (window.WordLock && WordLock.isLocked(cat)) return;
+      var words = (data[cat] || []).filter(matches);
       if (!words.length) return;
       var top = groupSeg(cat);
       if (!byTop[top]) { byTop[top] = { name: top, secs: [], total: 0 }; groups.push(byTop[top]); }
@@ -341,6 +359,15 @@
   function allWords() {
     var out = [];
     B.order.forEach(function (c) { (B.data[c] || []).forEach(function (w) { out.push(w); }); });
+    if (B.searchResult && B.tab === 'all') {
+      var seen = new Set(out.map(function (word) { return word.ru; }));
+      B.searchResult.order.forEach(function (cat) {
+        if (window.WordLock && WordLock.isLocked(cat)) return;
+        (B.searchResult.data[cat] || []).forEach(function (word) {
+          if (!seen.has(word.ru)) { seen.add(word.ru); out.push(word); }
+        });
+      });
+    }
     return out;
   }
 

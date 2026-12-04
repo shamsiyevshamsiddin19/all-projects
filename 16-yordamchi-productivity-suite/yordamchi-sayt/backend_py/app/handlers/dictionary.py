@@ -53,6 +53,32 @@ def _nat_key(text):
 
 def get_dict_data(request: Request, body: dict, lang: str):
     lang = _clean_dict_lang(lang)
+    query = request.query_params
+    mode = query.get("mode")
+    if mode == "catalog":
+        rows = db.fetch_all(
+            "SELECT category, COUNT(*) AS word_count FROM dictionary_words "
+            "WHERE lang = :l GROUP BY category",
+            {"l": lang},
+        )
+        counts = {row["category"]: row["word_count"] for row in rows}
+        order = _get_dict_order(lang)
+        extra = sorted(counts.keys() - set(order), key=_nat_key)
+        return success({"counts": counts, "order": order + extra})
+
+    category = query.get("category") if mode == "category" else None
+    where = " WHERE lang = :l"
+    params = {"l": lang}
+    if category is not None:
+        where += " AND category = :category"
+        params["category"] = category
+    if mode == "search":
+        term = (query.get("q") or "").strip()
+        if not term or len(term) > 200:
+            return success({"items": [], "order": []})
+        where += " AND (strpos(lower(word_ru), lower(:term)) > 0 OR strpos(lower(word_uz), lower(:term)) > 0)"
+        params["term"] = term
+
     items = db.fetch_all(
         "SELECT category, word_ru, word_uz, COALESCE(note, '') AS note, COALESCE(example, '') AS example, "
         # `pair_with` — .md dagi "Chalkashadi:" qatoridan kelgan, ATAYLAB
@@ -75,9 +101,12 @@ def get_dict_data(request: Request, body: dict, lang: str):
         "COALESCE(antonyms, '') AS antonyms, "
         "COALESCE(collocations, '') AS collocations, "
         "COALESCE(mnemonic, '') AS mnemonic "
-        "FROM dictionary_words WHERE lang = :l ORDER BY sort_order, id",
-        {"l": lang},
+        "FROM dictionary_words" + where + " ORDER BY sort_order, id",
+        params,
     )
+    if category is not None:
+        return success({"items": items, "order": [category]})
+
     # SAQLANGAN TARTIB USTUN.
     #
     # Ilgari oxirida `order.sort(key=_nat_key)` turardi va u BUTUN ro'yxatni
@@ -93,11 +122,8 @@ def get_dict_data(request: Request, body: dict, lang: str):
     # Endi: saqlangan tartib o'z holicha qoladi, ro'yxatda YO'Q kategoriyalar
     # (qo'lda yangi qo'shilganlar) tabiiy saralanib oxiriga qo'shiladi.
     order = _get_dict_order(lang)
-    known: list[str] = []
-    for item in items:
-        if item["category"] not in known:
-            known.append(item["category"])
-    extra = sorted((c for c in known if c not in order), key=_nat_key)
+    known = {item["category"] for item in items}
+    extra = sorted(known - set(order), key=_nat_key)
     return success({"items": items, "order": order + extra})
 
 

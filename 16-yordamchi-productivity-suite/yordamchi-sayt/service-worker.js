@@ -1,5 +1,5 @@
 /* Yordamchi service worker — OFFLINE REJIM. */
-const VERSION = '20261204-193517';
+const VERSION = '20261204-194225';
 const SHELL_CACHE = 'yordamchi-shell-' + VERSION;
 const DATA_CACHE = 'yordamchi-data-' + VERSION;
 
@@ -68,7 +68,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.map((k) => (k === SHELL_CACHE || k === DATA_CACHE ? null : caches.delete(k))));
+    await Promise.all(keys.map((k) => (k === SHELL_CACHE || k === DATA_CACHE || k === "yordamchi-vocab-categories-v1" ? null : caches.delete(k))));
 
     /* O'ZINI TIKLASH: brauzer joy bo'shatish uchun keshni tozalashi mumkin,
        yoki SW fayli o'zgarmagani uchun `install` qayta ishlamasligi mumkin
@@ -230,6 +230,7 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname.startsWith('/boost')) return;
 
   const action = isApi(url) ? (url.searchParams.get('action') || '') : '';
+  if (action === 'get_dict_data' && url.searchParams.has('mode')) return;
 
   /* Odatda faqat GET keshlanadi. Ammo Boostday o'qishlari POST bilan
      yuboriladi (boost.js har safar `{}` payload beradi), shuning uchun
