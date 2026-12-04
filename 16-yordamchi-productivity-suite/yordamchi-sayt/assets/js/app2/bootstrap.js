@@ -106,10 +106,25 @@
     settings: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.6 3.2l-1.8-.3a6.7 6.7 0 0 0-.6-1.5l1.1-1.5a1 1 0 0 0-.1-1.3l-1.9-1.9a1 1 0 0 0-1.3-.1l-1.5 1.1a6.7 6.7 0 0 0-1.5-.6l-.3-1.8a1 1 0 0 0-1-.8h-2.6a1 1 0 0 0-1 .8l-.3 1.8a6.7 6.7 0 0 0-1.5.6L7.3 4.8a1 1 0 0 0-1.3.1L4.1 6.8a1 1 0 0 0-.1 1.3l1.1 1.5a6.7 6.7 0 0 0-.6 1.5l-1.8.3a1 1 0 0 0-.8 1v2.6a1 1 0 0 0 .8 1l1.8.3a6.7 6.7 0 0 0 .6 1.5l-1.1 1.5a1 1 0 0 0 .1 1.3l1.9 1.9a1 1 0 0 0 1.3.1l1.5-1.1a6.7 6.7 0 0 0 1.5.6l.3 1.8a1 1 0 0 0 1 .8h2.6a1 1 0 0 0 1-.8l.3-1.8a6.7 6.7 0 0 0 1.5-.6l1.5 1.1a1 1 0 0 0 1.3-.1l1.9-1.9a1 1 0 0 0 .1-1.3l-1.1-1.5a6.7 6.7 0 0 0 .6-1.5l1.8-.3a1 1 0 0 0 .8-1v-2.6a1 1 0 0 0-.8-1z"/></svg>'
   };
 
+  var SIDEBAR_ORDER = [
+    'home', 'languages', 'fanlar',
+    'kun', 'goals', 'boost', 'sport',
+    'stats', 'tarix', 'arxiv',
+    'tools', 'qoidalar', 'profile', 'settings'
+  ];
+
   function buildSidebar() {
     var el = document.getElementById('side-nav');
     if (!el) return;
-    el.innerHTML = visibleNav().map(function (i) {
+    var items = visibleNav();
+    if (isAdminUser()) {
+      var positions = new Map(SIDEBAR_ORDER.map(function (view, index) { return [view, index]; }));
+      items.sort(function (a, b) {
+        return (positions.get(a.v) ?? SIDEBAR_ORDER.length) -
+          (positions.get(b.v) ?? SIDEBAR_ORDER.length);
+      });
+    }
+    el.innerHTML = items.map(function (i) {
       var ic = SIDE_ICONS[i.v] || ('<span data-icon="' + (i.ic || 'circle') + '" data-icon-size="20"></span>');
       var label = App.esc(i.n);
       return '<button class="side-link" aria-label="' + label + '" title="' + label + '" data-nav="' + i.v + '" data-act="go" data-arg=\'' + App.arg({ v: i.v }) + '\'>' +
