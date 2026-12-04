@@ -258,8 +258,8 @@
   window.TechIcon = { find: findIcon, html: iconHtml, color: hashColor };
 
   var FEATURED_COURSES = [
-    { name: 'Aiogram', icon: 'aiogram-original.svg', match: /^aiogram(?:\b|3)/i,
-      route: { lang: 'coding', folder: '04. Telegram Bot Dasturlash' } },
+    { name: 'Python', icon: 'python-original.svg', match: /^python(?:\b|3)/i,
+      route: { lang: 'coding', folder: '02. Python Asoslari & Muhit' } },
     { name: 'Django', icon: 'django-original.svg', match: /^django\b/i,
       route: { lang: 'lang_1785561197511' } },
     { name: 'Docker', icon: 'docker-original.svg', match: /^docker\b/i,
