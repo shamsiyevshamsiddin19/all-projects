@@ -611,7 +611,12 @@
        oladi. Yangisi eskisidan farq qilsa shu xabar keladi — joriy bo'lim
        o'zi jimgina yangilanadi (foydalanuvchi hech narsa bosmaydi). */
     navigator.serviceWorker.addEventListener('message', function (e) {
-      if (e.data && e.data.type === 'data-updated') App._onDataUpdated();
+      if (!e.data || e.data.type !== 'data-updated') return;
+      if (e.data.action === 'get_dict_data' && App.vocabData) {
+        App.vocabData.expire();
+        return;
+      }
+      App._onDataUpdated();
     });
 
     window.addEventListener('load', function () {

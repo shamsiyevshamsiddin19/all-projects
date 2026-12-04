@@ -109,18 +109,38 @@
     return list;
   }
 
-  function loadDict(lang) {
-    return App.call('get_dict_data', null, { query: 'lang=' + lang }).catch(function () {
-      return fetch('assets/data/snapshot.json').then(function (r) {
-        if (!r.ok) throw new Error('snapshot not found');
+  var DICT_MAX_AGE = 5 * 60 * 1000;
+  var dictionaries = new Map();
+  var activeLanguage;
+
+  function getDict(lang) {
+    var entry = dictionaries.get(lang);
+    if (entry && (entry.pending || Date.now() - entry.started < DICT_MAX_AGE)) return entry.promise;
+    entry = { started: Date.now(), pending: true, value: entry && entry.value };
+    dictionaries.set(lang, entry);
+    entry.promise = App.call('get_dict_data', null, {
+      query: 'lang=' + encodeURIComponent(lang), timeout: 12000
+    }).then(function (result) {
+      if (!result || !Array.isArray(result.items)) throw new Error('Lug‘at javobi to‘liq emas.');
+      return result;
+    }).catch(function (error) {
+      if (entry.value) throw error;
+      var options = typeof AbortSignal !== 'undefined' && AbortSignal.timeout
+        ? { signal: AbortSignal.timeout(3000) } : {};
+      return fetch('assets/data/snapshot.json', options).then(function (r) {
+        if (!r.ok) throw new Error('Lug‘at yuklanmadi.');
         return r.json();
-      }).then(function (s) {
-        return (s && s.dict && s.dict[lang]) || { items: [], order: [] };
-      }).catch(function () { return { items: [], order: [] }; });
+      }).then(function (snapshot) {
+        var result = snapshot && snapshot.dict && snapshot.dict[lang];
+        if (!result || !Array.isArray(result.items)) throw new Error('Lug‘at yuklanmadi.');
+        entry.started -= DICT_MAX_AGE - 30000;
+        return result;
+      });
     }).then(function (j) {
-      V.lang = lang; V.order = j.order || []; V.data = {};
+      if (dictionaries.get(lang) !== entry) return getDict(lang);
+      var dict = { lang: lang, order: j.order || [], data: Object.create(null) };
       (j.items || []).forEach(function (it) {
-        (V.data[it.category] = V.data[it.category] || []).push({
+        (dict.data[it.category] = dict.data[it.category] || []).push({
           ru: it.word_ru,
           uz: it.word_uz,
           note: it.note || '',
@@ -146,12 +166,52 @@
           mnemonic: (it.mnemonic || '').trim()
         });
       });
-      V.order.forEach(function (c) { if (!V.data[c]) V.data[c] = []; });
-      mergeTemp(lang);
-      V.loaded = true;
-      return V;
+      dict.order.forEach(function (c) { if (!dict.data[c]) dict.data[c] = []; });
+      entry.value = dict;
+      return dict;
+    }).catch(function () {
+      if (dictionaries.get(lang) !== entry) return getDict(lang);
+      if (entry.value) {
+        entry.started = Date.now() - DICT_MAX_AGE + 30000;
+        return entry.value;
+      }
+      dictionaries.delete(lang);
+      return { lang: lang, order: [], data: {}, unavailable: true };
+    }).finally(function () { entry.pending = false; });
+    return entry.promise;
+  }
+
+  function activateDict(dict) {
+    V.lang = dict.lang;
+    V.data = Object.assign(Object.create(null), dict.data);
+    V.order = dict.order;
+    V.loaded = !dict.unavailable;
+    mergeTemp(dict.lang);
+  }
+
+  function loadDict(lang) {
+    activeLanguage = lang;
+    return getDict(lang).then(function (dict) {
+      if (activeLanguage === lang) activateDict(dict);
+      return dict;
     });
   }
+
+  App.vocabData = {
+    get: getDict,
+    cached: function (lang) {
+      var entry = dictionaries.get(lang);
+      return entry && entry.value;
+    },
+    expire: function () {
+      dictionaries.forEach(function (entry) { if (entry.value) entry.started = 0; });
+    },
+    invalidate: function (lang) {
+      if (lang) dictionaries.delete(lang);
+      else dictionaries.clear();
+      if (!lang || V.lang === lang) V.loaded = false;
+    }
+  };
 
   /* ================= Matndan yig'ilgan vaqtinchalik lug'at =================
      "O'qish" bo'limidagi C tugmasi shu yerga tayanadi: matndagi
@@ -405,6 +465,7 @@
       var up = inFolder.indexOf('/') < 0 ? '' : inFolder.slice(0, inFolder.lastIndexOf('/'));
       var backView = inFolder ? 'vocab' : (lang === 'russian' ? 'russian' : 'english');
       var backParams = inFolder ? { lang: lang, folder: up } : null;
+      var cached = App.vocabData.cached(lang);
 
       /* Tugmalar BITTA ixcham qatorda — yozuvsiz, faqat belgi.
          Foydalanuvchi qaysi tugma nima qilishini biladi, ekran joyi esa
@@ -422,7 +483,9 @@
         '</div>') +
         (inFolder ? '<div class="lib-crumb" id="voc-crumb"></div>' : '') +
         '<div id="vocab-mis-entry"></div>' +
-        '<div id="vocab-list"><div class="load-wrap"><div class="spinner"></div></div></div>';
+        '<div id="vocab-list">' + (cached ? '' :
+          '<div class="load-wrap" role="status"><div class="spinner" aria-hidden="true"></div><span>Lug‘at yuklanmoqda…</span></div>') +
+        '</div>';
       App.icons(page);
 
       // Yo'l ko'rsatkichi (breadcrumb) — chuqur papkada qayerdaligi bilinsin
@@ -443,8 +506,9 @@
       }
 
       // Xatolar bo'limi — faqat xato so'zlar bo'lsa ko'rinadi
+      var mistakeBox = page.querySelector('#vocab-mis-entry');
       loadMistakes(lang).then(function (list) {
-        var box = App.el('vocab-mis-entry'); if (!box || !list.length) return;
+        var box = mistakeBox; if (!box.isConnected || !list.length) return;
         box.innerHTML = '<div class="chat-list" style="margin-bottom:12px">' +
           '<button class="chat-row" data-act="go" data-arg=\'' + App.arg({ v: 'vocab_mistakes', p: { lang: lang } }) + '\'>' +
           '<span class="chat-av chat-av-num" style="background:#fff;color:var(--danger,#ef4444);font-size:18px;font-weight:800"><span data-icon="alert" data-icon-size="20"></span></span>' +
@@ -454,8 +518,17 @@
         App.icons(box);
       }).catch(function () {});
 
-      loadDict(lang).then(function () {
-        var box = App.el('vocab-list'); if (!box) return;
+      var listBox = page.querySelector('#vocab-list');
+      function renderDict(dict) {
+        var box = listBox;
+        if (!box.isConnected) return;
+        if (dict.unavailable) {
+          box.innerHTML = App.empty({ icon: 'alert', title: 'Lug‘at yuklanmadi', text: 'Ulanishni tekshirib qayta urinib ko‘ring.' }) +
+            '<button type="button" class="btn sec">Qayta urinish</button>';
+          box.querySelector('button').onclick = function () { App.reload(); };
+          App.icons(box);
+          return;
+        }
 
         /* ICHMA-ICH PAPKALAR. Kategoriya nomidagi har "/" bitta daraja:
            "курс/чтение/05.08.2026" -> курс > чтение papkalari ichida
@@ -467,13 +540,13 @@
         var hid = hiddenCats(lang);
         var hidF = hiddenFolders(lang);
 
-        V.order.forEach(function (cat) {
+        dict.order.forEach(function (cat) {
           if (hid.indexOf(cat) >= 0) return;              // lug'at yashiringan
           if (underHiddenFolder(cat, hidF)) return;        // papkasi (yoki yuqorigi) yashiringan
 
           var parent = catParent(cat);                     // to'liq papka yo'li
           if (parent === folder) {                         // shu darajadagi lug'at
-            root.push({ full: cat, name: lastSeg(cat), count: (V.data[cat] || []).length });
+            root.push({ full: cat, name: lastSeg(cat), count: (dict.data[cat] || []).length });
             return;
           }
           // Ichkaridami? Bevosita KEYINGI bo'lakni papka sifatida olamiz
@@ -482,7 +555,7 @@
           var path = folder ? folder + '/' + sub : sub;
           if (!map[path]) { map[path] = { name: sub, items: 0, words: 0 }; order.push(path); }
           map[path].items++;
-          map[path].words += (V.data[cat] || []).length;
+          map[path].words += (dict.data[cat] || []).length;
         });
 
         if (!folder) {
@@ -624,9 +697,20 @@
         box.innerHTML = html || App.empty({ icon: 'list', title: 'Kategoriya yo\'q', text: 'Yuqoridagi tugma bilan birinchi kategoriyani qo\'shing.' });
         App.icons(box);
         bindHold(box, lang);
-      }).catch(function (e) {
-        var box = App.el('vocab-list'); if (box) box.innerHTML = App.empty({ icon: 'alert', title: 'Xatolik', text: e.message });
-      });
+      }
+
+      if (cached) {
+        activeLanguage = lang;
+        activateDict(cached);
+        renderDict(cached);
+        getDict(lang).then(function (fresh) {
+          if (fresh === cached || fresh.unavailable || !listBox.isConnected) return;
+          activateDict(fresh);
+          renderDict(fresh);
+        });
+      } else {
+        loadDict(lang).then(renderDict);
+      }
     }
   });
 
@@ -1773,7 +1857,7 @@
         return;
       }
 
-      var loaded = V.lang === lang && V.data[cat];
+      var loaded = V.loaded && V.lang === lang;
       if (!loaded) {
         var isRO = (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) ||
                    App.vocabText.isTemp(lang, cat);
@@ -1786,11 +1870,19 @@
       page.innerHTML = topbar(lastSeg(cat), 'vocab', backParams, rightTopHtml) +
           '<div class="load-wrap"><div class="spinner"></div></div>';
         App.icons(page);
-        loadDict(lang).then(function () { App.reload(); });
+        var loading = page.querySelector('.load-wrap');
+        loadDict(lang).then(function (dict) {
+          if (!loading.isConnected) return;
+          if (!dict.unavailable) App.reload();
+          else {
+            loading.innerHTML = '<button type="button" class="btn sec">Lug‘atni qayta yuklash</button>';
+            loading.querySelector('button').onclick = App.reload;
+          }
+        });
         return;
       }
 
-      var total = V.data[cat].length;
+      var total = (V.data[cat] || []).length;
       var r = getRange(lang, cat, total);
       var full = r && r.from === 1 && r.to === total;
       var allOn = isAllMode(lang, cat);
@@ -1890,7 +1982,7 @@
           attachMemoSwipe(el, words[+el.getAttribute('data-i')], lang, cat);
         });
       };
-      if (V.lang === lang && V.data[cat]) start(); else loadDict(lang).then(start);
+      if (V.loaded && V.lang === lang && V.data[cat]) start(); else loadDict(lang).then(start);
     }
   });
 
@@ -1998,7 +2090,7 @@
         });
         App.el('spk-toggle').onclick = function () { SPK.playing ? spkStop() : spkStart(); };
       };
-      if (V.lang === lang && V.data[cat]) start(); else loadDict(lang).then(start);
+      if (V.loaded && V.lang === lang && V.data[cat]) start(); else loadDict(lang).then(start);
     }
   });
 
@@ -2117,7 +2209,7 @@
         App.el('sr-next').onclick = function () { srAdvance(); };
         srRender();
       };
-      if (V.lang === lang && V.data[cat]) start(); else loadDict(lang).then(start);
+      if (V.loaded && V.lang === lang && V.data[cat]) start(); else loadDict(lang).then(start);
     }
   });
 
@@ -2484,7 +2576,7 @@
       var mb = App.el('vd-menu');
       if (mb) mb.onclick = function () { vdMenuSheet(page, lang, cat); };
 
-      if (V.lang === lang && V.data[cat]) vdPaint(page, lang, cat);
+      if (V.loaded && V.lang === lang && V.data[cat]) vdPaint(page, lang, cat);
       else loadDict(lang).then(function () { vdPaint(page, lang, cat); });
     }
   });
@@ -3208,7 +3300,7 @@
 
       App.el('vl-q').oninput = render;
       App.el('vl-add').onclick = function () { wordSheet(page, lang, cat, -1, render); };
-      if (V.lang === lang && V.data[cat]) render(); else loadDict(lang).then(render);
+      if (V.loaded && V.lang === lang && V.data[cat]) render(); else loadDict(lang).then(render);
     }
   });
 
@@ -3287,7 +3379,7 @@
         }
         draw();
       };
-      if (V.lang === lang && V.data[cat]) start(); else loadDict(lang).then(start);
+      if (V.loaded && V.lang === lang && V.data[cat]) start(); else loadDict(lang).then(start);
     }
   });
 
@@ -3392,7 +3484,7 @@
         };
         renderFlashPage(page);
       };
-      if (V.lang === lang && V.data[cat]) start(); else loadDict(lang).then(start);
+      if (V.loaded && V.lang === lang && V.data[cat]) start(); else loadDict(lang).then(start);
     }
   });
 
@@ -4190,7 +4282,7 @@
         if (PAIR_STATE.mode === 'swipe' && PS) renderPairPage(page);
         else renderPairSections(page);
       };
-      if (V.lang === lang && V.data[cat]) start(); else loadDict(lang).then(start);
+      if (V.loaded && V.lang === lang && V.data[cat]) start(); else loadDict(lang).then(start);
     }
   });
 
@@ -4433,11 +4525,19 @@
     render: function (page, params) {
       var lang = params.lang === 'russian' ? 'russian' : 'english';
       var cat = params.cat;
-      var loaded = V.lang === lang && V.data[cat];
+      var loaded = V.loaded && V.lang === lang;
 
       if (!loaded) {
         page.innerHTML = '<div class="load-wrap"><div class="spinner"></div></div>';
-        loadDict(lang).then(function () { App.reload(); });
+        var loading = page.querySelector('.load-wrap');
+        loadDict(lang).then(function (dict) {
+          if (!loading.isConnected) return;
+          if (!dict.unavailable) App.reload();
+          else {
+            loading.innerHTML = '<button type="button" class="btn sec">Lug‘atni qayta yuklash</button>';
+            loading.querySelector('button').onclick = App.reload;
+          }
+        });
         return;
       }
 
