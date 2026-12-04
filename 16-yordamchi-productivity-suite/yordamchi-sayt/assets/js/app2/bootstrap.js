@@ -78,13 +78,17 @@
 
   function visibleNav() {
     var h = hiddenSet();
-    return orderForUser(NAV.filter(function (i) {
+    var items = NAV.filter(function (i) {
       if (h.indexOf(i.v) >= 0) return false;
       if (window.Auth && typeof Auth.isAllowed === 'function') {
         return Auth.isAllowed(i.v);
       }
       return true;
-    }));
+    });
+    if (items.some(function (i) { return i.v === 'arxiv'; })) {
+      items = items.filter(function (i) { return i.v !== 'qoidalar'; });
+    }
+    return orderForUser(items);
   }
   window.NavConfig = { all: NAV, hidden: hiddenSet, visible: visibleNav };
   // Sozlamalardan bo'lim yashirilganda menyuni darhol qayta quradi
@@ -205,14 +209,7 @@
   }
 
   App.actions.moreMenu = function () {
-    var h = hiddenSet();
-    // Ruxsat etilgan va yashirilmagan barcha bo'limlar
-    var items = NAV.map(function (i) { return i.v; })
-      .filter(function (v) {
-        if (h.indexOf(v) >= 0) return false;
-        if (window.Auth && typeof Auth.isAllowed === 'function') return Auth.isAllowed(v);
-        return true;
-      });
+    var items = visibleNav().map(function (i) { return i.v; });
     if (!window.Auth || typeof Auth.isAdmin !== 'function' || Auth.isAdmin()) {
       if (items.indexOf('settings') < 0) items.push('settings');
     }
@@ -358,7 +355,7 @@
   var LEARN_VIEWS = [
     'languages', 'english', 'russian', 'grammar', 'grammar_topic',
     'vocab', 'vocab_browse', 'vocab_practice', 'library', 'library_doc',
-    'reading_doc', 'listening_doc', 'qoidalar', 'test_results'
+    'reading_doc', 'listening_doc', 'arxiv', 'qoidalar', 'test_results'
   ];
 
   function isLearnView(v) {

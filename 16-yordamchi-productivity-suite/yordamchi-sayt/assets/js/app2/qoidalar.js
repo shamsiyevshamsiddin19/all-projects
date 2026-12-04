@@ -1,5 +1,5 @@
 /* Qoidalar — o'zi uchun yozib qo'yilgan qoidalar/tamoyillar bo'limi.
-   Ilgari Arxiv ichida bitta tab edi; endi alohida bo'lim va kengaytirilgan:
+   Arxivdagi Qoidalar bo'limi:
      · kategoriyalar (guruhlash + filtr)
      · muhimlar tepada (pin)
      · "Bugungi qoida" — har kuni bittasi almashib turadi
@@ -97,7 +97,7 @@
   }
 
   App.view('qoidalar', {
-    nav: 'qoidalar',
+    nav: 'arxiv',
     render: function (page) {
       var all = read();
       var folders = all.folders || [];
@@ -110,9 +110,10 @@
       page.innerHTML =
         '<div class="topbar" style="margin:-16px -15px 12px">' +
         '<button class="icon-btn ghost" data-act="go" data-arg=\'{"v":"home"}\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
-        '<h1>Qoidalar</h1>' +
+        '<h1>Arxiv</h1>' +
         '<button class="icon-btn ghost" data-act="qoidaBackup" style="margin-left:auto" aria-label="Zaxira"><span data-icon="upload" data-icon-size="18"></span></button>' +
         '<button class="icon-btn ghost" data-act="qoidaAdd" aria-label="Qo\'shish"><span data-icon="plus" data-icon-size="20"></span></button></div>' +
+        App.archiveTabs.html('rule') +
         '<div id="qo-day"></div>' +
         '<input class="input" id="qo-q" placeholder="Qidirish (nom va matn bo\'yicha)..." style="margin-bottom:10px" value="' + App.esc(UI.q) + '">' +
         '<div class="between" style="margin-bottom:10px"><div class="flex" style="gap:6px;flex-wrap:wrap">' + folderChips +
@@ -128,6 +129,7 @@
       };
       renderDayCard();
       renderList();
+      App.archiveTabs.swipe(page, 'rule');
     }
   });
 
@@ -333,7 +335,7 @@
   App.actions.qoidaView = function (a) { App.go('qoida_doc', { id: a.id }); };
 
   App.view('qoida_doc', {
-    nav: 'qoidalar',
+    nav: 'arxiv',
     render: function (page, params) {
       var all = read();
       var arr = all.rules;

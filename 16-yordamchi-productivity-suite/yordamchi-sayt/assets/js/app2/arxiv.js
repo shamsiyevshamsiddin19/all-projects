@@ -1,8 +1,4 @@
-/* Arxiv — Nusxalar (copypaste) va Saytlar. localStorage'da (server bilan avto-sinxron).
-   QOIDALAR bu yerdan CHIQARILDI — endi alohida "Qoidalar" bo'limi (qoidalar.js).
-   Saqlash kaliti (`arxiv_qoidalar`) o'zgarmagani uchun eski qoidalar
-   o'sha yerda turibdi, yo'qolmagan. Zaxira eksporti ham ularni qo'shib
-   yuboraveradi (eski zaxira fayllari bilan moslik uchun). */
+/* Arxiv — Nusxalar, Qoidalar va Saytlar. */
 (function () {
   'use strict';
 
@@ -12,6 +8,27 @@
   };
   var RULE_KEY = 'arxiv_qoidalar';   // faqat zaxira eksport/importi uchun
   var state = { tab: 'copy', q: '' };
+  var TABS = [
+    { id: 'copy', label: TYPES.copy.label, view: 'arxiv' },
+    { id: 'rule', label: 'Qoidalar', view: 'qoidalar' },
+    { id: 'site', label: TYPES.site.label, view: 'arxiv' }
+  ];
+
+  function visibleTabs() {
+    return TABS.filter(function (tab) { return !window.Auth || Auth.isAllowed(tab.view); });
+  }
+
+  function tabsHtml(active) {
+    return '<div class="flex" style="gap:6px;margin-bottom:16px" aria-label="Arxiv bo‘limlari">' +
+      visibleTabs().map(function (tab) {
+        var selected = tab.id === active;
+        return '<button class="chip-btn ' + (selected ? 'active' : '') +
+          '" style="flex:1;justify-content:center" aria-pressed="' + selected +
+          '" data-act="arxivTab" data-arg=\'' + App.arg({ t: tab.id }) + '\'>' + tab.label + '</button>';
+      }).join('') + '</div>';
+  }
+
+  App.archiveTabs = { html: tabsHtml, swipe: initSwipe };
 
   function read(type) { try { var v = JSON.parse(localStorage.getItem(TYPES[type].key) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
   function write(type, arr) { localStorage.setItem(TYPES[type].key, JSON.stringify(arr)); }
@@ -26,29 +43,35 @@
 
   App.view('arxiv', {
     nav: 'arxiv',
-    render: function (page) {
+    render: function (page, params) {
+      var tab = params.t === 'site' ? 'site' : 'copy';
+      if (state.tab !== tab) {
+        state.tab = tab;
+        state.q = '';
+      }
       page.innerHTML = '<div class="topbar" style="margin:-16px -15px 12px"><button class="icon-btn ghost" data-act="go" data-arg=\'{"v":"home"}\'><span data-icon="arrowLeft" data-icon-size="20"></span></button><h1>Arxiv</h1>' +
         '<button class="icon-btn ghost" data-act="arxivAdd" data-arg=\'{"t":"' + state.tab + '"}\' style="margin-left:auto"><span data-icon="plus" data-icon-size="20"></span></button>' +
         '<button class="icon-btn ghost" data-act="arxivBackup" aria-label="Zaxira"><span data-icon="upload" data-icon-size="18"></span></button></div>' +
-        '<div class="flex" style="gap:6px;margin-bottom:16px">' +
-        Object.keys(TYPES).map(function (t) {
-          return '<button class="chip-btn ' + (t === state.tab ? 'active' : '') + '" style="flex:1;justify-content:center" data-act="arxivTab" data-arg=\'{"t":"' + t + '"}\'>' + TYPES[t].label + '</button>';
-        }).join('') + '</div>' +
+        tabsHtml(state.tab) +
         '<input class="input" id="ax-q" placeholder="Qidirish..." style="margin-bottom:12px" value="' + App.esc(state.q || '') + '">' +
         '<div id="arxiv-list"></div>';
       App.icons(page);
       App.el('ax-q').oninput = function () { state.q = this.value; renderList(); };
       renderList();
-      initSwipe(page);
+      initSwipe(page, state.tab);
     }
   });
 
-  var TAB_ORDER = Object.keys(TYPES);   // ['copy','site'] — svayp shu tartibda
-
   function setTab(t) {
-    if (!TYPES[t] || t === state.tab) return;
-    state.tab = t; state.q = '';
-    App.reload();
+    var tab = visibleTabs().find(function (item) { return item.id === t; });
+    if (!tab) return;
+    var current = App.currentView();
+    if (tab.view === 'qoidalar') {
+      if (current !== tab.view) App.go(tab.view);
+      return;
+    }
+    if (current === 'arxiv' && t === state.tab) return;
+    App.go('arxiv', t === 'site' ? { t: t } : {});
   }
   App.actions.arxivTab = function (a) { setTab(a.t); };
 
@@ -56,32 +79,34 @@
      orqali sinxron — svaypdan keyin App.reload() chiplarni ham qayta chizadi.
      Faqat aniq GORIZONTAL harakat qabul qilinadi, aks holda sahifani vertikal
      aylantirish ham bo'lim almashtirib yuborardi. */
-  function initSwipe(page) {
+  function initSwipe(page, active) {
+    var content = page.querySelector(active === 'rule' ? '#qo-list' : '#arxiv-list');
     var x0 = null, y0 = null, locked = false;
 
-    page.addEventListener('touchstart', function (e) {
+    content.addEventListener('touchstart', function (e) {
       if (e.touches.length !== 1) { x0 = null; return; }
       // Matn maydoni/tugma ustidan boshlangan harakatga tegmaymiz
       if (e.target.closest('input, textarea, button, a')) { x0 = null; return; }
       x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; locked = false;
     }, { passive: true });
 
-    page.addEventListener('touchmove', function (e) {
+    content.addEventListener('touchmove', function (e) {
       if (x0 === null) return;
       var dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
       if (!locked && Math.abs(dy) > Math.abs(dx)) { x0 = null; return; }  // vertikal — bekor
       if (Math.abs(dx) > 12) locked = true;
     }, { passive: true });
 
-    page.addEventListener('touchend', function (e) {
+    content.addEventListener('touchend', function (e) {
       if (x0 === null || !locked) { x0 = null; return; }
       var dx = e.changedTouches[0].clientX - x0;
       x0 = null;
       if (Math.abs(dx) < 55) return;                       // juda kichik — svayp emas
-      var i = TAB_ORDER.indexOf(state.tab);
+      var tabs = visibleTabs();
+      var i = tabs.findIndex(function (tab) { return tab.id === active; });
       var next = dx < 0 ? i + 1 : i - 1;                   // chapga surish -> keyingisi
-      if (next < 0 || next >= TAB_ORDER.length) return;    // chetidan nariga o'tmaydi
-      setTab(TAB_ORDER[next]);
+      if (next < 0 || next >= tabs.length) return;    // chetidan nariga o'tmaydi
+      setTab(tabs[next].id);
     }, { passive: true });
   }
 
@@ -187,9 +212,7 @@
   App.view('arxiv_doc', {
     nav: 'arxiv',
     render: function (page, params) {
-      // Eski havola/zakladka `t=rule` bilan kelishi mumkin — qoidalar endi
-      // alohida bo'limda, o'sha yerga yo'naltiramiz (aks holda TYPES['rule']
-      // yo'qligi uchun xato bo'lardi).
+      // Eski qoidalar havolasi amaldagi hujjat sahifasini ochadi.
       if (params.t === 'rule') { App.go('qoida_doc', { id: params.id }); return; }
       var t = TYPES[params.t] ? params.t : 'copy';
       var it = read(t).find(function (x) { return x.id === params.id; });
