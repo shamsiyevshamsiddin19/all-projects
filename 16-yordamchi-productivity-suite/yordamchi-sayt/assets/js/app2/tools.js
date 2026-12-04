@@ -32,7 +32,11 @@
 
   function load() {
     var saved = read(storageKey);
-    if (Array.isArray(saved)) return saved;
+    if (Array.isArray(saved)) {
+      var school = saved.find(function (program) { return program.id === 'school'; });
+      if (school && school.groups.length === 1) addSchoolYears(school);
+      return saved;
+    }
     var grades = read(legacyKey);
     var university = newProgram('university', 'Universitet', true);
     university.groups = semesters.map(function (courses, semester) {
@@ -44,7 +48,23 @@
         })
       };
     });
-    return [newProgram('school', 'Maktab', false), university, newProgram('masters', 'Magistratura', true)];
+    var school = newProgram('school', 'Maktab', false);
+    addSchoolYears(school);
+    return [school, university, newProgram('masters', 'Magistratura', true)];
+  }
+
+  function addSchoolYears(school) {
+    // Eski ro‘yxat o‘z joyida qoladi va hech bir sinfga taxminan biriktirilmaydi.
+    school.groups[0].name = 'Shahodatnoma';
+    for (var year = 1; year <= 11; year++) {
+      school.groups.push({ name: year + '-sinf', courses: [] });
+    }
+  }
+
+  function schoolGroups(program) {
+    var years = program.groups.slice(1);
+    return years.some(function (group) { return group.courses.length; })
+      ? years : program.groups.slice(0, 1);
   }
 
   function save(programs) {
@@ -115,7 +135,7 @@
         page.innerHTML = '<section class="gpa-page"><div class="gpa-toolbar">' + goButton('← Tools', 'tools') + '</div>' +
           '<div class="gpa-heading"><img src="' + cover + '" width="56" height="56" alt="">' +
           '<h1>GPA kalkulyatori</h1></div><div class="chat-list">' + programs.map(function (item) {
-            var result = calculate(item.groups, item.weighted);
+            var result = calculate(item.id === 'school' ? schoolGroups(item) : item.groups, item.weighted);
             var icon = item.id === 'school' ? 'book' : 'chart';
             return '<button type="button" class="chat-row" data-act="go" data-arg=\'' +
               App.arg({ v: 'gpa', p: { education: item.id } }) + '\'><span class="chat-av gpa-program-icon" data-icon="' +
@@ -125,6 +145,11 @@
               '</span></span><span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span></button>';
           }).join('') + '</div><button type="button" class="btn sec gpa-add-program" data-act="gpaAddProgram">' +
           '<span data-icon="plus" data-icon-size="16"></span>Boshqa ta’lim qo‘shish</button></section>';
+        return;
+      }
+
+      if (program.id === 'school') {
+        renderSchool(page, program, params);
         return;
       }
 
@@ -144,6 +169,36 @@
         }).join('') + '</div></section>';
     }
   });
+
+  function renderSchool(page, program, params) {
+    var selected = params.year === undefined ? -1 : Number(params.year);
+    var group = Number.isInteger(selected) && program.groups[selected];
+    var groups = group ? [group] : schoolGroups(program);
+    var summary = calculate(groups, false);
+    var label = group ? 'O‘rtacha baho' : groups[0] === program.groups[0] && summary.count
+      ? 'Shahodatnoma fanlari o‘rtachasi' : 'Sinflar bo‘yicha o‘rtacha';
+    var order = program.groups.slice(1).map(function (_, index) { return index + 1; }).concat(0);
+    var rows = order.map(function (index) {
+      var item = program.groups[index];
+      if (index === 0 && !item.courses.length) return '';
+      var result = calculate([item], false);
+      return '<button type="button" class="chat-row" data-act="go" data-arg=\'' +
+        App.arg({ v: 'gpa', p: { education: 'school', year: index } }) + '\'>' +
+        '<span class="chat-main"><span class="chat-title">' + App.esc(item.name) + '</span>' +
+        '<span class="chat-sub">' + result.count + ' ta fan' +
+        (result.count ? ' · O‘rtacha ' + result.value : '') + '</span></span>' +
+        '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span></button>';
+    }).join('');
+    page.innerHTML = '<section class="gpa-page"><div class="gpa-toolbar">' +
+      (group ? goButton('← Maktab', 'gpa', { education: 'school' })
+        : goButton('← GPA kalkulyatori', 'gpa')) +
+      '</div><div class="gpa-heading"><h1>' + (group ? App.esc(group.name) : 'Maktab') + '</h1></div>' +
+      '<div class="gpa-summary"><div><span>' + label + '</span><strong id="gpa-total">' +
+      summary.value + '</strong></div><div><span>Fanlar</span><strong>' + summary.count +
+      '</strong></div></div>' +
+      (group ? '<div class="gpa-semesters">' + subjectTable(program, group, selected) + '</div>'
+        : '<div class="chat-list">' + rows + '</div>') + '</section>';
+  }
 
   App.actions.gpaAddProgram = function () {
     var form = App.sheet(
