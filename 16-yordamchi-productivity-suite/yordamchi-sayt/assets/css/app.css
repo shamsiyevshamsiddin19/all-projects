@@ -5,19 +5,23 @@
 
 :root{
   color-scheme: light dark;
-  /* Qorong'u (default) */
-  --bg:            #0f1216;
-  --bg-elev:       #171b21;
-  --card:          #1b2027;
-  --card-2:        #212832;
-  --border:        #2a323d;
-  --border-soft:   #232a33;
-  --text:          #e7ecf3;
-  --text-2:        #aeb8c6;
-  --hint:          #7b8798;
-  --accent:        #2cbb5d;   /* avto/yorug' — yashil */
-  --accent-ink:    #ffffff;
-  --accent-soft:   #123626;
+  --bg:            #111111;
+  --bg-elev:       #151515;
+  --card:          #181818;
+  --card-2:        #242424;
+  --border:        #383838;
+  --border-soft:   #292929;
+  --text:          #e8e8e8;
+  --text-2:        #bcbcbc;
+  --hint:          #999999;
+  --accent:        #e8e8e8;
+  --accent-ink:    #171717;
+  --accent-soft:   #2d2d2d;
+  --button-secondary: linear-gradient(180deg, #303030, #222222);
+  --menu-surface:  #181818;
+  --menu-panel:    #242424;
+  --menu-border:   #383838;
+  --menu-active:   #383838;
   --success:       #34c77b;
   --success-soft:  #123626;
   --danger:        #f0564b;
@@ -49,61 +53,25 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
 }
 
+/* Tizim yorug‘ mavzuda bo‘lsa ham, qo‘lda tanlangan qorong‘i mavzu ustun. */
 @media (prefers-color-scheme: light){
-  :root{
-    --bg:          #f4f6f9;
-    --bg-elev:     #ffffff;
-    --card:        #ffffff;
-    --card-2:      #f5f7fa;
-    --border:      #e3e8ef;
-    --border-soft: #eceff4;
-    --text:        #16202b;
-    --text-2:      #47535f;
-    --hint:        #8a97a6;
-    --accent-soft: #e3f6ea;
-    --success-soft:#e2f6ec;
-    --danger-soft: #fdeae8;
-    --shadow:      0 2px 14px rgba(20,30,45,.08);
+  :root:not([data-theme="dark"]){
+    --bg:#f4f6f9; --bg-elev:#fff; --card:#fff; --card-2:#f5f7fa; --border:#e3e8ef; --border-soft:#eceff4;
+    --text:#16202b; --text-2:#47535f; --hint:#8a97a6; --accent:#2cbb5d; --accent-ink:#fff;
+    --accent-soft:#e3f6ea; --success-soft:#e2f6ec; --danger-soft:#fdeae8;
+    --button-secondary:var(--card);
+    --menu-surface:initial; --menu-panel:initial; --menu-border:initial; --menu-active:initial;
+    --shadow:0 2px 14px rgba(20,30,45,.08);
   }
 }
-/* Foydalanuvchi qo'lda tanlagan mavzu ustun bo'ladi.
-   MUHIM: qorong'u qiymatlarni shu yerda TO'LIQ takrorlash shart — bazaviy
-   :root qiymatlari yuqoridagi @media(prefers-color-scheme: light) bloki
-   bilan bekor qilinadi, shuning uchun tizim yorug' rejimda bo'lganda
-   qo'lda "Qorong'u" tanlansa ham yorug' ranglar qolib ketardi
-   (foydalanuvchi buni "qorong'u avtodan farq qilmayapti" deb bildirdi). */
-/* Qorong'u tema — LeetCode palitrasi.
-   Sof qora EMAS: LeetCode sahifa foni #1a1a1a, kartalar #282828, ajratuvchi
-   #3e3e3e. Matn ham to'liq oq emas (#eff2f6), ikkilamchi matn kulrang —
-   shuning uchun ko'z charchamaydi va kontrast yumshoq chiqadi. */
-:root[data-theme="dark"]{
-  color-scheme: dark;
-  --bg:          #1a1a1a;
-  --bg-elev:     #282828;
-  --card:        #282828;
-  --card-2:      #303030;
-  --border:      #3e3e3e;
-  --border-soft: #2f2f2f;
-  --text:        #eff2f6;
-  --text-2:      #9e9e9e;
-  --hint:        #8b8b8b;
-  /* Aksent — LeetCode brend to'q sarig'i. Sariq fon ustida OQ matn
-     o'qilmaydi (kontrast ~2), shuning uchun --accent-ink to'q qilingan. */
-  --accent:      #ffa116;
-  --accent-ink:  #1a1a1a;
-  --success:     #2cbb5d;
-  --warn:        #ffb800;
-  --warn-soft:   #3d2c0a;
-  --danger:      #ff375f;
-  --accent-soft: #3d2c0a;
-  --success-soft:#1c3a28;
-  --danger-soft: #3a1c24;
-  --shadow:      0 2px 12px rgba(0,0,0,.45);
-}
+:root[data-theme="dark"] { color-scheme: dark; }
 :root[data-theme="light"]{
   color-scheme: light;
   --bg:#f4f6f9; --bg-elev:#fff; --card:#fff; --card-2:#f5f7fa; --border:#e3e8ef; --border-soft:#eceff4;
-  --text:#16202b; --text-2:#47535f; --hint:#8a97a6; --accent-soft:#e3f6ea; --success-soft:#e2f6ec; --danger-soft:#fdeae8;
+  --text:#16202b; --text-2:#47535f; --hint:#8a97a6; --accent:#2cbb5d; --accent-ink:#fff;
+  --accent-soft:#e3f6ea; --success-soft:#e2f6ec; --danger-soft:#fdeae8;
+  --button-secondary:var(--card);
+  --menu-surface:initial; --menu-panel:initial; --menu-border:initial; --menu-active:initial;
   --shadow:0 2px 14px rgba(20,30,45,.08);
 }
 
@@ -603,7 +571,7 @@ body.nav-off .botnav{ display:none; }
   background:var(--accent); color:var(--accent-ink); border:none; width:100%;
 }
 .btn:active{ transform:scale(.99); }
-.btn.sec{ background:var(--card); color:var(--text); border:1px solid var(--border); }
+.btn.sec{ background:var(--button-secondary); color:var(--text); border:1px solid var(--border); }
 .btn.danger{ background:var(--danger); color:#fff; }
 .btn.ghost{ background:transparent; border:1px solid var(--border); color:var(--text); }
 .btn.sm{ padding:9px 14px; font-size:13px; width:auto; border-radius:10px; }
@@ -1704,7 +1672,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   cursor:pointer; white-space:nowrap; transition:all .15s;
 }
 .chip.active{
-  background:var(--accent); color:#fff; border-color:var(--accent);
+  background:var(--accent); color:var(--accent-ink); border-color:var(--accent);
 }
 .chip:hover:not(.active){ border-color:var(--accent); color:var(--accent); }
 
@@ -2675,7 +2643,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 }
 .vr-quote-audio-btn:hover {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
 }
 
 /* =========================================================
@@ -2968,7 +2936,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 }
 .au-play-btn:active{ transform:scale(.96); }
 .au-play-btn.fast{
-  background:var(--accent); color:#fff; border-color:var(--accent);
+  background:var(--accent); color:var(--accent-ink); border-color:var(--accent);
   box-shadow:0 4px 14px rgba(0,122,255,.3);
 }
 .au-play-btn.slow{
@@ -3095,7 +3063,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 }
 .lh-hero-main{ flex:1; min-width:0; }
 .lh-hero-title{ font-size:14.5px; font-weight:750; color:var(--text); margin-bottom:2px; display:flex; align-items:center; gap:6px; }
-.lh-hero-badge{ font-size:10px; font-weight:800; padding:1px 6px; border-radius:6px; background:var(--accent); color:#fff; }
+.lh-hero-badge{ font-size:10px; font-weight:800; padding:1px 6px; border-radius:6px; background:var(--accent); color:var(--accent-ink); }
 .lh-hero-sub{ font-size:12px; color:var(--hint); line-height:1.3; }
 .lh-hero-arr{ color:var(--accent); flex-shrink:0; }
 
@@ -3110,7 +3078,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   cursor:pointer; transition:all .15s ease; white-space:nowrap;
 }
 .lh-pill.active{
-  background:var(--accent); color:#fff; border-color:var(--accent);
+  background:var(--accent); color:var(--accent-ink); border-color:var(--accent);
   box-shadow:0 2px 8px rgba(0,122,255,.3);
 }
 .lh-pill:active{ transform:scale(.95); }
@@ -3989,7 +3957,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 
 .vd-range-chip:hover {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--accent-ink);
   transform: scale(1.03);
 }
 
@@ -5309,7 +5277,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .user-sec-card.active .u-sec-check-icon {
   background: var(--accent);
   border-color: var(--accent);
-  color: #ffffff;
+  color: var(--accent-ink);
 }
 
 .user-sec-card:not(.active) .u-sec-check-icon svg {
