@@ -465,7 +465,7 @@
                         '</div>' +
                         '<div class="fin-pop-sec">' +
                           '<span class="fin-pop-lbl">Kategoriya</span>' +
-                          '<select class="input" id="fin-fl-cat" style="height:34px;font-size:12.5px">' +
+                          '<select class="input" id="fin-fl-cat" style="height:38px;padding:0 12px;font-size:13px;line-height:1.2">' +
                             '<option value="">Barcha kategoriyalar</option>' +
                             allCats.map(function (c) {
                               return '<option value="' + App.esc(c) + '"' + (state.category === c ? ' selected' : '') + '>' + App.esc(c) + '</option>';
