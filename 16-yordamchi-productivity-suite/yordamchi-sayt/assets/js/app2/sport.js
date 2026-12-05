@@ -74,8 +74,8 @@
      VIEW: sport — kategoriyalar
      ========================================================= */
   var SPORT_GROUPS = {
-    training: 'Тренировка',
-    combat: 'Боевые искусства',
+    training: 'Mashg‘ulotlar',
+    combat: 'Jang san’atlari',
     games: 'Jamoaviy sport',
     skills: 'Qiziqarli ko‘nikmalar'
   };
