@@ -44,6 +44,25 @@ def test_parse_humo_income_russian():
     assert parsed["card_last4"] == "4821"
 
 
+def test_parse_humo_real_markdown_format():
+    msg = (
+        "💸 **To'lov**\n"
+        "➖ **2.020,00 UZS**\n"
+        "📍 __PAYME OPLATA QR>TASH__\n"
+        "💳 HUMOCARD *3684\n"
+        "🕓 19:42 05.12.2026\n"
+        "💰 **1.007.202,78 UZS**"
+    )
+    parsed = finance.parse_humo_message(msg)
+    assert parsed is not None
+    assert parsed["kind"] == "expense"
+    assert parsed["amount"] == 2020
+    assert parsed["balance_after"] == 1007203
+    assert parsed["card_last4"] == "3684"
+    assert parsed["merchant"] == "PAYME OPLATA QR>TASH"
+    assert parsed["occurred_at"].strftime("%Y-%m-%d %H:%M") == "2026-12-05 19:42"
+
+
 def test_build_xlsx_valid_zip():
     items = [
         {
