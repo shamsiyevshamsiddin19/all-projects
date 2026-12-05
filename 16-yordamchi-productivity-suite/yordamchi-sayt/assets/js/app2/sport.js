@@ -35,30 +35,11 @@
     return CATS.find(function (c) { return c.id === id; }) || { id: id, n: id, c: 'var(--hint)', ic: 'trophy' };
   }
 
-  /* Kategoriya rasmi bor-yo'qligi. Rasm qo'shilgani sari shu ro'yxatga
-     id qo'shiladi — bo'lmaganlari eski rangli belgi bilan ko'rinaveradi. */
-  var CAT_IMG = ['turnik', 'brus', 'ajimaniya', 'full', 'grud', 'bitseps',
-    'triseps', 'orqa', 'yelka', 'oyoq', 'press', 'kardio', 'armwresling',
-    'futbol', 'voleybol', 'badminton', 'basketbol'];
-  /* Versiya — rasm almashtirilganda brauzer keshi eskisini ushlab qolmasin.
-     Rasmlarni yangilaganda shu qiymatni ham oshirish kerak.
-     20260806: `press` qo'shildi; jamoaviy sport rasmlari (futbol/voleybol/
-     badminton/basketbol) 1024px va 190-423 KB edi — boshqalari kabi 440px
-     ga keltirildi, bo'lim rasmlari jami 1186 KB dan 256 KB ga tushdi. */
-  var IMG_V = '20260806a';
-  function catImg(id) {
-    return CAT_IMG.indexOf(id) === -1 ? '' : 'assets/img/sport/' + id + '.webp?v=' + IMG_V;
-  }
-
-  /* Mashq belgisi: rasmi bo'lsa — o'sha rasm, bo'lmasa kategoriya belgisi */
-  function exerciseThumb(e, info) {
-    var img = (e.media || []).find(function (m) { return /\.(jpg|jpeg|png|gif|webp|avif)$/i.test(m); });
-    if (img) {
-      var src = /^https?:\/\//i.test(img) ? img : '/' + String(img).replace(/^\/+/, '');
-      return '<img class="ex-thumb" src="' + App.esc(src) + '" alt="" loading="lazy">';
-    }
-    return '<span class="li-ic" style="background:color-mix(in srgb,' + info.c + ' 16%, transparent);color:' + info.c +
-      '"><span data-icon="' + info.ic + '" data-icon-size="16"></span></span>';
+  function sportBadge(label) {
+    var initials = String(label).trim().split(/\s+/).slice(0, 2).map(function (word) {
+      return Array.from(word)[0] || '';
+    }).join('').toUpperCase();
+    return '<span class="letter-icon" aria-hidden="true">' + App.esc(initials) + '</span>';
   }
 
   var S = { data: null, boostDone: [] };
@@ -84,19 +65,19 @@
     });
   }
   function topbar(title, backView, backParams, rightHtml) {
-    return '<div class="topbar" style="margin:-16px -15px 12px">' +
+    return '<div class="topbar" style="margin:-16px 0 12px">' +
       (backView ? '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({ v: backView, p: backParams || {} }) + '\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' : '') +
-      '<h1>' + App.esc(title) + '</h1>' + (rightHtml || '') + '</div>';
+      sportBadge(title) + '<h1>' + App.esc(title) + '</h1>' + (rightHtml || '') + '</div>';
   }
 
   /* =========================================================
      VIEW: sport — kategoriyalar
      ========================================================= */
   var SPORT_GROUPS = {
-    training: ['Тренировка', 'spBody'],
-    combat: ['Боевые искусства', 'trophy'],
-    games: ['Jamoaviy sport', 'spFutbol'],
-    skills: ['Qiziqarli ko‘nikmalar', 'activity']
+    training: 'Тренировка',
+    combat: 'Боевые искусства',
+    games: 'Jamoaviy sport',
+    skills: 'Qiziqarli ko‘nikmalar'
   };
 
   function sportGroup(cat) {
@@ -104,37 +85,12 @@
     return isTeamCat(cat) ? 'games' : 'training';
   }
 
-  function sportLink(label, icon, view, params) {
+  function sportLink(label, view, params, subtitle) {
     return '<button type="button" class="list-row" data-act="go" data-arg=\'' +
-      App.arg({ v: view, p: params }) +
-      '\'><span class="li-ic" data-icon="' + icon +
-      '" data-icon-size="18"></span><span class="li-main"><span class="li-title">' + label +
-      '</span></span><span class="li-chev" data-icon="arrowLeft" style="transform:rotate(180deg)"></span></button>';
-  }
-
-  function sportGroups() {
-    return Object.entries(SPORT_GROUPS).map(function (entry) {
-      var group = entry[0], label = entry[1][0], icon = entry[1][1];
-      return sportLink(label, icon, 'sport', { group: group });
-    }).join('');
-  }
-
-  function renderSkills(page, skill) {
-    var title = 'Futbolda qaychi usulida zarba';
-    if (skill === 'bicycle-kick') {
-      page.innerHTML = topbar(title, 'sport', { group: 'skills' }) +
-        '<article class="md-content">' +
-        '<p>Qaychi zarbasi — o‘yinchi havoda oyoqlarini qaychi kabi almashtirib, to‘pga zarba beradigan usul.</p>' +
-        '<h2>Mashqni nimadan boshlash kerak?</h2>' +
-        '<p>Avval murabbiy bilan yumshoq gilamda xavfsiz qo‘nishni, keyin to‘psiz harakatni mashq qiling. ' +
-        'Harakat barqarorlashgach, murabbiy yengil to‘p uzatishi mumkin.</p>' +
-        '<p>Atrofda boshqa o‘yinchi turganda bu harakatni sinamang.</p></article>';
-    } else {
-      page.innerHTML = topbar(SPORT_GROUPS.skills[0], 'sport') +
-        sportLink('Turnikda kuch bilan chiqish', 'spTurnik', 'workout_skill', { id: 'vihod-siloy', from: 'skills' }) +
-        sportLink(title, 'spFutbol', 'sport', { group: 'skills', skill: 'bicycle-kick' });
-    }
-    App.icons(page);
+      App.arg({ v: view, p: params }) + '\'>' + sportBadge(label) +
+      '<span class="li-main"><span class="li-title">' + App.esc(label) + '</span>' +
+      (subtitle ? '<span class="li-sub">' + App.esc(subtitle) + '</span>' : '') +
+      '</span><span class="li-chev" data-icon="arrowLeft" style="transform:rotate(180deg)"></span></button>';
   }
 
   App.view('sport', {
@@ -142,39 +98,37 @@
     render: function (page, params) {
       var group = params.group;
       if (group === 'skills') {
-        renderSkills(page, params.skill);
-        return;
-      }
-      if (!['training', 'combat', 'games'].includes(group)) {
-        page.innerHTML = topbar('Sport') + sportGroups();
+        page.innerHTML = topbar(SPORT_GROUPS.skills, 'sport') +
+          sportLink('Workout', 'workout', {}, 'Turnikda bajariladigan elementlar');
         App.icons(page);
         return;
       }
-      var title = SPORT_GROUPS[group][0];
+      if (!['training', 'combat', 'games'].includes(group)) {
+        page.innerHTML = topbar('Sport') + Object.keys(SPORT_GROUPS).map(function (group) {
+          return sportLink(SPORT_GROUPS[group], 'sport', { group: group });
+        }).join('');
+        App.icons(page);
+        return;
+      }
+      var title = SPORT_GROUPS[group];
       page.innerHTML = topbar(title, 'sport') +
         '<div id="sport-mine-entry"></div>' +
-        (group === 'training' ? sportLink('Workout', 'spTurnik', 'workout', {}) : '') +
         '<div id="sport-cats"><div class="load-wrap"><div class="spinner"></div></div></div>';
       App.icons(page);
+      var box = page.querySelector('#sport-cats');
+      var me = page.querySelector('#sport-mine-entry');
       loadAll().then(function (data) {
+        if (!box.isConnected) return;
         /* "Mening mashqlarim" — eng tepada, kundalik ishlatiladigan qisqa ro'yxat */
-        var me = App.el('sport-mine-entry');
-        if (me && group === 'training') {
+        if (group === 'training') {
           var mine = mineList();
           var doneN = mine.filter(function (x) { return loggedToday(x.id); }).length;
-          me.innerHTML = '<button class="list-row" data-act="go" data-arg=\'' +
-            App.arg({ v: 'sport_mine' }) + '\' style="margin-bottom:14px">' +
-            '<span class="li-ic" style="background:var(--accent-soft);color:var(--accent)" data-icon="check" data-icon-size="15"></span>' +
-            '<div class="li-main"><div class="li-title">Mening mashqlarim</div>' +
-            '<div class="li-sub">' + (mine.length
-              ? doneN + ' / ' + mine.length + ' bugun bajarildi'
-              : 'O\'zingiz bajaradigan mashqlarni tanlang') + '</div></div>' +
-            '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>';
+          me.innerHTML = sportLink('Mening mashqlarim', 'sport_mine', {}, mine.length
+            ? doneN + ' / ' + mine.length + ' bugun bajarildi'
+            : 'Bajaradigan mashqlaringizni tanlang');
           App.icons(me);
         }
 
-        var box = App.el('sport-cats'); if (!box) return;
-        box.className = 'sp-grid';
         /* FAOL kategoriyalar tepada, to'xtatilganlari eng pastda.
            O'zaro tartib o'zgarmaydi (barqaror saralash) — ya'ni faollar
            ham, to'xtatilganlar ham `CATS` dagi asl ketma-ketligini
@@ -188,22 +142,12 @@
 
         box.innerHTML = ordered.map(function (c) {
           var n = (data[c.id] || []).length;
-          var img = catImg(c.id);
-          var disabled = isCatDisabled(c.id);
-          var inner = img
-            ? '<img src="' + img + '" alt="" loading="lazy"' + (disabled ? ' style="filter:grayscale(1) opacity(0.5)"' : '') + '>'
-            : '<span class="sp-fb" style="background:color-mix(in srgb,' + c.c + ' ' + (disabled ? '5' : '14') + '%, transparent);color:' + (disabled ? 'var(--hint)' : c.c) +
-              '"><span data-icon="' + c.ic + '" data-icon-size="30"></span></span>';
-          return '<button class="sp-tile" data-act="go" data-arg=\'' + App.arg({ v: 'sport_cat', p: { cat: c.id } }) + '\'>' +
-            inner +
-            '<span class="sp-bar" style="background:' + (disabled ? 'var(--border)' : c.c) + '"></span>' +
-            '<span class="sp-ov"><span class="sp-n"' + (disabled ? ' style="color:var(--hint)"' : '') + '>' + c.n + '</span>' +
-            '<span class="sp-c">' + (disabled ? 'To\'xtatilgan' : (n ? n + ' ta mashq' : 'Mashq yo\'q')) + '</span></span></button>';
+          var subtitle = isCatDisabled(c.id) ? 'To‘xtatilgan' : n + ' ta mashq';
+          return sportLink(c.n, 'sport_cat', { cat: c.id }, subtitle);
         }).join('');
         App.icons(box);
       }).catch(function () {
-        var box = page.querySelector('#sport-cats');
-        if (!box) return;
+        if (!box.isConnected) return;
         box.innerHTML = '<button type="button" class="btn sec">Qayta urinish</button>';
         box.querySelector('button').onclick = function () { App.reload(); };
       });
@@ -217,7 +161,7 @@
      saqlanib qolishi shart emas — yangi kategoriyaga o'tilsa tozalanadi. */
   var SEND = { active: false, cat: '', ids: {} };
 
-  function renderExList(page, cat, info) {
+  function renderExList(cat) {
     var box = App.el('ex-list'); if (!box) return;
     var list = S.data[cat] || [];
     if (!list.length) { box.innerHTML = App.empty({ icon: 'trophy', title: 'Mashq yo\'q', text: 'Pastdagi tugma bilan qo\'shing.' }); return; }
@@ -233,7 +177,7 @@
           (sub.trim() ? '<div class="li-sub">' + App.esc(sub) + '</div>' : '') + '</div></button>';
       }
       return '<div class="list-row">' +
-        exerciseThumb(e, info) +
+        sportBadge(e.name) +
         '<button class="li-main" style="background:none;border:none;text-align:left;padding:0" data-act="go" data-arg=\'' +
         App.arg({ v: 'sport_exercise', p: { cat: cat, id: e.id } }) + '\'>' +
         '<div class="li-title">' + App.esc(e.name) + '</div>' + 
@@ -263,7 +207,7 @@
       '<div id="ex-list"><div class="load-wrap"><div class="spinner"></div></div></div>' +
       (SEND.active ? '' : '<button class="btn" style="margin-top:14px" data-act="exerciseAdd" data-arg=\'' + App.arg({ cat: cat }) + '\'><span data-icon="plus" data-icon-size="16"></span>Mashq qo\'shish</button>');
     App.icons(page);
-    loadAll().then(function () { renderExList(page, cat, info); });
+    loadAll().then(function () { renderExList(cat); });
   }
 
   // Tugma yasaydigan alohida yordamchi endi shart emas, chunki tepadagi div ichida yasadik.
@@ -837,7 +781,7 @@
   App.view('sport_mine', {
     nav: 'sport',
     render: function (page) {
-      page.innerHTML = topbar('Mening mashqlarim', 'sport', {},
+      page.innerHTML = topbar('Mening mashqlarim', 'sport', { group: 'training' },
         '<button class="icon-btn ghost" data-act="mineDownload" style="margin-left:auto" aria-label=".md yuklab olish">' +
         '<span data-icon="download" data-icon-size="18"></span></button>' +
         '<button class="icon-btn ghost" data-act="mineEdit" aria-label="Tanlash">' +
@@ -937,7 +881,7 @@
         var sub = exerciseSub(e) + (e.media && e.media.length ? ' · ' + e.media.length + ' media' : '');
         var on = loggedToday(e.id);
         return '<div class="list-row">' +
-          exerciseThumb(e, info) +
+          sportBadge(e.name) +
           '<button class="li-main" style="background:none;border:none;text-align:left;padding:0" data-act="go" data-arg=\'' +
           App.arg({ v: 'sport_exercise', p: { cat: x.cat, id: e.id, from: 'mine' } }) + '\'>' +
           '<div class="li-title">' + App.esc(e.name) + '</div>' +

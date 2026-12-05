@@ -1699,36 +1699,9 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .ex-media.ex-link{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
   color:var(--accent); font-size:12.5px; font-weight:700; text-decoration:none; }
 
-/* Mashq ro'yxatidagi kichik rasm (media bo'lsa) */
-.ex-thumb{ width:29px; height:29px; border-radius:9px; object-fit:cover; flex-shrink:0; border:1px solid var(--border); background:var(--card-2); }
-
 /* ---------- Sport: bajarildi belgisi ---------- */
 .sp-log{ color:var(--hint); border:1px solid var(--border); }
 .sp-log.done{ background:var(--success-soft); color:var(--success); border-color:transparent; }
-
-/* ---------- Sport: kategoriya grid (haqiqiy rasmlar bilan) ----------
-   Realistik foto kichik ro'yxat ikonida (29px) o'qilmaydi, shuning uchun
-   kategoriyalar ro'yxat emas, kvadrat rasm-plitkalar ko'rinishida. */
-.sp-grid{ display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
-@media (min-width:620px){ .sp-grid{ grid-template-columns:repeat(3,1fr); } }
-@media (min-width:980px){ .sp-grid{ grid-template-columns:repeat(4,1fr); } }
-
-.sp-tile{ position:relative; display:block; padding:0; text-align:left; overflow:hidden;
-  aspect-ratio:1; border-radius:14px; border:1px solid var(--border);
-  background:var(--card-2); cursor:pointer; -webkit-tap-highlight-color:transparent; }
-.sp-tile:active{ transform:scale(.985); }
-.sp-tile img{ width:100%; height:100%; object-fit:cover; display:block; }
-
-/* Rasm yo'q kategoriya — eski uslubdagi rangli belgi (zaxira ko'rinish) */
-.sp-tile .sp-fb{ width:100%; height:100%; display:flex; align-items:center; justify-content:center; }
-
-/* Nom o'qilishi uchun pastdan qorayuvchi qatlam */
-.sp-tile .sp-ov{ position:absolute; left:0; right:0; bottom:0; padding:10px 11px;
-  background:linear-gradient(to top, rgba(6,8,11,.93), rgba(6,8,11,.6) 55%, rgba(6,8,11,0)); }
-.sp-tile .sp-n{ display:block; font-size:14px; font-weight:650; color:#fff; line-height:1.25; }
-.sp-tile .sp-c{ display:block; font-size:11.5px; color:rgba(255,255,255,.72); margin-top:1px; }
-/* Kategoriya rangi — yupqa yuqori chiziq (rang kodlash saqlanadi) */
-.sp-tile .sp-bar{ position:absolute; left:0; right:0; top:0; height:3px; }
 
 /* ---------- Kun hisobi: rang tanlash ---------- */
 .k-col{ width:30px; height:30px; border-radius:9px; border:2px solid transparent; padding:0; }
@@ -2382,9 +2355,6 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
             transition:width .5s cubic-bezier(.25,.9,.3,1); }
 
 
-.wk-th{ position:relative; width:76px; height:50px; flex-shrink:0;
-        border-radius:9px; overflow:hidden; background:var(--border-soft); }
-.wk-th img{ width:100%; height:100%; object-fit:cover; display:block; }
 .wk-row.done .wk-row.done .wk-row.lock .wk-n, .wk-row.lock .wk-row.lock 
 /* --- Ko'nikma sahifasi --- */
 .wk-badge{
@@ -2431,7 +2401,6 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 
 @media (min-width:980px){
   .wk-video{ max-width:640px; }
-  .wk-th{ width:104px; height:66px; }
 }
 
 /* ============================================================
@@ -2525,19 +2494,11 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 }
 .hb-push.warn > span[data-icon]{ color:var(--warn); }
 
-/* Workout ro'yxati Sport uslubida — chapda rasm, o'ngda belgi.
-   `.wk-th` YouTube darsligining old ko'rinishi uchun (16:9). */
-.wk-th{
-  width:64px; height:44px; flex-shrink:0; border-radius:8px;
-  overflow:hidden; background:var(--border-soft); display:block;
-}
-.wk-th img{ width:100%; height:100%; object-fit:cover; display:block; }
 .wk-ru{ font-family:var(--mono); font-size:10.5px; letter-spacing:.2px; opacity:.75; }
 .wk-ru-big{
   font-family:var(--mono); font-size:12px; color:var(--hint);
   margin:0 1px 14px; letter-spacing:.2px;
 }
-@media (min-width:980px){ .wk-th{ width:92px; height:60px; } }
 
 /* Custom Radio Circle */
 .ws-radio-circle {
@@ -5166,6 +5127,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   width: 52px; height: 52px; border-radius: 50%;
   background: #fff; color: #171717; font-size: 16px; font-weight: 800;
 }
+.topbar .letter-icon { width: 36px; height: 36px; font-size: 13px; }
 .letter-icon-server { font-size: 24px; }
 .gpa-heading .letter-icon { width: 56px; height: 56px; }
 .gpa-program-icon{color:var(--accent);background:var(--accent-soft)}

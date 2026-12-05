@@ -367,7 +367,6 @@ body.lm-noscroll .lm-pull{ display:none; }
   .page{ max-width:720px; padding-top:24px; }
   .stat-grid{ grid-template-columns:repeat(4,1fr); }
   .tiles{ grid-template-columns:repeat(4,1fr); }
-  .sp-grid{ grid-template-columns:repeat(3,1fr); }
   .lm-r-card{ padding:30px; }
 }
 
@@ -392,7 +391,6 @@ body.lm-noscroll .lm-pull{ display:none; }
   .page{ padding:48px 72px; }
   .tiles{ grid-template-columns:repeat(6,1fr); }
   .stat-grid{ grid-template-columns:repeat(4,1fr); }
-  .sp-grid{ grid-template-columns:repeat(5,1fr); }
 }
 
 /* --- 6.7 Yotiq holatdagi past ekran (telefon gorizontal) ---
