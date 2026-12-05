@@ -13,7 +13,7 @@ const os = require('os');
 const { spawn } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const ROUTES = ['#/home', '#/settings', '#/stats', '#/manage'];
+const ROUTES = ['#/home', '#/finance', '#/settings', '#/stats', '#/manage'];
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
