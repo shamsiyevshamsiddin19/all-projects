@@ -51,9 +51,11 @@
 
 
         '<button class="list-row" data-act="pickIcon">' +
+        '<span class="settings-app-icon" aria-hidden="true">' +
         (icon === 'assets/icons/app-icon.png'
-          ? '<span class="brand-mark" style="width:34px;height:34px" aria-hidden="true"></span>'
-          : '<img data-app-icon src="' + App.esc(icon) + '" alt="" style="width:34px;height:34px;object-fit:contain;flex-shrink:0">') +
+          ? '<span class="brand-mark" aria-hidden="true"></span>'
+          : '<img data-app-icon src="' + App.esc(icon) + '" alt="">') +
+        '</span>' +
         '<div class="li-main"><div class="li-title">Ilova belgisi</div><div class="li-sub">Bosh ekran yorlig\'i uchun</div></div>' +
         '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>' +
 
