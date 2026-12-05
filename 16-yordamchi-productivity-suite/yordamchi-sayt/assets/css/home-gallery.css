@@ -200,6 +200,8 @@
   line-height: 1.15em;
   overflow: hidden;
   vertical-align: middle;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
 }
 
 .home-age-reel {
@@ -221,35 +223,30 @@
   line-height: 1.15em;
 }
 
-/* Tez aylanadigan kasr xonalari uchun bosqichma-bosqich harakat sharpasi (motion blur) */
+/* Tez aylanadigan kasr xonalari uchun faqat vertikal (Y-o'qi) fizik harakat sharpasi */
 .home-age-digit[data-blur="1"] .home-age-reel {
-  filter: blur(0.25px);
-  text-shadow: 0 -1.5px 2px rgb(248 250 252 / .28), 0 1.5px 2px rgb(248 250 252 / .28);
+  filter: url(#age-mblur-1);
+  opacity: .96;
 }
 .home-age-digit[data-blur="2"] .home-age-reel {
-  filter: blur(0.45px);
+  filter: url(#age-mblur-2);
   opacity: .92;
-  text-shadow: 0 -2.5px 3px rgb(248 250 252 / .36), 0 2.5px 3px rgb(248 250 252 / .36);
 }
 .home-age-digit[data-blur="3"] .home-age-reel {
-  filter: blur(0.7px);
-  opacity: .86;
-  text-shadow: 0 -3.5px 4px rgb(248 250 252 / .44), 0 3.5px 4px rgb(248 250 252 / .44);
+  filter: url(#age-mblur-3);
+  opacity: .87;
 }
 .home-age-digit[data-blur="4"] .home-age-reel {
-  filter: blur(0.95px);
-  opacity: .8;
-  text-shadow: 0 -4px 5px rgb(248 250 252 / .5), 0 4px 5px rgb(248 250 252 / .5);
+  filter: url(#age-mblur-4);
+  opacity: .82;
 }
 .home-age-digit[data-blur="5"] .home-age-reel {
-  filter: blur(1.25px);
-  opacity: .74;
-  text-shadow: 0 -5px 6px rgb(248 250 252 / .56), 0 5px 6px rgb(248 250 252 / .56);
+  filter: url(#age-mblur-5);
+  opacity: .76;
 }
 .home-age-digit[data-blur="6"] .home-age-reel {
-  filter: blur(1.6px);
-  opacity: .68;
-  text-shadow: 0 -6px 7px rgb(248 250 252 / .64), 0 6px 7px rgb(248 250 252 / .64);
+  filter: url(#age-mblur-6);
+  opacity: .7;
 }
 
 @media (prefers-reduced-motion: reduce) {
