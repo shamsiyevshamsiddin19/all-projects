@@ -292,13 +292,13 @@ async def api_entry(request: Request):
         return finance.export_xlsx(request, q)
     if action == "finance_add":
         body = await _read_json_body(request)
-        return await _with_idempotency(request, action, lambda: finance.add_transaction(request, body))
+        return _with_idempotency(request, action, lambda: finance.add_transaction(request, body))
     if action == "finance_update":
         body = await _read_json_body(request)
-        return await _with_idempotency(request, action, lambda: finance.update_transaction(request, body))
+        return _with_idempotency(request, action, lambda: finance.update_transaction(request, body))
     if action == "finance_delete":
         body = await _read_json_body(request)
-        return await _with_idempotency(request, action, lambda: finance.delete_transaction(request, body))
+        return _with_idempotency(request, action, lambda: finance.delete_transaction(request, body))
     if action == "finance_import_humo":
         body = await _read_json_body(request)
         return finance.import_humo(request, body)
