@@ -42,24 +42,6 @@
       return Array.isArray(v) ? v.filter(function (x) { return x !== 'home' && x !== 'profile' && x !== 'settings'; }) : [];
     } catch (e) { return []; }
   }
-  /* Sozlamalar bo'limiga kira oladimi. Standart `ruxsatlar`
-     (`["home","languages","fanlar","stats"]`) ichida `settings` YO'Q —
-     ya'ni oddiy foydalanuvchi Sozlamalarni umuman ocholmaydi. Chiqish
-     tugmasi esa FAQAT o'sha sahifada edi, natijada ular tizimdan
-     chiqa olmasdi. Shuning uchun chiqishni menyuga ham qo'shamiz. */
-  function canOpenSettings() {
-    if (!window.Auth || typeof Auth.isAllowed !== 'function') return true;
-    return Auth.isAllowed('settings');
-  }
-
-  function logoutRowHtml() {
-    return '<button class="list-row" data-act="logout" style="color:var(--danger);margin-top:8px">' +
-      '<span class="li-ic" style="background:var(--danger-soft);color:var(--danger)" ' +
-      'data-icon="lock" data-icon-size="20"></span>' +
-      '<div class="li-main"><div class="li-title" style="color:var(--danger)">' +
-      'Tizimdan chiqish</div></div></button>';
-  }
-
   function isAdminUser() {
     return !window.Auth || typeof Auth.isAdmin !== 'function' || Auth.isAdmin();
   }
@@ -242,7 +224,7 @@
       return '<button class="more-menu-item" data-act="goClose" data-arg=\'' + App.arg({ v: v }) + '\'>' +
         '<span class="more-menu-ic">' + ic + '</span>' +
         '<span class="more-menu-txt">' + i.n + '</span></button>';
-    }).join('') + '</div>' + logoutRowHtml();
+    }).join('') + '</div>';
     App.sheet(html, { title: 'Barcha bo\'limlar' });
   };
   App.actions.goClose = function (a) { App.closeSheet(); App.go(a.v); };
@@ -304,8 +286,6 @@
     buildSidebar();
     bindSidebarToggle();
     buildBottom();
-    bindDial();
-    bindSwipe();
     App.boot();
     var sp = document.getElementById('splash');
     if (sp) setTimeout(function () {
@@ -332,225 +312,6 @@
     var current = App.currentView();
     if (current) App._renderChrome(current);
   });
-
-  /* ============================================================
-     BO'LIMLAR ORASIDA JEST BILAN O'TISH
-     Ikki yo'l, bitta ro'yxat ustida ishlaydi (`visibleNav()` tartibi):
-       1) Pastki paneldagi tugmani BOSIB TURIB barmoqni o'ngga/chapga surish
-          — iPhone kamerasidagi rejim g'ildiragi kabi (g'ildirak ko'rinadi,
-          qo'yib yuborilganda tanlangan bo'limga o'tadi);
-       2) Sahifani o'ngga/chapga SURISH — Telegram jildlari kabi.
-     ============================================================ */
-
-  function navList() { return visibleNav().map(function (i) { return i.v; }); }
-
-  /* Joriy bo'lim ro'yxatdagi qaysi o'rinda. Ko'rinish o'z `nav` nomiga ega
-     bo'lishi mumkin (masalan `reading_doc` -> `languages`), shuning uchun
-     avval faol tugmadan o'qiymiz. */
-  function currentIndex(list) {
-    var active = document.querySelector('.botnav a.active, .side-link.active');
-    var v = active ? active.getAttribute('data-nav') : null;
-    if (!v || v === '__more__') v = App.currentView && App.currentView();
-    var i = list.indexOf(v);
-    return i < 0 ? 0 : i;
-  }
-
-  function goIndex(list, i) {
-    i = Math.max(0, Math.min(list.length - 1, i));
-    if (list[i]) App.go(list[i]);
-  }
-
-  /* ---------- Surib almashtirish: QAT'IY BESH BO'LIMLI YO'L ----------
-     Faqat shu yo'lda ishlaydi va chetidan CHIQMAYDI:
-
-         Kun hisobi <- Arxiv <- [BOSH SAHIFA] -> Maqsad -> Statistika
-
-     Ikki qoida:
-       1) Ro'yxatdan TASHQARIDAGI bo'limda (Sport, Boostday, Learn...)
-          surish umuman ishlaydi — o'sha bo'limlarning o'z gorizontal
-          elementlari bor va tasodifiy o'tib ketish bezovta qilardi.
-       2) Aylanma EMAS: `Statistika` dan o'ngga yoki `Kun hisobi` dan
-          chapga surilsa hech qayerga o'tmaydi.
-
-     Ro'yxat `navList()` dan MUSTAQIL: bu ataylab qisqa, tez-tez ochiladigan
-     bo'limlar yo'li. Learn va uning ichki sahifalarida surish xalaqit
-     bermasligi uchun 'languages' va barcha o'rganish bo'limlarida surish o'chirilgan. */
-  var SWIPE_PATH = ['home', 'kun', 'sport', 'settings'];
-
-  var LEARN_VIEWS = [
-    'languages', 'english', 'russian', 'grammar', 'grammar_topic',
-    'vocab', 'vocab_browse', 'vocab_practice', 'library', 'library_doc',
-    'reading_doc', 'listening_doc', 'arxiv', 'qoidalar', 'test_results'
-  ];
-
-  function isLearnView(v) {
-    if (!v) return false;
-    return LEARN_VIEWS.indexOf(v) >= 0 || v.indexOf('lang_') === 0 || v.indexOf('ru_') === 0 || v.indexOf('en_') === 0;
-  }
-
-  /* Joriy bo'lim shu yo'lning qaysi o'rnida (-1 = yo'lda yo'q). */
-  function swipeIndex() {
-    var cur = App.currentView && App.currentView();
-    if (isLearnView(cur)) return -1;
-    var active = document.querySelector('.botnav a.active, .side-link.active');
-    var v = active ? active.getAttribute('data-nav') : null;
-    if (!v || v === '__more__') v = cur;
-    if (isLearnView(v)) return -1;
-    return SWIPE_PATH.indexOf(v);
-  }
-
-  /* ---------- 1) Pastki paneldagi g'ildirak ---------- */
-  var DIAL = null;   // { list, start, idx, startIdx, el, moved }
-  var STEP = 44;     // necha px surilganda bitta bo'lim almashadi
-
-  function dialOverlay() {
-    var el = document.getElementById('nav-dial');
-    if (!el) {
-      el = document.createElement('div');
-      el.id = 'nav-dial';
-      el.className = 'nav-dial';
-      document.body.appendChild(el);
-    }
-    return el;
-  }
-
-  function paintDial() {
-    if (!DIAL) return;
-    var el = DIAL.el, list = DIAL.list;
-    el.innerHTML = '<div class="nd-strip">' + list.map(function (v, i) {
-      var item = NAV.find(function (x) { return x.v === v; }) || { n: v, ic: 'home' };
-      return '<div class="nd-item' + (i === DIAL.idx ? ' on' : '') + '">' +
-        '<span class="nd-ic">' + navIcon(item.v || v, item.ic, 24) + '</span>' +
-        '<span class="nd-n">' + App.esc(item.n) + '</span></div>';
-    }).join('') + '</div>';
-    App.icons(el);
-    // Tanlangan element markazga keladi
-    var strip = el.querySelector('.nd-strip');
-    var cur = el.querySelectorAll('.nd-item')[DIAL.idx];
-    if (strip && cur) {
-      strip.style.transform = 'translateX(' + (el.offsetWidth / 2 - cur.offsetLeft - cur.offsetWidth / 2) + 'px)';
-    }
-  }
-
-  function dialEnd(commit) {
-    if (!DIAL) return;
-    var d = DIAL; DIAL = null;
-    d.el.classList.remove('show');
-    setTimeout(function () { if (!DIAL && d.el.parentNode) d.el.remove(); }, 200);
-    if (commit && d.moved && d.idx !== d.startIdx) goIndex(d.list, d.idx);
-  }
-
-  function bindDial() {
-    var nav = document.getElementById('botnav');
-    if (!nav || nav._dialBound) return;
-    nav._dialBound = true;
-
-    /* Uzoq bosilganda chiqadigan "nusxa olish / tanlash" menyusi barmoq
-       harakatini o'g'irlab, g'ildirakni aylantirishga xalaqit berardi. */
-    nav.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-    nav.addEventListener('touchstart', function (e) {
-      if (e.touches.length !== 1) return;
-      var cur = App.currentView && App.currentView();
-      if (isLearnView(cur)) return;
-      var t = e.touches[0];
-      var list = dialList();
-      var active = document.querySelector('.botnav a.active, .side-link.active');
-      var v = active ? active.getAttribute('data-nav') : null;
-      if (!v || v === '__more__') v = cur;
-      var idx = list.indexOf(v);
-      if (idx < 0) idx = 0;
-      DIAL = {
-        list: list,
-        startX: t.clientX,
-        idx: idx,
-        startIdx: idx,
-        el: dialOverlay(),
-        moved: false,
-        suppressClickUntil: 0,
-      };
-      DIAL.el.classList.add('show');
-      paintDial();
-    }, { passive: true });
-
-    nav.addEventListener('touchmove', function (e) {
-      if (!DIAL || e.touches.length !== 1) return;
-      var dx = e.touches[0].clientX - DIAL.startX;
-      if (Math.abs(dx) > 10) DIAL.moved = true;
-      var steps = Math.round(dx / STEP);
-      var next = Math.max(0, Math.min(DIAL.list.length - 1, DIAL.startIdx + steps));
-      if (next !== DIAL.idx) {
-        DIAL.idx = next;
-        paintDial();
-      }
-    }, { passive: true });
-
-    nav.addEventListener('touchend', function () {
-      if (DIAL && DIAL.moved) DIAL.suppressClickUntil = Date.now() + 350;
-      dialEnd(true);
-    }, { passive: true });
-
-    nav.addEventListener('touchcancel', function () { dialEnd(false); }, { passive: true });
-
-    nav.addEventListener('click', function (e) {
-      if (DIAL && DIAL.suppressClickUntil && Date.now() < DIAL.suppressClickUntil) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    }, true);
-  }
-
-  /* ---------- 2) Sahifani surish (Telegram jildlari kabi) ---------- */
-  function bindSwipe() {
-    var page = document.getElementById('page');
-    if (!page || page._swipeBound) return;
-    page._swipeBound = true;
-
-    var sx = 0, sy = 0, on = false;
-
-    /* Gorizontal siljiydigan yoki matn tanlanadigan joylarda ishlamasin —
-       aks holda heatmap lentasi, chiplar va inputlar buzilardi. */
-    function blocked(t) {
-      var cur = App.currentView && App.currentView();
-      if (isLearnView(cur)) return true;
-      if (document.querySelector('.page-languages, .page-grammar, .page-vocab, .page-library, .page-reading')) return true;
-      if (!t || !t.closest) return true;
-      if (t.closest('input,textarea,select,.sheet,.rd-pop,.rd-player,.vocab-screen,.reading-screen,.grammar-view,.page-languages')) return true;
-      var el = t;
-      while (el && el !== page) {
-        if (el.scrollWidth > el.clientWidth + 4) {
-          var ox = getComputedStyle(el).overflowX;
-          if (ox === 'auto' || ox === 'scroll') return true;
-        }
-        el = el.parentElement;
-      }
-      return false;
-    }
-
-    page.addEventListener('touchstart', function (e) {
-      if (e.touches.length !== 1 || blocked(e.target)) { on = false; return; }
-      // Yo'ldan tashqaridagi bo'limda umuman kuzatmaymiz
-      if (swipeIndex() < 0) { on = false; return; }
-      sx = e.touches[0].clientX; sy = e.touches[0].clientY;
-      on = true;
-    }, { passive: true });
-
-    page.addEventListener('touchend', function (e) {
-      if (!on) return;
-      on = false;
-      var t = e.changedTouches[0];
-      var dx = t.clientX - sx, dy = t.clientY - sy;
-      // Aniq gorizontal harakat bo'lsagina: uzunligi yetarli va burchagi tor
-      if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
-
-      var i = swipeIndex();
-      if (i < 0) return;
-      // Barmoq chapga -> o'ngdagi bo'lim (Maqsad, Statistika)
-      // Barmoq o'ngga -> chapdagi bo'lim (Arxiv, Kun hisobi)
-      var j = dx < 0 ? i + 1 : i - 1;
-      if (j < 0 || j >= SWIPE_PATH.length) return;   // chetdan chiqmaydi
-      App.go(SWIPE_PATH[j]);
-    }, { passive: true });
-  }
 
   // Avval kirish tekshiriladi — kirilmagan bo'lsa ilova umuman ochilmaydi.
   function start() {

@@ -228,6 +228,7 @@
     render: function (page) {
       page.appendChild(document.getElementById('home-gallery-template').content.cloneNode(true));
       var gallery = page.querySelector('.home-gallery');
+      gallery.querySelector('.home-gallery-notices').innerHTML = window.Notify.bellHtml();
       var unmountTopNav = mountTopNav(gallery.querySelector('.home-top-nav'));
       var slides = Array.from(gallery.querySelectorAll('.home-gallery-slide'));
       var place = gallery.querySelector('.home-gallery-place');

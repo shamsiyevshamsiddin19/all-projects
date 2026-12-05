@@ -524,8 +524,6 @@ body.nav-off .botnav{ display:none; }
 }
 .more-menu-txt{ font-size:11.5px; font-weight:600; text-align:center; line-height:1.2; }
 
-/* G'ildirak ustidagi yozuvlar ham tanlanmasin */
-.nav-dial, .nav-dial *{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 @media (min-width:920px){ .botnav-wrap, .botnav{ display:none !important; } }
 
 /* ---------- Cards ---------- */
@@ -2132,47 +2130,6 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   .rd-h1{ font-size:19.5px; }                        /* 16 x 1.22 */
   .rd-h2{ font-size:17px; }                          /* 16 x 1.06 */
 }
-
-/* ============================================================
-   Bo'lim g'ildiragi (nav dial) — pastki paneldagi tugmani bosib turib
-   barmoqni o'ngga/chapga surganda chiqadi (iPhone kamerasi kabi).
-   Tanlangan bo'lim doim MARKAZDA turadi, lenta esa uning ostidan siljiydi.
-   ============================================================ */
-.nav-dial{
-  position:fixed; left:0; right:0; z-index:150;
-  bottom:calc(var(--nav-h) + var(--safe-b));
-  padding:14px 0 16px;
-  background:linear-gradient(to top, var(--bg-elev) 62%, rgba(0,0,0,0));
-  overflow:hidden; pointer-events:none;
-  opacity:0; transform:translateY(10px); transition:opacity .16s ease, transform .16s ease;
-}
-.nav-dial.show{ opacity:1; transform:none; }
-
-.nd-strip{
-  display:flex; align-items:center; gap:6px; width:max-content;
-  transition:transform .13s cubic-bezier(.25,.9,.3,1);
-}
-.nd-item{
-  display:flex; flex-direction:column; align-items:center; gap:5px;
-  min-width:86px; padding:6px 8px; border-radius:14px;
-  color:var(--hint); opacity:.45; transform:scale(.86);
-  transition:opacity .13s ease, transform .13s ease, color .13s ease;
-}
-.nd-item .nd-n{ font-size:11.5px; font-weight:650; white-space:nowrap; }
-.nd-item.on{
-  color:var(--accent); opacity:1; transform:scale(1);
-  background:var(--accent-soft);
-}
-
-/* Markazdagi tanlov chizig'i — g'ildirakning "o'qi" */
-.nav-dial::after{
-  content:''; position:absolute; left:50%; bottom:6px;
-  width:26px; height:3px; margin-left:-13px; border-radius:99px;
-  background:var(--accent);
-}
-
-/* Desktopda jest yo'q (sichqoncha bilan sidebar qulayroq) */
-@media (min-width:920px){ .nav-dial{ display:none; } }
 
 /* Bo'lim halqalari ko'p bo'lsa yangi qatorga o'tsin (bot guruhlari soni
    oldindan noma'lum — 2 ta ham, 6 ta ham bo'lishi mumkin). */
