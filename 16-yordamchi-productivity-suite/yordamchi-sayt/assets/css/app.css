@@ -1002,7 +1002,13 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   border-radius: 14px;
   background: var(--settings-surface, transparent);
 }
-.settings-page > .topbar { margin: 0 0 6px; padding: 0 0 13px; }
+.settings-page > .topbar { margin: 0 0 6px; padding: 0 0 13px; background: var(--settings-surface, var(--bg)); }
+.settings-avatar {
+  position: relative; display: grid; place-items: center; flex: 0 0 46px;
+  height: 46px; overflow: hidden; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent); font-weight: 700;
+}
+.settings-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .settings-theme {
   width: 100%;
   border: 1px solid var(--settings-segment-border, transparent);

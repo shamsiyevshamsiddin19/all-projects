@@ -25,7 +25,9 @@
     nav: 'settings',
     render: function (page) {
       var theme = ls('app_theme', 'auto');
-      var avatar = ls('user_avatar', '') || App.avatarUrl(ls('user_name', 'Yordamchi'));
+      var avatar = ls('user_avatar', '');
+      var name = ls('user_name', 'Ism kiritilmagan');
+      var initial = (Array.from(name.trim())[0] || 'Y').toUpperCase();
       var icon = App.appIconSrc();
 
       page.innerHTML =
@@ -33,8 +35,9 @@
         '<div class="topbar"><h1>Sozlamalar</h1></div>' +
 
         '<button class="list-row" data-act="editProfile" style="padding:10px 1px">' +
-        '<img src="' + avatar + '" style="width:46px;height:46px;border-radius:50%;object-fit:cover;flex-shrink:0">' +
-        '<div class="li-main"><div class="li-title">' + App.esc(ls('user_name', 'Ism kiritilmagan')) + '</div>' +
+        '<span class="settings-avatar" aria-hidden="true">' + App.esc(initial) +
+          (avatar ? '<img src="' + App.esc(avatar) + '" alt="" onerror="this.remove()">' : '') + '</span>' +
+        '<div class="li-main"><div class="li-title">' + App.esc(name) + '</div>' +
         '<div class="li-sub">' + App.esc(ls('user_bio', 'Bio yo\'q')) + '</div></div>' +
         '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>' +
 
