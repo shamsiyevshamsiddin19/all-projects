@@ -18,7 +18,8 @@
     var rafId = 0;
     var lastFrame = 0;
     var fastReelPos = [0, 0, 0, 0, 0];
-    var fastReelSpeeds = [14, 21, 29, 38, 48];
+    // 8-xona: 3.17/s, 9-xona: 31.7/s -> 10..14-xonalar qat'iy oshib boradi (14-xona eng tez)
+    var fastReelSpeeds = [42, 54, 68, 84, 105];
     var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var REEL_HEIGHT = 1.15;
 
