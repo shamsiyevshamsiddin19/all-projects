@@ -479,10 +479,25 @@ def list_transactions(request: Request, q: dict[str, str]):
         """,
         params,
     )
+    cat_rows = db.fetch_all(
+        "SELECT DISTINCT kind, category FROM finance_transactions WHERE user_email = :email",
+        {"email": email},
+    )
+    merged_cats = {
+        "expense": list(DEFAULT_CATEGORIES["expense"]),
+        "income": list(DEFAULT_CATEGORIES["income"]),
+    }
+    for cr in cat_rows:
+        ck = cr.get("kind")
+        cn = (cr.get("category") or "").strip()
+        if ck in merged_cats and cn and cn not in merged_cats[ck]:
+            idx = merged_cats[ck].index("Boshqa") if "Boshqa" in merged_cats[ck] else len(merged_cats[ck])
+            merged_cats[ck].insert(idx, cn)
+
     return success({
         "items": [_serialize_tx(r) for r in rows],
         "summary": _compute_summary(email, month, date_from, date_to),
-        "categories": DEFAULT_CATEGORIES,
+        "categories": merged_cats,
         "month": month,
         "date_from": date_from,
         "date_to": date_to,
