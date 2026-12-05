@@ -623,13 +623,24 @@
             '</div>' +
 
             ((s.discrepancies && s.discrepancies.length)
-              ? s.discrepancies.map(function (disc, idx) {
-                  var lbl = disc.kind === 'income' ? 'kirim' : 'chiqim';
-                  return '<div class="fin-alert">' +
-                    '<span>Balansda tafovut (' + App.esc(disc.date) + '): <b>' + fmtSum(disc.amount) + '</b> ' + lbl + ' kiritilmagan bo\'lishi mumkin.</span>' +
-                    '<button type="button" class="fin-alert-btn" data-disc="' + idx + '">Kiritish</button>' +
-                  '</div>';
-                }).join('')
+              ? (function () {
+                  var dismissed = [];
+                  try { dismissed = JSON.parse(localStorage.getItem('fin_dismissed_disc_v1') || '[]'); } catch (_) {}
+                  return s.discrepancies.map(function (disc, idx) {
+                    var key = disc.date + '|' + disc.kind + '|' + disc.amount + '|' + disc.actual;
+                    if (dismissed.indexOf(key) >= 0) return '';
+                    var reason = disc.kind === 'income'
+                      ? ('<b>' + fmtSum(disc.amount) + '</b> kirim (keshbek, qaytarish yoki bot yubormagan tushum) kiritilmagan bo\'lishi mumkin.')
+                      : ('<b>' + fmtSum(disc.amount) + '</b> chiqim (komissiya yoki bot yubormagan to\'lov) kiritilmagan bo\'lishi mumkin.');
+                    return '<div class="fin-alert">' +
+                      '<span><b>' + App.esc(disc.date) + ':</b> Karta qoldig\'i <b>' + fmtNum(disc.expected) + '</b> bo\'lishi kerak edi, botda <b>' + fmtNum(disc.actual) + '</b> chiqdi — ' + reason + '</span>' +
+                      '<div class="fin-alert-acts">' +
+                        '<button type="button" class="fin-alert-btn" data-disc="' + idx + '">Kiritish</button>' +
+                        '<button type="button" class="fin-alert-close" data-disc-dismiss="' + App.esc(key) + '" aria-label="Ogohlantirishni yopish">&times;</button>' +
+                      '</div>' +
+                    '</div>';
+                  }).join('');
+                })()
               : '') +
 
             (state.tab === 'list'
@@ -696,6 +707,19 @@
         page.querySelector('#fin-xlsx-btn').onclick = openExcelSheet;
         page.querySelector('#fin-add-exp').onclick = function () { openTxSheet(null, 'expense', 'cash', load); };
         page.querySelector('#fin-add-inc').onclick = function () { openTxSheet(null, 'income', 'cash', load); };
+
+        page.querySelectorAll('.fin-alert-close[data-disc-dismiss]').forEach(function (btn) {
+          btn.onclick = function () {
+            var key = btn.getAttribute('data-disc-dismiss');
+            try {
+              var list = JSON.parse(localStorage.getItem('fin_dismissed_disc_v1') || '[]');
+              if (list.indexOf(key) < 0) list.push(key);
+              localStorage.setItem('fin_dismissed_disc_v1', JSON.stringify(list.slice(-50)));
+            } catch (_) {}
+            var box = btn.closest('.fin-alert');
+            if (box) box.remove();
+          };
+        });
 
         page.querySelectorAll('.fin-alert-btn[data-disc]').forEach(function (btn) {
           btn.onclick = function () {
