@@ -25,23 +25,28 @@
     nav: 'settings',
     render: function (page) {
       var theme = ls('app_theme', 'auto');
-      var avatar = ls('user_avatar', '') || App.avatarUrl(ls('user_name', 'Yordamchi'));
+      var avatar = ls('user_avatar', '');
+      var name = ls('user_name', 'Ism kiritilmagan');
+      var initial = (Array.from(name.trim())[0] || 'Y').toUpperCase();
       var icon = App.appIconSrc();
 
       page.innerHTML =
-        '<div class="topbar" style="margin:-16px -15px 6px"><h1>Sozlamalar</h1></div>' +
+        '<section class="settings-page">' +
+        '<div class="topbar"><h1>Sozlamalar</h1></div>' +
 
         '<button class="list-row" data-act="editProfile" style="padding:10px 1px">' +
-        '<img src="' + avatar + '" style="width:46px;height:46px;border-radius:50%;object-fit:cover;flex-shrink:0">' +
-        '<div class="li-main"><div class="li-title">' + App.esc(ls('user_name', 'Ism kiritilmagan')) + '</div>' +
+        '<span class="settings-avatar" aria-hidden="true">' + App.esc(initial) +
+          (avatar ? '<img src="' + App.esc(avatar) + '" alt="" onerror="this.remove()">' : '') + '</span>' +
+        '<div class="li-main"><div class="li-title">' + App.esc(name) + '</div>' +
         '<div class="li-sub">' + App.esc(ls('user_bio', 'Bio yo\'q')) + '</div></div>' +
         '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>' +
 
         '<div class="list-label">Ko\'rinish</div>' +
         '<div class="list-row" style="border-bottom:none;padding:9px 1px 15px">' +
-        '<div class="seg" style="width:100%">' +
+        '<div class="seg settings-theme" role="group" aria-label="Rang rejimi">' +
         Object.keys(THEME_LABEL).map(function (v) {
-          return '<button class="' + (theme === v ? 'active' : '') + '" data-act="setTheme" data-arg=\'' + App.arg({ v: v }) + '\'>' + THEME_LABEL[v] + '</button>';
+          return '<button type="button" class="' + (theme === v ? 'active' : '') + '" aria-pressed="' +
+            (theme === v) + '" data-act="setTheme" data-arg=\'' + App.arg({ v: v }) + '\'>' + THEME_LABEL[v] + '</button>';
         }).join('') + '</div></div>' +
 
 
@@ -113,7 +118,7 @@
         '<div class="li-main"><div class="li-title" style="color:var(--danger)">Tizimdan chiqish</div></div></button>' +
 
         '<p class="muted" style="text-align:center;font-size:12px;margin:34px 0 8px">Yordamchi</p>' +
-        '<input type="file" id="av-file" hidden accept="image/*"><input type="file" id="icon-file" hidden accept="image/*"><input type="file" id="db-restore-file" hidden accept=".sql,.gz,.dump,.db,.txt">';
+        '<input type="file" id="av-file" hidden accept="image/*"><input type="file" id="icon-file" hidden accept="image/*"><input type="file" id="db-restore-file" hidden accept=".sql,.gz,.dump,.db,.txt"></section>';
 
       App.icons(page);
       renderDeadlines();
