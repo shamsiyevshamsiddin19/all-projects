@@ -399,6 +399,35 @@ def _compute_summary(
     card_balance = latest_card_bal if latest_card_bal is not None else card_net
     months_set.add(cur_ym)
 
+    # Karta balansidagi tafovutlarni (bot xabar yubormagan amallarni) aniqlash
+    discrepancies: list[dict[str, Any]] = []
+    card_chrono = [r for r in reversed(all_rows) if r["method"] == "card"]
+    expected_bal: int | None = None
+    for r in card_chrono:
+        amt = int(r["amount"])
+        sign = 1 if r["kind"] == "income" else -1
+        bal = int(r["balance_after"]) if r.get("balance_after") is not None else None
+        if expected_bal is None:
+            if bal is not None:
+                expected_bal = bal
+            continue
+        expected_bal += sign * amt
+        if bal is not None:
+            diff = bal - expected_bal
+            if abs(diff) >= 100:
+                occ = r.get("occurred_at")
+                d_str = occ.astimezone(UZ_TZ).strftime("%Y-%m-%d") if isinstance(occ, datetime) else str(occ or "")[:10]
+                discrepancies.append({
+                    "date": d_str,
+                    "kind": "income" if diff > 0 else "expense",
+                    "amount": abs(diff),
+                    "expected": expected_bal,
+                    "actual": bal,
+                })
+            expected_bal = bal
+    if expected_bal is not None:
+        card_balance = expected_bal
+
     exp_cats = sorted(
         [{"category": k, "amount": v, "pct": round(v * 100 / month_expense, 1) if month_expense else 0}
          for k, v in cat_expense.items()],
@@ -431,6 +460,7 @@ def _compute_summary(
         "income_by_category": inc_cats,
         "daily": daily_list,
         "months": sorted(months_set, reverse=True),
+        "discrepancies": discrepancies[-3:],
     }
 
 
