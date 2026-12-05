@@ -298,7 +298,6 @@
             '<div class="fin-actions">' +
               '<button type="button" class="fin-act-btn is-out" id="fin-add-exp">− Naqd chiqim</button>' +
               '<button type="button" class="fin-act-btn is-in" id="fin-add-inc">+ Naqd kirim</button>' +
-              '<button type="button" class="fin-act-btn is-humo" id="fin-humo-btn">@HUMOcardbot import</button>' +
             '</div>' +
 
             (state.tab === 'list'
@@ -328,7 +327,6 @@
         };
         page.querySelector('#fin-add-exp').onclick = function () { openTxSheet(null, 'expense', 'cash', load); };
         page.querySelector('#fin-add-inc').onclick = function () { openTxSheet(null, 'income', 'cash', load); };
-        page.querySelector('#fin-humo-btn').onclick = function () { openHumoSheet(load); };
 
         page.querySelectorAll('#fin-tabs button').forEach(function (b) {
           b.onclick = function () {
