@@ -322,6 +322,16 @@
     }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
   }
 
+  function setInstallerLink(link, artifact) {
+    if (!artifact || !artifact.url || !link.isConnected) return false;
+    var origin = window.YordamchiShell ? 'https://y.wstore.uz' : location.origin;
+    var url = new URL(artifact.url, origin);
+    link.href = url.href;
+    link.download = url.pathname.split('/').pop();
+    link.removeAttribute('aria-disabled');
+    return true;
+  }
+
   function renderSyncSub() {
     var el = document.getElementById('sync-row-sub');
     var qLen = (App._qRead ? App._qRead().length : 0);
@@ -352,6 +362,10 @@
   }
 
   App.actions.downloadApk = function () {
+    if (window.YordamchiShell && App.shellStatus && App.shellStatus.platform === 'android') {
+      App.actions.syncCenter();
+      return;
+    }
     var sh = App.sheet(
       '<div style="text-align:center;padding:8px 0 16px">' +
       '<div style="width:52px;height:52px;border-radius:14px;background:var(--accent-soft);color:var(--accent);display:inline-flex;align-items:center;justify-content:center;margin-bottom:10px">' +
@@ -361,7 +375,7 @@
       '<p class="muted" id="apk-dl-sub" style="font-size:13px;margin:0 0 18px;line-height:1.5">' +
         'Oflayn rejimda ham to\'liq ishlaydi va yangilanishlarni fonda avtomatik yuklaydi.' +
       '</p>' +
-      '<a id="apk-dl-link" href="/assets/downloads/yordamchi.apk" download="yordamchi.apk" class="btn" ' +
+      '<a id="apk-dl-link" aria-disabled="true" class="btn" ' +
         'style="display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;width:100%;margin-bottom:10px;background:var(--accent);color:var(--accent-ink)">' +
         '<span data-icon="download" data-icon-size="16"></span>' +
         '<span id="apk-dl-label">Android APK yuklab olish</span>' +
@@ -383,11 +397,13 @@
     fetchAppManifest().then(function (res) {
       var m = res && res.manifest;
       var a = m && m.shell && m.shell.android;
-      if (!a || !a.url || !sh.isConnected) return;
       var link = sh.querySelector('#apk-dl-link');
       var lbl = sh.querySelector('#apk-dl-label');
       var sub = sh.querySelector('#apk-dl-sub');
-      if (link) link.href = a.url;
+      if (!setInstallerLink(link, a)) {
+        if (sh.isConnected) sub.textContent = 'Yuklash ma’lumoti olinmadi. Internetga ulanib, oynani qayta oching.';
+        return;
+      }
       if (lbl) lbl.textContent = 'Android APK yuklab olish' + (a.size ? ' (' + formatBytes(a.size) + ')' : '');
       if (sub && a.version) {
         sub.textContent = 'Talqin: v' + a.version + ' · Oflayn ishlaydi va kontent/ilova yangilanishlarini o\'zi yuklab oladi.';
@@ -405,18 +421,15 @@
       '<p class="muted" id="desk-dl-sub" style="font-size:13px;margin:0 0 16px;line-height:1.5">' +
         'Oflayn kesh, xavfsiz token va avtomatik OTA yangilanish bilan ishlaydi.' +
       '</p>' +
-      '<a id="deb-dl-link" href="/assets/downloads/yordamchi_2.0.0_amd64.deb" download="yordamchi_2.0.0_amd64.deb" class="btn" ' +
+      '<a id="deb-dl-link" aria-disabled="true" class="btn" ' +
         'style="display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;width:100%;margin-bottom:10px;background:var(--accent);color:var(--accent-ink)">' +
         '<span data-icon="download" data-icon-size="16"></span>' +
         '<span id="deb-dl-label">Ubuntu / Debian (.deb) yuklab olish</span>' +
       '</a>' +
-      '<a id="appimg-dl-link" href="/assets/downloads/Yordamchi-2.0.0.AppImage" download="Yordamchi-2.0.0.AppImage" style="display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;width:100%;margin-bottom:10px" class="btn sec">' +
+      '<a id="appimg-dl-link" aria-disabled="true" style="display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;width:100%;margin-bottom:10px" class="btn sec">' +
         '<span data-icon="download" data-icon-size="16"></span>' +
         '<span id="appimg-dl-label">Universal Linux (.AppImage)</span>' +
       '</a>' +
-      '<p class="muted" style="font-size:11.5px;margin:8px 0 0;line-height:1.45">' +
-        'O\'rnatish: sudo apt install ./yordamchi_2.0.0_amd64.deb' +
-      '</p>' +
       '</div>',
       { title: 'Kompyuter dasturi' }
     );
@@ -424,30 +437,25 @@
     fetchAppManifest().then(function (res) {
       var m = res && res.manifest;
       var shObj = m && m.shell;
-      if (!shObj || !sh.isConnected) return;
-      var deb = shObj.linux_deb;
-      if (deb && deb.url) {
-        var dl = sh.querySelector('#deb-dl-link');
+      if (!sh.isConnected) return;
+      var deb = shObj && shObj.linux_deb;
+      var appImg = shObj && shObj.linux_appimage;
+      var hasDeb = setInstallerLink(sh.querySelector('#deb-dl-link'), deb);
+      var hasAppImage = setInstallerLink(sh.querySelector('#appimg-dl-link'), appImg);
+      var sub = sh.querySelector('#desk-dl-sub');
+      if (!hasDeb && !hasAppImage) {
+        sub.textContent = 'Yuklash ma’lumoti olinmadi. Internetga ulanib, oynani qayta oching.';
+        return;
+      }
+      if (hasDeb) {
         var dLbl = sh.querySelector('#deb-dl-label');
-        var sub = sh.querySelector('#desk-dl-sub');
-        if (dl) {
-          dl.href = deb.url;
-          dl.setAttribute('download', String(deb.url).split('/').pop() || 'yordamchi_amd64.deb');
-        }
         if (dLbl) dLbl.textContent = 'Ubuntu / Debian (.deb)' + (deb.size ? ' (' + formatBytes(deb.size) + ')' : '');
         if (sub && deb.version) {
           sub.textContent = 'Talqin: v' + deb.version + ' · Oflayn ishlaydi va yangilanishlarni avtomatik oladi.';
         }
       }
-      var appImg = shObj.linux_appimage;
-      if (appImg && appImg.url) {
-        var al = sh.querySelector('#appimg-dl-link');
+      if (hasAppImage) {
         var aLbl = sh.querySelector('#appimg-dl-label');
-        if (al) {
-          al.href = appImg.url;
-          al.setAttribute('download', String(appImg.url).split('/').pop() || 'Yordamchi.AppImage');
-          al.style.display = 'flex';
-        }
         if (aLbl) aLbl.textContent = 'Universal Linux (.AppImage)' + (appImg.size ? ' (' + formatBytes(appImg.size) + ')' : '');
       }
     });
