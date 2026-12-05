@@ -127,6 +127,47 @@ def _parse_amount(raw: str) -> int | None:
         return None
 
 
+def describe_humo_merchant(merchant: str, kind: str) -> str:
+    """@HUMOcardbot merchant kodlarini tushunarli o'zbekcha izohga aylantiradi."""
+    m = (merchant or "").strip()
+    if not m:
+        return "Kartaga kirim" if kind == "income" else "Kartadan to'lov"
+    low = m.lower()
+    if "p2p" in low or "perevod" in low or "humo na uz" in low or "humo na tr" in low or "uzcard" in low:
+        return "Kartadan kartaga pul tushumi" if kind == "income" else "Kartaga pul o'tkazmasi (P2P)"
+    if "oplata qr" in low or "qr>" in low or "qr " in low:
+        return "QR-kod orqali to'lov (Payme/Click)"
+    if any(k in low for k in ("elektr", "het", "energo", "tok")):
+        return "Elektr energiyasi (tok) to'lovi"
+    if any(k in low for k in ("gaz", "hududgaz")):
+        return "Tabiiy gaz to'lovi"
+    if any(k in low for k in ("suv", "uzsuv")):
+        return "Ichimlik suvi to'lovi"
+    if any(k in low for k in ("kredit", "credit", "loan", "ipoteka", "rassroch")):
+        return "Kredit / muddatli to'lov"
+    if any(k in low for k in ("atto", "metro", "bus", "trans")):
+        return "Jamoat transporti (ATTO)"
+    if any(k in low for k in ("yandex", "taxi", "uber")):
+        return "Taksi (Yandex)"
+    if any(k in low for k in ("korzinka", "havas", "makro", "baraka", "market", "supermarket")):
+        return f"Do'kon / oziq-ovqat ({m})"
+    if any(k in low for k in ("evos", "oqtepa", "kfc", "burger", "cafe", "kafe", "osh", "restoran", "pizza")):
+        return f"Ovqatlanish ({m})"
+    if any(k in low for k in ("beeline", "ucell", "uzmobile", "mobiuz", "humans", "internet", "uztelecom")):
+        return f"Aloqa / internet to'lovi ({m})"
+    if any(k in low for k in ("atm", "cash", "bankomat", "nalich")):
+        return "Bankomatdan naqd pul yechish"
+    if any(k in low for k in ("aptek", "dorixona", "pharma", "clinic", "med")):
+        return f"Dorixona / tibbiyot ({m})"
+    if "payme" in low:
+        return f"Payme orqali to'lov ({m})"
+    if "click" in low:
+        return f"Click orqali to'lov ({m})"
+    if "uzum" in low:
+        return f"Uzum orqali to'lov ({m})"
+    return m
+
+
 def parse_humo_message(text: str) -> dict[str, Any] | None:
     """@HUMOcardbot xabarini (o'zbekcha/ruscha) tuzilmali tranzaksiyaga aylantiradi."""
     if not text or not text.strip():
@@ -235,7 +276,7 @@ def parse_humo_message(text: str) -> dict[str, Any] | None:
         "amount": amount,
         "balance_after": balance_after,
         "category": category,
-        "note": merchant,
+        "note": describe_humo_merchant(merchant, kind),
         "merchant": merchant,
         "card_last4": card_last4,
         "source": "humo",
@@ -272,7 +313,12 @@ def _serialize_tx(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _compute_summary(email: str, month: str) -> dict[str, Any]:
+def _compute_summary(
+    email: str,
+    month: str,
+    date_from: str = "",
+    date_to: str = "",
+) -> dict[str, Any]:
     all_rows = db.fetch_all(
         """
         SELECT kind, method, amount, balance_after, category, occurred_at
@@ -283,15 +329,24 @@ def _compute_summary(email: str, month: str) -> dict[str, Any]:
         {"email": email},
     )
 
+    today_key = datetime.now(UZ_TZ).strftime("%Y-%m-%d")
     cash_balance = 0
     card_net = 0
     latest_card_bal: int | None = None
+    today_income = 0
+    today_expense = 0
     month_income = 0
     month_expense = 0
+    month_income_card = 0
+    month_income_cash = 0
+    month_expense_card = 0
+    month_expense_cash = 0
     cat_expense: dict[str, int] = {}
     cat_income: dict[str, int] = {}
     daily: dict[str, dict[str, int]] = {}
     months_set: set[str] = set()
+
+    has_range = bool(date_from or date_to)
 
     for r in all_rows:
         amt = int(r["amount"])
@@ -313,15 +368,39 @@ def _compute_summary(email: str, month: str) -> dict[str, Any]:
             ym = s[:7]
             day_key = s[:10]
 
+        if day_key == today_key:
+            if r["kind"] == "income":
+                today_income += amt
+            else:
+                today_expense += amt
+
         if ym:
             months_set.add(ym)
-        if not month or month == "all" or ym == month:
+
+        in_period = True
+        if has_range:
+            if date_from and day_key < date_from:
+                in_period = False
+            if date_to and day_key > date_to:
+                in_period = False
+        elif month and month != "all" and ym != month:
+            in_period = False
+
+        if in_period:
             cat = r.get("category") or "Boshqa"
             if r["kind"] == "income":
                 month_income += amt
+                if r["method"] == "card":
+                    month_income_card += amt
+                else:
+                    month_income_cash += amt
                 cat_income[cat] = cat_income.get(cat, 0) + amt
             else:
                 month_expense += amt
+                if r["method"] == "card":
+                    month_expense_card += amt
+                else:
+                    month_expense_cash += amt
                 cat_expense[cat] = cat_expense.get(cat, 0) + amt
             d_obj = daily.setdefault(day_key, {"date": day_key, "income": 0, "expense": 0})
             d_obj[r["kind"]] += amt
@@ -348,8 +427,15 @@ def _compute_summary(email: str, month: str) -> dict[str, Any]:
         "card_balance": card_balance,
         "cash_balance": cash_balance,
         "total_balance": card_balance + cash_balance,
+        "today_income": today_income,
+        "today_expense": today_expense,
+        "today_net": today_income - today_expense,
         "month_income": month_income,
+        "month_income_card": month_income_card,
+        "month_income_cash": month_income_cash,
         "month_expense": month_expense,
+        "month_expense_card": month_expense_card,
+        "month_expense_cash": month_expense_cash,
         "month_net": month_income - month_expense,
         "expense_by_category": exp_cats,
         "income_by_category": inc_cats,
@@ -361,7 +447,9 @@ def _compute_summary(email: str, month: str) -> dict[str, Any]:
 def list_transactions(request: Request, q: dict[str, str]):
     ensure_table()
     email = _user_email(request)
-    month = (q.get("month") or datetime.now(UZ_TZ).strftime("%Y-%m")).strip()
+    date_from = (q.get("date_from") or "").strip()
+    date_to = (q.get("date_to") or "").strip()
+    month = (q.get("month") or ("" if (date_from or date_to) else datetime.now(UZ_TZ).strftime("%Y-%m"))).strip()
     kind = (q.get("kind") or "").strip()
     method = (q.get("method") or "").strip()
     category = (q.get("category") or "").strip()
@@ -369,7 +457,13 @@ def list_transactions(request: Request, q: dict[str, str]):
 
     where = ["user_email = :email"]
     params: dict[str, Any] = {"email": email}
-    if month and month != "all" and re.fullmatch(r"\d{4}-\d{2}", month):
+    if date_from and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_from):
+        where.append("to_char(occurred_at AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM-DD') >= :date_from")
+        params["date_from"] = date_from
+    if date_to and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_to):
+        where.append("to_char(occurred_at AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM-DD') <= :date_to")
+        params["date_to"] = date_to
+    if not date_from and not date_to and month and month != "all" and re.fullmatch(r"\d{4}-\d{2}", month):
         where.append("to_char(occurred_at AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM') = :month")
         params["month"] = month
     if kind in ("income", "expense"):
@@ -397,9 +491,11 @@ def list_transactions(request: Request, q: dict[str, str]):
     )
     return success({
         "items": [_serialize_tx(r) for r in rows],
-        "summary": _compute_summary(email, month),
+        "summary": _compute_summary(email, month, date_from, date_to),
         "categories": DEFAULT_CATEGORIES,
         "month": month,
+        "date_from": date_from,
+        "date_to": date_to,
     })
 
 
@@ -501,12 +597,18 @@ def delete_transaction(request: Request, body: dict[str, Any]):
     tx_id = int(body.get("id") or 0)
     if tx_id <= 0:
         raise ApiError("Tranzaksiya ID noto'g'ri.", 400)
-    deleted = db.execute(
+    existing = db.fetch_one(
+        "SELECT id, source FROM finance_transactions WHERE id = :id AND user_email = :email",
+        {"id": tx_id, "email": email},
+    )
+    if not existing:
+        raise ApiError("Tranzaksiya topilmadi.", 404)
+    if existing.get("source") == "humo":
+        raise ApiError("@HUMOcardbot dan olingan amalni o'chirib bo'lmaydi.", 403)
+    db.execute(
         "DELETE FROM finance_transactions WHERE id = :id AND user_email = :email",
         {"id": tx_id, "email": email},
     )
-    if not deleted:
-        raise ApiError("Tranzaksiya topilmadi.", 404)
     return success({"deleted": tx_id})
 
 
@@ -663,10 +765,18 @@ def build_xlsx(items: list[dict[str, Any]], summary: dict[str, Any], month_label
 def export_xlsx(request: Request, q: dict[str, str]) -> Response:
     ensure_table()
     email = _user_email(request)
-    month = (q.get("month") or datetime.now(UZ_TZ).strftime("%Y-%m")).strip()
+    date_from = (q.get("date_from") or "").strip()
+    date_to = (q.get("date_to") or "").strip()
+    month = (q.get("month") or ("" if (date_from or date_to) else datetime.now(UZ_TZ).strftime("%Y-%m"))).strip()
     where = ["user_email = :email"]
     params: dict[str, Any] = {"email": email}
-    if month and month != "all" and re.fullmatch(r"\d{4}-\d{2}", month):
+    if date_from and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_from):
+        where.append("to_char(occurred_at AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM-DD') >= :date_from")
+        params["date_from"] = date_from
+    if date_to and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_to):
+        where.append("to_char(occurred_at AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM-DD') <= :date_to")
+        params["date_to"] = date_to
+    if not date_from and not date_to and month and month != "all" and re.fullmatch(r"\d{4}-\d{2}", month):
         where.append("to_char(occurred_at AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM') = :month")
         params["month"] = month
     rows = db.fetch_all(
@@ -679,11 +789,12 @@ def export_xlsx(request: Request, q: dict[str, str]) -> Response:
         params,
     )
     items = [_serialize_tx(r) for r in rows]
-    summary = _compute_summary(email, month)
-    xlsx_bytes = build_xlsx(items, summary, month)
-    safe_month = re.sub(r"[^0-9a-zA-Z_-]", "", month) or "all"
+    summary = _compute_summary(email, month, date_from, date_to)
+    label = f"{date_from}..{date_to}" if (date_from or date_to) else (month or "all")
+    xlsx_bytes = build_xlsx(items, summary, label)
+    safe_label = re.sub(r"[^0-9a-zA-Z_-]", "_", label) or "all"
     return Response(
         content=xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="hisob-kitob-{safe_month}.xlsx"'},
+        headers={"Content-Disposition": f'attachment; filename="hisob-kitob-{safe_label}.xlsx"'},
     )
