@@ -267,37 +267,179 @@
     var expCats = summary.expense_by_category || [];
     var incCats = summary.income_by_category || [];
     var daily = summary.daily || [];
-    var maxDaily = daily.reduce(function (m, d) { return Math.max(m, d.income || 0, d.expense || 0); }, 1);
 
-    function catListHtml(list, cls) {
-      if (!list.length) return '<div class="fin-empty">Ma\'lumot yo\'q</div>';
-      return list.map(function (c) {
-        return '<div class="fin-cat-row">' +
-          '<div class="fin-cat-head"><span>' + App.esc(c.category) + '</span><span>' + fmtSum(c.amount) + ' (' + c.pct + '%)</span></div>' +
-          '<div class="fin-cat-bar"><div class="fin-cat-fill ' + cls + '" style="width:' + Math.min(100, c.pct) + '%"></div></div>' +
-        '</div>';
+    var inc = summary.month_income || 0;
+    var exp = summary.month_expense || 0;
+    var net = summary.month_net || 0;
+    var saveRate = inc > 0 ? Math.round((net / inc) * 100) : 0;
+    var activeDays = Math.max(1, daily.length);
+    var avgDailyExp = Math.round(exp / activeDays);
+    var cardPct = (summary.card_balance + summary.cash_balance) > 0
+      ? Math.round((Math.max(0, summary.card_balance) / Math.max(1, Math.max(0, summary.card_balance) + Math.max(0, summary.cash_balance))) * 100)
+      : 100;
+
+    // 1) Smooth SVG Area Chart (Vaqt bo'yicha kirim/chiqim)
+    var areaHtml = '<div class="fin-empty">Grafik uchun kamida 1 ta amal kerak</div>';
+    if (daily.length) {
+      var W = 640, H = 160, padL = 8, padR = 8, padT = 14, padB = 24;
+      var plotW = W - padL - padR;
+      var plotH = H - padT - padB;
+      var maxVal = daily.reduce(function (m, d) { return Math.max(m, d.income || 0, d.expense || 0); }, 1);
+      var stepX = daily.length > 1 ? plotW / (daily.length - 1) : 0;
+
+      function buildPath(key) {
+        var pts = daily.map(function (d, i) {
+          var x = daily.length > 1 ? (padL + i * stepX) : (padL + plotW / 2);
+          var y = padT + plotH - ((d[key] || 0) / maxVal) * plotH;
+          return [x, y];
+        });
+        var line = pts.map(function (p, i) {
+          return (i === 0 ? 'M' : 'L') + p[0].toFixed(1) + ',' + p[1].toFixed(1);
+        }).join(' ');
+        var area = line +
+          ' L' + pts[pts.length - 1][0].toFixed(1) + ',' + (padT + plotH) +
+          ' L' + pts[0][0].toFixed(1) + ',' + (padT + plotH) + ' Z';
+        return { line: line, area: area, pts: pts };
+      }
+
+      var incP = buildPath('income');
+      var expP = buildPath('expense');
+      var gridYs = [0, 0.33, 0.66, 1].map(function (t) {
+        var y = (padT + plotH * t).toFixed(1);
+        return '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 4"/>';
       }).join('');
+
+      var labels = daily.map(function (d, i) {
+        if (daily.length > 8 && i % 2 === 1 && i !== daily.length - 1) return '';
+        var x = daily.length > 1 ? (padL + i * stepX) : (padL + plotW / 2);
+        return '<text x="' + x.toFixed(1) + '" y="' + (H - 4) + '" text-anchor="middle" fill="rgba(255,255,255,0.45)" font-size="10">' + App.esc(d.date.slice(5)) + '</text>';
+      }).join('');
+
+      var dotsExp = expP.pts.map(function (p, i) {
+        var d = daily[i];
+        return '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3" fill="#ef4444"><title>' + App.esc(d.date) + ' | Chiqim: ' + fmtSum(d.expense) + '</title></circle>';
+      }).join('');
+
+      var dotsInc = incP.pts.map(function (p, i) {
+        var d = daily[i];
+        return '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3" fill="#22c55e"><title>' + App.esc(d.date) + ' | Kirim: ' + fmtSum(d.income) + '</title></circle>';
+      }).join('');
+
+      areaHtml =
+        '<div class="fin-area-wrap">' +
+          '<svg class="fin-area-svg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
+            '<defs>' +
+              '<linearGradient id="finGradIn" x1="0" y1="0" x2="0" y2="1">' +
+                '<stop offset="0%" stop-color="#22c55e" stop-opacity="0.28"/>' +
+                '<stop offset="100%" stop-color="#22c55e" stop-opacity="0"/>' +
+              '</linearGradient>' +
+              '<linearGradient id="finGradOut" x1="0" y1="0" x2="0" y2="1">' +
+                '<stop offset="0%" stop-color="#ef4444" stop-opacity="0.26"/>' +
+                '<stop offset="100%" stop-color="#ef4444" stop-opacity="0"/>' +
+              '</linearGradient>' +
+            '</defs>' +
+            gridYs +
+            '<path d="' + incP.area + '" fill="url(#finGradIn)"/>' +
+            '<path d="' + expP.area + '" fill="url(#finGradOut)"/>' +
+            '<path d="' + incP.line + '" fill="none" stroke="#22c55e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+            '<path d="' + expP.line + '" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+            dotsInc + dotsExp + labels +
+          '</svg>' +
+        '</div>';
     }
 
-    var dailyHtml = daily.length
-      ? '<div class="fin-daily-chart">' + daily.map(function (d) {
-          var hIn = Math.round(((d.income || 0) / maxDaily) * 100);
-          var hOut = Math.round(((d.expense || 0) / maxDaily) * 100);
-          return '<div class="fin-day-col" title="' + App.esc(d.date) + ' | Kirim: ' + fmtSum(d.income) + ' | Chiqim: ' + fmtSum(d.expense) + '">' +
-            '<div class="fin-day-bars">' +
-              '<div class="fin-bar-in" style="height:' + hIn + '%"></div>' +
-              '<div class="fin-bar-out" style="height:' + hOut + '%"></div>' +
-            '</div>' +
-            '<span class="fin-day-lbl">' + App.esc(d.date.slice(8, 10)) + '</span>' +
+    // 2) Semi-Circle Arc Gauge (Asosiy xarajatlar — Novamint uslubi)
+    var PALETTE = ['#38bdf8', '#a855f7', '#22c55e', '#f59e0b', '#ef4444', '#ec4899'];
+    var gaugeHtml = '<div class="fin-empty">Chiqimlar hali yo\'q</div>';
+    if (expCats.length && exp > 0) {
+      var R = 82, CX = 110, CY = 104;
+      var halfCirc = Math.PI * R;
+      var acc = 0;
+      var arcs = expCats.slice(0, 6).map(function (c, i) {
+        var frac = c.amount / exp;
+        var segLen = Math.max(2, frac * halfCirc - 3);
+        var dashOffset = -acc;
+        acc += frac * halfCirc;
+        var col = PALETTE[i % PALETTE.length];
+        return '<path d="M ' + (CX - R) + ' ' + CY + ' A ' + R + ' ' + R + ' 0 0 1 ' + (CX + R) + ' ' + CY + '" ' +
+          'fill="none" stroke="' + col + '" stroke-width="10" stroke-linecap="round" ' +
+          'stroke-dasharray="' + segLen.toFixed(1) + ' ' + (halfCirc * 2).toFixed(1) + '" ' +
+          'stroke-dashoffset="' + dashOffset.toFixed(1) + '"/>';
+      }).join('');
+
+      var legend = expCats.slice(0, 6).map(function (c, i) {
+        var col = PALETTE[i % PALETTE.length];
+        return '<div class="fin-gauge-item">' +
+          '<span class="fin-gauge-left"><span class="fin-dot" style="background:' + col + '"></span>' + App.esc(c.category) + '</span>' +
+          '<span class="fin-gauge-right">' + fmtNum(c.amount) + ' <span class="muted">(' + c.pct + '%)</span></span>' +
+        '</div>';
+      }).join('');
+
+      gaugeHtml =
+        '<div class="fin-gauge-wrap">' +
+          '<svg class="fin-gauge-svg" viewBox="0 0 220 122">' +
+            '<path d="M ' + (CX - R) + ' ' + CY + ' A ' + R + ' ' + R + ' 0 0 1 ' + (CX + R) + ' ' + CY + '" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="10" stroke-linecap="round"/>' +
+            arcs +
+            '<text x="' + CX + '" y="' + (CY - 22) + '" text-anchor="middle" fill="rgba(255,255,255,0.5)" font-size="11">Jami chiqim</text>' +
+            '<text x="' + CX + '" y="' + (CY - 2) + '" text-anchor="middle" fill="#f8fafc" font-size="17" font-weight="700">' + fmtNum(exp) + '</text>' +
+          '</svg>' +
+          '<div class="fin-gauge-legend">' + legend + '</div>' +
+        '</div>';
+    }
+
+    // 3) Kirim manbalari
+    var incHtml = incCats.length
+      ? incCats.map(function (c) {
+          return '<div class="fin-cat-row">' +
+            '<div class="fin-cat-head"><span>' + App.esc(c.category) + '</span><span>' + fmtNum(c.amount) + ' (' + c.pct + '%)</span></div>' +
+            '<div class="fin-cat-bar"><div class="fin-cat-fill is-in" style="width:' + Math.min(100, c.pct) + '%"></div></div>' +
           '</div>';
-        }).join('') + '</div>'
-      : '<div class="fin-empty">Kunlik dinamika uchun kamida 1 ta amal kerak</div>';
+        }).join('')
+      : '<div class="fin-empty">Kirimlar hali yo\'q</div>';
 
     return (
-      '<div class="fin-card"><h3>Kunlik kirim va chiqim (oxirgi 14 kun)</h3>' + dailyHtml + '</div>' +
+      '<div class="fin-kpi-row">' +
+        '<div class="fin-kpi">' +
+          '<div class="fin-kpi-top"><span>Jamg\'arma darajasi</span><span class="fin-pill ' + (saveRate >= 0 ? 'is-in' : 'is-out') + '">' + (saveRate >= 0 ? '+' : '') + saveRate + '%</span></div>' +
+          '<div class="fin-kpi-val">' + (net >= 0 ? '+' : '') + fmtNum(net) + '</div>' +
+          '<div class="fin-kpi-sub">Joriy oy sof qoldig\'i</div>' +
+        '</div>' +
+        '<div class="fin-kpi">' +
+          '<div class="fin-kpi-top"><span>Kunlik o\'rtacha</span><span class="fin-pill is-neu">' + activeDays + ' kun</span></div>' +
+          '<div class="fin-kpi-val">' + fmtNum(avgDailyExp) + '</div>' +
+          '<div class="fin-kpi-sub">O\'rtacha kunlik xarajat</div>' +
+        '</div>' +
+        '<div class="fin-humo-card">' +
+          '<div class="fin-humo-top"><span>HUMOCARD</span><span>*3684</span></div>' +
+          '<div class="fin-humo-bal">' + fmtSum(summary.card_balance) + '</div>' +
+          '<div class="fin-humo-foot"><span>Naqd: ' + fmtNum(summary.cash_balance) + '</span><span>Karta ulushi: ' + cardPct + '%</span></div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="fin-card">' +
+        '<div class="fin-card-head">' +
+          '<h3>Pul oqimi dinamikasi</h3>' +
+          '<div class="fin-area-legend">' +
+            '<span><i class="fin-dot" style="background:#22c55e"></i>Kirim</span>' +
+            '<span><i class="fin-dot" style="background:#ef4444"></i>Chiqim</span>' +
+          '</div>' +
+        '</div>' +
+        areaHtml +
+      '</div>' +
+
       '<div class="fin-stats-grid">' +
-        '<div class="fin-card"><h3>Chiqim kategoriyalari</h3>' + catListHtml(expCats, 'is-out') + '</div>' +
-        '<div class="fin-card"><h3>Kirim manbalari</h3>' + catListHtml(incCats, 'is-in') + '</div>' +
+        '<div class="fin-card"><div class="fin-card-head"><h3>Asosiy xarajatlar</h3></div>' + gaugeHtml + '</div>' +
+        '<div class="fin-card">' +
+          '<div class="fin-card-head"><h3>Kirim manbalari</h3></div>' +
+          incHtml +
+          '<div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border-soft)">' +
+            '<div class="fin-cat-head"><span class="muted">Karta vs Naqd ulushi</span><span>' + cardPct + '% / ' + (100 - cardPct) + '%</span></div>' +
+            '<div class="fin-ratio-bar">' +
+              '<div class="fin-ratio-seg" style="width:' + cardPct + '%;background:#38bdf8"></div>' +
+              '<div class="fin-ratio-seg" style="width:' + (100 - cardPct) + '%;background:#22c55e"></div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
       '</div>'
     );
   }
