@@ -127,6 +127,33 @@
   text-overflow: ellipsis;
 }
 
+.fin-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgb(245 158 11 / .38);
+  background: rgb(245 158 11 / .1);
+  color: #fbbf24;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.fin-alert-btn {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid rgb(245 158 11 / .45);
+  background: rgb(245 158 11 / .18);
+  color: #fde68a;
+  font: 600 12px/1 inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 .fin-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

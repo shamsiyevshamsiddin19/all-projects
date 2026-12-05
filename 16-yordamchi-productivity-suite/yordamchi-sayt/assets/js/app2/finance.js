@@ -622,6 +622,16 @@
               '<button type="button" class="fin-act-btn is-in" id="fin-add-inc">+ Kirim qo\'shish</button>' +
             '</div>' +
 
+            ((s.discrepancies && s.discrepancies.length)
+              ? s.discrepancies.map(function (disc, idx) {
+                  var lbl = disc.kind === 'income' ? 'kirim' : 'chiqim';
+                  return '<div class="fin-alert">' +
+                    '<span>Balansda tafovut (' + App.esc(disc.date) + '): <b>' + fmtSum(disc.amount) + '</b> ' + lbl + ' kiritilmagan bo\'lishi mumkin.</span>' +
+                    '<button type="button" class="fin-alert-btn" data-disc="' + idx + '">Kiritish</button>' +
+                  '</div>';
+                }).join('')
+              : '') +
+
             (state.tab === 'list'
               ? '<div class="fin-bar">' +
                   '<div class="fin-filters">' +
@@ -686,6 +696,20 @@
         page.querySelector('#fin-xlsx-btn').onclick = openExcelSheet;
         page.querySelector('#fin-add-exp').onclick = function () { openTxSheet(null, 'expense', 'cash', load); };
         page.querySelector('#fin-add-inc').onclick = function () { openTxSheet(null, 'income', 'cash', load); };
+
+        page.querySelectorAll('.fin-alert-btn[data-disc]').forEach(function (btn) {
+          btn.onclick = function () {
+            var disc = (s.discrepancies || [])[Number(btn.getAttribute('data-disc'))];
+            if (!disc) return;
+            openTxSheet(null, disc.kind, 'card', load);
+            setTimeout(function () {
+              var amtEl = document.getElementById('fin-sh-amt');
+              var noteEl = document.getElementById('fin-sh-note');
+              if (amtEl) amtEl.value = String(disc.amount);
+              if (noteEl) noteEl.value = 'Bot yubormagan amal (' + disc.date + ')';
+            }, 30);
+          };
+        });
 
         page.querySelectorAll('#fin-tabs button').forEach(function (b) {
           b.onclick = function () {
