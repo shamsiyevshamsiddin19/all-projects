@@ -41,8 +41,10 @@ BUILD_TMP=$(mktemp -d)
 trap 'rm -rf "$BUILD_TMP"' EXIT
 
 BUILD_APK=true
+SKIP_SMOKE=false
 for arg in "$@"; do
   [[ "$arg" == "--no-apk" || "$arg" == "--web-only" ]] && BUILD_APK=false
+  [[ "$arg" == "--skip-smoke" ]] && SKIP_SMOKE=true
 done
 
 # ---------- Build versiya raqami ----------
@@ -57,6 +59,10 @@ echo
 echo "── 1/5  Web bundle tayyorlanmoqda ──────────────────"
 
 cd "$SAYT_DIR"
+
+if ! $SKIP_SMOKE && command -v node >/dev/null 2>&1 && [[ -f tools/smoke-check.js ]]; then
+  node tools/smoke-check.js
+fi
 
 # version.json va service-worker ga build raqamini yozamiz
 python3 - "$BUILD" <<'PY'

@@ -1,0 +1,77 @@
+name: Yordamchi Native Build (Android APK & Linux Desktop)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'yordamchi-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  android-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 16-yordamchi-productivity-suite/yordamchi-mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies & test
+        run: |
+          flutter pub get
+          flutter test
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: yordamchi-android-apk
+          path: 16-yordamchi-productivity-suite/yordamchi-mobile/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
+
+  linux-desktop:
+    name: Build Linux Desktop (.deb & AppImage)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 16-yordamchi-productivity-suite/yordamchi-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: 16-yordamchi-productivity-suite/yordamchi-app/package-lock.json
+
+      - name: Install dependencies & test
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+
+      - name: Build Linux packages
+        run: npx electron-builder --linux deb AppImage
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: yordamchi-linux-desktop
+          path: |
+            16-yordamchi-productivity-suite/yordamchi-app/dist/*.deb
+            16-yordamchi-productivity-suite/yordamchi-app/dist/*.AppImage
+          retention-days: 30

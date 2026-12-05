@@ -376,8 +376,23 @@
       App._onDataUpdated();
     });
 
+    /* Yangi Service Worker faollashganda (masalan, yangi deploydan keyin)
+       sahifa bir marta o'zi yangilanadi — foydalanuvchidan Ctrl+Shift+R
+       talab qilinmaydi. Birinchi tashrifda (hadController === false) qayta
+       yuklanmaydi. */
+    var hadController = !!navigator.serviceWorker.controller;
+    var swReloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController || swReloading) return;
+      swReloading = true;
+      location.reload();
+    });
+
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('service-worker.js').then(function (reg) {
+      navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' }).then(function (reg) {
+        document.addEventListener('visibilitychange', function () {
+          if (!document.hidden) reg.update().catch(function () {});
+        });
         /* Kesh yetarlimi? Brauzer joy bo'shatish uchun uni tozalab yuborishi
            mumkin — bunda ilova internetsiz ochilmay qoladi. Kam bo'lsa SW dan
            qayta to'ldirishni so'raymiz (yetarli bo'lsa hech narsa qilmaymiz —
