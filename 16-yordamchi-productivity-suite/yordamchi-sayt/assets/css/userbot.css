@@ -3,11 +3,6 @@
    Ichma-ich qutilar (box-in-a-box) va emojilarsiz toza maket
    ============================================================ */
 
-.manage-list {
-  max-width: var(--maxw);
-  margin: 0 auto;
-}
-
 .ub-page {
   width: 100%;
   max-width: var(--maxw);

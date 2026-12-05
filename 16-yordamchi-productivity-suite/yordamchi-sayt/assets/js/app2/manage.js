@@ -50,7 +50,7 @@
         (servers ? 'Serverlar' : 'Manage') + '</h1></header>';
       if (!window.Auth || !Auth.isAdmin()) return;
       if (!servers) {
-        page.innerHTML += '<div class="manage-list">' +
+        page.innerHTML += '<div>' +
           '<button class="list-row" data-act="go" data-arg=\'' +
             App.arg({ v: 'manage', p: { section: 'servers' } }) +
             '\'><span class="letter-icon letter-icon-server" aria-hidden="true">S</span>' +

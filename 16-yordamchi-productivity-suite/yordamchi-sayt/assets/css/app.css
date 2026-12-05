@@ -77,6 +77,11 @@
     --menu-panel: #f5f8f5;
     --menu-border: #c6d3ca;
     --menu-active: #dceee4;
+    --menu-ink: var(--text);
+    --row-arrow: var(--hint);
+    --kun-past-opacity: 1;
+    --kun-past-ink: var(--text-2);
+    --kun-time-detail-opacity: 1;
     --success: #14603d;
     --success-soft: #ddf2e5;
     --danger: #9e3040;
@@ -116,6 +121,11 @@
   --menu-panel: #f5f8f5;
   --menu-border: #c6d3ca;
   --menu-active: #dceee4;
+  --menu-ink: var(--text);
+  --row-arrow: var(--hint);
+  --kun-past-opacity: 1;
+  --kun-past-ink: var(--text-2);
+  --kun-time-detail-opacity: 1;
   --success: #14603d;
   --success-soft: #ddf2e5;
   --danger: #9e3040;
@@ -629,7 +639,7 @@ body.nav-off .botnav{ display:none; }
   display:block; font-size:12.5px; color:var(--hint); line-height:1.4; margin-top:5px;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
-.chat-arrow{ color:var(--border); flex-shrink:0; transform:rotate(180deg); }
+.chat-arrow{ color:var(--row-arrow, var(--border)); flex-shrink:0; transform:rotate(180deg); }
 
 @media (max-width:400px){
   .chat-av-wrap{ width:46px; height:46px; }
@@ -790,7 +800,7 @@ body.nav-off .botnav{ display:none; }
 }
 .kgi i{ font-style:normal; font-size:8.5px; font-weight:600; opacity:.9; white-space:nowrap; overflow:hidden; }
 .kgi b{ font-size:10px; font-weight:700; line-height:1.2; overflow:hidden; overflow-wrap:anywhere; }
-.kgi.past{ opacity:.45; }
+.kgi.past{ opacity:var(--kun-past-opacity, .45); }
 .kgi.live{ box-shadow:0 0 0 2px #fff inset, 0 0 0 2px var(--danger); }
 .kgi.done b{ text-decoration:line-through; opacity:.75; }
 /* 1/2-hafta almashinuvining HOZIR faol bo'lmagan varianti — ma'lumot
@@ -825,6 +835,10 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .empty .app-icon{ color:var(--border); margin-bottom:10px; }
 .empty b{ display:block; color:var(--text-2); font-size:15px; font-weight:700; margin-bottom:4px; }
 .empty span{ font-size:13px; }
+.fan-empty { text-align:center; }
+.fan-empty .empty { padding-bottom:16px; }
+.fan-empty .empty .app-icon { color:var(--accent); }
+.fan-empty .btn { width:auto; }
 
 /* ---------- Coming soon ---------- */
 .soon{ text-align:center; padding:52px 22px; }
@@ -1325,7 +1339,9 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .les.now .les-t{ color:var(--accent); }
 /* Kun hisobi vaqt chizig'i uchun qo'shimcha holatlar */
 .les[role="button"]{ cursor:pointer; align-items:center; }
-.les.past{ opacity:.5; }
+.les.past{ opacity:var(--kun-past-opacity, .5); }
+.les.past .les-m b{ color:var(--kun-past-ink, inherit); }
+.kun-end-time{ opacity:var(--kun-time-detail-opacity, .65); }
 .les.done .les-m b{ text-decoration:line-through; color:var(--hint); }
 .les-m{ flex:1; }
 .kun-tick{
