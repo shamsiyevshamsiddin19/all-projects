@@ -83,16 +83,6 @@
         '<div class="li-sub">Ubuntu/Debian (.deb), AppImage va ko\'p platformali qobiq</div></div>' +
         '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>' +
 
-        '<div class="between list-label"><span>Deadlinelar</span>' +
-        '<button data-act="addDeadline" style="background:none;border:none;color:var(--accent);font-size:12px;font-weight:700;text-transform:none;letter-spacing:0">+ Qo\'shish</button></div>' +
-        '<div id="dl-list"></div>' +
-
-        '<button class="list-row" data-act="navConfig">' +
-        '<span class="li-ic" data-icon="menu" data-icon-size="15"></span>' +
-        '<div class="li-main"><div class="li-title">Menyu bo\'limlari</div>' +
-        '<div class="li-sub">Kerak bo\'lmaganini yashirish</div></div>' +
-        '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>' +
-
         '<div class="list-label">Ma\'lumotlar bazasi (Zaxira va Tiklash)</div>' +
         '<button class="list-row" data-act="dbExport">' +
         '<span class="li-ic" data-icon="upload" data-icon-size="15" style="transform:rotate(180deg)"></span>' +
@@ -121,7 +111,6 @@
         '<input type="file" id="av-file" hidden accept="image/*"><input type="file" id="icon-file" hidden accept="image/*"><input type="file" id="db-restore-file" hidden accept=".sql,.gz,.dump,.db,.txt"></section>';
 
       App.icons(page);
-      renderDeadlines();
       renderSyncSub();
 
 
