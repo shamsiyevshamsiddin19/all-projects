@@ -150,7 +150,7 @@
         };
       }
 
-      var appIconImg = el.querySelector('.settings-app-icon img[data-app-icon]');
+      var appIconImg = page.querySelector('.settings-app-icon img[data-app-icon]');
       if (appIconImg) {
         var adaptIconTone = function () {
           var box = appIconImg.closest('.settings-app-icon');
