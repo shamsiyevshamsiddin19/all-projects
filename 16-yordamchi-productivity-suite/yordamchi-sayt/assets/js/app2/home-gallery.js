@@ -10,7 +10,13 @@
     var birth = Date.UTC(2007, 8, 19);
     var calendar = clock.querySelector('.home-age-calendar');
     var decimal = clock.querySelector('.home-age-decimal');
-    var showDecimal = true;
+    var todayEl = clock.querySelector('.home-age-today');
+    var MODES = ['decimal', 'calendar', 'today'];
+    var MONTHS_UZ = [
+      'yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun',
+      'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'
+    ];
+    var modeIndex = 0;
     var MODE_SWITCH_MS = 60 * 1000;
     var switchTimer = 0;
     var reels = [];
@@ -149,6 +155,7 @@
         calendarPrefix: parts.slice(0, 3).join('.') + ' ' + parts.slice(3, 5).join('.') + '.',
         calendarSec: parts[5],
         dsPhase: ((now % 1000) + 1000) % 1000 / 100,
+        todayLabel: date.getUTCDate() + ' - ' + MONTHS_UZ[date.getUTCMonth()],
         exactYears: years + (now - currentAnniversary) / (nextAnniversary - currentAnniversary)
       };
     }
@@ -213,19 +220,24 @@
     }
 
     function applyFormat() {
-      clock.classList.toggle('is-decimal', showDecimal);
-      calendar.setAttribute('aria-hidden', String(showDecimal));
-      decimal.setAttribute('aria-hidden', String(!showDecimal));
-      startRaf();
+      var mode = MODES[modeIndex];
+      clock.setAttribute('data-mode', mode);
+      clock.classList.toggle('is-decimal', mode === 'decimal');
+      calendar.setAttribute('aria-hidden', String(mode !== 'calendar'));
+      decimal.setAttribute('aria-hidden', String(mode !== 'decimal'));
+      if (todayEl) todayEl.setAttribute('aria-hidden', String(mode !== 'today'));
+      if (mode === 'today') stopRaf();
+      else startRaf();
     }
 
     function tickRaf(ts) {
       var dt = lastFrame ? (ts - lastFrame) / 1000 : 0.016;
       lastFrame = ts;
       if (!document.hidden) {
+        var mode = MODES[modeIndex];
         var info = computeAge(Date.now() + tashkentOffset);
-        if (showDecimal) renderOdometer(info.exactYears, dt);
-        else renderCalendar(info);
+        if (mode === 'decimal') renderOdometer(info.exactYears, dt);
+        else if (mode === 'calendar') renderCalendar(info);
       }
       rafId = requestAnimationFrame(tickRaf);
     }
@@ -243,6 +255,9 @@
     function updateCalendar() {
       var info = computeAge(Date.now() + tashkentOffset);
       renderCalendar(info);
+      if (todayEl && todayEl.textContent !== info.todayLabel) {
+        todayEl.textContent = info.todayLabel;
+      }
       if (!reels.length) renderOdometer(info.exactYears, 0);
     }
 
@@ -250,14 +265,14 @@
       if (switchTimer) clearInterval(switchTimer);
       switchTimer = setInterval(function () {
         if (document.hidden) return;
-        showDecimal = !showDecimal;
+        modeIndex = (modeIndex + 1) % MODES.length;
         applyFormat();
       }, MODE_SWITCH_MS);
     }
 
     function onToggle(event) {
       event.stopPropagation();
-      showDecimal = !showDecimal;
+      modeIndex = (modeIndex + 1) % MODES.length;
       applyFormat();
       scheduleAutoSwitch();
     }
