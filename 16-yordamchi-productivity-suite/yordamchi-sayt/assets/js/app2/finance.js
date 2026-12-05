@@ -90,8 +90,8 @@
         '<input class="input" id="fin-sh-note" type="text" maxlength="300" placeholder="Masalan: Tushlik, taksi, loyiha to\'lovi..." value="' + App.esc(isEdit ? (existing.note || existing.merchant || '') : '') + '">' +
       '</label>' +
       '<div style="display:flex;gap:8px;margin-top:14px">' +
-        '<button type="button" class="btn" id="fin-sh-save" style="flex:1">' + (isEdit ? 'Saqlash' : 'Qo\'shish') + '</button>' +
-        (isEdit && !isHumo ? '<button type="button" class="btn sec" id="fin-sh-del" style="color:#ef4444">O\'chirish</button>' : '') +
+        '<button type="button" class="btn" id="fin-sh-save" style="flex:1;width:auto;white-space:nowrap">' + (isEdit ? 'Saqlash' : 'Qo\'shish') + '</button>' +
+        (isEdit && !isHumo ? '<button type="button" class="btn sec" id="fin-sh-del" style="flex:0 0 auto;width:auto;padding:0 16px;white-space:nowrap;color:#ef4444">O\'chirish</button>' : '') +
       '</div>';
 
     var sh = App.sheet(html, { title: isEdit ? 'Amalni tahrirlash' : (kind === 'income' ? 'Kirim qo\'shish' : 'Chiqim qo\'shish') });
