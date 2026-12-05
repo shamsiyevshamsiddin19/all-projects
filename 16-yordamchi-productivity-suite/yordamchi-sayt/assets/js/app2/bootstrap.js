@@ -112,7 +112,7 @@
 
   var SIDEBAR_ORDER = [
     'home', 'languages', 'fanlar',
-    'kun', 'goals', 'boost', 'sport',
+    'kun', 'finance', 'goals', 'boost', 'sport',
     'stats', 'tarix', 'arxiv',
     'tools', 'manage', 'qoidalar', 'profile', 'settings'
   ];
