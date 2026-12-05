@@ -17,7 +17,8 @@
     var calDsReel = null;
     var rafId = 0;
     var lastFrame = 0;
-    var lastDecimalPos = 0;
+    var fastReelPos = [0, 0, 0, 0, 0];
+    var fastReelSpeeds = [14, 21, 29, 38, 48];
     var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var REEL_HEIGHT = 1.15;
 
@@ -118,11 +119,12 @@
        turmaydi — aniq joyida turib, vaqti kelganda bir marta silliq tepaga
        almashadi. Oxirgi tez xonalar esa sakrashsiz (60 FPS) uzluksiz aylanadi. */
     function renderOdometer(exactYears, dtSec) {
-      var str = exactYears.toFixed(10);
+      var str = exactYears.toFixed(14);
       var digitCount = str.length - 1;
       if (reels.length !== digitCount) buildOdometer(str);
 
       var intLen = str.indexOf('.');
+      var safeDt = Math.min(dtSec, 0.05);
       for (var idx = 0; idx < reels.length; idx++) {
         var obj = reels[idx];
         if (idx < intLen + 7) {
@@ -131,20 +133,22 @@
           setReelStep(obj, Number(str[strIdx]) || 0, 260);
           continue;
         }
+        var fracIdx = idx - intLen; // 7..13 (8-..14-kasr xonalari)
         var pos;
-        if (idx === reels.length - 1) {
-          // 10-kasr xonasi: sakrashsiz (3->6->8 emas) barcha raqamlarni ketma-ket ko'rsatadi
-          lastDecimalPos = (lastDecimalPos + Math.min(dtSec, 0.05) * 14) % 10;
-          pos = reducedMotion ? Number(str[str.length - 1]) : lastDecimalPos;
+        if (fracIdx >= 9) {
+          // 10..14-kasr xonalari: sakrashsiz (3->6->8 emas) ketma-ket oshib boruvchi tezlikda aylanadi
+          var fi = fracIdx - 9;
+          fastReelPos[fi] = (fastReelPos[fi] + safeDt * fastReelSpeeds[fi]) % 10;
+          pos = reducedMotion ? (Number(str[idx + 1]) || 0) : fastReelPos[fi];
         } else {
-          var power = -(idx - intLen + 1);
+          var power = -(fracIdx + 1);
           var scaled = exactYears / Math.pow(10, power);
           var whole = Math.floor(scaled);
           var frac = scaled - whole;
           var digit = whole % 10;
           if (reducedMotion) {
             pos = digit;
-          } else if (idx === reels.length - 2) {
+          } else if (fracIdx === 8) {
             // 9-xona (~31.5ms/raqam): to'liq uzluksiz aylanish
             pos = digit + frac;
           } else {
