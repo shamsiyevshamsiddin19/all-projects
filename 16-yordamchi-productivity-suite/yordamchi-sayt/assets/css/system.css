@@ -1,0 +1,70 @@
+/* Tizim va infratuzilma UI uslublari: Server holati + OTA yangilanish banneri */
+
+.server-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; gap: 12px; margin-top: 12px; }
+.server-card { padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); min-width: 0; }
+.server-card h2 { font-size: 17px; margin: 0 0 5px; overflow-wrap: anywhere; }
+.server-card h3 { font-size: 14px; margin: 16px 0 6px; }
+.server-card p, .server-card small { color: var(--hint); font-size: 12px; }
+.server-resources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.server-resource { display: grid; gap: 4px; font-size: 12px; }
+.server-resource progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.server-units { list-style: none; padding: 0; margin: 0; }
+.server-units li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; overflow-wrap: anywhere; }
+.server-units li > :last-child { text-align: right; flex-shrink: 0; }
+.server-card header small, .server-units small { display: block; line-height: 1.4; }
+.server-units small { margin-top: 5px; }
+
+/* OTA yangilanish bildirishnomasi (desktop va mobil) */
+.ota-banner {
+  position: fixed;
+  right: 16px;
+  bottom: calc(var(--nav-h, 62px) + var(--safe-b, 0px) + 18px);
+  z-index: 9500;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 12px 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-elev);
+  color: var(--text);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+  font-size: 13px;
+}
+
+.ota-banner-msg {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+
+.ota-banner-btn {
+  flex: 0 0 auto;
+  width: auto;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  padding: 7px 13px;
+  font-size: 12.5px;
+  border-radius: 10px;
+}
+
+.ota-banner-close {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  font-size: 17px;
+  line-height: 1;
+}
+
+@media (max-width: 600px) {
+  .ota-banner {
+    left: 12px;
+    right: 12px;
+    max-width: none;
+    gap: 8px;
+    padding: 9px 10px 9px 12px;
+    font-size: 12.5px;
+  }
+}

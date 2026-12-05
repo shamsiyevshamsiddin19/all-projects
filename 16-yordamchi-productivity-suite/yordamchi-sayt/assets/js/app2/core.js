@@ -44,6 +44,7 @@
         history.pushState({ view: name, params: params }, '', hash);
       }
       App._renderChrome(name, v);
+      if (!pageEl) return;
       pageEl.scrollTop = 0;
       window.scrollTo(0, 0);
       pageEl.innerHTML = '';
