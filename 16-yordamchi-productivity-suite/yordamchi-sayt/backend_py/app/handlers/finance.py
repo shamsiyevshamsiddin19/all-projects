@@ -329,6 +329,7 @@ def _compute_summary(
         {"email": email},
     )
 
+    cur_ym = datetime.now(UZ_TZ).strftime("%Y-%m")
     today_key = datetime.now(UZ_TZ).strftime("%Y-%m-%d")
     cash_balance = 0
     card_net = 0
@@ -345,8 +346,6 @@ def _compute_summary(
     cat_income: dict[str, int] = {}
     daily: dict[str, dict[str, int]] = {}
     months_set: set[str] = set()
-
-    has_range = bool(date_from or date_to)
 
     for r in all_rows:
         amt = int(r["amount"])
@@ -377,16 +376,8 @@ def _compute_summary(
         if ym:
             months_set.add(ym)
 
-        in_period = True
-        if has_range:
-            if date_from and day_key < date_from:
-                in_period = False
-            if date_to and day_key > date_to:
-                in_period = False
-        elif month and month != "all" and ym != month:
-            in_period = False
-
-        if in_period:
+        # Yuqoridagi 4 ta karta doim joriy oy uchun hisoblanadi (filtrlar o'zgartirmaydi)
+        if ym == cur_ym:
             cat = r.get("category") or "Boshqa"
             if r["kind"] == "income":
                 month_income += amt
@@ -406,7 +397,6 @@ def _compute_summary(
             d_obj[r["kind"]] += amt
 
     card_balance = latest_card_bal if latest_card_bal is not None else card_net
-    cur_ym = datetime.now(UZ_TZ).strftime("%Y-%m")
     months_set.add(cur_ym)
 
     exp_cats = sorted(
