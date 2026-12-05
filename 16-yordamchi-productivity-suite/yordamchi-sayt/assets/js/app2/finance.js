@@ -4,27 +4,46 @@
 
   var state = {
     tab: 'list',
-    month: '',
+    dateFrom: '',
+    dateTo: '',
     kind: '',
     method: '',
     q: '',
     data: null
   };
 
-  function fmtSum(n) {
+  function fmtNum(n) {
     var val = Number(n) || 0;
     var sign = val < 0 ? '−' : '';
     var abs = Math.abs(Math.round(val));
-    return sign + String(abs).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' so\'m';
+    return sign + String(abs).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   }
 
-  function currentMonth() {
+  function fmtSum(n) {
+    return fmtNum(n) + ' so\'m';
+  }
+
+  function uzTodayDate(offsetDays) {
+    var d = new Date(Date.now() + 5 * 3600 * 1000 + (offsetDays || 0) * 86400000);
+    return d.getUTCFullYear() + '-' +
+      String(d.getUTCMonth() + 1).padStart(2, '0') + '-' +
+      String(d.getUTCDate()).padStart(2, '0');
+  }
+
+  function weekStartDate() {
     var d = new Date(Date.now() + 5 * 3600 * 1000);
-    return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0');
+    var day = d.getUTCDay();
+    var diff = day === 0 ? -6 : 1 - day;
+    return uzTodayDate(diff);
+  }
+
+  function monthStartDate() {
+    return uzTodayDate(0).slice(0, 8) + '01';
   }
 
   function openTxSheet(existing, presetKind, presetMethod, onSaved) {
     var isEdit = !!existing;
+    var isHumo = isEdit && existing.source === 'humo';
     var kind = isEdit ? existing.kind : (presetKind || 'expense');
     var method = isEdit ? existing.method : (presetMethod || 'cash');
     var cats = (state.data && state.data.categories) || {
@@ -33,54 +52,87 @@
     };
 
     function catOptions(k, selected) {
-      var list = cats[k] || ['Boshqa'];
-      if (selected && list.indexOf(selected) < 0) list = [selected].concat(list);
+      var list = (cats[k] || ['Boshqa']).slice();
+      if (selected && list.indexOf(selected) < 0) list.unshift(selected);
       return list.map(function (c) {
         return '<option value="' + App.esc(c) + '"' + (c === selected ? ' selected' : '') + '>' + App.esc(c) + '</option>';
       }).join('');
     }
 
+    var initCat = isEdit ? (existing.category || 'Boshqa') : ((cats[kind] && cats[kind][0]) || 'Boshqa');
+
     var html =
-      '<div class="seg" style="margin-bottom:12px" id="fin-sh-kind">' +
-        '<button type="button" data-k="expense" class="' + (kind === 'expense' ? 'active' : '') + '">Chiqim</button>' +
-        '<button type="button" data-k="income" class="' + (kind === 'income' ? 'active' : '') + '">Kirim</button>' +
-      '</div>' +
-      '<label class="field"><span>Summa (so\'m)</span>' +
-        '<input class="input" id="fin-sh-amt" type="number" inputmode="numeric" min="1" placeholder="50000" value="' + (isEdit ? existing.amount : '') + '">' +
-      '</label>' +
+      (!isHumo
+        ? '<div class="seg" style="margin-bottom:10px" id="fin-sh-kind">' +
+            '<button type="button" data-k="expense" class="' + (kind === 'expense' ? 'active' : '') + '">Chiqim</button>' +
+            '<button type="button" data-k="income" class="' + (kind === 'income' ? 'active' : '') + '">Kirim</button>' +
+          '</div>' +
+          '<div class="seg" style="margin-bottom:12px" id="fin-sh-method">' +
+            '<button type="button" data-m="cash" class="' + (method === 'cash' ? 'active' : '') + '">Naqd pul</button>' +
+            '<button type="button" data-m="card" class="' + (method === 'card' ? 'active' : '') + '">Karta (HUMO)</button>' +
+          '</div>' +
+          '<label class="field"><span>Summa (so\'m)</span>' +
+            '<input class="input" id="fin-sh-amt" type="number" inputmode="numeric" min="1" placeholder="50000" value="' + (isEdit ? existing.amount : '') + '">' +
+          '</label>'
+        : '<div class="muted" style="font-size:12.5px;margin-bottom:12px">' +
+            '@HUMOcardbot amali (<b>' + (kind === 'income' ? '+' : '−') + fmtSum(existing.amount) + '</b>) — o\'chirib bo\'lmaydi, faqat kategoriya va izohini tahrirlashingiz mumkin.' +
+          '</div>') +
       '<label class="field"><span>Kategoriya</span>' +
-        '<select class="input" id="fin-sh-cat">' + catOptions(kind, isEdit ? existing.category : '') + '</select>' +
+        '<select class="input" id="fin-sh-cat">' + catOptions(kind, initCat) + '</select>' +
+      '</label>' +
+      '<label class="field" id="fin-sh-custom-wrap" style="display:' + (initCat === 'Boshqa' ? 'block' : 'none') + '">' +
+        '<span>Yangi kategoriya nomi</span>' +
+        '<input class="input" id="fin-sh-custom-cat" type="text" maxlength="60" placeholder="Masalan: Ta\'lim, Sayohat, Kitob...">' +
       '</label>' +
       '<label class="field"><span>Izoh (nimaga sarflandi / nimadan keldi)</span>' +
         '<input class="input" id="fin-sh-note" type="text" maxlength="300" placeholder="Masalan: Tushlik, taksi, loyiha to\'lovi..." value="' + App.esc(isEdit ? (existing.note || existing.merchant || '') : '') + '">' +
       '</label>' +
       '<div style="display:flex;gap:8px;margin-top:14px">' +
         '<button type="button" class="btn" id="fin-sh-save" style="flex:1">' + (isEdit ? 'Saqlash' : 'Qo\'shish') + '</button>' +
-        (isEdit ? '<button type="button" class="btn sec" id="fin-sh-del" style="color:#ef4444">O\'chirish</button>' : '') +
+        (isEdit && !isHumo ? '<button type="button" class="btn sec" id="fin-sh-del" style="color:#ef4444">O\'chirish</button>' : '') +
       '</div>';
 
-    var sh = App.sheet(html, { title: isEdit ? 'Amalni tahrirlash' : (kind === 'income' ? 'Naqd kirim qo\'shish' : 'Naqd chiqim qo\'shish') });
+    var sh = App.sheet(html, { title: isEdit ? 'Amalni tahrirlash' : (kind === 'income' ? 'Kirim qo\'shish' : 'Chiqim qo\'shish') });
     if (!sh) return;
 
     var curKind = kind;
-    var curMethod = isEdit ? existing.method : 'cash';
+    var curMethod = method;
+    var catSel = sh.querySelector('#fin-sh-cat');
+    var customWrap = sh.querySelector('#fin-sh-custom-wrap');
+    var customInp = sh.querySelector('#fin-sh-custom-cat');
+
+    function syncCustomCat() {
+      customWrap.style.display = catSel.value === 'Boshqa' ? 'block' : 'none';
+    }
+    catSel.onchange = syncCustomCat;
 
     sh.querySelectorAll('#fin-sh-kind button').forEach(function (b) {
       b.onclick = function () {
         curKind = b.getAttribute('data-k');
         sh.querySelectorAll('#fin-sh-kind button').forEach(function (x) { x.classList.toggle('active', x === b); });
-        sh.querySelector('#fin-sh-cat').innerHTML = catOptions(curKind, '');
+        catSel.innerHTML = catOptions(curKind, '');
+        syncCustomCat();
+      };
+    });
+    sh.querySelectorAll('#fin-sh-method button').forEach(function (b) {
+      b.onclick = function () {
+        curMethod = b.getAttribute('data-m');
+        sh.querySelectorAll('#fin-sh-method button').forEach(function (x) { x.classList.toggle('active', x === b); });
       };
     });
 
     sh.querySelector('#fin-sh-save').onclick = function () {
-      var amt = Number(sh.querySelector('#fin-sh-amt').value);
+      var amt = isHumo ? existing.amount : Number(sh.querySelector('#fin-sh-amt').value);
       if (!amt || amt <= 0) { App.toast('Summani kiriting'); return; }
+      var chosenCat = catSel.value;
+      if (chosenCat === 'Boshqa' && customInp && customInp.value.trim()) {
+        chosenCat = customInp.value.trim();
+      }
       var payload = {
         kind: curKind,
         method: curMethod,
         amount: amt,
-        category: sh.querySelector('#fin-sh-cat').value,
+        category: chosenCat,
         note: sh.querySelector('#fin-sh-note').value.trim()
       };
       if (isEdit) payload.id = existing.id;
@@ -116,35 +168,95 @@
     }
   }
 
-  function openHumoSheet(onSaved) {
+  function openExcelSheet() {
+    var today = uzTodayDate(0);
     var html =
-      '<p class="muted" style="font-size:12.5px;margin:0 0 10px;line-height:1.45">' +
-        '1-akkauntdagi <b>@HUMOcardbot</b> xabarini (yoki bir nechta xabarni bo\'sh qator bilan ajratib) bu yerga joylashtiring — kirim/chiqim, summa, balans va joy nomi avtomatik ajratib olinadi.' +
-      '</p>' +
-      '<label class="field"><span>@HUMOcardbot xabari</span>' +
-        '<textarea class="input" id="fin-humo-txt" rows="6" placeholder="🔴 To\'lov&#10;➖ 45 500.00 UZS&#10;📍 KORZINKA&#10;💳 *4821&#10;💰 1 250 000.00 UZS"></textarea>' +
-      '</label>' +
-      '<button type="button" class="btn" id="fin-humo-go" style="width:100%;margin-top:10px">Tahlil qilish va qo\'shish</button>';
+      '<div class="fin-presets" id="fin-xl-presets">' +
+        '<button type="button" class="fin-preset-btn" data-p="yesterday">Kecha</button>' +
+        '<button type="button" class="fin-preset-btn" data-p="today">Bugun</button>' +
+        '<button type="button" class="fin-preset-btn" data-p="week">Bu hafta</button>' +
+        '<button type="button" class="fin-preset-btn active" data-p="month">Bu oy</button>' +
+      '</div>' +
+      '<div class="fin-date-grid">' +
+        '<label class="field"><span>Boshlanish sanasi</span><input class="input" type="date" id="fin-xl-from" value="' + monthStartDate() + '"></label>' +
+        '<label class="field"><span>Tugash sanasi</span><input class="input" type="date" id="fin-xl-to" value="' + today + '"></label>' +
+      '</div>' +
+      '<button type="button" class="btn" id="fin-xl-go" style="width:100%">Yuklab olish (.xlsx)</button>';
 
-    var sh = App.sheet(html, { title: '@HUMOcardbot import' });
+    var sh = App.sheet(html, { title: 'Excel hisobot yuklab olish' });
     if (!sh) return;
-    sh.querySelector('#fin-humo-go').onclick = function () {
-      var txt = sh.querySelector('#fin-humo-txt').value.trim();
-      if (!txt) { App.toast('Xabar matnini kiriting'); return; }
-      var btn = this;
-      btn.disabled = true;
-      btn.textContent = 'Tahlil qilinmoqda...';
-      App.call('finance_import_humo', { text: txt })
-        .then(function (r) {
-          App.closeSheet();
-          App.toast('Qo\'shildi: ' + (r.imported || 0) + ' ta' + (r.skipped ? ' (o\'tkazildi: ' + r.skipped + ')' : ''));
-          onSaved();
-        })
-        .catch(function (e) {
-          btn.disabled = false;
-          btn.textContent = 'Tahlil qilish va qo\'shish';
-          App.toast('Xatolik: ' + (e.message || 'tahlil qilinmadi'));
-        });
+    var fInp = sh.querySelector('#fin-xl-from');
+    var tInp = sh.querySelector('#fin-xl-to');
+
+    sh.querySelectorAll('#fin-xl-presets button').forEach(function (b) {
+      b.onclick = function () {
+        sh.querySelectorAll('#fin-xl-presets button').forEach(function (x) { x.classList.toggle('active', x === b); });
+        var p = b.getAttribute('data-p');
+        if (p === 'today') { fInp.value = today; tInp.value = today; }
+        else if (p === 'yesterday') { var y = uzTodayDate(-1); fInp.value = y; tInp.value = y; }
+        else if (p === 'week') { fInp.value = weekStartDate(); tInp.value = today; }
+        else { fInp.value = monthStartDate(); tInp.value = today; }
+      };
+    });
+
+    sh.querySelector('#fin-xl-go').onclick = function () {
+      var qs = 'action=finance_export_xlsx';
+      if (fInp.value) qs += '&date_from=' + encodeURIComponent(fInp.value);
+      if (tInp.value) qs += '&date_to=' + encodeURIComponent(tInp.value);
+      App.closeSheet();
+      window.location.href = '/api?' + qs;
+    };
+  }
+
+  function openFilterSheet(onApply) {
+    var today = uzTodayDate(0);
+    var html =
+      '<div class="fin-presets" id="fin-fl-presets">' +
+        '<button type="button" class="fin-preset-btn" data-p="today">Bugun</button>' +
+        '<button type="button" class="fin-preset-btn" data-p="yesterday">Kecha</button>' +
+        '<button type="button" class="fin-preset-btn" data-p="d2">2 kun</button>' +
+        '<button type="button" class="fin-preset-btn" data-p="d3">3 kun</button>' +
+        '<button type="button" class="fin-preset-btn" data-p="d4">4 kun</button>' +
+        '<button type="button" class="fin-preset-btn" data-p="week">Bu hafta</button>' +
+      '</div>' +
+      '<div class="fin-date-grid">' +
+        '<label class="field"><span>Dan</span><input class="input" type="date" id="fin-fl-from" value="' + App.esc(state.dateFrom || monthStartDate()) + '"></label>' +
+        '<label class="field"><span>Gacha</span><input class="input" type="date" id="fin-fl-to" value="' + App.esc(state.dateTo || today) + '"></label>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px">' +
+        '<button type="button" class="btn" id="fin-fl-go" style="flex:1">Ko\'rish</button>' +
+        '<button type="button" class="btn sec" id="fin-fl-reset">Tozalash</button>' +
+      '</div>';
+
+    var sh = App.sheet(html, { title: 'Sana bo\'yicha filtr' });
+    if (!sh) return;
+    var fInp = sh.querySelector('#fin-fl-from');
+    var tInp = sh.querySelector('#fin-fl-to');
+
+    sh.querySelectorAll('#fin-fl-presets button').forEach(function (b) {
+      b.onclick = function () {
+        sh.querySelectorAll('#fin-fl-presets button').forEach(function (x) { x.classList.toggle('active', x === b); });
+        var p = b.getAttribute('data-p');
+        if (p === 'today') { fInp.value = today; tInp.value = today; }
+        else if (p === 'yesterday') { var y = uzTodayDate(-1); fInp.value = y; tInp.value = y; }
+        else if (p === 'd2') { fInp.value = uzTodayDate(-1); tInp.value = today; }
+        else if (p === 'd3') { fInp.value = uzTodayDate(-2); tInp.value = today; }
+        else if (p === 'd4') { fInp.value = uzTodayDate(-3); tInp.value = today; }
+        else if (p === 'week') { fInp.value = weekStartDate(); tInp.value = today; }
+      };
+    });
+
+    sh.querySelector('#fin-fl-go').onclick = function () {
+      state.dateFrom = fInp.value;
+      state.dateTo = tInp.value;
+      App.closeSheet();
+      onApply();
+    };
+    sh.querySelector('#fin-fl-reset').onclick = function () {
+      state.dateFrom = '';
+      state.dateTo = '';
+      App.closeSheet();
+      onApply();
     };
   }
 
@@ -189,20 +301,35 @@
 
   function renderListTab(items) {
     if (!items.length) {
-      return '<div class="fin-list"><div class="fin-empty">Hozircha amallar yo\'q. Naqd kirim/chiqim yoki @HUMOcardbot xabarini qo\'shing.</div></div>';
+      return '<div class="fin-list"><div class="fin-empty">Tanlangan oraliqda amallar topilmadi.</div></div>';
     }
+    var todayKey = uzTodayDate(0);
     var groups = {};
     var order = [];
     items.forEach(function (it) {
       var k = it.date || 'Boshqa';
-      if (!groups[k]) { groups[k] = []; order.push(k); }
-      groups[k].push(it);
+      if (!groups[k]) { groups[k] = { items: [], inc: 0, exp: 0 }; order.push(k); }
+      groups[k].items.push(it);
+      if (it.kind === 'income') groups[k].inc += it.amount;
+      else groups[k].exp += it.amount;
     });
     return order.map(function (day) {
+      var g = groups[day];
+      var net = g.inc - g.exp;
+      var netLabel = day === todayKey ? 'Bugun' : 'Jami';
       return '<div class="fin-day-group">' +
-        '<div class="fin-day-title">' + App.esc(day) + '</div>' +
+        '<div class="fin-day-head">' +
+          '<span class="fin-day-title">' + App.esc(day) + '</span>' +
+          '<span class="fin-day-totals">' +
+            '<span class="is-in">+' + fmtNum(g.inc) + '</span>' +
+            '<span>|</span>' +
+            '<span class="is-out">−' + fmtNum(g.exp) + '</span>' +
+            '<span>|</span>' +
+            '<span class="is-net">' + netLabel + ': ' + (net > 0 ? '+' : '') + fmtNum(net) + '</span>' +
+          '</span>' +
+        '</div>' +
         '<div class="fin-list">' +
-          groups[day].map(function (it) {
+          g.items.map(function (it) {
             var isIn = it.kind === 'income';
             var sign = isIn ? '+' : '−';
             var cls = isIn ? 'is-in' : 'is-out';
@@ -234,14 +361,14 @@
   App.view('finance', {
     nav: 'finance',
     render: function (page) {
-      if (!state.month) state.month = currentMonth();
-
       function load() {
-        var qs = 'month=' + encodeURIComponent(state.month) +
-          (state.kind ? '&kind=' + encodeURIComponent(state.kind) : '') +
-          (state.method ? '&method=' + encodeURIComponent(state.method) : '') +
-          (state.q ? '&q=' + encodeURIComponent(state.q) : '');
-        App.call('finance_list', null, { query: qs })
+        var parts = [];
+        if (state.dateFrom) parts.push('date_from=' + encodeURIComponent(state.dateFrom));
+        if (state.dateTo) parts.push('date_to=' + encodeURIComponent(state.dateTo));
+        if (state.kind) parts.push('kind=' + encodeURIComponent(state.kind));
+        if (state.method) parts.push('method=' + encodeURIComponent(state.method));
+        if (state.q) parts.push('q=' + encodeURIComponent(state.q));
+        App.call('finance_list', null, { query: parts.join('&') })
           .then(function (res) {
             state.data = res;
             draw();
@@ -252,27 +379,31 @@
       }
 
       function draw() {
-        var d = state.data || { items: [], summary: { card_balance: 0, cash_balance: 0, total_balance: 0, month_income: 0, month_expense: 0, month_net: 0, months: [currentMonth()] } };
+        var d = state.data || {
+          items: [],
+          summary: {
+            card_balance: 0, cash_balance: 0, total_balance: 0,
+            today_income: 0, today_expense: 0, today_net: 0,
+            month_income: 0, month_income_card: 0, month_income_cash: 0,
+            month_expense: 0, month_expense_card: 0, month_expense_cash: 0,
+            month_net: 0
+          }
+        };
         var s = d.summary;
-        var months = s.months && s.months.length ? s.months : [currentMonth()];
+        var hasDateFilter = !!(state.dateFrom || state.dateTo);
+        var todayNetCls = s.today_net > 0 ? 'is-in' : (s.today_net < 0 ? 'is-out' : '');
 
         page.innerHTML =
           '<section class="fin-page">' +
             '<div class="fin-head">' +
               '<div class="fin-head-left">' +
                 '<h1>Hisob-kitob</h1>' +
-                '<div class="seg" id="fin-tabs">' +
+                '<div class="fin-tabs" id="fin-tabs">' +
                   '<button type="button" data-tab="list" class="' + (state.tab === 'list' ? 'active' : '') + '">Amallar</button>' +
                   '<button type="button" data-tab="stats" class="' + (state.tab === 'stats' ? 'active' : '') + '">Statistika</button>' +
                 '</div>' +
               '</div>' +
               '<div class="fin-head-tools">' +
-                '<select class="fin-month-sel" id="fin-month">' +
-                  '<option value="all"' + (state.month === 'all' ? ' selected' : '') + '>Barcha oylar</option>' +
-                  months.map(function (m) {
-                    return '<option value="' + App.esc(m) + '"' + (state.month === m ? ' selected' : '') + '>' + App.esc(m) + '</option>';
-                  }).join('') +
-                '</select>' +
                 '<button type="button" class="btn sec sm" id="fin-xlsx-btn"><span data-icon="download" data-icon-size="14"></span> Excel</button>' +
               '</div>' +
             '</div>' +
@@ -280,24 +411,29 @@
             '<div class="fin-summary">' +
               '<div class="fin-stat">' +
                 '<span class="fin-stat-label">Umumiy balans</span>' +
-                '<span class="fin-stat-val">' + fmtSum(s.total_balance) + '</span>' +
-                '<div class="fin-stat-sub"><span>Karta: ' + fmtSum(s.card_balance) + '</span><span>Naqd: ' + fmtSum(s.cash_balance) + '</span></div>' +
+                '<span class="fin-stat-val">' + fmtNum(s.total_balance) + '</span>' +
+                '<div class="fin-stat-sub"><span>Karta: ' + fmtNum(s.card_balance) + '</span><span>Naqd: ' + fmtNum(s.cash_balance) + '</span></div>' +
+              '</div>' +
+              '<div class="fin-stat">' +
+                '<span class="fin-stat-label">Bugun</span>' +
+                '<span class="fin-stat-val ' + todayNetCls + '">' + (s.today_net > 0 ? '+' : '') + fmtNum(s.today_net) + '</span>' +
+                '<div class="fin-stat-sub"><span>+' + fmtNum(s.today_income) + '</span><span>−' + fmtNum(s.today_expense) + '</span></div>' +
               '</div>' +
               '<div class="fin-stat">' +
                 '<span class="fin-stat-label">Kirim</span>' +
-                '<span class="fin-stat-val is-in">+' + fmtSum(s.month_income) + '</span>' +
-                '<div class="fin-stat-sub"><span>Tanlangan davr</span></div>' +
+                '<span class="fin-stat-val is-in">+' + fmtNum(s.month_income) + '</span>' +
+                '<div class="fin-stat-sub"><span>Karta: ' + fmtNum(s.month_income_card) + '</span><span>Naqd: ' + fmtNum(s.month_income_cash) + '</span></div>' +
               '</div>' +
               '<div class="fin-stat">' +
                 '<span class="fin-stat-label">Chiqim</span>' +
-                '<span class="fin-stat-val is-out">−' + fmtSum(s.month_expense) + '</span>' +
-                '<div class="fin-stat-sub"><span>Sof qoldiq: ' + fmtSum(s.month_net) + '</span></div>' +
+                '<span class="fin-stat-val is-out">−' + fmtNum(s.month_expense) + '</span>' +
+                '<div class="fin-stat-sub"><span>Karta: ' + fmtNum(s.month_expense_card) + '</span><span>Naqd: ' + fmtNum(s.month_expense_cash) + '</span></div>' +
               '</div>' +
             '</div>' +
 
             '<div class="fin-actions">' +
-              '<button type="button" class="fin-act-btn is-out" id="fin-add-exp">− Naqd chiqim</button>' +
-              '<button type="button" class="fin-act-btn is-in" id="fin-add-inc">+ Naqd kirim</button>' +
+              '<button type="button" class="fin-act-btn is-out" id="fin-add-exp">− Chiqim qo\'shish</button>' +
+              '<button type="button" class="fin-act-btn is-in" id="fin-add-inc">+ Kirim qo\'shish</button>' +
             '</div>' +
 
             (state.tab === 'list'
@@ -308,7 +444,12 @@
                     '<button type="button" class="fin-chip' + (state.kind === 'income' ? ' active' : '') + '" data-f="income">Kirim</button>' +
                     '<button type="button" class="fin-chip' + (state.method === 'card' ? ' active' : '') + '" data-f="card">Karta</button>' +
                     '<button type="button" class="fin-chip' + (state.method === 'cash' ? ' active' : '') + '" data-f="cash">Naqd</button>' +
-                    '<input type="search" class="fin-search" id="fin-q" placeholder="Izoh yoki joy qidirish..." value="' + App.esc(state.q) + '">' +
+                    '<div class="fin-search-wrap">' +
+                      '<input type="search" class="fin-search" id="fin-q" placeholder="Izoh yoki joy qidirish..." value="' + App.esc(state.q) + '">' +
+                      '<button type="button" class="fin-filter-btn' + (hasDateFilter ? ' active' : '') + '" id="fin-filter-btn">' +
+                        '<span data-icon="sliders" data-icon-size="13"></span> ' + (hasDateFilter ? 'Oraliq' : 'Filtr') +
+                      '</button>' +
+                    '</div>' +
                   '</div>' +
                 '</div>'
               : '') +
@@ -318,13 +459,7 @@
 
         App.icons(page);
 
-        page.querySelector('#fin-month').onchange = function () {
-          state.month = this.value;
-          load();
-        };
-        page.querySelector('#fin-xlsx-btn').onclick = function () {
-          window.location.href = '/api?action=finance_export_xlsx&month=' + encodeURIComponent(state.month);
-        };
+        page.querySelector('#fin-xlsx-btn').onclick = openExcelSheet;
         page.querySelector('#fin-add-exp').onclick = function () { openTxSheet(null, 'expense', 'cash', load); };
         page.querySelector('#fin-add-inc').onclick = function () { openTxSheet(null, 'income', 'cash', load); };
 
@@ -344,6 +479,9 @@
             load();
           };
         });
+
+        var flBtn = page.querySelector('#fin-filter-btn');
+        if (flBtn) flBtn.onclick = function () { openFilterSheet(load); };
 
         var qInp = page.querySelector('#fin-q');
         if (qInp) {

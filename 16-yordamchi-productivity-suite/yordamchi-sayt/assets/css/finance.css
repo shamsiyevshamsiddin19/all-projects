@@ -1,11 +1,11 @@
 /* Hisob-kitob (shaxsiy moliya va @HUMOcardbot) sahifasi */
 
 .fin-page {
-  max-width: 920px;
+  max-width: 960px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .fin-head {
@@ -25,66 +25,104 @@
 
 .fin-head h1 {
   margin: 0;
-  font-size: 22px;
+  font-size: 21px;
   font-weight: 700;
   letter-spacing: -.02em;
+}
+
+/* Amallar / Statistika silliq tablari */
+.fin-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+
+.fin-tabs button {
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--hint);
+  font: 600 12.5px/1 inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .16s ease, color .16s ease;
+}
+
+.fin-tabs button:hover {
+  color: var(--text);
+}
+
+.fin-tabs button.active {
+  background: var(--card-2);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgb(0 0 0 / .24);
 }
 
 .fin-head-tools {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
 }
 
-.fin-month-sel {
-  height: 34px;
-  padding: 0 10px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--text);
-  font: 500 13px/1 inherit;
-}
-
+/* 4 ta asosiy karta — desktop va telefonda ham 1 qatorda */
 .fin-summary {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .fin-stat {
-  padding: 14px 16px;
-  border-radius: 14px;
+  padding: 12px 13px;
+  border-radius: 13px;
   border: 1px solid var(--border);
   background: var(--card);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
+  min-width: 0;
 }
 
 .fin-stat-label {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--hint);
   font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .fin-stat-val {
-  font-size: 20px;
+  font-size: 17px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .fin-stat-val.is-in { color: #22c55e; }
 .fin-stat-val.is-out { color: #ef4444; }
 
 .fin-stat-sub {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--hint);
   display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fin-stat-sub span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .fin-actions {
@@ -112,14 +150,12 @@
 .fin-act-btn:hover { background: var(--card-2); }
 .fin-act-btn.is-in { border-color: rgb(34 197 94 / .35); color: #22c55e; }
 .fin-act-btn.is-out { border-color: rgb(239 68 68 / .35); color: #ef4444; }
-.fin-act-btn.is-humo { border-color: rgb(56 189 248 / .35); color: #38bdf8; }
 
 .fin-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
 }
 
 .fin-filters {
@@ -147,11 +183,18 @@
   color: var(--accent);
 }
 
+.fin-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 190px;
+}
+
 .fin-search {
   height: 32px;
-  min-width: 160px;
-  max-width: 240px;
   flex: 1;
+  min-width: 120px;
   padding: 0 10px;
   border-radius: 10px;
   border: 1px solid var(--border);
@@ -160,20 +203,95 @@
   font-size: 12.5px;
 }
 
+.fin-filter-btn {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font: 600 12px/1 inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fin-filter-btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.fin-presets {
+  display: flex;
+  gap: 6px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 12px;
+}
+
+.fin-preset-btn {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card-2);
+  color: var(--text);
+  font: 500 12px/1 inherit;
+  cursor: pointer;
+}
+
+.fin-preset-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.fin-date-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
 .fin-day-group {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.fin-day-title {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--hint);
-  text-transform: uppercase;
-  letter-spacing: .04em;
+.fin-day-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 8px 2px 4px;
 }
+
+.fin-day-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+  letter-spacing: .02em;
+}
+
+.fin-day-totals {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--hint);
+}
+
+.fin-day-totals .is-in { color: #22c55e; font-weight: 600; }
+.fin-day-totals .is-out { color: #ef4444; font-weight: 600; }
+.fin-day-totals .is-net { color: var(--text); font-weight: 600; }
 
 .fin-list {
   border: 1px solid var(--border);
@@ -228,6 +346,7 @@
   gap: 6px;
   font-size: 13.5px;
   font-weight: 600;
+  flex-wrap: wrap;
 }
 
 .fin-row-note {
@@ -373,8 +492,19 @@
   font-size: 13px;
 }
 
+/* Mobil: 4 ta karta 1 qatorda ixcham va o'qiladigan */
 @media (max-width: 720px) {
-  .fin-summary { grid-template-columns: 1fr; }
-  .fin-actions { grid-template-columns: 1fr; }
+  .fin-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .fin-stat {
+    padding: 8px 6px;
+    border-radius: 10px;
+    gap: 3px;
+  }
+  .fin-stat-label { font-size: 9.5px; }
+  .fin-stat-val { font-size: 11.5px; }
+  .fin-stat-sub { font-size: 8.5px; gap: 1px; }
   .fin-stats-grid { grid-template-columns: 1fr; }
 }
