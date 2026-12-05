@@ -10,7 +10,9 @@
     var birth = Date.UTC(2007, 8, 19);
     var calendar = clock.querySelector('.home-age-calendar');
     var decimal = clock.querySelector('.home-age-decimal');
-    var showDecimal = false;
+    var showDecimal = true;
+    var MODE_SWITCH_MS = 60 * 1000;
+    var switchTimer = 0;
     var reels = [];
     var calPrefixEl = null;
     var calSecReels = [];
@@ -244,10 +246,20 @@
       if (!reels.length) renderOdometer(info.exactYears, 0);
     }
 
+    function scheduleAutoSwitch() {
+      if (switchTimer) clearInterval(switchTimer);
+      switchTimer = setInterval(function () {
+        if (document.hidden) return;
+        showDecimal = !showDecimal;
+        applyFormat();
+      }, MODE_SWITCH_MS);
+    }
+
     function onToggle(event) {
       event.stopPropagation();
       showDecimal = !showDecimal;
       applyFormat();
+      scheduleAutoSwitch();
     }
 
     if (Date.now() + tashkentOffset < birth) return function () {};
@@ -257,9 +269,11 @@
     clock.addEventListener('click', onToggle);
     updateCalendar();
     applyFormat();
+    scheduleAutoSwitch();
     var timer = setInterval(updateCalendar, 250);
     return function () {
       clearInterval(timer);
+      if (switchTimer) clearInterval(switchTimer);
       stopRaf();
       clock.removeEventListener('click', onToggle);
     };
