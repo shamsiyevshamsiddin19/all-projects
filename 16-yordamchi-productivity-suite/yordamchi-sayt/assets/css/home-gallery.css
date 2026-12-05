@@ -188,10 +188,17 @@
 }
 
 .home-age-calendar,
-.home-age-decimal {
+.home-age-decimal,
+.home-age-today {
   display: inline-flex;
   align-items: center;
   line-height: 1.15em;
+}
+
+.home-age-today {
+  justify-self: center;
+  font-family: var(--font, system-ui, -apple-system, sans-serif);
+  letter-spacing: .01em;
 }
 
 .home-age-digit {
@@ -257,14 +264,17 @@
   }
 }
 
-.home-age-decimal,
-.home-age.is-decimal .home-age-calendar {
+.home-age-stack > span {
   opacity: 0;
-  transform: translateY(-6px);
+  transform: translateY(6px);
 }
 
-.home-age:not(.is-decimal) .home-age-decimal { transform: translateY(6px); }
-.home-age.is-decimal .home-age-decimal { opacity: 1; transform: none; }
+.home-age[data-mode="calendar"] .home-age-calendar,
+.home-age[data-mode="decimal"] .home-age-decimal,
+.home-age[data-mode="today"] .home-age-today {
+  opacity: 1;
+  transform: none;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .home-age-stack > span { transition: none; }
