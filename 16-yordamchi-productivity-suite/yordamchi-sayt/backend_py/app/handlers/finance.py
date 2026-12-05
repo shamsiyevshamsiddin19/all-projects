@@ -94,8 +94,13 @@ def ensure_table() -> None:
 
 
 def _user_email(request: Request) -> str:
-    user = security.require_admin(request)
-    return str(user.get("email") or user.get("doktor_email") or "admin").strip().lower()
+    security.require_admin(request)
+    user = getattr(request.state, "user", None)
+    if isinstance(user, dict):
+        em = user.get("email") or user.get("doktor_email")
+        if em:
+            return str(em).strip().lower()
+    return "shamsiyevshamsiddin19@gmail.com"
 
 
 def _parse_amount(raw: str) -> int | None:
