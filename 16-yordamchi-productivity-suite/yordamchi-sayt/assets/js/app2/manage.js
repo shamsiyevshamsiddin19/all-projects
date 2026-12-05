@@ -11,15 +11,33 @@
     return Number.isFinite(bytes) ? (bytes / 1073741824).toFixed(2) + ' GB' : '—';
   }
 
-  function statusHtml(data) {
-    return '<h2>' + App.esc(data.name) + '</h2>' +
-      '<p>RAM: ' + gb(data.memory_available) + ' / ' + gb(data.memory_total) + ' mavjud</p>' +
-      '<p>Disk: ' + gb(data.disk_available) + ' / ' + gb(data.disk_total) + ' bo‘sh</p>' +
-      '<p>Yuklama: ' + App.esc(data.load) + '</p><ul>' +
-      data.services.map(function (service) {
-        return '<li>' + App.esc(service.name) + ' · ' +
-          App.esc(states[service.state] || 'Holat noma’lum') + '</li>';
-      }).join('') + '</ul>';
+  function resource(label, available, total) {
+    var known = Number.isFinite(available) && Number.isFinite(total) && total > 0;
+    var used = known ? Math.round(100 * (total - available) / total) : 0;
+    return '<div class="server-resource"><span>' + label + '</span><strong>' +
+      gb(available) + ' / ' + gb(total) + ' bo‘sh</strong>' +
+      (known ? '<progress aria-label="' + label + ' bandligi" value="' + used + '" max="100"></progress>' : '') + '</div>';
+  }
+
+  function serverCard(data) {
+    var name = App.esc(data.name);
+    if (data.state !== 'online') {
+      return '<article class="server-card"><h2>' + name + '</h2><p role="status">Server javob bermadi</p></article>';
+    }
+    var units = data.services.map(function (service) {
+      return '<li><span><strong>' + App.esc(service.name) + '</strong><small>' +
+        App.esc(service.id) + '</small></span><span>' + App.esc(states[service.state] || 'Noma’lum') +
+        (Number.isFinite(service.memory) ? '<small>' + Math.round(service.memory / 1048576) + ' MB</small>' : '') +
+        '</span></li>';
+    }).join('');
+    var checked = new Date(data.checked_at * 1000).toLocaleTimeString('uz-UZ');
+    return '<article class="server-card"><header><h2>' + name + '</h2><small>Ishlayapti · ' + App.esc(checked) + '</small></header>' +
+      '<div class="server-resources">' + resource('RAM', data.memory_available, data.memory_total) +
+      resource('Disk', data.disk_available, data.disk_total) + '</div>' +
+      '<p>' + App.esc(data.cpu_count) + ' vCPU · Yuklama ' + App.esc(data.load) +
+      ' · Swap ' + gb(data.swap_used) + ' · ' + Math.floor(data.uptime / 86400) + ' kun ishlagan</p>' +
+      '<h3>Xizmatlar (' + data.services.length + ')</h3>' +
+      (units ? '<ul class="server-units">' + units + '</ul>' : '<p>Faol xizmat topilmadi.</p>') + '</article>';
   }
 
   App.view('manage', {
@@ -42,16 +60,16 @@
 
       page.innerHTML += '<button type="button" class="btn sec" data-act="go" data-arg=\'' +
         App.arg({ v: 'manage' }) + '\'>Orqaga</button>' +
-        '<section id="manage-server-status"><p>Holat tekshirilmoqda…</p></section>';
+        '<section class="server-grid" id="manage-server-status"><p>Holat tekshirilmoqda…</p></section>';
       var status = page.querySelector('#manage-server-status');
 
       function refresh() {
         App.call('server_status').then(function (data) {
-          if (status.isConnected) status.innerHTML = statusHtml(data);
+          if (status.isConnected) status.innerHTML = (data.servers || [data]).map(serverCard).join('');
         }).catch(function () {
           if (status.isConnected) status.textContent = 'Server holatini olib bo‘lmadi. Qayta tekshiriladi.';
         }).finally(function () {
-          if (status.isConnected) refreshTimer = setTimeout(refresh, 15000);
+          if (status.isConnected) refreshTimer = setTimeout(refresh, 5000);
         });
       }
       refresh();
