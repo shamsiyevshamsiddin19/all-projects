@@ -14,7 +14,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .config import settings
 from .errors import ApiError, json_response, register_exception_handlers
-from .handlers import activity, app_sync, auth, boost, dictionary, goals, language_topics, misc, quiz, reja, server_status, sport, storage, tts
+from .handlers import activity, app_sync, auth, boost, dictionary, goals, language_topics, misc, quiz, reja, server_status, sport, storage, tts, userbot
 from . import app_tokens, db, idempotency, security
 from .owner import owner_context
 
@@ -284,6 +284,15 @@ async def api_entry(request: Request):
     # --- Multipart / maxsus (JSON body o'qilmaydi) ---
     if action == "server_status":
         return await run_in_threadpool(server_status.status, request)
+    if action == "userbot_overview":
+        return await userbot.overview(request, q.get("scope", ""))
+    if action == "userbot_avatar":
+        return await userbot.avatar(request, q.get("id", ""))
+    if action.startswith("userbot_"):
+        body = await _read_json_body(request)
+        return await _with_idempotency_async(
+            request, action, lambda: userbot.dispatch_write(request, action, body)
+        )
     if action == "sport_save_exercise":
         return await _with_idempotency_async(
             request, action, lambda: sport.save_exercise(request)

@@ -1,0 +1,1082 @@
+/* ============================================================
+   Manage -> Telegram Userbot (flat, grafit, Yordamchi uslubi)
+   Ichma-ich qutilar (box-in-a-box) va emojilarsiz toza maket
+   ============================================================ */
+
+.manage-list {
+  max-width: var(--maxw);
+  margin: 0 auto;
+}
+
+.ub-page {
+  width: 100%;
+  max-width: var(--maxw);
+  margin: 0 auto;
+}
+
+/* Yuqori boshqaruv qatori */
+.ub-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ub-toolbar-right {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ub-toolbar .btn {
+  width: auto;
+  flex: 0 0 auto;
+  padding: 6px 11px;
+  min-height: 32px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  border-radius: 8px;
+  gap: 6px;
+}
+
+.ub-sync-stamp {
+  font-size: 12px;
+  color: var(--hint);
+  font-variant-numeric: tabular-nums;
+}
+
+.ub-spin svg {
+  animation: ub-rotate 0.9s linear infinite;
+}
+
+@keyframes ub-rotate {
+  to { transform: rotate(360deg); }
+}
+
+/* Sarlavha qatori */
+.ub-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0 12px;
+}
+
+.ub-heading .letter-icon {
+  width: 44px;
+  height: 44px;
+  font-size: 19px;
+}
+
+.ub-heading-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.ub-heading h1 {
+  margin: 0;
+  font-size: clamp(19px, 2.5vw, 24px);
+  line-height: 1.2;
+}
+
+.ub-heading p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--hint);
+}
+
+/* Akkaunt almashtirgich (gorizontal suriluvchi lenta) */
+.ub-acc-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+  padding: 2px 0 12px;
+}
+
+.ub-acc-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.ub-acc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 11px 6px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-elev);
+  color: var(--text-2);
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ub-acc-pill:hover {
+  background: var(--card);
+  color: var(--text);
+}
+
+.ub-acc-pill.active {
+  background: var(--card-2);
+  border-color: var(--text-2);
+  color: var(--text);
+}
+
+.ub-acc-pill-av {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.ub-acc-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--hint);
+  border: 2px solid var(--bg-elev);
+}
+
+.ub-acc-dot.on {
+  background: var(--success);
+}
+
+.ub-acc-pill-meta {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.2;
+}
+
+.ub-acc-pill-name {
+  font-size: 12.5px;
+  font-weight: 650;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ub-acc-pill-sub {
+  font-size: 11px;
+  color: var(--hint);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ub-unread-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+/* Avatar doirasi */
+.ub-av {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--card-2);
+  color: var(--text);
+  display: inline-grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--border-soft);
+}
+
+.ub-av.sm {
+  width: 28px;
+  height: 28px;
+  font-size: 11.5px;
+}
+
+.ub-av.lg {
+  width: 46px;
+  height: 46px;
+  font-size: 16px;
+}
+
+.ub-av img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.ub-av img.loaded {
+  opacity: 1;
+}
+
+/* Tanlangan akkaunt ma'lumotlari va metrikalar (flat chiziqli blok) */
+.ub-summary {
+  padding: 12px 0 10px;
+  border-top: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ub-profile-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ub-profile-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ub-profile-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.ub-profile-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ub-profile-title strong {
+  font-size: 15.5px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ub-profile-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--hint);
+}
+
+.ub-profile-chips a {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.ub-profile-chips a:hover {
+  color: var(--accent);
+}
+
+.ub-id-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-elev);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.ub-id-btn:hover {
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.ub-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--card-2);
+  color: var(--text-2);
+}
+
+.ub-badge.ok {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.ub-badge.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.ub-badge.err {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.ub-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Metrikalar qatori — kompyuterda 6 ustun, telefonda 3x2 ixcham grid */
+.ub-metrics {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px 16px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.ub-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ub-metric span {
+  font-size: 11px;
+  color: var(--hint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ub-metric strong {
+  font-size: clamp(16px, 2vw, 20px);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.ub-metric.unread strong {
+  color: var(--danger);
+}
+
+.ub-dist {
+  display: flex;
+  height: 3px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--card-2);
+  gap: 2px;
+  margin-top: 10px;
+}
+
+.ub-dist > span {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+}
+
+.ub-dist-priv { background: var(--accent); }
+.ub-dist-chan { background: var(--teal); }
+.ub-dist-grp  { background: var(--purple); }
+.ub-dist-bot  { background: var(--warn); }
+
+/* Bo'lim tablari (gorizontal suriluvchi chiziqli menyu) */
+.ub-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--border-soft);
+  margin: 12px 0 14px;
+}
+
+.ub-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.ub-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px 10px;
+  border: 0;
+  background: none;
+  color: var(--hint);
+  font-size: 13.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+  transition: color 0.15s ease;
+}
+
+.ub-tab:hover {
+  color: var(--text);
+}
+
+.ub-tab.active {
+  color: var(--text);
+}
+
+.ub-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.ub-tab-cnt {
+  font-size: 11px;
+  color: var(--hint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Jonli yuklanish indikatori (0% -> 100%) */
+.ub-progress {
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border-soft);
+}
+
+.ub-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+  margin-bottom: 6px;
+}
+
+.ub-progress-head b {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text);
+}
+
+.ub-progress-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--card-2);
+  overflow: hidden;
+}
+
+.ub-progress-fill {
+  height: 100%;
+  background: var(--success);
+  transition: width 0.25s ease;
+}
+
+/* Qidiruv va filtrlash paneli */
+.ub-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.ub-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ub-search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.ub-search-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 32px 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.ub-search-input::placeholder {
+  color: var(--hint);
+}
+
+.ub-search-clear {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--hint);
+  display: inline-grid;
+  place-items: center;
+}
+
+.ub-search-clear:hover {
+  color: var(--text);
+  background: var(--card-2);
+}
+
+.ub-pills-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.ub-pills-row::-webkit-scrollbar {
+  display: none;
+}
+
+.ub-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-elev);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.ub-pill:hover {
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.ub-pill.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.ub-pill.active .ub-pill-cnt {
+  color: inherit;
+  opacity: 0.8;
+}
+
+.ub-pill-cnt {
+  font-size: 11px;
+  color: var(--hint);
+  font-variant-numeric: tabular-nums;
+}
+
+.ub-pill.danger {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+  color: var(--danger);
+}
+
+.ub-pill.danger.active {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+/* Ommaviy (batch) amal rejimi lentasi */
+.ub-batch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  margin-bottom: 10px;
+  font-size: 12.5px;
+}
+
+.ub-batch-bar.armed {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.ub-batch-bar.armed.danger {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* Chatlar ro'yxati — kompyuterda 2 ustunli tekis qatorlar, telefonda 1 ustun */
+.ub-chat-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 1040px) {
+  .ub-chat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 28px;
+  }
+}
+
+.ub-chat-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 4px;
+  min-width: 0;
+  border-bottom: 1px solid var(--border-soft);
+  transition: background 0.12s ease, opacity 0.15s ease;
+}
+
+.ub-chat-row:hover {
+  background: color-mix(in srgb, var(--card-2) 55%, transparent);
+}
+
+.ub-chat-row.batch-armed {
+  cursor: pointer;
+}
+
+.ub-chat-row.acting {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.ub-chat-row.done {
+  opacity: 0.62;
+}
+
+.ub-chat-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.ub-chat-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ub-chat-title {
+  font-size: 14px;
+  font-weight: 620;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ub-chat-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--hint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ub-chat-sub a {
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ub-chat-sub a:hover {
+  color: var(--accent);
+}
+
+.ub-chat-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ub-type-tag {
+  font-size: 11px;
+  color: var(--hint);
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border-soft);
+}
+
+.ub-mini-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--hint);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ub-mini-btn:hover {
+  background: var(--card-2);
+  color: var(--text);
+}
+
+.ub-more-wrap {
+  margin-top: 14px;
+  text-align: center;
+}
+
+.ub-more-wrap .btn {
+  width: auto;
+}
+
+/* Avtomatika va AI bo'limi */
+.ub-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 18px 0 8px;
+}
+
+.ub-section-title:first-child {
+  margin-top: 4px;
+}
+
+.ub-section-title h2 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.ub-section-title span {
+  font-size: 12px;
+  color: var(--hint);
+}
+
+.ub-toggle-list {
+  border-top: 1px solid var(--border-soft);
+}
+
+.ub-toggle-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 2px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ub-toggle-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.ub-toggle-info strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.ub-toggle-info p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--hint);
+  line-height: 1.45;
+}
+
+.ub-subchips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.ub-chip-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-elev);
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.ub-chip-tag button {
+  border: 0;
+  background: none;
+  color: var(--hint);
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+}
+
+.ub-chip-tag button:hover {
+  color: var(--danger);
+}
+
+/* Switch (minimalist) */
+.ub-switch {
+  position: relative;
+  display: inline-block;
+  width: 42px;
+  height: 24px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.ub-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.ub-switch-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--card-2);
+  border: 1px solid var(--border);
+  transition: background 0.18s ease, border-color 0.18s ease;
+  cursor: pointer;
+}
+
+.ub-switch-track::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text-2);
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.ub-switch input:checked + .ub-switch-track {
+  background: var(--success);
+  border-color: var(--success);
+}
+
+.ub-switch input:checked + .ub-switch-track::before {
+  transform: translateX(17px);
+  background: #fff;
+}
+
+/* Persona tahrirlagichi */
+.ub-persona-wrap {
+  margin-top: 18px;
+}
+
+.ub-persona-ta {
+  width: 100%;
+  min-height: 220px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.ub-persona-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.ub-persona-foot .btn {
+  width: auto;
+}
+
+/* Jadval (Akkauntlar va Jurnal uchun, GPA uslubida tekis va ixcham) */
+.ub-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.ub-table th {
+  text-align: left;
+  padding: 8px 10px;
+  color: var(--hint);
+  font-size: 11.5px;
+  font-weight: 650;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ub-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border-soft);
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ub-table .col-sm { width: 115px; }
+.ub-table .col-xs { width: 92px; text-align: right; }
+
+.ub-acc-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ub-acc-cell-txt {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ub-acc-cell-txt strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ub-acc-cell-txt small {
+  display: block;
+  margin-top: 2px;
+  color: var(--hint);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Sheet ichidagi amallar ro'yxati */
+.ub-sheet-actions {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+}
+
+.ub-sheet-act {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--border-soft);
+  background: none;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 550;
+  text-align: left;
+}
+
+.ub-sheet-act:last-child {
+  border-bottom: 0;
+}
+
+.ub-sheet-act.danger {
+  color: var(--danger);
+}
+
+.ub-wizard-status {
+  min-height: 18px;
+  margin: 6px 0 10px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.ub-wizard-status.err {
+  color: var(--danger);
+}
+
+/* Mobil moslashuvchanlik (320px - 680px ekranlarda ham surilmasdan sig'adi) */
+@media (max-width: 680px) {
+  .ub-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px 10px;
+  }
+
+  .ub-type-tag {
+    display: none;
+  }
+
+  .ub-table,
+  .ub-table tbody,
+  .ub-table tr,
+  .ub-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .ub-table thead {
+    display: none;
+  }
+
+  .ub-table tr {
+    padding: 10px 2px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+
+  .ub-table td {
+    padding: 3px 0;
+    border: 0;
+    white-space: normal;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .ub-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--hint);
+    font-size: 11.5px;
+    flex-shrink: 0;
+  }
+
+  .ub-table .col-xs {
+    text-align: left;
+    margin-top: 4px;
+  }
+}

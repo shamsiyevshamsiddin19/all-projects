@@ -2945,6 +2945,24 @@ async function ttsTests() {
     otaSlice.length > 100 &&
     otaSlice.indexOf('📱') < 0 && otaSlice.indexOf('📦') < 0 &&
     otaSlice.indexOf('✨') < 0 && otaSlice.indexOf('✅') < 0 && otaSlice.indexOf('⚠️') < 0);
+
+  /* Manage -> Telegram Userbot (`#/manage/telegram-userbot`) tekshiruvlari */
+  const manageSrc = fs.readFileSync(path.join(ROOT, 'assets/js/app2/manage.js'), 'utf8');
+  const ubSrc = fs.readFileSync(path.join(ROOT, 'assets/js/app2/userbot.js'), 'utf8');
+  check('manage.js: Telegram Userbot qatori va oq doiradagi U belgisi bor',
+    manageSrc.indexOf("v: 'manage/telegram-userbot'") >= 0 &&
+    manageSrc.indexOf('letter-icon-server" aria-hidden="true">U</span>') >= 0);
+  check('userbot.js: manage/telegram-userbot ko‘rinishi va emojilarsiz toza kod',
+    ubSrc.indexOf("var VIEW_NAME = 'manage/telegram-userbot';") >= 0 &&
+    !/[\u{1F300}-\u{1FAFF}]/u.test(ubSrc));
+  check('core.js: qiyshiq chiziqli ko‘rinish yo‘llarini (#/manage/telegram-userbot/) taniydi',
+    coreSrc.indexOf('([\\w-]+(?:\\/[\\w-]+)*)\\/?') >= 0);
+  check('read-actions: userbot o‘qish va onlayn yozuv amallari to‘g‘ri ajratilgan',
+    NON_CACHEABLE_READ_ACTIONS.includes('userbot_overview') &&
+    NON_CACHEABLE_READ_ACTIONS.includes('userbot_avatar') &&
+    ['userbot_toggle', 'userbot_autoread', 'userbot_chat_action', 'userbot_persona_save',
+     'userbot_refresh', 'userbot_account_start', 'userbot_account_code', 'userbot_account_password']
+      .every((a) => ONLINE_ONLY_WRITE_ACTIONS.includes(a)));
 }
 
 /* =========================================================

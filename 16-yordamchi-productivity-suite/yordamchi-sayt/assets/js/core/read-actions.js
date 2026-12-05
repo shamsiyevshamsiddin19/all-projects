@@ -36,7 +36,9 @@
     'storage_bootstrap',
     'sync_meta',
     'tts_audio',
-    'tts_download'
+    'tts_download',
+    'userbot_avatar',
+    'userbot_overview'
   ];
 
   /* Veb service worker POST kalitiga tana kirmaydi. Masalan, boost_get
@@ -61,7 +63,9 @@
     'sport_check_updates',
     'sync_meta',
     'tts_audio',
-    'tts_download'
+    'tts_download',
+    'userbot_avatar',
+    'userbot_overview'
   ];
 
   /* Ilgari qurilma keshi POST tanasini hisobga olmagan. Eski yozuvni
@@ -99,7 +103,16 @@
     'lms_sync',
     'reja_upload',
     'save_app_icon',
-    'sport_save_exercise'
+    'sport_save_exercise',
+    'userbot_account_cancel',
+    'userbot_account_code',
+    'userbot_account_password',
+    'userbot_account_start',
+    'userbot_autoread',
+    'userbot_chat_action',
+    'userbot_persona_save',
+    'userbot_refresh',
+    'userbot_toggle'
   ];
 
   root.READ_ACTIONS = read;

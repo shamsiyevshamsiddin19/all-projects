@@ -50,11 +50,18 @@
         (servers ? 'Serverlar' : 'Manage') + '</h1></header>';
       if (!window.Auth || !Auth.isAdmin()) return;
       if (!servers) {
-        page.innerHTML += '<button class="list-row" data-act="go" data-arg=\'' +
-          App.arg({ v: 'manage', p: { section: 'servers' } }) +
-          '\'><span class="letter-icon letter-icon-server" aria-hidden="true">S</span>' +
-          '<span class="li-main"><span class="li-title">Serverlar</span><span class="li-sub">Resurslar va xizmatlarning jonli holati</span></span>' +
-          '<span class="li-chev" data-icon="arrowLeft" style="transform:rotate(180deg)"></span></button>';
+        page.innerHTML += '<div class="manage-list">' +
+          '<button class="list-row" data-act="go" data-arg=\'' +
+            App.arg({ v: 'manage', p: { section: 'servers' } }) +
+            '\'><span class="letter-icon letter-icon-server" aria-hidden="true">S</span>' +
+            '<span class="li-main"><span class="li-title">Serverlar</span><span class="li-sub">Resurslar va xizmatlarning jonli holati</span></span>' +
+            '<span class="li-chev" data-icon="arrowLeft" style="transform:rotate(180deg)"></span></button>' +
+          '<button class="list-row" data-act="go" data-arg=\'' +
+            App.arg({ v: 'manage/telegram-userbot' }) +
+            '\'><span class="letter-icon letter-icon-server" aria-hidden="true">U</span>' +
+            '<span class="li-main"><span class="li-title">Telegram Userbot</span><span class="li-sub">Akkauntlar, suhbatlar va AI avto-rejimlari</span></span>' +
+            '<span class="li-chev" data-icon="arrowLeft" style="transform:rotate(180deg)"></span></button>' +
+          '</div>';
         App.icons(page);
         return;
       }

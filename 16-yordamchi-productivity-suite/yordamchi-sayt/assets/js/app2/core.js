@@ -18,6 +18,7 @@
        URL query-ga yoziladi (chuqur link + sahifa yangilash uchun). */
     go: function (name, params, opts) {
       opts = opts || {};
+      name = String(name || 'home').replace(/^\/+|\/+$/g, '') || 'home';
       if (window.Auth && typeof Auth.isAllowed === 'function' && !Auth.isAllowed(name)) {
         App.toast("Bu bo'limga ruxsat berilmagan");
         name = 'home';
@@ -860,7 +861,7 @@
   function parseCurrentUrl() {
     var view = 'home', params = {};
     var hash = location.hash || '';
-    var m = hash.match(/^#\/?([\w-]+)(?:\?(.*))?$/);
+    var m = hash.match(/^#\/?([\w-]+(?:\/[\w-]+)*)\/?(?:\?(.*))?$/);
     if (m) {
       if (views[m[1]]) view = m[1];
       if (m[2]) {
