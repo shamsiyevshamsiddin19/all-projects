@@ -442,6 +442,178 @@
   margin-top: 2px;
 }
 
+/* Premium Statistika Bento Dashboard */
+.fin-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fin-kpi {
+  padding: 15px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fin-kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--hint);
+}
+
+.fin-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fin-pill.is-in { background: rgb(34 197 94 / .14); color: #22c55e; }
+.fin-pill.is-out { background: rgb(239 68 68 / .14); color: #ef4444; }
+.fin-pill.is-neu { background: var(--card-2); color: var(--text-2); }
+
+.fin-kpi-val {
+  font-size: 21px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em;
+}
+
+.fin-kpi-sub {
+  font-size: 11.5px;
+  color: var(--hint);
+}
+
+.fin-humo-card {
+  padding: 15px 16px;
+  border-radius: 16px;
+  border: 1px solid rgb(255 255 255 / .12);
+  background: radial-gradient(120% 120% at 100% 0%, rgb(56 189 248 / .24) 0%, rgb(24 27 34) 55%, rgb(14 16 20) 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fin-humo-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: rgb(248 250 252 / .82);
+}
+
+.fin-humo-bal {
+  font-size: 20px;
+  font-weight: 700;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+}
+
+.fin-humo-foot {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: rgb(248 250 252 / .55);
+  font-variant-numeric: tabular-nums;
+}
+
+.fin-area-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.fin-area-svg {
+  width: 100%;
+  height: 180px;
+  display: block;
+  overflow: visible;
+}
+
+.fin-area-legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 11.5px;
+  color: var(--hint);
+}
+
+.fin-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-inline-end: 5px;
+}
+
+.fin-gauge-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.fin-gauge-svg {
+  width: 220px;
+  height: 122px;
+  overflow: visible;
+}
+
+.fin-gauge-legend {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fin-gauge-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  gap: 8px;
+}
+
+.fin-gauge-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fin-gauge-right {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fin-ratio-bar {
+  display: flex;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--border-soft);
+  margin: 8px 0 12px;
+  gap: 2px;
+}
+
+.fin-ratio-seg {
+  height: 100%;
+  border-radius: 999px;
+}
+
 .fin-stats-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -450,13 +622,21 @@
 
 .fin-card {
   padding: 16px;
-  border-radius: 14px;
+  border-radius: 16px;
   border: 1px solid var(--border);
   background: var(--card);
 }
 
+.fin-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
 .fin-card h3 {
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 14px;
   font-weight: 600;
 }
@@ -562,5 +742,6 @@
   .fin-stat-label { font-size: 9.5px; }
   .fin-stat-val { font-size: 11.5px; }
   .fin-stat-sub { font-size: 8.5px; gap: 1px; }
+  .fin-kpi-row { grid-template-columns: 1fr; }
   .fin-stats-grid { grid-template-columns: 1fr; }
 }
