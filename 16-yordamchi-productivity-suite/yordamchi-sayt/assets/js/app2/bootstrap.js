@@ -226,8 +226,12 @@
     App.icons(el);
   }
 
+  var MORE_MENU_EXCLUDED = new Set(['home', 'languages', 'kun', 'sport', 'goals', 'stats', 'tarix', 'boost']);
+
   App.actions.moreMenu = function () {
-    var items = visibleNav().map(function (i) { return i.v; });
+    var items = visibleNav().filter(function (item) {
+      return !MORE_MENU_EXCLUDED.has(item.v);
+    }).map(function (item) { return item.v; });
     if (!window.Auth || typeof Auth.isAdmin !== 'function' || Auth.isAdmin()) {
       if (items.indexOf('settings') < 0) items.push('settings');
     }
