@@ -454,18 +454,9 @@
       page.appendChild(document.getElementById('home-gallery-template').content.cloneNode(true));
       var gallery = page.querySelector('.home-gallery');
       gallery.querySelector('.home-gallery-notices').innerHTML = window.Notify.bellHtml();
-      var mobile = window.matchMedia('(hover: none) and (pointer: coarse)');
-      var stopAgeClock;
-      function syncAgeClock() {
-        if (mobile.matches && !stopAgeClock && window.Auth && Auth.isAdmin()) {
-          stopAgeClock = mountAgeClock(gallery.querySelector('.home-age'));
-        } else if (!mobile.matches && stopAgeClock) {
-          stopAgeClock();
-          stopAgeClock = null;
-        }
-      }
-      mobile.addEventListener('change', syncAgeClock);
-      syncAgeClock();
+      var stopAgeClock = (window.Auth && Auth.isAdmin())
+        ? mountAgeClock(gallery.querySelector('.home-age'))
+        : null;
       var unmountTopNav = mountTopNav(gallery.querySelector('.home-top-nav'));
       var allSlides = Array.from(gallery.querySelectorAll('.home-gallery-slide'));
       var phoneLayout = window.matchMedia('(max-width: 919px), (hover: none) and (pointer: coarse)');
@@ -536,7 +527,6 @@
       stopGallery = function () {
         unmountTopNav();
         if (stopAgeClock) stopAgeClock();
-        mobile.removeEventListener('change', syncAgeClock);
         phoneLayout.removeEventListener('change', syncSlides);
         clearTimeout(timer);
         document.removeEventListener('visibilitychange', schedule);
