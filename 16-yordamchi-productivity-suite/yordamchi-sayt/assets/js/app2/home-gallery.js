@@ -78,7 +78,35 @@
       calendar.appendChild(calDsReel.win);
     }
 
+    function ensureMotionBlurFilters() {
+      if (document.getElementById('age-mblur-defs')) return;
+      var svgNS = 'http://www.w3.org/2000/svg';
+      var svg = document.createElementNS(svgNS, 'svg');
+      svg.id = 'age-mblur-defs';
+      svg.setAttribute('aria-hidden', 'true');
+      svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none';
+      var defs = document.createElementNS(svgNS, 'defs');
+      var stdYs = [0.7, 1.4, 2.3, 3.4, 4.8, 6.8];
+      for (var i = 0; i < stdYs.length; i++) {
+        var filter = document.createElementNS(svgNS, 'filter');
+        filter.id = 'age-mblur-' + (i + 1);
+        filter.setAttribute('x', '-10%');
+        filter.setAttribute('y', '-60%');
+        filter.setAttribute('width', '120%');
+        filter.setAttribute('height', '220%');
+        filter.setAttribute('color-interpolation-filters', 'sRGB');
+        var blur = document.createElementNS(svgNS, 'feGaussianBlur');
+        blur.setAttribute('in', 'SourceGraphic');
+        blur.setAttribute('stdDeviation', '0 ' + stdYs[i]);
+        filter.appendChild(blur);
+        defs.appendChild(filter);
+      }
+      svg.appendChild(defs);
+      document.body.appendChild(svg);
+    }
+
     function buildOdometer(sampleStr) {
+      ensureMotionBlurFilters();
       decimal.textContent = '';
       reels = [];
       var dotIdx = sampleStr.indexOf('.');
