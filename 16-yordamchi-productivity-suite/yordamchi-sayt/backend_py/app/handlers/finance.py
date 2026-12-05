@@ -106,12 +106,22 @@ def _user_email(request: Request) -> str:
 def _parse_amount(raw: str) -> int | None:
     if not raw:
         return None
-    cleaned = raw.replace("\u00a0", " ").replace(" ", "").replace(",", ".")
-    m = re.search(r"([0-9]+(?:\.[0-9]{1,2})?)", cleaned)
+    s = raw.replace("\u00a0", " ").replace("*", "").replace("_", "").strip()
+    m = re.search(r"([0-9][0-9\s.,]*)", s)
     if not m:
         return None
+    num = m.group(1).strip().replace(" ", "")
+    if re.search(r",[0-9]{1,2}$", num):
+        # Yevropa / HUMO formati: 1.007.202,78 -> 1007202.78
+        num = num.replace(".", "").replace(",", ".")
+    elif num.count(".") > 1:
+        num = num.replace(".", "")
+    elif re.search(r"\.[0-9]{3}$", num) and "," not in num:
+        num = num.replace(".", "")
+    else:
+        num = num.replace(",", "")
     try:
-        val = round(float(m.group(1)))
+        val = round(float(num))
         return val if val > 0 else None
     except ValueError:
         return None
@@ -121,7 +131,7 @@ def parse_humo_message(text: str) -> dict[str, Any] | None:
     """@HUMOcardbot xabarini (o'zbekcha/ruscha) tuzilmali tranzaksiyaga aylantiradi."""
     if not text or not text.strip():
         return None
-    t = text.strip()
+    t = re.sub(r"[*_`]+", "", text).strip()
     low = t.lower()
 
     # Yo'nalish (kirim yoki chiqim)
@@ -161,7 +171,7 @@ def parse_humo_message(text: str) -> dict[str, Any] | None:
 
     # Karta oxirgi 4 raqami
     card_last4 = ""
-    card_m = re.search(r"(?:\*|•|x|X){1,4}\s*([0-9]{4})", t)
+    card_m = re.search(r"(?:\*|•|x|X){1,4}\s*([0-9]{4})", text)
     if card_m:
         card_last4 = card_m.group(1)
 
@@ -171,10 +181,17 @@ def parse_humo_message(text: str) -> dict[str, Any] | None:
     if merch_m:
         merchant = merch_m.group(1).strip()[:120]
 
-    # Sana va vaqt
+    # Sana va vaqt (19:42 05.12.2026 yoki 05.12.2026 19:42 yoki 2026-12-05 19:42)
     occurred_at = datetime.now(UZ_TZ)
+    tm_dt_m = re.search(r"(\d{2}):(\d{2})[\s,]+(\d{2})[./-](\d{2})[./-](\d{4})", t)
     dt_m = re.search(r"(\d{2})[./-](\d{2})[./-](\d{4})[\s,T]+(\d{2}):(\d{2})", t)
-    if dt_m:
+    if tm_dt_m:
+        try:
+            hh, mm, d, mo, y = map(int, tm_dt_m.groups())
+            occurred_at = datetime(y, mo, d, hh, mm, tzinfo=UZ_TZ)
+        except ValueError:
+            pass
+    elif dt_m:
         try:
             d, mo, y, hh, mm = map(int, dt_m.groups())
             occurred_at = datetime(y, mo, d, hh, mm, tzinfo=UZ_TZ)

@@ -271,7 +271,9 @@ async def api_entry(request: Request):
     app_tokens.authenticate_bearer(request)
 
     # Auth gate: yozuv ham, o'qish ham himoyalangan (faqat PUBLIC_ACTIONS ochiq).
-    if action and action not in PUBLIC_ACTIONS:
+    if action == "finance_import_humo" and (request.headers.get("X-Userbot-Auth") or "").strip():
+        pass
+    elif action and action not in PUBLIC_ACTIONS:
         security.require_write_access(request)
 
     # --- Boostday bot (alohida xizmatga proxy, async) ---
@@ -289,12 +291,16 @@ async def api_entry(request: Request):
     if action == "finance_export_xlsx":
         return finance.export_xlsx(request, q)
     if action == "finance_add":
+        body = await _read_json_body(request)
         return await _with_idempotency(request, action, lambda: finance.add_transaction(request, body))
     if action == "finance_update":
+        body = await _read_json_body(request)
         return await _with_idempotency(request, action, lambda: finance.update_transaction(request, body))
     if action == "finance_delete":
+        body = await _read_json_body(request)
         return await _with_idempotency(request, action, lambda: finance.delete_transaction(request, body))
     if action == "finance_import_humo":
+        body = await _read_json_body(request)
         return finance.import_humo(request, body)
 
     if action == "userbot_overview":
