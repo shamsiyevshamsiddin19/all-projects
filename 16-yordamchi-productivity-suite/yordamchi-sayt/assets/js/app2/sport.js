@@ -92,35 +92,68 @@
   /* =========================================================
      VIEW: sport — kategoriyalar
      ========================================================= */
+  var SPORT_GROUPS = {
+    training: ['Тренировка', 'spBody'],
+    combat: ['Боевые искусства', 'trophy'],
+    games: ['Jamoaviy sport', 'spFutbol'],
+    skills: ['Qiziqarli ko‘nikmalar', 'activity']
+  };
+
   function sportGroup(cat) {
-    return COMBAT.includes(cat) ? 'combat' : 'training';
+    if (COMBAT.includes(cat)) return 'combat';
+    return isTeamCat(cat) ? 'games' : 'training';
+  }
+
+  function sportLink(label, icon, view, params) {
+    return '<button type="button" class="list-row" data-act="go" data-arg=\'' +
+      App.arg({ v: view, p: params }) +
+      '\'><span class="li-ic" data-icon="' + icon +
+      '" data-icon-size="18"></span><span class="li-main"><span class="li-title">' + label +
+      '</span></span><span class="li-chev" data-icon="arrowLeft" style="transform:rotate(180deg)"></span></button>';
   }
 
   function sportGroups() {
-    return [
-      ['training', 'Тренировка', 'spBody'],
-      ['combat', 'Боевые искусства', 'trophy']
-    ].map(function (group) {
-      return '<button type="button" class="list-row" data-act="go" data-arg=\'' +
-        App.arg({ v: 'sport', p: { group: group[0] } }) +
-        '\'><span class="li-ic" data-icon="' + group[2] +
-        '" data-icon-size="18"></span><span class="li-main"><span class="li-title">' + group[1] +
-        '</span></span><span class="li-chev" data-icon="arrowLeft" style="transform:rotate(180deg)"></span></button>';
+    return Object.entries(SPORT_GROUPS).map(function (entry) {
+      var group = entry[0], label = entry[1][0], icon = entry[1][1];
+      return sportLink(label, icon, 'sport', { group: group });
     }).join('');
+  }
+
+  function renderSkills(page, skill) {
+    var title = 'Futbolda qaychi usulida zarba';
+    if (skill === 'bicycle-kick') {
+      page.innerHTML = topbar(title, 'sport', { group: 'skills' }) +
+        '<article class="md-content">' +
+        '<p>Qaychi zarbasi — o‘yinchi havoda oyoqlarini qaychi kabi almashtirib, to‘pga zarba beradigan usul.</p>' +
+        '<h2>Mashqni nimadan boshlash kerak?</h2>' +
+        '<p>Avval murabbiy bilan yumshoq gilamda xavfsiz qo‘nishni, keyin to‘psiz harakatni mashq qiling. ' +
+        'Harakat barqarorlashgach, murabbiy yengil to‘p uzatishi mumkin.</p>' +
+        '<p>Atrofda boshqa o‘yinchi turganda bu harakatni sinamang.</p></article>';
+    } else {
+      page.innerHTML = topbar(SPORT_GROUPS.skills[0], 'sport') +
+        sportLink('Turnikda kuch bilan chiqish', 'spTurnik', 'workout_skill', { id: 'vihod-siloy', from: 'skills' }) +
+        sportLink(title, 'spFutbol', 'sport', { group: 'skills', skill: 'bicycle-kick' });
+    }
+    App.icons(page);
   }
 
   App.view('sport', {
     nav: 'sport',
     render: function (page, params) {
       var group = params.group;
-      var title = group === 'combat' ? 'Боевые искусства' : 'Тренировка';
-      if (group !== 'training' && group !== 'combat') {
+      if (group === 'skills') {
+        renderSkills(page, params.skill);
+        return;
+      }
+      if (!['training', 'combat', 'games'].includes(group)) {
         page.innerHTML = topbar('Sport') + sportGroups();
         App.icons(page);
         return;
       }
+      var title = SPORT_GROUPS[group][0];
       page.innerHTML = topbar(title, 'sport') +
         '<div id="sport-mine-entry"></div>' +
+        (group === 'training' ? sportLink('Workout', 'spTurnik', 'workout', {}) : '') +
         '<div id="sport-cats"><div class="load-wrap"><div class="spinner"></div></div></div>';
       App.icons(page);
       loadAll().then(function (data) {
@@ -153,19 +186,7 @@
           })
           .map(function (x) { return x.c; });
 
-        /* WORKOUT — turnik mahorati yo'l xaritasi (workout.js). Bu oddiy
-           kategoriya emas (bazada mashqlari yo'q), shuning uchun ro'yxatga
-           qo'lda, eng birinchi plitka sifatida qo'shiladi. */
-        var wp = (window.Workout && Workout.progress) ? Workout.progress() : null;
-        var wkTile = '<button class="sp-tile" data-act="go" data-arg=\'' +
-          App.arg({ v: 'workout' }) + '\'>' +
-          '<img src="assets/img/sport/workout.webp?v=' + IMG_V + '" alt="" loading="lazy">' +
-          '<span class="sp-bar" style="background:var(--accent)"></span>' +
-          '<span class="sp-ov"><span class="sp-n">Workout</span>' +
-          '<span class="sp-c">' + (wp ? wp.done + ' / ' + wp.total + ' ko\'nikma' : 'Bosqichma-bosqich') +
-          '</span></span></button>';
-
-        box.innerHTML = (group === 'training' ? wkTile : '') + ordered.map(function (c) {
+        box.innerHTML = ordered.map(function (c) {
           var n = (data[c.id] || []).length;
           var img = catImg(c.id);
           var disabled = isCatDisabled(c.id);

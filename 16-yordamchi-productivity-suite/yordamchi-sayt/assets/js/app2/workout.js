@@ -471,9 +471,11 @@
       if (!s) { App.go('workout'); return; }
       var d = isDone(s.id), L = LVL[s.lvl] || LVL[1];
 
+      var back = params.from === 'skills' ? { v: 'sport', p: { group: 'skills' } } : { v: 'workout' };
+
       page.innerHTML =
         '<div class="topbar" style="margin:-16px -15px 12px">' +
-        '<button class="icon-btn ghost" data-act="go" data-arg=\'{"v":"workout"}\'>' +
+        '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg(back) + '\'>' +
         '<span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
         '<h1>' + App.esc(s.n) + '</h1></div>' +
 

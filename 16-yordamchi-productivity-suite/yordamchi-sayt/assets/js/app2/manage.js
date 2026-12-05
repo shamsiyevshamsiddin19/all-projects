@@ -52,7 +52,7 @@
       if (!servers) {
         page.innerHTML += '<button class="list-row" data-act="go" data-arg=\'' +
           App.arg({ v: 'manage', p: { section: 'servers' } }) +
-          '\'><img class="li-ic" src="assets/img/manage/server.webp" width="52" height="52" alt="" style="width:52px;height:52px;object-fit:cover">' +
+          '\'><span class="letter-icon letter-icon-server" aria-hidden="true">S</span>' +
           '<span class="li-main"><span class="li-title">Serverlar</span><span class="li-sub">Resurslar va xizmatlarning jonli holati</span></span>' +
           '<span class="li-chev" data-icon="arrowLeft" style="transform:rotate(180deg)"></span></button>';
         App.icons(page);
