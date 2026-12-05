@@ -14,6 +14,7 @@
     var reels = [];
     var calPrefixEl = null;
     var calSecReels = [];
+    var calDsReel = null;
     var rafId = 0;
     var lastFrame = 0;
     var lastDecimalPos = 0;
@@ -64,9 +65,15 @@
       calendar.textContent = '';
       calPrefixEl = document.createElement('span');
       calSecReels = [makeDigitReel(), makeDigitReel()];
+      var dsSep = document.createElement('span');
+      dsSep.className = 'home-age-sep';
+      dsSep.textContent = '.';
+      calDsReel = makeDigitReel();
       calendar.appendChild(calPrefixEl);
       calendar.appendChild(calSecReels[0].win);
       calendar.appendChild(calSecReels[1].win);
+      calendar.appendChild(dsSep);
+      calendar.appendChild(calDsReel.win);
     }
 
     function buildOdometer(sampleStr) {
@@ -102,6 +109,7 @@
       return {
         calendarPrefix: parts.slice(0, 3).join('.') + ' ' + parts.slice(3, 5).join('.') + '.',
         calendarSec: parts[5],
+        dsPhase: ((now % 1000) + 1000) % 1000 / 100,
         exactYears: years + (now - currentAnniversary) / (nextAnniversary - currentAnniversary)
       };
     }
@@ -150,21 +158,32 @@
       }
     }
 
+    function renderCalendar(info) {
+      if (!calPrefixEl) buildCalendarDom();
+      if (calPrefixEl.textContent !== info.calendarPrefix) {
+        calPrefixEl.textContent = info.calendarPrefix;
+      }
+      setReelStep(calSecReels[0], Number(info.calendarSec[0]) || 0, 260);
+      setReelStep(calSecReels[1], Number(info.calendarSec[1]) || 0, 260);
+      var dsPos = reducedMotion ? Math.floor(info.dsPhase) : info.dsPhase;
+      calDsReel.reel.style.transition = 'none';
+      calDsReel.reel.style.transform = 'translate3d(0,' + (-dsPos * REEL_HEIGHT).toFixed(4) + 'em,0)';
+    }
+
     function applyFormat() {
       clock.classList.toggle('is-decimal', showDecimal);
       calendar.setAttribute('aria-hidden', String(showDecimal));
       decimal.setAttribute('aria-hidden', String(!showDecimal));
-      if (showDecimal) startRaf();
-      else stopRaf();
+      startRaf();
     }
 
     function tickRaf(ts) {
-      if (!showDecimal) { rafId = 0; return; }
       var dt = lastFrame ? (ts - lastFrame) / 1000 : 0.016;
       lastFrame = ts;
       if (!document.hidden) {
         var info = computeAge(Date.now() + tashkentOffset);
-        renderOdometer(info.exactYears, dt);
+        if (showDecimal) renderOdometer(info.exactYears, dt);
+        else renderCalendar(info);
       }
       rafId = requestAnimationFrame(tickRaf);
     }
@@ -181,12 +200,7 @@
 
     function updateCalendar() {
       var info = computeAge(Date.now() + tashkentOffset);
-      if (!calPrefixEl) buildCalendarDom();
-      if (calPrefixEl.textContent !== info.calendarPrefix) {
-        calPrefixEl.textContent = info.calendarPrefix;
-      }
-      setReelStep(calSecReels[0], Number(info.calendarSec[0]) || 0, 260);
-      setReelStep(calSecReels[1], Number(info.calendarSec[1]) || 0, 260);
+      renderCalendar(info);
       if (!reels.length) renderOdometer(info.exactYears, 0);
     }
 
