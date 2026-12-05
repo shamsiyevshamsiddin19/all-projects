@@ -54,26 +54,91 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
 }
 
-/* Tizim yorug‘ mavzuda bo‘lsa ham, qo‘lda tanlangan qorong‘i mavzu ustun. */
-@media (prefers-color-scheme: light){
-  :root:not([data-theme="dark"]){
-    --bg:#f4f6f9; --bg-elev:#fff; --card:#fff; --card-2:#f5f7fa; --border:#e3e8ef; --border-soft:#eceff4;
-    --brand-ink:#111; --text:#16202b; --text-2:#47535f; --hint:#8a97a6; --accent:#2cbb5d; --accent-ink:#fff;
-    --accent-soft:#e3f6ea; --success-soft:#e2f6ec; --danger-soft:#fdeae8;
-    --button-secondary:var(--card);
-    --menu-surface:initial; --menu-panel:initial; --menu-border:initial; --menu-active:initial;
-    --shadow:0 2px 14px rgba(20,30,45,.08);
+/* Avto tanlov tizim mavzusiga ergashadi. Qo‘lda tanlangan mavzu ustun. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    color-scheme: light;
+    --bg: #f3f5f2;
+    --bg-elev: #ffffff;
+    --card: #ffffff;
+    --card-2: #eaf0eb;
+    --card-hover: #f0f5f1;
+    --border: #bfcac3;
+    --border-soft: #dbe3dd;
+    --text: #18251f;
+    --brand-ink: #19251f;
+    --text-2: #3e5147;
+    --hint: #536359;
+    --accent: #176149;
+    --accent-ink: #ffffff;
+    --accent-soft: #dceee4;
+    --button-secondary: #ffffff;
+    --menu-surface: #ffffff;
+    --menu-panel: #f5f8f5;
+    --menu-border: #c6d3ca;
+    --menu-active: #dceee4;
+    --success: #14603d;
+    --success-soft: #ddf2e5;
+    --danger: #9e3040;
+    --danger-soft: #fbe7eb;
+    --warn: #795007;
+    --warn-soft: #f8eed9;
+    --purple: #6047a4;
+    --teal: #146c63;
+    --coral: #97482f;
+    --shadow: 0 4px 18px rgba(24, 47, 35, .09);
+    --settings-width: 1000px;
+    --settings-padding: clamp(14px, 2vw, 28px);
+    --settings-surface: var(--card);
+    --settings-border: var(--border-soft);
+    --settings-selected-bg: var(--accent-soft);
+    --settings-selected-ink: var(--accent);
+    --settings-selected-border: #a3c8b4;
+    --settings-segment-bg: #edf2ee;
+    --settings-segment-border: var(--border-soft);
   }
 }
 :root[data-theme="dark"] { color-scheme: dark; }
-:root[data-theme="light"]{
+:root[data-theme="light"] {
   color-scheme: light;
-  --bg:#f4f6f9; --bg-elev:#fff; --card:#fff; --card-2:#f5f7fa; --border:#e3e8ef; --border-soft:#eceff4;
-  --brand-ink:#111; --text:#16202b; --text-2:#47535f; --hint:#8a97a6; --accent:#2cbb5d; --accent-ink:#fff;
-  --accent-soft:#e3f6ea; --success-soft:#e2f6ec; --danger-soft:#fdeae8;
-  --button-secondary:var(--card);
-  --menu-surface:initial; --menu-panel:initial; --menu-border:initial; --menu-active:initial;
-  --shadow:0 2px 14px rgba(20,30,45,.08);
+  --bg: #f3f5f2;
+  --bg-elev: #ffffff;
+  --card: #ffffff;
+  --card-2: #eaf0eb;
+  --card-hover: #f0f5f1;
+  --border: #bfcac3;
+  --border-soft: #dbe3dd;
+  --text: #18251f;
+  --brand-ink: #19251f;
+  --text-2: #3e5147;
+  --hint: #536359;
+  --accent: #176149;
+  --accent-ink: #ffffff;
+  --accent-soft: #dceee4;
+  --button-secondary: #ffffff;
+  --menu-surface: #ffffff;
+  --menu-panel: #f5f8f5;
+  --menu-border: #c6d3ca;
+  --menu-active: #dceee4;
+  --success: #14603d;
+  --success-soft: #ddf2e5;
+  --danger: #9e3040;
+  --danger-soft: #fbe7eb;
+  --warn: #795007;
+  --warn-soft: #f8eed9;
+  --purple: #6047a4;
+  --teal: #146c63;
+  --coral: #97482f;
+  --shadow: 0 4px 18px rgba(24, 47, 35, .09);
+  --settings-width: 1000px;
+  --settings-padding: clamp(14px, 2vw, 28px);
+  --settings-surface: var(--card);
+  --settings-border: var(--border-soft);
+  --settings-selected-bg: var(--accent-soft);
+  --settings-selected-ink: var(--accent);
+  --settings-selected-border: #a3c8b4;
+  --settings-segment-bg: #edf2ee;
+  --settings-segment-border: var(--border-soft);
 }
 
 *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -928,6 +993,27 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .seg{ display:flex; background:var(--card-2); border-radius:11px; padding:3px; gap:2px; }
 .seg button{ flex:1; padding:9px 0; border-radius:9px; font-size:13px; font-weight:600; background:none; border:none; color:var(--hint); white-space:nowrap; }
 .seg button.active{ background:var(--card); color:var(--text); box-shadow:0 1px 5px rgba(0,0,0,.18); }
+
+.settings-page {
+  max-width: var(--settings-width, none);
+  margin: 0 auto;
+  padding: var(--settings-padding, 0);
+  border: 1px solid var(--settings-border, transparent);
+  border-radius: 14px;
+  background: var(--settings-surface, transparent);
+}
+.settings-page > .topbar { margin: 0 0 6px; padding: 0 0 13px; }
+.settings-theme {
+  width: 100%;
+  border: 1px solid var(--settings-segment-border, transparent);
+  background: var(--settings-segment-bg, var(--card-2));
+}
+.settings-theme button { min-width: 0; border: 1px solid transparent; }
+.settings-theme button.active {
+  color: var(--settings-selected-ink, var(--text));
+  background: var(--settings-selected-bg, var(--card));
+  border-color: var(--settings-selected-border, transparent);
+}
 
 /* ---------- Quiz ---------- */
 .qprog{ margin:4px 0 16px; }
