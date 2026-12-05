@@ -427,9 +427,9 @@
 
       page.innerHTML =
         '<div class="topbar" style="margin:-16px -15px 12px">' +
-        '<button class="icon-btn ghost" data-act="go" data-arg=\'{"v":"sport","p":{"group":"training"}}\'>' +
+        '<button class="icon-btn ghost" data-act="go" data-arg=\'{"v":"sport","p":{"group":"skills"}}\'>' +
         '<span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
-        '<h1>Workout</h1>' +
+        '<span class="letter-icon" aria-hidden="true">W</span><h1>Workout</h1>' +
         '<div style="flex:1"></div>' +
         '<span class="muted" style="font-size:12px;font-weight:700;font-family:var(--mono)">' +
         done.length + ' / ' + SKILLS.length + '</span></div>' +
@@ -444,10 +444,10 @@
         SKILLS.map(function (s, i) {
           var d = isDone(s.id), L = LVL[s.lvl] || LVL[1];
           return '<div class="list-row">' +
-            '<span class="wk-th"><img src="' + ytThumb(s.yt) + '" alt="" loading="lazy"></span>' +
+            '<span class="letter-icon" aria-hidden="true">' + (i + 1) + '</span>' +
             '<button class="li-main" style="background:none;border:none;text-align:left;padding:0" ' +
             'data-act="go" data-arg=\'' + App.arg({ v: 'workout_skill', p: { id: s.id } }) + '\'>' +
-            '<div class="li-title">' + (i + 1) + '. ' + App.esc(s.n) + '</div>' +
+            '<div class="li-title">' + App.esc(s.n) + '</div>' +
             '<div class="li-sub wk-ru">' + App.esc(s.ru) + '</div>' +
             '<div class="li-sub"><span style="color:' + L.c + ';font-weight:700">' + L.n + '</span>' +
             ' · ' + App.esc(s.goal) + '</div></button>' +
@@ -471,11 +471,9 @@
       if (!s) { App.go('workout'); return; }
       var d = isDone(s.id), L = LVL[s.lvl] || LVL[1];
 
-      var back = params.from === 'skills' ? { v: 'sport', p: { group: 'skills' } } : { v: 'workout' };
-
       page.innerHTML =
         '<div class="topbar" style="margin:-16px -15px 12px">' +
-        '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg(back) + '\'>' +
+        '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({ v: 'workout' }) + '\'>' +
         '<span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
         '<h1>' + App.esc(s.n) + '</h1></div>' +
 
