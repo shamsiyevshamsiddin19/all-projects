@@ -8,10 +8,15 @@
     // Birth time is unspecified. Use midnight in Tashkent (UTC+05:00).
     var tashkentOffset = 5 * 60 * 60 * 1000;
     var birth = Date.UTC(2007, 8, 19);
-    var started = performance.now();
     var calendar = clock.querySelector('.home-age-calendar');
     var decimal = clock.querySelector('.home-age-decimal');
     var showDecimal = false;
+
+    function applyFormat() {
+      clock.classList.toggle('is-decimal', showDecimal);
+      calendar.setAttribute('aria-hidden', String(showDecimal));
+      decimal.setAttribute('aria-hidden', String(!showDecimal));
+    }
 
     function update() {
       var now = Date.now() + tashkentOffset;
@@ -28,24 +33,29 @@
       ].map(function (value) { return String(value).padStart(2, '0'); });
 
       var calendarText = parts.slice(0, 3).join('.') + ' ' + parts.slice(3).join('.');
-      var decimalText = (years + (now - currentAnniversary) / (nextAnniversary - currentAnniversary)).toFixed(7);
+      var decimalText = (years + (now - currentAnniversary) / (nextAnniversary - currentAnniversary)).toFixed(10);
       if (calendar.textContent !== calendarText) calendar.textContent = calendarText;
       if (decimal.textContent !== decimalText) decimal.textContent = decimalText;
+    }
 
-      var nextFormat = Math.floor((performance.now() - started) / 60000) % 2 === 1;
-      if (showDecimal !== nextFormat) {
-        showDecimal = nextFormat;
-        clock.classList.toggle('is-decimal', showDecimal);
-        calendar.setAttribute('aria-hidden', String(showDecimal));
-        decimal.setAttribute('aria-hidden', String(!showDecimal));
-      }
+    function onToggle(event) {
+      event.stopPropagation();
+      showDecimal = !showDecimal;
+      applyFormat();
     }
 
     if (Date.now() + tashkentOffset < birth) return function () {};
     clock.hidden = false;
+    clock.setAttribute('role', 'button');
+    clock.setAttribute('tabindex', '0');
+    clock.addEventListener('click', onToggle);
+    applyFormat();
     update();
-    var timer = setInterval(update, 250);
-    return function () { clearInterval(timer); };
+    var timer = setInterval(update, 100);
+    return function () {
+      clearInterval(timer);
+      clock.removeEventListener('click', onToggle);
+    };
   }
 
   function mountTopNav(nav) {
