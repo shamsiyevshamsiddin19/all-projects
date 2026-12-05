@@ -81,6 +81,7 @@
     function buildOdometer(sampleStr) {
       decimal.textContent = '';
       reels = [];
+      var dotIdx = sampleStr.indexOf('.');
       for (var i = 0; i < sampleStr.length; i++) {
         var ch = sampleStr[i];
         if (ch === '.') {
@@ -90,6 +91,12 @@
           decimal.appendChild(sep);
         } else {
           var obj = makeDigitReel();
+          if (dotIdx >= 0 && i > dotIdx) {
+            var fracPlace = i - dotIdx; // 1..14
+            if (fracPlace >= 9) {
+              obj.win.setAttribute('data-blur', String(Math.min(6, fracPlace - 8)));
+            }
+          }
           decimal.appendChild(obj.win);
           reels.push(obj);
         }
