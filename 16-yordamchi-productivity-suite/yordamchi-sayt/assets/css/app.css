@@ -2521,20 +2521,6 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .hb-check:disabled{ opacity:.35; cursor:default; }
 .hb-row.done .hb-check{ background:var(--teal); border-color:var(--teal); }
 
-/* Qo'ng'iroq panelidagi "Bugungi odatlar" — bu yerda qator qisqa:
-   faqat belgilash katakchasi, nom va vaqt. `.hb-check` shakli
-   odatlar bo'limi bilan bir xil qoladi, shunda ikkalasi bir narsa
-   ekani ko'rinib turadi. */
-.nt-hb-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; }
-.nt-hb-all{
-  background:none; border:0; padding:0; cursor:pointer;
-  color:var(--accent); font-size:11.5px; font-weight:700;
-  text-transform:none; letter-spacing:0;
-}
-.nt-hb-row{ gap:10px; }
-.nt-hb-row.done .hb-check{ background:var(--teal); border-color:var(--teal); }
-.nt-hb-row.done .li-title{ color:var(--hint); text-decoration:line-through; }
-.nt-hb-row .li-sub{ font-family:var(--mono); font-size:11.5px; color:var(--teal); font-weight:700; }
 .hb-main{ flex:1; min-width:0; background:none; border:0; padding:0; text-align:left;
           cursor:pointer; color:inherit; }
 .hb-t{ display:inline-block; font-family:var(--mono); font-size:12px; font-weight:800;
