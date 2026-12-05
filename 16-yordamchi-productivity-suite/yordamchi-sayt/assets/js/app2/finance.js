@@ -392,7 +392,7 @@
           }
         };
         var s = d.summary;
-        var hasDateFilter = !!(state.dateFrom || state.dateTo);
+        var hasAnyFilter = !!(state.dateFrom || state.dateTo || state.kind || state.method);
         var todayNetCls = s.today_net > 0 ? 'is-in' : (s.today_net < 0 ? 'is-out' : '');
 
         page.innerHTML =
@@ -442,19 +442,32 @@
               ? '<div class="fin-bar">' +
                   '<div class="fin-filters">' +
                     '<div class="fin-filter-wrap">' +
-                      '<button type="button" class="fin-filter-btn' + (hasDateFilter ? ' active' : '') + '" id="fin-filter-btn">' +
-                        '<span data-icon="sliders" data-icon-size="13"></span> ' + (hasDateFilter ? 'Oraliq' : 'Filtr') +
+                      '<button type="button" class="fin-filter-btn' + (hasAnyFilter ? ' active' : '') + '" id="fin-filter-btn">' +
+                        '<span data-icon="sliders" data-icon-size="13"></span> Filtr' +
                       '</button>' +
                       '<div class="fin-popover" id="fin-filter-pop" hidden>' +
-                        '<div class="fin-presets" id="fin-fl-presets">' +
-                          '<button type="button" class="fin-preset-btn" data-p="today">Bugun</button>' +
-                          '<button type="button" class="fin-preset-btn" data-p="yesterday">Kecha</button>' +
-                          '<button type="button" class="fin-preset-btn" data-p="d2">2 kun</button>' +
-                          '<button type="button" class="fin-preset-btn" data-p="d3">3 kun</button>' +
-                          '<button type="button" class="fin-preset-btn" data-p="d4">4 kun</button>' +
-                          '<button type="button" class="fin-preset-btn" data-p="week">Bu hafta</button>' +
+                        '<div class="fin-pop-sec">' +
+                          '<span class="fin-pop-lbl">Turi va usuli</span>' +
+                          '<div class="fin-pop-row" id="fin-fl-chips">' +
+                            '<button type="button" class="fin-chip' + (!state.kind && !state.method ? ' active' : '') + '" data-f="all">Barchasi</button>' +
+                            '<button type="button" class="fin-chip' + (state.kind === 'expense' ? ' active' : '') + '" data-f="expense">Chiqim</button>' +
+                            '<button type="button" class="fin-chip' + (state.kind === 'income' ? ' active' : '') + '" data-f="income">Kirim</button>' +
+                            '<button type="button" class="fin-chip' + (state.method === 'card' ? ' active' : '') + '" data-f="card">Karta</button>' +
+                            '<button type="button" class="fin-chip' + (state.method === 'cash' ? ' active' : '') + '" data-f="cash">Naqd</button>' +
+                          '</div>' +
                         '</div>' +
-                        '<div class="fin-date-grid">' +
+                        '<div class="fin-pop-sec">' +
+                          '<span class="fin-pop-lbl">Tezkor davr</span>' +
+                          '<div class="fin-pop-row" id="fin-fl-presets">' +
+                            '<button type="button" class="fin-preset-btn" data-p="today">Bugun</button>' +
+                            '<button type="button" class="fin-preset-btn" data-p="yesterday">Kecha</button>' +
+                            '<button type="button" class="fin-preset-btn" data-p="d2">2 kun</button>' +
+                            '<button type="button" class="fin-preset-btn" data-p="d3">3 kun</button>' +
+                            '<button type="button" class="fin-preset-btn" data-p="d4">4 kun</button>' +
+                            '<button type="button" class="fin-preset-btn" data-p="week">Bu hafta</button>' +
+                          '</div>' +
+                        '</div>' +
+                        '<div class="fin-date-grid" style="margin-bottom:0">' +
                           '<label class="field"><span>Dan</span><input class="input" type="date" id="fin-fl-from" value="' + App.esc(state.dateFrom || monthStartDate()) + '"></label>' +
                           '<label class="field"><span>Gacha</span><input class="input" type="date" id="fin-fl-to" value="' + App.esc(state.dateTo || uzTodayDate(0)) + '"></label>' +
                         '</div>' +
@@ -464,11 +477,6 @@
                         '</div>' +
                       '</div>' +
                     '</div>' +
-                    '<button type="button" class="fin-chip' + (!state.kind && !state.method ? ' active' : '') + '" data-f="all">Barchasi</button>' +
-                    '<button type="button" class="fin-chip' + (state.kind === 'expense' ? ' active' : '') + '" data-f="expense">Chiqim</button>' +
-                    '<button type="button" class="fin-chip' + (state.kind === 'income' ? ' active' : '') + '" data-f="income">Kirim</button>' +
-                    '<button type="button" class="fin-chip' + (state.method === 'card' ? ' active' : '') + '" data-f="card">Karta</button>' +
-                    '<button type="button" class="fin-chip' + (state.method === 'cash' ? ' active' : '') + '" data-f="cash">Naqd</button>' +
                     '<div class="fin-search-wrap">' +
                       '<input type="search" class="fin-search" id="fin-q" placeholder="Izoh yoki joy qidirish..." value="' + App.esc(state.q) + '">' +
                     '</div>' +
@@ -538,6 +546,8 @@
           flPop.querySelector('#fin-fl-reset').onclick = function () {
             state.dateFrom = '';
             state.dateTo = '';
+            state.kind = '';
+            state.method = '';
             flPop.hidden = true;
             load();
           };
