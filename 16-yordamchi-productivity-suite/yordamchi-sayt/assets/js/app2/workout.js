@@ -429,7 +429,7 @@
         '<div class="topbar" style="margin:-16px -15px 12px">' +
         '<button class="icon-btn ghost" data-act="go" data-arg=\'{"v":"sport","p":{"group":"skills"}}\'>' +
         '<span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
-        '<span class="letter-icon" aria-hidden="true">W</span><h1>Workout</h1>' +
+        '<h1>Workout</h1>' +
         '<div style="flex:1"></div>' +
         '<span class="muted" style="font-size:12px;font-weight:700;font-family:var(--mono)">' +
         done.length + ' / ' + SKILLS.length + '</span></div>' +

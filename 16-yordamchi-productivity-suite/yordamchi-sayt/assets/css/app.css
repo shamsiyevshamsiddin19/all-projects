@@ -569,7 +569,7 @@ body.nav-off .botnav{ display:none; }
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
 .chat-sub{
-  display:block; font-size:12.5px; color:var(--hint); margin-top:3px;
+  display:block; font-size:12.5px; color:var(--hint); line-height:1.4; margin-top:5px;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
 .chat-arrow{ color:var(--border); flex-shrink:0; transform:rotate(180deg); }
@@ -911,8 +911,8 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
    <button> ichida <button> yozilsa brauzer tashqisini majburan yopib,
    ikkinchi tugmani qatordan pastga tushirib yuboradi. */
 .list-row .li-btn{ background:none; border:none; padding:0; margin:0; text-align:left; color:inherit; font:inherit; }
-.list-row .li-title{ font-weight:600; font-size:14.5px; }
-.list-row .li-sub{ font-size:12px; color:var(--hint); margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.list-row .li-title{ display:block; font-weight:600; font-size:14.5px; line-height:1.3; }
+.list-row .li-sub{ display:block; font-size:12px; color:var(--hint); line-height:1.4; margin-top:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .list-row .li-val{ font-size:13px; color:var(--hint); flex-shrink:0; }
 .list-row .li-chev{ color:var(--hint); flex-shrink:0; }
 
@@ -5127,7 +5127,6 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   width: 52px; height: 52px; border-radius: 50%;
   background: #fff; color: #171717; font-size: 16px; font-weight: 800;
 }
-.topbar .letter-icon { width: 36px; height: 36px; font-size: 13px; }
 .letter-icon-server { font-size: 24px; }
 .gpa-heading .letter-icon { width: 56px; height: 56px; }
 .gpa-program-icon{color:var(--accent);background:var(--accent-soft)}
@@ -5153,7 +5152,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 
 .server-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; gap: 12px; margin-top: 12px; }
 .server-card { padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); min-width: 0; }
-.server-card h2 { font-size: 17px; margin: 0 0 4px; overflow-wrap: anywhere; }
+.server-card h2 { font-size: 17px; margin: 0 0 5px; overflow-wrap: anywhere; }
 .server-card h3 { font-size: 14px; margin: 16px 0 6px; }
 .server-card p, .server-card small { color: var(--hint); font-size: 12px; }
 .server-resources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
@@ -5162,4 +5161,5 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .server-units { list-style: none; padding: 0; margin: 0; }
 .server-units li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; overflow-wrap: anywhere; }
 .server-units li > :last-child { text-align: right; flex-shrink: 0; }
-.server-units small { display: block; margin-top: 3px; }
+.server-card header small, .server-units small { display: block; line-height: 1.4; }
+.server-units small { margin-top: 5px; }
