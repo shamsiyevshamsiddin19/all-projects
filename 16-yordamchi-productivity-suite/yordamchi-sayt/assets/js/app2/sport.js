@@ -143,9 +143,9 @@
         return;
       }
       if (!['training', 'combat', 'games'].includes(group)) {
-        page.innerHTML = topbar('Sport') + Object.keys(SPORT_GROUPS).map(function (group) {
+        page.innerHTML = topbar('Sport') + '<div class="sport-hub">' + Object.keys(SPORT_GROUPS).map(function (group) {
           return sportLink(SPORT_GROUPS[group], 'sport', { group: group }, SPORT_PHOTO + GROUP_PHOTOS[group] + '.webp');
-        }).join('');
+        }).join('') + '</div>';
         App.icons(page);
         return;
       }

@@ -319,7 +319,7 @@
 
       page.innerHTML =
         '<div class="topbar" style="margin:-16px -15px 12px"><h1>Learn</h1>' +
-        '</div><div class="chat-list">' +
+        '</div><div class="chat-list learn-hub">' +
         langCard('russian', 'assets/icons/tech/flag-ru.png', 'Rus tili', 'Grammatika, lug‘at, o‘qish va tinglash') +
         langCard('english', 'assets/icons/tech/flag-gb.png', 'Ingliz tili', 'Listening, Reading, Grammar, Vocabulary') +
         programming + '</div>';

@@ -100,6 +100,13 @@
     --settings-selected-border: var(--accent);
     --settings-segment-bg: var(--card-2);
     --settings-segment-border: var(--border-soft);
+    --learn-row-bg: #dbe3ed;
+    --learn-row-hover: #cdd9e8;
+    --sport-row-bg: #dce7e2;
+    --sport-row-hover: #cdded5;
+    --hub-row-gap: 6px;
+    --hub-row-inset: 10px;
+    --hub-divider: transparent;
   }
 }
 :root[data-theme="dark"] { color-scheme: dark; }
@@ -147,6 +154,13 @@
   --settings-selected-border: var(--accent);
   --settings-segment-bg: var(--card-2);
   --settings-segment-border: var(--border-soft);
+  --learn-row-bg: #dbe3ed;
+  --learn-row-hover: #cdd9e8;
+  --sport-row-bg: #dce7e2;
+  --sport-row-hover: #cdded5;
+  --hub-row-gap: 6px;
+  --hub-row-inset: 10px;
+  --hub-divider: transparent;
 }
 
 *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -5269,3 +5283,25 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .server-units li > :last-child { text-align: right; flex-shrink: 0; }
 .server-card header small, .server-units small { display: block; line-height: 1.4; }
 .server-units small { margin-top: 5px; }
+
+/* Learn va Sport bosh menyusidagi yorug‘ mavzu qatorlari. */
+.learn-hub > .chat-row {
+  background: var(--learn-row-bg, transparent);
+  margin-block-end: var(--hub-row-gap, 0px);
+  padding-inline: var(--hub-row-inset, 4px);
+}
+.learn-hub > .chat-row:is(:hover, :focus-visible, :active) {
+  background: var(--learn-row-hover, var(--card-2));
+}
+.learn-hub > * + *::before { background: var(--hub-divider, var(--border-soft)); }
+
+.sport-hub > .list-row {
+  background: var(--sport-row-bg, transparent);
+  margin-block-end: var(--hub-row-gap, 0px);
+  padding-inline: var(--hub-row-inset, 1px);
+  border-radius: 10px;
+}
+.sport-hub > .list-row:not(:last-child) { border-bottom-color: var(--hub-divider, var(--border-soft)); }
+.sport-hub > .list-row:is(:hover, :focus-visible, :active) {
+  background: var(--sport-row-hover, transparent);
+}
