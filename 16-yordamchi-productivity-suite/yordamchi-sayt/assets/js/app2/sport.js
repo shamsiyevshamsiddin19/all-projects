@@ -67,7 +67,7 @@
   function topbar(title, backView, backParams, rightHtml) {
     return '<div class="topbar" style="margin:-16px 0 12px">' +
       (backView ? '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({ v: backView, p: backParams || {} }) + '\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' : '') +
-      sportBadge(title) + '<h1>' + App.esc(title) + '</h1>' + (rightHtml || '') + '</div>';
+      (title === 'Sport' ? '' : sportBadge(title)) + '<h1>' + App.esc(title) + '</h1>' + (rightHtml || '') + '</div>';
   }
 
   /* =========================================================
