@@ -397,6 +397,36 @@
         }).join('')
       : '<div class="fin-empty">Kirimlar hali yo\'q</div>';
 
+    // 4) Numora 100-katakli Waffle matritsa (chiqim taqsimoti)
+    var waffleHtml = '<div class="fin-empty">Taqsimot uchun chiqimlar kerak</div>';
+    if (expCats.length && exp > 0) {
+      var cells = [];
+      expCats.slice(0, 6).forEach(function (c, i) {
+        var cnt = Math.round(c.pct);
+        var col = PALETTE[i % PALETTE.length];
+        for (var k = 0; k < cnt && cells.length < 100; k++) cells.push(col);
+      });
+      while (cells.length < 100) cells.push('');
+      waffleHtml =
+        '<div class="fin-waffle">' +
+          cells.map(function (col) {
+            return col ? '<i style="background:' + col + '"></i>' : '<i></i>';
+          }).join('') +
+        '</div>' +
+        '<div class="fin-area-legend" style="flex-wrap:wrap;gap:10px">' +
+          expCats.slice(0, 5).map(function (c, i) {
+            return '<span><i class="fin-dot" style="background:' + PALETTE[i % PALETTE.length] + '"></i>' + App.esc(c.category) + ' ' + c.pct + '%</span>';
+          }).join('') +
+        '</div>';
+    }
+
+    // 5) Numora 50-chiziqli Karta vs Naqd nisbat paneli
+    var cardTicks = Math.round((cardPct / 100) * 50);
+    var ticksHtml = '';
+    for (var ti = 0; ti < 50; ti++) {
+      ticksHtml += '<i class="' + (ti < cardTicks ? 'is-card' : 'is-cash') + '"></i>';
+    }
+
     return (
       '<div class="fin-kpi-row">' +
         '<div class="fin-kpi">' +
@@ -430,16 +460,21 @@
       '<div class="fin-stats-grid">' +
         '<div class="fin-card"><div class="fin-card-head"><h3>Asosiy xarajatlar</h3></div>' + gaugeHtml + '</div>' +
         '<div class="fin-card">' +
-          '<div class="fin-card-head"><h3>Kirim manbalari</h3></div>' +
-          incHtml +
-          '<div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border-soft)">' +
-            '<div class="fin-cat-head"><span class="muted">Karta vs Naqd ulushi</span><span>' + cardPct + '% / ' + (100 - cardPct) + '%</span></div>' +
-            '<div class="fin-ratio-bar">' +
-              '<div class="fin-ratio-seg" style="width:' + cardPct + '%;background:#38bdf8"></div>' +
-              '<div class="fin-ratio-seg" style="width:' + (100 - cardPct) + '%;background:#22c55e"></div>' +
+          '<div class="fin-card-head"><h3>Xarajatlar matritsasi (100%)</h3></div>' +
+          waffleHtml +
+          '<div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-soft)">' +
+            '<div class="fin-ticks-head">' +
+              '<div><div class="muted" style="font-size:11px">Karta</div><div class="fin-ticks-big" style="color:#38bdf8">' + cardPct + '%</div></div>' +
+              '<div style="text-align:right"><div class="muted" style="font-size:11px">Naqd</div><div class="fin-ticks-big" style="color:#22c55e">' + (100 - cardPct) + '%</div></div>' +
             '</div>' +
+            '<div class="fin-ticks">' + ticksHtml + '</div>' +
           '</div>' +
         '</div>' +
+      '</div>' +
+
+      '<div class="fin-card">' +
+        '<div class="fin-card-head"><h3>Kirim manbalari</h3></div>' +
+        incHtml +
       '</div>'
     );
   }

@@ -614,6 +614,51 @@
   border-radius: 999px;
 }
 
+/* Numora uslubidagi 100 katakli Waffle matritsa va 50 chiziqli nisbat paneli */
+.fin-waffle {
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  gap: 3px;
+  margin: 10px 0 12px;
+}
+
+.fin-waffle i {
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: rgb(255 255 255 / .06);
+}
+
+.fin-ticks-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 8px;
+}
+
+.fin-ticks-big {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fin-ticks {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 34px;
+}
+
+.fin-ticks i {
+  flex: 1;
+  height: 100%;
+  border-radius: 2px;
+  background: rgb(255 255 255 / .12);
+}
+
+.fin-ticks i.is-card { background: #38bdf8; }
+.fin-ticks i.is-cash { background: #22c55e; }
+
 .fin-stats-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
