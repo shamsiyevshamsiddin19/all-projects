@@ -12,11 +12,62 @@
     var decimal = clock.querySelector('.home-age-decimal');
     var showDecimal = false;
     var reels = [];
+    var calPrefixEl = null;
+    var calSecReels = [];
     var rafId = 0;
     var lastFrame = 0;
     var lastDecimalPos = 0;
     var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var REEL_HEIGHT = 1.15;
+
+    function makeDigitReel() {
+      var win = document.createElement('span');
+      win.className = 'home-age-digit';
+      var reel = document.createElement('span');
+      reel.className = 'home-age-reel';
+      for (var d = 0; d <= 10; d++) {
+        var item = document.createElement('i');
+        item.textContent = String(d % 10);
+        reel.appendChild(item);
+      }
+      win.appendChild(reel);
+      return { win: win, reel: reel, prev: -1, wrapTimer: 0 };
+    }
+
+    function setReelStep(obj, digit, durationMs) {
+      if (obj.prev === digit) return;
+      if (obj.wrapTimer) { clearTimeout(obj.wrapTimer); obj.wrapTimer = 0; }
+      if (obj.prev < 0 || reducedMotion) {
+        obj.prev = digit;
+        obj.reel.style.transition = 'none';
+        obj.reel.style.transform = 'translate3d(0,' + (-digit * REEL_HEIGHT).toFixed(4) + 'em,0)';
+        return;
+      }
+      var isWrap = obj.prev === 9 && digit === 0;
+      obj.prev = digit;
+      obj.reel.style.transition = 'transform ' + durationMs + 'ms cubic-bezier(.22,1,.36,1)';
+      if (isWrap) {
+        obj.reel.style.transform = 'translate3d(0,' + (-10 * REEL_HEIGHT).toFixed(4) + 'em,0)';
+        obj.wrapTimer = setTimeout(function () {
+          obj.wrapTimer = 0;
+          if (obj.prev === 0) {
+            obj.reel.style.transition = 'none';
+            obj.reel.style.transform = 'translate3d(0,0,0)';
+          }
+        }, durationMs + 25);
+      } else {
+        obj.reel.style.transform = 'translate3d(0,' + (-digit * REEL_HEIGHT).toFixed(4) + 'em,0)';
+      }
+    }
+
+    function buildCalendarDom() {
+      calendar.textContent = '';
+      calPrefixEl = document.createElement('span');
+      calSecReels = [makeDigitReel(), makeDigitReel()];
+      calendar.appendChild(calPrefixEl);
+      calendar.appendChild(calSecReels[0].win);
+      calendar.appendChild(calSecReels[1].win);
+    }
 
     function buildOdometer(sampleStr) {
       decimal.textContent = '';
@@ -29,18 +80,9 @@
           sep.textContent = '.';
           decimal.appendChild(sep);
         } else {
-          var win = document.createElement('span');
-          win.className = 'home-age-digit';
-          var reel = document.createElement('span');
-          reel.className = 'home-age-reel';
-          for (var d = 0; d <= 10; d++) {
-            var item = document.createElement('i');
-            item.textContent = String(d % 10);
-            reel.appendChild(item);
-          }
-          win.appendChild(reel);
-          decimal.appendChild(win);
-          reels.push(reel);
+          var obj = makeDigitReel();
+          decimal.appendChild(obj.win);
+          reels.push(obj);
         }
       }
     }
@@ -58,31 +100,36 @@
         Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60
       ].map(function (value) { return String(value).padStart(2, '0'); });
       return {
-        calendarText: parts.slice(0, 3).join('.') + ' ' + parts.slice(3).join('.'),
+        calendarPrefix: parts.slice(0, 3).join('.') + ' ' + parts.slice(3, 5).join('.') + '.',
+        calendarSec: parts[5],
         exactYears: years + (now - currentAnniversary) / (nextAnniversary - currentAnniversary)
       };
     }
 
-    /* Mexanik odometr: har bir raqam 0->1->...->9->0 tartibida pastdan tepaga
-       silliq aylanadi (eski raqam tepaga chiqib ketadi, yangisi pastdan keladi).
-       Sekin xonalar faqat o'ngdagi xona 9->0 o'tayotganda buriladi; eng tez
-       10-xona esa sakramasdan ketma-ket aylanishi uchun silliq qadamda yuradi. */
+    /* Yosh (19) va nuqtadan keyingi dastlabki 6 ta raqam yarim kirib-chiqib
+       turmaydi — aniq joyida turib, vaqti kelganda bir marta silliq tepaga
+       almashadi. Oxirgi tez xonalar esa sakrashsiz (60 FPS) uzluksiz aylanadi. */
     function renderOdometer(exactYears, dtSec) {
       var str = exactYears.toFixed(10);
       var digitCount = str.length - 1;
       if (reels.length !== digitCount) buildOdometer(str);
 
       var intLen = str.indexOf('.');
-      var fracCount = str.length - intLen - 1; // 10
-
       for (var idx = 0; idx < reels.length; idx++) {
+        var obj = reels[idx];
+        if (idx < intLen + 7) {
+          // Yosh (19) va dastlabki 7 ta kasr xonasi: faqat o'zgarganda silliq almashadi
+          var strIdx = idx < intLen ? idx : idx + 1;
+          setReelStep(obj, Number(str[strIdx]) || 0, 260);
+          continue;
+        }
         var pos;
         if (idx === reels.length - 1) {
           // 10-kasr xonasi: sakrashsiz (3->6->8 emas) barcha raqamlarni ketma-ket ko'rsatadi
           lastDecimalPos = (lastDecimalPos + Math.min(dtSec, 0.05) * 14) % 10;
           pos = reducedMotion ? Number(str[str.length - 1]) : lastDecimalPos;
         } else {
-          var power = (idx < intLen) ? (intLen - 1 - idx) : -(idx - intLen + 1);
+          var power = -(idx - intLen + 1);
           var scaled = exactYears / Math.pow(10, power);
           var whole = Math.floor(scaled);
           var frac = scaled - whole;
@@ -92,18 +139,14 @@
           } else if (idx === reels.length - 2) {
             // 9-xona (~31.5ms/raqam): to'liq uzluksiz aylanish
             pos = digit + frac;
-          } else if (idx === reels.length - 3) {
+          } else {
             // 8-xona (~315ms/raqam): oxirgi 45% da silliq ko'tariladi
             var t8 = frac > 0.55 ? (frac - 0.55) / 0.45 : 0;
             pos = digit + (t8 * t8 * (3 - 2 * t8));
-          } else {
-            // Sekin xonalar: faqat 9->0 o'tish pallasida (oxirgi 12% da) silliq siljiydi
-            var windowSize = Math.min(0.18, 0.12 * Math.pow(10, Math.max(0, fracCount - 4 - (idx - intLen))));
-            var t = frac > (1 - windowSize) ? (frac - (1 - windowSize)) / windowSize : 0;
-            pos = digit + (t * t * (3 - 2 * t));
           }
         }
-        reels[idx].style.transform = 'translate3d(0,' + (-pos * REEL_HEIGHT).toFixed(4) + 'em,0)';
+        obj.reel.style.transition = 'none';
+        obj.reel.style.transform = 'translate3d(0,' + (-pos * REEL_HEIGHT).toFixed(4) + 'em,0)';
       }
     }
 
@@ -138,7 +181,12 @@
 
     function updateCalendar() {
       var info = computeAge(Date.now() + tashkentOffset);
-      if (calendar.textContent !== info.calendarText) calendar.textContent = info.calendarText;
+      if (!calPrefixEl) buildCalendarDom();
+      if (calPrefixEl.textContent !== info.calendarPrefix) {
+        calPrefixEl.textContent = info.calendarPrefix;
+      }
+      setReelStep(calSecReels[0], Number(info.calendarSec[0]) || 0, 260);
+      setReelStep(calSecReels[1], Number(info.calendarSec[1]) || 0, 260);
       if (!reels.length) renderOdometer(info.exactYears, 0);
     }
 

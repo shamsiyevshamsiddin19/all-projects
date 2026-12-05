@@ -177,9 +177,11 @@
   transition: opacity .32s ease, transform .32s ease;
 }
 
+.home-age-calendar,
 .home-age-decimal {
   display: inline-flex;
   align-items: center;
+  line-height: 1.15em;
 }
 
 .home-age-digit {
