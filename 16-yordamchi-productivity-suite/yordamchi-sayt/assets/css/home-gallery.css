@@ -121,11 +121,11 @@
 .home-gallery-controls {
   position: absolute;
   z-index: 4;
-  top: max(10px, env(safe-area-inset-top, 0px));
-  inset-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px));
-  display: none;
+  bottom: 20px;
+  inset-inline-end: 24px;
+  display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 10px;
   pointer-events: none;
 }
@@ -135,11 +135,21 @@
 }
 
 .home-gallery-notices {
+  display: none;
   margin-inline-start: auto;
 }
 
 @media (hover: none) and (pointer: coarse) {
-  .home-gallery-controls { display: flex; }
+  .home-gallery-controls {
+    top: max(10px, env(safe-area-inset-top, 0px));
+    bottom: auto;
+    inset-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px));
+    justify-content: space-between;
+  }
+
+  .home-gallery-notices {
+    display: block;
+  }
 }
 
 .home-age {
