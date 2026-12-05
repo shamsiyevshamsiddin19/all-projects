@@ -11,7 +11,7 @@
     var calendar = clock.querySelector('.home-age-calendar');
     var decimal = clock.querySelector('.home-age-decimal');
     var todayEl = clock.querySelector('.home-age-today');
-    var MODES = ['decimal', 'calendar', 'today'];
+    var MODES = ['today', 'decimal', 'calendar'];
     var MONTHS_UZ = [
       'yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun',
       'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'
@@ -155,7 +155,7 @@
         calendarPrefix: parts.slice(0, 3).join('.') + ' ' + parts.slice(3, 5).join('.') + '.',
         calendarSec: parts[5],
         dsPhase: ((now % 1000) + 1000) % 1000 / 100,
-        todayLabel: date.getUTCDate() + ' - ' + MONTHS_UZ[date.getUTCMonth()],
+        todayLabel: date.getUTCDate() + '-' + MONTHS_UZ[date.getUTCMonth()] + ', ' + date.getUTCFullYear(),
         exactYears: years + (now - currentAnniversary) / (nextAnniversary - currentAnniversary)
       };
     }
