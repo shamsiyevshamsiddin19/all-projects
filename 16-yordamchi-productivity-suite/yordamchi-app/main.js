@@ -175,8 +175,11 @@ async function createWindow() {
 
   await mainWindow.loadURL(origin);
 
+  let bgTicks = 0;
   bgTimer = setInterval(() => {
+    bgTicks += 1;
     sync.syncNow().catch(() => {});
+    if (bgTicks % 3 === 0) ota.checkUpdates(true).catch(() => {});
   }, 90000);
 
   if (store.authToken && store.offlinePreparedVersion !== shellVer) sync.bootstrapAfterLogin().catch(() => {});

@@ -1290,29 +1290,48 @@
   };
 
   App.shellStatus = null;
+  App._dispatchingShellStatus = false;
   App.onShellStatus = function (st) {
     App.shellStatus = st || null;
-    try {
-      window.dispatchEvent(new CustomEvent('yordamchi:shell-status', { detail: App.shellStatus }));
-    } catch (e) {}
+    if (!App._dispatchingShellStatus) {
+      App._dispatchingShellStatus = true;
+      try {
+        window.dispatchEvent(new CustomEvent('yordamchi:shell-status', { detail: App.shellStatus }));
+      } catch (e) {}
+      App._dispatchingShellStatus = false;
+    }
     if (st && st.otaState === 'ready' && st.otaVersion && App._notifiedOtaVer !== st.otaVersion) {
       App._notifiedOtaVer = st.otaVersion;
       App.showOtaBanner(st);
     }
   };
 
+  /* Electron preload.js (contextIsolation: true) to'g'ridan-to'g'ri window.App ni
+     ko'ra olmaydi va statusni `yordamchi:shell-status` hodisasi orqali yuboradi. */
+  window.addEventListener('yordamchi:shell-status', function (ev) {
+    if (App._dispatchingShellStatus) return;
+    if (ev && ev.detail) App.onShellStatus(ev.detail);
+  });
+  document.addEventListener('DOMContentLoaded', function () {
+    try {
+      if (window.YordamchiShell && typeof window.YordamchiShell.getStatus === 'function') {
+        var initial = window.YordamchiShell.getStatus();
+        if (initial) App.onShellStatus(initial);
+      }
+    } catch (e) {}
+  });
+
   App.showOtaBanner = function (st) {
     var old = document.getElementById('ota-ready-banner');
     if (old) old.remove();
     var bar = document.createElement('div');
     bar.id = 'ota-ready-banner';
-    bar.style.cssText = 'position:fixed;bottom:calc(var(--nav-h,62px) + 16px);right:16px;z-index:9500;' +
-      'display:flex;align-items:center;gap:12px;background:var(--bg-elev);color:var(--text);' +
-      'border:1px solid var(--border);border-radius:14px;padding:10px 14px;box-shadow:0 8px 24px rgba(0,0,0,0.35);font-size:13px';
+    bar.className = 'ota-banner';
+    bar.setAttribute('role', 'status');
     bar.innerHTML =
-      '<span>Yangi talqin tayyor (' + App.esc(st.otaVersion || '') + ')</span>' +
-      '<button type="button" class="btn sm" id="ota-apply-btn">Yangilash</button>' +
-      '<button type="button" class="icon-btn ghost" id="ota-close-btn" aria-label="Yopish" style="width:26px;height:26px">&times;</button>';
+      '<span class="ota-banner-msg">Yangi talqin tayyor (' + App.esc(st.otaVersion || '') + ')</span>' +
+      '<button type="button" class="btn sm ota-banner-btn" id="ota-apply-btn">Yangilash</button>' +
+      '<button type="button" class="icon-btn ghost ota-banner-close" id="ota-close-btn" aria-label="Yopish">&times;</button>';
     document.body.appendChild(bar);
     bar.querySelector('#ota-close-btn').onclick = function () { bar.remove(); };
     bar.querySelector('#ota-apply-btn').onclick = function () {
