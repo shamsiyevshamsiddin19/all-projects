@@ -46,7 +46,7 @@
     render: function (page, params) {
       clearTimeout(refreshTimer);
       var servers = params.section === 'servers';
-      page.innerHTML = '<header class="topbar" style="margin:-16px -15px 12px"><h1>' +
+      page.innerHTML = '<header class="topbar" style="margin:-16px 0 12px"><h1>' +
         (servers ? 'Serverlar' : 'Manage') + '</h1></header>';
       if (!window.Auth || !Auth.isAdmin()) return;
       if (!servers) {
