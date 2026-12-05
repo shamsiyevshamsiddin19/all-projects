@@ -116,7 +116,7 @@
     training: 'Mashg‘ulotlar',
     combat: 'Jang san’atlari',
     games: 'Jamoaviy sport',
-    skills: 'Qiziqarli ko‘nikmalar'
+    skills: 'Ko‘nikmalar'
   };
 
   function sportGroup(cat) {
