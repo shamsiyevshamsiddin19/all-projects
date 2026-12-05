@@ -177,6 +177,38 @@
   transition: opacity .32s ease, transform .32s ease;
 }
 
+.home-age-decimal {
+  display: inline-flex;
+  align-items: center;
+}
+
+.home-age-digit {
+  display: inline-block;
+  height: 1.15em;
+  line-height: 1.15em;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.home-age-reel {
+  display: flex;
+  flex-direction: column;
+  will-change: transform;
+}
+
+.home-age-reel > i {
+  display: block;
+  height: 1.15em;
+  line-height: 1.15em;
+  font-style: normal;
+  text-align: center;
+}
+
+.home-age-sep {
+  display: inline-block;
+  line-height: 1.15em;
+}
+
 .home-age-decimal,
 .home-age.is-decimal .home-age-calendar {
   opacity: 0;
@@ -188,6 +220,39 @@
 
 @media (prefers-reduced-motion: reduce) {
   .home-age-stack > span { transition: none; }
+}
+
+.home-age-decimal {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.15;
+}
+
+.home-age-digit {
+  display: inline-block;
+  height: 1.15em;
+  overflow: hidden;
+  vertical-align: top;
+}
+
+.home-age-reel {
+  display: flex;
+  flex-direction: column;
+  will-change: transform;
+}
+
+.home-age-reel > i {
+  display: block;
+  height: 1.15em;
+  line-height: 1.15em;
+  font-style: normal;
+  text-align: center;
+}
+
+.home-age-sep {
+  display: inline-block;
+  line-height: 1.15em;
+  padding-inline: 0.04em;
 }
 
 .home-gallery-notices .nt-bell {

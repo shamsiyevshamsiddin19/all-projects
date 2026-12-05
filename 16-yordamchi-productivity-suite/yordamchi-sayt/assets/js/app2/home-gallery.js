@@ -11,15 +11,41 @@
     var calendar = clock.querySelector('.home-age-calendar');
     var decimal = clock.querySelector('.home-age-decimal');
     var showDecimal = false;
+    var reels = [];
+    var rafId = 0;
+    var lastFrame = 0;
+    var lastDecimalPos = 0;
+    var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var REEL_HEIGHT = 1.15;
 
-    function applyFormat() {
-      clock.classList.toggle('is-decimal', showDecimal);
-      calendar.setAttribute('aria-hidden', String(showDecimal));
-      decimal.setAttribute('aria-hidden', String(!showDecimal));
+    function buildOdometer(sampleStr) {
+      decimal.textContent = '';
+      reels = [];
+      for (var i = 0; i < sampleStr.length; i++) {
+        var ch = sampleStr[i];
+        if (ch === '.') {
+          var sep = document.createElement('span');
+          sep.className = 'home-age-sep';
+          sep.textContent = '.';
+          decimal.appendChild(sep);
+        } else {
+          var win = document.createElement('span');
+          win.className = 'home-age-digit';
+          var reel = document.createElement('span');
+          reel.className = 'home-age-reel';
+          for (var d = 0; d <= 10; d++) {
+            var item = document.createElement('i');
+            item.textContent = String(d % 10);
+            reel.appendChild(item);
+          }
+          win.appendChild(reel);
+          decimal.appendChild(win);
+          reels.push(reel);
+        }
+      }
     }
 
-    function update() {
-      var now = Date.now() + tashkentOffset;
+    function computeAge(now) {
       var date = new Date(now);
       var months = (date.getUTCFullYear() - 2007) * 12 + date.getUTCMonth() - 8;
       if (date.getUTCDate() < 19) months -= 1;
@@ -31,11 +57,89 @@
         years, months % 12, Math.floor(seconds / 86400),
         Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60
       ].map(function (value) { return String(value).padStart(2, '0'); });
+      return {
+        calendarText: parts.slice(0, 3).join('.') + ' ' + parts.slice(3).join('.'),
+        exactYears: years + (now - currentAnniversary) / (nextAnniversary - currentAnniversary)
+      };
+    }
 
-      var calendarText = parts.slice(0, 3).join('.') + ' ' + parts.slice(3).join('.');
-      var decimalText = (years + (now - currentAnniversary) / (nextAnniversary - currentAnniversary)).toFixed(10);
-      if (calendar.textContent !== calendarText) calendar.textContent = calendarText;
-      if (decimal.textContent !== decimalText) decimal.textContent = decimalText;
+    /* Mexanik odometr: har bir raqam 0->1->...->9->0 tartibida pastdan tepaga
+       silliq aylanadi (eski raqam tepaga chiqib ketadi, yangisi pastdan keladi).
+       Sekin xonalar faqat o'ngdagi xona 9->0 o'tayotganda buriladi; eng tez
+       10-xona esa sakramasdan ketma-ket aylanishi uchun silliq qadamda yuradi. */
+    function renderOdometer(exactYears, dtSec) {
+      var str = exactYears.toFixed(10);
+      var digitCount = str.length - 1;
+      if (reels.length !== digitCount) buildOdometer(str);
+
+      var intLen = str.indexOf('.');
+      var fracCount = str.length - intLen - 1; // 10
+
+      for (var idx = 0; idx < reels.length; idx++) {
+        var pos;
+        if (idx === reels.length - 1) {
+          // 10-kasr xonasi: sakrashsiz (3->6->8 emas) barcha raqamlarni ketma-ket ko'rsatadi
+          lastDecimalPos = (lastDecimalPos + Math.min(dtSec, 0.05) * 14) % 10;
+          pos = reducedMotion ? Number(str[str.length - 1]) : lastDecimalPos;
+        } else {
+          var power = (idx < intLen) ? (intLen - 1 - idx) : -(idx - intLen + 1);
+          var scaled = exactYears / Math.pow(10, power);
+          var whole = Math.floor(scaled);
+          var frac = scaled - whole;
+          var digit = whole % 10;
+          if (reducedMotion) {
+            pos = digit;
+          } else if (idx === reels.length - 2) {
+            // 9-xona (~31.5ms/raqam): to'liq uzluksiz aylanish
+            pos = digit + frac;
+          } else if (idx === reels.length - 3) {
+            // 8-xona (~315ms/raqam): oxirgi 45% da silliq ko'tariladi
+            var t8 = frac > 0.55 ? (frac - 0.55) / 0.45 : 0;
+            pos = digit + (t8 * t8 * (3 - 2 * t8));
+          } else {
+            // Sekin xonalar: faqat 9->0 o'tish pallasida (oxirgi 12% da) silliq siljiydi
+            var windowSize = Math.min(0.18, 0.12 * Math.pow(10, Math.max(0, fracCount - 4 - (idx - intLen))));
+            var t = frac > (1 - windowSize) ? (frac - (1 - windowSize)) / windowSize : 0;
+            pos = digit + (t * t * (3 - 2 * t));
+          }
+        }
+        reels[idx].style.transform = 'translate3d(0,' + (-pos * REEL_HEIGHT).toFixed(4) + 'em,0)';
+      }
+    }
+
+    function applyFormat() {
+      clock.classList.toggle('is-decimal', showDecimal);
+      calendar.setAttribute('aria-hidden', String(showDecimal));
+      decimal.setAttribute('aria-hidden', String(!showDecimal));
+      if (showDecimal) startRaf();
+      else stopRaf();
+    }
+
+    function tickRaf(ts) {
+      if (!showDecimal) { rafId = 0; return; }
+      var dt = lastFrame ? (ts - lastFrame) / 1000 : 0.016;
+      lastFrame = ts;
+      if (!document.hidden) {
+        var info = computeAge(Date.now() + tashkentOffset);
+        renderOdometer(info.exactYears, dt);
+      }
+      rafId = requestAnimationFrame(tickRaf);
+    }
+
+    function startRaf() {
+      if (rafId) return;
+      lastFrame = 0;
+      rafId = requestAnimationFrame(tickRaf);
+    }
+
+    function stopRaf() {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    }
+
+    function updateCalendar() {
+      var info = computeAge(Date.now() + tashkentOffset);
+      if (calendar.textContent !== info.calendarText) calendar.textContent = info.calendarText;
+      if (!reels.length) renderOdometer(info.exactYears, 0);
     }
 
     function onToggle(event) {
@@ -49,11 +153,12 @@
     clock.setAttribute('role', 'button');
     clock.setAttribute('tabindex', '0');
     clock.addEventListener('click', onToggle);
+    updateCalendar();
     applyFormat();
-    update();
-    var timer = setInterval(update, 100);
+    var timer = setInterval(updateCalendar, 250);
     return function () {
       clearInterval(timer);
+      stopRaf();
       clock.removeEventListener('click', onToggle);
     };
   }
