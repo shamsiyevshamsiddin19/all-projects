@@ -307,11 +307,7 @@
     bindDial();
     bindSwipe();
     App.boot();
-    var sp = document.getElementById('splash');
-    if (sp) setTimeout(function () {
-      sp.classList.add('gone');
-      setTimeout(function () { sp.remove(); }, 350);
-    }, Math.max(0, 2500 - performance.now()));
+    if (window.dismissYordamchiSplash) window.dismissYordamchiSplash();
   }
 
   // Storage bridge tayyor bo'lgach ishga tushiramiz (localStorage server bilan sinxron)

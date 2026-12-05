@@ -138,6 +138,7 @@ button{ font-family:inherit; cursor:pointer; }
   font-size: 12px;
   letter-spacing: .06em;
 }
+.splash-credit[hidden] { display: none; }
 .splash-credit strong { color: var(--text); font-size: 14px; letter-spacing: .02em; }
 @media (prefers-reduced-motion: reduce) { #splash { transition: none; } }
 
