@@ -441,6 +441,29 @@
             (state.tab === 'list'
               ? '<div class="fin-bar">' +
                   '<div class="fin-filters">' +
+                    '<div class="fin-filter-wrap">' +
+                      '<button type="button" class="fin-filter-btn' + (hasDateFilter ? ' active' : '') + '" id="fin-filter-btn">' +
+                        '<span data-icon="sliders" data-icon-size="13"></span> ' + (hasDateFilter ? 'Oraliq' : 'Filtr') +
+                      '</button>' +
+                      '<div class="fin-popover" id="fin-filter-pop" hidden>' +
+                        '<div class="fin-presets" id="fin-fl-presets">' +
+                          '<button type="button" class="fin-preset-btn" data-p="today">Bugun</button>' +
+                          '<button type="button" class="fin-preset-btn" data-p="yesterday">Kecha</button>' +
+                          '<button type="button" class="fin-preset-btn" data-p="d2">2 kun</button>' +
+                          '<button type="button" class="fin-preset-btn" data-p="d3">3 kun</button>' +
+                          '<button type="button" class="fin-preset-btn" data-p="d4">4 kun</button>' +
+                          '<button type="button" class="fin-preset-btn" data-p="week">Bu hafta</button>' +
+                        '</div>' +
+                        '<div class="fin-date-grid">' +
+                          '<label class="field"><span>Dan</span><input class="input" type="date" id="fin-fl-from" value="' + App.esc(state.dateFrom || monthStartDate()) + '"></label>' +
+                          '<label class="field"><span>Gacha</span><input class="input" type="date" id="fin-fl-to" value="' + App.esc(state.dateTo || uzTodayDate(0)) + '"></label>' +
+                        '</div>' +
+                        '<div style="display:flex;gap:8px">' +
+                          '<button type="button" class="btn sm" id="fin-fl-go" style="flex:1">Ko\'rish</button>' +
+                          '<button type="button" class="btn sec sm" id="fin-fl-reset">Tozalash</button>' +
+                        '</div>' +
+                      '</div>' +
+                    '</div>' +
                     '<button type="button" class="fin-chip' + (!state.kind && !state.method ? ' active' : '') + '" data-f="all">Barchasi</button>' +
                     '<button type="button" class="fin-chip' + (state.kind === 'expense' ? ' active' : '') + '" data-f="expense">Chiqim</button>' +
                     '<button type="button" class="fin-chip' + (state.kind === 'income' ? ' active' : '') + '" data-f="income">Kirim</button>' +
@@ -448,9 +471,6 @@
                     '<button type="button" class="fin-chip' + (state.method === 'cash' ? ' active' : '') + '" data-f="cash">Naqd</button>' +
                     '<div class="fin-search-wrap">' +
                       '<input type="search" class="fin-search" id="fin-q" placeholder="Izoh yoki joy qidirish..." value="' + App.esc(state.q) + '">' +
-                      '<button type="button" class="fin-filter-btn' + (hasDateFilter ? ' active' : '') + '" id="fin-filter-btn">' +
-                        '<span data-icon="sliders" data-icon-size="13"></span> ' + (hasDateFilter ? 'Oraliq' : 'Filtr') +
-                      '</button>' +
                     '</div>' +
                   '</div>' +
                 '</div>'
@@ -483,7 +503,45 @@
         });
 
         var flBtn = page.querySelector('#fin-filter-btn');
-        if (flBtn) flBtn.onclick = function () { openFilterSheet(load); };
+        var flPop = page.querySelector('#fin-filter-pop');
+        if (flBtn && flPop) {
+          var today = uzTodayDate(0);
+          var fInp = flPop.querySelector('#fin-fl-from');
+          var tInp = flPop.querySelector('#fin-fl-to');
+          flBtn.onclick = function (e) {
+            e.stopPropagation();
+            flPop.hidden = !flPop.hidden;
+          };
+          flPop.onclick = function (e) { e.stopPropagation(); };
+          document.addEventListener('click', function closePop() {
+            if (!flPop.isConnected) { document.removeEventListener('click', closePop); return; }
+            flPop.hidden = true;
+          });
+          flPop.querySelectorAll('#fin-fl-presets button').forEach(function (b) {
+            b.onclick = function () {
+              flPop.querySelectorAll('#fin-fl-presets button').forEach(function (x) { x.classList.toggle('active', x === b); });
+              var p = b.getAttribute('data-p');
+              if (p === 'today') { fInp.value = today; tInp.value = today; }
+              else if (p === 'yesterday') { var y = uzTodayDate(-1); fInp.value = y; tInp.value = y; }
+              else if (p === 'd2') { fInp.value = uzTodayDate(-1); tInp.value = today; }
+              else if (p === 'd3') { fInp.value = uzTodayDate(-2); tInp.value = today; }
+              else if (p === 'd4') { fInp.value = uzTodayDate(-3); tInp.value = today; }
+              else if (p === 'week') { fInp.value = weekStartDate(); tInp.value = today; }
+            };
+          });
+          flPop.querySelector('#fin-fl-go').onclick = function () {
+            state.dateFrom = fInp.value;
+            state.dateTo = tInp.value;
+            flPop.hidden = true;
+            load();
+          };
+          flPop.querySelector('#fin-fl-reset').onclick = function () {
+            state.dateFrom = '';
+            state.dateTo = '';
+            flPop.hidden = true;
+            load();
+          };
+        }
 
         var qInp = page.querySelector('#fin-q');
         if (qInp) {

@@ -203,6 +203,26 @@
   font-size: 12.5px;
 }
 
+.fin-filter-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.fin-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 60;
+  width: min(360px, calc(100vw - 28px));
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev, var(--card));
+  box-shadow: 0 14px 36px rgb(0 0 0 / .45);
+}
+
+.fin-popover[hidden] { display: none; }
+
 .fin-filter-btn {
   height: 32px;
   padding: 0 11px;
