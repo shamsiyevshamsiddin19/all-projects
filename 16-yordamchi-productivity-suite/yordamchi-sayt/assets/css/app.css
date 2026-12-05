@@ -1036,26 +1036,10 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   overflow: hidden;
   background: var(--card-2);
   border: 1px solid var(--border);
-  transition: background-color .2s ease, border-color .2s ease;
-}
-.settings-app-icon[data-tone="light"] {
-  background: #f8fafc;
-  border-color: rgb(15 23 42 / .14);
-}
-.settings-app-icon[data-tone="dark"] {
-  background: #14171d;
-  border-color: rgb(255 255 255 / .16);
 }
 .settings-app-icon .brand-mark {
   width: 20px;
   height: 20px;
-}
-.settings-app-icon img {
-  width: 100%;
-  height: 100%;
-  padding: 5px;
-  object-fit: contain;
-  border-radius: 50%;
 }
 .settings-theme {
   width: 100%;
