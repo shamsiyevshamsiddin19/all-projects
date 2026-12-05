@@ -459,6 +459,7 @@
                             '<button type="button" class="fin-chip' + (!state.kind && !state.method ? ' active' : '') + '" data-f="all">Barchasi</button>' +
                             '<button type="button" class="fin-chip' + (state.kind === 'expense' ? ' active' : '') + '" data-f="expense">Chiqim</button>' +
                             '<button type="button" class="fin-chip' + (state.kind === 'income' ? ' active' : '') + '" data-f="income">Kirim</button>' +
+                            '<span class="fin-pop-sep" aria-hidden="true">|</span>' +
                             '<button type="button" class="fin-chip' + (state.method === 'card' ? ' active' : '') + '" data-f="card">Karta</button>' +
                             '<button type="button" class="fin-chip' + (state.method === 'cash' ? ' active' : '') + '" data-f="cash">Naqd</button>' +
                           '</div>' +
