@@ -37,6 +37,8 @@ const readActions = new Set([
   'sync_meta',
   'tts_audio',
   'tts_download',
+  'userbot_avatar',
+  'userbot_overview',
 ]);
 
 const nonCacheableReadActions = new Set([
@@ -52,6 +54,8 @@ const nonCacheableReadActions = new Set([
   'sync_meta',
   'tts_audio',
   'tts_download',
+  'userbot_avatar',
+  'userbot_overview',
 ]);
 
 const legacyCacheReadActions = new Set([
@@ -86,6 +90,15 @@ const onlineOnlyWriteActions = new Set([
   'reja_upload',
   'save_app_icon',
   'sport_save_exercise',
+  'userbot_account_cancel',
+  'userbot_account_code',
+  'userbot_account_password',
+  'userbot_account_start',
+  'userbot_autoread',
+  'userbot_chat_action',
+  'userbot_persona_save',
+  'userbot_refresh',
+  'userbot_toggle',
 ]);
 
 module.exports = { readActions, nonCacheableReadActions, legacyCacheReadActions, onlineOnlyWriteActions };

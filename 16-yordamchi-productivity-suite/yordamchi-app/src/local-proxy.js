@@ -197,6 +197,36 @@ class LocalProxyServer {
     const action = q.action || '';
     const ct = String(req.headers['content-type'] || '');
 
+    if (req.method === 'GET' && action === 'userbot_avatar') {
+      const token = this.store.authToken;
+      if (!token) {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+      try {
+        const target = new URL('/api', this.sync.remoteOrigin);
+        target.search = u.search;
+        const up = await fetch(target.toString(), {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (up.status === 200) {
+          const buf = Buffer.from(await up.arrayBuffer());
+          res.writeHead(200, {
+            'Content-Type': up.headers.get('content-type') || MIME.jpg,
+            'Cache-Control': 'private, max-age=86400',
+          });
+          res.end(buf);
+          return;
+        }
+      } catch (_) {}
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
     if (req.method === 'POST' && ct.includes('multipart/form-data')) {
       const token = this.store.authToken;
       if (!token) {
@@ -273,7 +303,7 @@ class LocalProxyServer {
           query: q,
           jsonBody: requestBody,
           includeAuth: action !== 'app_manifest',
-          timeoutMs: offlineReady ? 1500 : 5500,
+          timeoutMs: action === 'userbot_overview' ? 15000 : (offlineReady ? 1500 : 5500),
         });
         if (!up.networkError && up.statusCode >= 200 && up.statusCode < 300) {
           if (canCache && up.body.success !== false) {
@@ -427,7 +457,7 @@ class LocalProxyServer {
       case 'sync_meta':
         return { success: true, offline: true, revisions: {} };
       default:
-        if (action.startsWith('boost_') || action.startsWith('lms_')) {
+        if (action.startsWith('boost_') || action.startsWith('lms_') || action.startsWith('userbot_')) {
           return { success: false, error: 'Bu bo\'lim internet talab qiladi (oflayn rejimda ishlamaydi).' };
         }
         return { success: false, error: `Bu amal oflayn rejimda mavjud emas: ${action}` };

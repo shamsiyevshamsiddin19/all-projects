@@ -212,6 +212,11 @@ class LocalServer {
     final action = req.uri.queryParameters['action'] ?? '';
     final ct = req.headers.contentType;
 
+    if (req.method == 'GET' && action == 'userbot_avatar') {
+      await _proxyBinaryGet(req);
+      return;
+    }
+
     // Ko'p qismli fayl yuklash (`db_import`, audio, fayl biriktirish) — faqat onlayn proxy
     if (req.method == 'POST' &&
         ct != null &&
@@ -247,6 +252,41 @@ class LocalServer {
     req.response.headers.contentType = ContentType.json;
     req.response.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
     req.response.write(jsonEncode(result.body));
+  }
+
+  Future<void> _proxyBinaryGet(HttpRequest req) async {
+    final token = store.authToken;
+    if (token == null) {
+      req.response.statusCode = 204;
+      return;
+    }
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final target = Uri.parse('${sync.remoteOrigin}/api').replace(
+        queryParameters: req.uri.queryParameters.isEmpty
+            ? null
+            : req.uri.queryParameters,
+      );
+      final outReq = await client
+          .getUrl(target)
+          .timeout(const Duration(seconds: 8));
+      outReq.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      final up = await outReq.close().timeout(const Duration(seconds: 10));
+      if (up.statusCode == 200) {
+        req.response.statusCode = 200;
+        final ct = up.headers.value(HttpHeaders.contentTypeHeader) ?? 'image/jpeg';
+        req.response.headers.set(HttpHeaders.contentTypeHeader, ct);
+        req.response.headers.set(HttpHeaders.cacheControlHeader, 'private, max-age=86400');
+        await req.response.addStream(up);
+        return;
+      }
+      req.response.statusCode = 204;
+    } catch (_) {
+      req.response.statusCode = 204;
+    } finally {
+      client.close(force: true);
+    }
   }
 
   Future<void> _proxyMultipart(HttpRequest req) async {
@@ -326,7 +366,11 @@ class LocalServer {
           apiUri: req.uri,
           jsonBody: requestBody,
           includeAuth: action != 'app_manifest',
-          timeout: Duration(milliseconds: offlineReady ? 1500 : 5500),
+          timeout: Duration(
+            milliseconds: action == 'userbot_overview'
+                ? 15000
+                : (offlineReady ? 1500 : 5500),
+          ),
         );
         if (up.statusCode == 401) {
           if (_onSessionExpiredUi != null) {
@@ -601,7 +645,9 @@ class LocalServer {
       case 'sync_meta':
         return {'success': true, 'offline': true, 'revisions': {}};
       default:
-        if (action.startsWith('boost_') || action.startsWith('lms_')) {
+        if (action.startsWith('boost_') ||
+            action.startsWith('lms_') ||
+            action.startsWith('userbot_')) {
           return {
             'success': false,
             'error':

@@ -114,6 +114,10 @@ class Settings:
     BOOST_API_URL: str = os.getenv("BOOST_API_URL", "http://127.0.0.1:8090/boost/api")
     BOOST_SITE_SECRET: str = os.getenv("BOOST_SITE_SECRET", "")
 
+    # Telegram Userbot boshqaruv API (shamsiyev.uz serveridagi xizmat)
+    USERBOT_API_URL: str = os.getenv("USERBOT_API_URL", "https://userbot.shamsiyev.uz").rstrip("/")
+    USERBOT_AUTH_TOKEN: str = os.getenv("USERBOT_AUTH_TOKEN", "").strip()
+
     # --- Fayllar ---
     UPLOAD_DIR: Path = Path(os.getenv("UPLOAD_DIR", str(FRONTEND_ROOT / "uploads")))
     ICON_DIR: Path = Path(os.getenv("ICON_DIR", str(FRONTEND_ROOT / "assets" / "icons")))
