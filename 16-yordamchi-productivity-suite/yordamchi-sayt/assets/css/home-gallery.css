@@ -133,7 +133,7 @@
   border: 1px solid var(--home-menu-border);
   border-radius: 10px;
   background: var(--home-menu-bg);
-  color: #f8f9fc;
+  color: var(--menu-ink, #f8f9fc);
   box-shadow: 0 12px 32px rgb(0 0 0 / .33);
 }
 
@@ -174,7 +174,7 @@
 
 .home-top-nav :is(button, summary):hover,
 .home-top-nav details[open] > summary { background: var(--home-menu-selected); }
-.home-top-nav :is(button, summary):focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+.home-top-nav :is(button, summary):focus-visible { outline: 2px solid var(--menu-ink, #fff); outline-offset: -3px; }
 
 .home-top-panel {
   position: fixed;

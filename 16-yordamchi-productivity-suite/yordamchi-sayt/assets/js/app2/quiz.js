@@ -328,7 +328,14 @@
           bySubject[r.subject].count += r.count; bySubject[r.subject].dbs += 1;
         });
         var subjects = Object.keys(bySubject).sort();
-        if (!subjects.length) { box.innerHTML = App.empty({ icon: 'book', title: 'Fan yo\'q', text: '"+" tugmasi bilan birinchi fan qo\'shing.' }); return; }
+        if (!subjects.length) {
+          box.innerHTML = '<div class="fan-empty">' +
+            App.empty({ icon: 'book', title: 'Hali fanlar yo‘q', text: isRO ? '' : 'Testlarni fan bo‘yicha tartiblang.' }) +
+            (isRO ? '' : '<button type="button" class="btn sec" data-act="fanAdd">Fan qo‘shish</button>') +
+            '</div>';
+          App.icons(box);
+          return;
+        }
         box.innerHTML = subjects.map(function (s) {
           var d = bySubject[s];
           return '<button class="list-row" data-act="go" data-arg=\'' + App.arg({ v: 'fanlar_subject', p: { subject: s } }) + '\'>' +

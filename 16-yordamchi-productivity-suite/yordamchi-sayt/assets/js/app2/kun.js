@@ -937,7 +937,7 @@
 
   function rowHtml(it, st) {
     var timeCol = it.start
-      ? App.esc(it.start) + '<br><span style="opacity:.65">' + App.esc(it.end || '') + '</span>'
+      ? App.esc(it.start) + '<br><span class="kun-end-time">' + App.esc(it.end || '') + '</span>'
       : '<span style="opacity:.55">—</span>';
 
     var isBoost = it.src === 'boost' || it.src === 'boost_group';
