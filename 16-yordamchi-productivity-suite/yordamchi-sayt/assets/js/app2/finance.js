@@ -8,6 +8,7 @@
     dateTo: '',
     kind: '',
     method: '',
+    category: '',
     q: '',
     data: null
   };
@@ -369,6 +370,7 @@
         if (state.dateTo) parts.push('date_to=' + encodeURIComponent(state.dateTo));
         if (state.kind) parts.push('kind=' + encodeURIComponent(state.kind));
         if (state.method) parts.push('method=' + encodeURIComponent(state.method));
+        if (state.category) parts.push('category=' + encodeURIComponent(state.category));
         if (state.q) parts.push('q=' + encodeURIComponent(state.q));
         App.call('finance_list', null, { query: parts.join('&') })
           .then(function (res) {
@@ -392,8 +394,13 @@
           }
         };
         var s = d.summary;
-        var hasAnyFilter = !!(state.dateFrom || state.dateTo || state.kind || state.method);
+        var hasAnyFilter = !!(state.dateFrom || state.dateTo || state.kind || state.method || state.category);
         var todayNetCls = s.today_net > 0 ? 'is-in' : (s.today_net < 0 ? 'is-out' : '');
+        var allCats = [];
+        var rawCats = (d.categories) || { expense: [], income: [] };
+        (rawCats.expense || []).concat(rawCats.income || []).forEach(function (c) {
+          if (c && allCats.indexOf(c) < 0) allCats.push(c);
+        });
 
         page.innerHTML =
           '<section class="fin-page">' +
@@ -457,6 +464,15 @@
                           '</div>' +
                         '</div>' +
                         '<div class="fin-pop-sec">' +
+                          '<span class="fin-pop-lbl">Kategoriya</span>' +
+                          '<select class="input" id="fin-fl-cat" style="height:34px;font-size:12.5px">' +
+                            '<option value="">Barcha kategoriyalar</option>' +
+                            allCats.map(function (c) {
+                              return '<option value="' + App.esc(c) + '"' + (state.category === c ? ' selected' : '') + '>' + App.esc(c) + '</option>';
+                            }).join('') +
+                          '</select>' +
+                        '</div>' +
+                        '<div class="fin-pop-sec">' +
                           '<span class="fin-pop-lbl">Tezkor davr</span>' +
                           '<div class="fin-pop-row" id="fin-fl-presets">' +
                             '<button type="button" class="fin-preset-btn" data-p="today">Bugun</button>' +
@@ -500,22 +516,35 @@
           };
         });
 
-        page.querySelectorAll('.fin-chip').forEach(function (c) {
-          c.onclick = function () {
-            var f = c.getAttribute('data-f');
-            if (f === 'all') { state.kind = ''; state.method = ''; }
-            else if (f === 'income' || f === 'expense') { state.kind = state.kind === f ? '' : f; }
-            else if (f === 'card' || f === 'cash') { state.method = state.method === f ? '' : f; }
-            load();
-          };
-        });
-
         var flBtn = page.querySelector('#fin-filter-btn');
         var flPop = page.querySelector('#fin-filter-pop');
         if (flBtn && flPop) {
           var today = uzTodayDate(0);
           var fInp = flPop.querySelector('#fin-fl-from');
           var tInp = flPop.querySelector('#fin-fl-to');
+          var cSel = flPop.querySelector('#fin-fl-cat');
+          var draftKind = state.kind;
+          var draftMethod = state.method;
+
+          function syncChipUi() {
+            flPop.querySelectorAll('#fin-fl-chips .fin-chip').forEach(function (c) {
+              var f = c.getAttribute('data-f');
+              var on = (f === 'all' && !draftKind && !draftMethod) ||
+                       (f === draftKind) || (f === draftMethod);
+              c.classList.toggle('active', on);
+            });
+          }
+
+          flPop.querySelectorAll('#fin-fl-chips .fin-chip').forEach(function (c) {
+            c.onclick = function () {
+              var f = c.getAttribute('data-f');
+              if (f === 'all') { draftKind = ''; draftMethod = ''; }
+              else if (f === 'income' || f === 'expense') { draftKind = draftKind === f ? '' : f; }
+              else if (f === 'card' || f === 'cash') { draftMethod = draftMethod === f ? '' : f; }
+              syncChipUi();
+            };
+          });
+
           flBtn.onclick = function (e) {
             e.stopPropagation();
             flPop.hidden = !flPop.hidden;
@@ -538,6 +567,9 @@
             };
           });
           flPop.querySelector('#fin-fl-go').onclick = function () {
+            state.kind = draftKind;
+            state.method = draftMethod;
+            state.category = cSel ? cSel.value : '';
             state.dateFrom = fInp.value;
             state.dateTo = tInp.value;
             flPop.hidden = true;
@@ -548,6 +580,7 @@
             state.dateTo = '';
             state.kind = '';
             state.method = '';
+            state.category = '';
             flPop.hidden = true;
             load();
           };
