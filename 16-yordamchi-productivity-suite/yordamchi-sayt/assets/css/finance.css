@@ -16,6 +16,13 @@
   gap: 10px;
 }
 
+.fin-head-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .fin-head h1 {
   margin: 0;
   font-size: 22px;

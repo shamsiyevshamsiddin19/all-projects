@@ -45,10 +45,6 @@
         '<button type="button" data-k="expense" class="' + (kind === 'expense' ? 'active' : '') + '">Chiqim</button>' +
         '<button type="button" data-k="income" class="' + (kind === 'income' ? 'active' : '') + '">Kirim</button>' +
       '</div>' +
-      '<div class="seg" style="margin-bottom:12px" id="fin-sh-method">' +
-        '<button type="button" data-m="cash" class="' + (method === 'cash' ? 'active' : '') + '">Naqd pul</button>' +
-        '<button type="button" data-m="card" class="' + (method === 'card' ? 'active' : '') + '">Karta (HUMO)</button>' +
-      '</div>' +
       '<label class="field"><span>Summa (so\'m)</span>' +
         '<input class="input" id="fin-sh-amt" type="number" inputmode="numeric" min="1" placeholder="50000" value="' + (isEdit ? existing.amount : '') + '">' +
       '</label>' +
@@ -63,23 +59,17 @@
         (isEdit ? '<button type="button" class="btn sec" id="fin-sh-del" style="color:#ef4444">O\'chirish</button>' : '') +
       '</div>';
 
-    var sh = App.sheet(html, { title: isEdit ? 'Amalni tahrirlash' : (kind === 'income' ? 'Kirim qo\'shish' : 'Chiqim qo\'shish') });
+    var sh = App.sheet(html, { title: isEdit ? 'Amalni tahrirlash' : (kind === 'income' ? 'Naqd kirim qo\'shish' : 'Naqd chiqim qo\'shish') });
     if (!sh) return;
 
     var curKind = kind;
-    var curMethod = method;
+    var curMethod = isEdit ? existing.method : 'cash';
 
     sh.querySelectorAll('#fin-sh-kind button').forEach(function (b) {
       b.onclick = function () {
         curKind = b.getAttribute('data-k');
         sh.querySelectorAll('#fin-sh-kind button').forEach(function (x) { x.classList.toggle('active', x === b); });
         sh.querySelector('#fin-sh-cat').innerHTML = catOptions(curKind, '');
-      };
-    });
-    sh.querySelectorAll('#fin-sh-method button').forEach(function (b) {
-      b.onclick = function () {
-        curMethod = b.getAttribute('data-m');
-        sh.querySelectorAll('#fin-sh-method button').forEach(function (x) { x.classList.toggle('active', x === b); });
       };
     });
 
@@ -269,7 +259,13 @@
         page.innerHTML =
           '<section class="fin-page">' +
             '<div class="fin-head">' +
-              '<h1>Hisob-kitob</h1>' +
+              '<div class="fin-head-left">' +
+                '<h1>Hisob-kitob</h1>' +
+                '<div class="seg" id="fin-tabs">' +
+                  '<button type="button" data-tab="list" class="' + (state.tab === 'list' ? 'active' : '') + '">Amallar</button>' +
+                  '<button type="button" data-tab="stats" class="' + (state.tab === 'stats' ? 'active' : '') + '">Statistika</button>' +
+                '</div>' +
+              '</div>' +
               '<div class="fin-head-tools">' +
                 '<select class="fin-month-sel" id="fin-month">' +
                   '<option value="all"' + (state.month === 'all' ? ' selected' : '') + '>Barcha oylar</option>' +
@@ -300,27 +296,23 @@
             '</div>' +
 
             '<div class="fin-actions">' +
-              '<button type="button" class="fin-act-btn is-out" id="fin-add-exp">− Chiqim qo\'shish</button>' +
-              '<button type="button" class="fin-act-btn is-in" id="fin-add-inc">+ Kirim qo\'shish</button>' +
+              '<button type="button" class="fin-act-btn is-out" id="fin-add-exp">− Naqd chiqim</button>' +
+              '<button type="button" class="fin-act-btn is-in" id="fin-add-inc">+ Naqd kirim</button>' +
               '<button type="button" class="fin-act-btn is-humo" id="fin-humo-btn">@HUMOcardbot import</button>' +
             '</div>' +
 
-            '<div class="fin-bar">' +
-              '<div class="seg" id="fin-tabs">' +
-                '<button type="button" data-tab="list" class="' + (state.tab === 'list' ? 'active' : '') + '">Amallar</button>' +
-                '<button type="button" data-tab="stats" class="' + (state.tab === 'stats' ? 'active' : '') + '">Statistika</button>' +
-              '</div>' +
-              (state.tab === 'list'
-                ? '<div class="fin-filters">' +
+            (state.tab === 'list'
+              ? '<div class="fin-bar">' +
+                  '<div class="fin-filters">' +
                     '<button type="button" class="fin-chip' + (!state.kind && !state.method ? ' active' : '') + '" data-f="all">Barchasi</button>' +
                     '<button type="button" class="fin-chip' + (state.kind === 'expense' ? ' active' : '') + '" data-f="expense">Chiqim</button>' +
                     '<button type="button" class="fin-chip' + (state.kind === 'income' ? ' active' : '') + '" data-f="income">Kirim</button>' +
                     '<button type="button" class="fin-chip' + (state.method === 'card' ? ' active' : '') + '" data-f="card">Karta</button>' +
                     '<button type="button" class="fin-chip' + (state.method === 'cash' ? ' active' : '') + '" data-f="cash">Naqd</button>' +
                     '<input type="search" class="fin-search" id="fin-q" placeholder="Izoh yoki joy qidirish..." value="' + App.esc(state.q) + '">' +
-                  '</div>'
-                : '') +
-            '</div>' +
+                  '</div>' +
+                '</div>'
+              : '') +
 
             (state.tab === 'stats' ? renderStatsTab(s) : renderListTab(d.items || [])) +
           '</section>';
