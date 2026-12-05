@@ -87,10 +87,6 @@
     --teal: #146c63;
     --coral: #97482f;
     --shadow: 0 4px 18px rgba(24, 47, 35, .09);
-    --settings-width: 1000px;
-    --settings-padding: clamp(14px, 2vw, 28px);
-    --settings-surface: var(--card);
-    --settings-border: var(--border-soft);
     --settings-selected-bg: var(--accent-soft);
     --settings-selected-ink: var(--accent);
     --settings-selected-border: #a3c8b4;
@@ -130,10 +126,6 @@
   --teal: #146c63;
   --coral: #97482f;
   --shadow: 0 4px 18px rgba(24, 47, 35, .09);
-  --settings-width: 1000px;
-  --settings-padding: clamp(14px, 2vw, 28px);
-  --settings-surface: var(--card);
-  --settings-border: var(--border-soft);
   --settings-selected-bg: var(--accent-soft);
   --settings-selected-ink: var(--accent);
   --settings-selected-border: #a3c8b4;
@@ -994,15 +986,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .seg button{ flex:1; padding:9px 0; border-radius:9px; font-size:13px; font-weight:600; background:none; border:none; color:var(--hint); white-space:nowrap; }
 .seg button.active{ background:var(--card); color:var(--text); box-shadow:0 1px 5px rgba(0,0,0,.18); }
 
-.settings-page {
-  max-width: var(--settings-width, none);
-  margin: 0 auto;
-  padding: var(--settings-padding, 0);
-  border: 1px solid var(--settings-border, transparent);
-  border-radius: 14px;
-  background: var(--settings-surface, transparent);
-}
-.settings-page > .topbar { margin: 0 0 6px; padding: 0 0 13px; background: var(--settings-surface, var(--bg)); }
+.settings-page > .topbar { margin: 0 0 6px; padding: 0 0 13px; }
 .settings-avatar {
   position: relative; display: grid; place-items: center; flex: 0 0 46px;
   height: 46px; overflow: hidden; border-radius: 50%;
