@@ -149,6 +149,14 @@ def detect_shell_artifacts(
         ("macos", None, ["*.dmg"]),
     )
     for key, exact, globs in specs:
+        # A web-only release must keep the native APK selected by the APK release.
+        previous_apk = str((prev.get(key) or {}).get("url") or "")
+        if key == "android" and key not in ov:
+            prefix = "/assets/downloads/"
+            if previous_apk.startswith(prefix):
+                filename = previous_apk[len(prefix):]
+                if filename == Path(filename).name and filename.endswith(".apk"):
+                    exact = filename if (out_dir / filename).is_file() else exact
         found = _pick(globs, exact_first=exact)
         if not found:
             continue
