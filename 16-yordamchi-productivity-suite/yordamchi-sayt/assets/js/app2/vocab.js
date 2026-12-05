@@ -731,12 +731,8 @@
         var order = sections.order, map = sections.map, root = sections.root;
 
         function catRow(it) {
-          var lockedC = !!(window.WordLock && WordLock.isLocked(it.full));
-          var actC = lockedC
-            ? 'data-act="vocabLocked" data-arg=\'' + App.arg({ p: it.full }) + '\''
-            : 'data-act="go" data-arg=\'' + App.arg({ v: 'vocab_practice', p: { lang: lang, cat: it.full } }) + '\'';
-          /* Qulflangan qatorda belgilash yo'q: uni hali ocholmaydi. */
-          var doneC = !lockedC && isMarked(lang, 'dict', it.full);
+          var actC = 'data-act="go" data-arg=\'' + App.arg({ v: 'vocab_practice', p: { lang: lang, cat: it.full } }) + '\'';
+          var doneC = isMarked(lang, 'dict', it.full);
 
           var posClass = '';
           var posTag = '';
@@ -755,19 +751,17 @@
           }
 
           var badge = isSlovarList && !posClass ? String(++sectionNumber) : it.name;
-          return '<div class="chat-item' + posClass + (lockedC ? ' chat-item-locked' : '') +
+          return '<div class="chat-item' + posClass +
             (doneC ? ' rm-done' : '') + '">' +
             '<button class="chat-row" ' + actC +
-              (lockedC ? '' : holdAttrs('dict', it.full, it.name)) + '>' +
+              holdAttrs('dict', it.full, it.name) + '>' +
             avatarHtml(vocabBadgeHtml(badge), doneC) +
             '<span class="chat-main">' +
               '<span class="chat-title">' + App.esc(it.name) + posTag + '</span>' +
               '<span class="chat-sub">' + it.count + ' so\'z' + (doneC ? ' · yodlandi' : '') + '</span>' +
             '</span>' +
-            (lockedC ? '' : '<span class="rm-hold-bar"></span>') +
-            (lockedC
-              ? '<span class="chat-lock" data-icon="lock" data-icon-size="15"></span>'
-              : '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span>') +
+            '<span class="rm-hold-bar"></span>' +
+            '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span>' +
             '</button></div>';
         }
 
@@ -794,17 +788,12 @@
               : (isSlovar
                 ? ' <span class="tag-slovar">5 200 So\'z · 25 toifa</span>'
                 : (isMagic ? ' <span class="tag-magic">✨ 1 000 So\'z</span>' : ''));
-            /* Qulflangan papka KO'RINADI (nima kutayotgani bilinsin),
-               lekin bosilganda ichiga o'tmaydi — tushuntirish chiqadi. */
-            var lockedF = !!(window.WordLock && WordLock.isLocked(path));
-            var actF = lockedF
-              ? 'data-act="vocabLocked" data-arg=\'' + App.arg({ p: path }) + '\''
-              : 'data-act="go" data-arg=\'' + App.arg({ v: 'vocab', p: { lang: lang, folder: path } }) + '\'';
-            var doneF = !lockedF && isMarked(lang, 'dictfolder', path);
-            return '<div class="chat-item' + itemClass + (lockedF ? ' chat-item-locked' : '') +
+            var actF = 'data-act="go" data-arg=\'' + App.arg({ v: 'vocab', p: { lang: lang, folder: path } }) + '\'';
+            var doneF = isMarked(lang, 'dictfolder', path);
+            return '<div class="chat-item' + itemClass +
               (doneF ? ' rm-done' : '') + '">' +
               '<button class="chat-row' + magicClass + '" ' + actF +
-                (lockedF ? '' : holdAttrs('dictfolder', path, f.name)) + '>' +
+                holdAttrs('dictfolder', path, f.name) + '>' +
               avatarHtml(vocabBadgeHtml(isSlovarList ? String(++sectionNumber) : f.name,
                 lang === 'russian' ? path : ''), doneF) +
               '<span class="chat-main">' +
@@ -812,10 +801,8 @@
                 '<span class="chat-sub">' + f.items + ' bo\'lim · ' + f.words + ' so\'z' +
                 (doneF ? ' · yodlandi' : '') + '</span>' +
               '</span>' +
-              (lockedF ? '' : '<span class="rm-hold-bar"></span>') +
-              (lockedF
-                ? '<span class="chat-lock" data-icon="lock" data-icon-size="15"></span>'
-                : '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span>') +
+              '<span class="rm-hold-bar"></span>' +
+              '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span>' +
               '</button></div>';
           }).join('') + '</div>';
         }
@@ -1251,18 +1238,17 @@
 
   App.actions.vocabDeleteMD = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
-    if (confirm(a.mdId + ' ni o\'chirishni xohlaysizmi?')) {
+    App.confirm('“' + a.mdId + '” o‘chirilsinmi?', function () {
       var mdFiles = {};
       try { mdFiles = JSON.parse(localStorage.getItem('vocab_md_files_v1_' + a.lang) || '{}'); } catch(ex) {}
-      var wasIn = mdFolderOf(a.lang, a.mdId);
       delete mdFiles[a.mdId];
       localStorage.setItem('vocab_md_files_v1_' + a.lang, JSON.stringify(mdFiles));
       // Papka yozuvi ham tozalansin — aks holda xarita asta-sekin axlat to'playdi
       var fmap = mdFolders(a.lang);
       delete fmap[a.mdId];
       setMdFolders(a.lang, fmap);
-      App.go('vocab_md_list', { lang: a.lang });
-    }
+      App.closeSheet(); App.toast('O‘chirildi'); App.go('vocab_md_list', { lang: a.lang });
+    }, { danger: true, yes: 'O‘chirish' });
   };
 
   /* ---------- MD Kitoblar alohida sahifasi ---------- */
@@ -1506,7 +1492,7 @@
       var words = parseWords(sh.querySelector('#vc-text').value);
       if (!name) return App.toast('Kategoriya nomini kiriting');
       if (!words.length) return App.toast('Kamida bitta so\'z kerak — formatni tekshiring');
-      App.call('save_dict_cat', { lang: a.lang, category: name, words: words }).then(function () {
+      App.call('save_dict_cat', { lang: a.lang, category: name, words: words, create_only: true }).then(function () {
         App.closeSheet(); App.toast('✅ ' + words.length + ' ta so\'z saqlandi'); App.reload();
       }).catch(function (e) { App.toast('⚠️ ' + e.message); });
     };
@@ -1666,22 +1652,6 @@
     '  oxirgi so\'zlarga sayoz yozadi.',
     ''
   ].join('\n');
-
-  /* Qulflangan bo'lim bosilganda. Jim turish yomon — foydalanuvchi
-     tugma buzuq deb o'ylaydi. Nima uchun yopiqligi va qayerdan ochilishi
-     aytiladi. */
-  App.actions.vocabLocked = function (a) {
-    var name = String((a && a.p) || '').split('/').pop();
-    App.sheet(
-      '<p style="margin:0 0 10px;font-size:14px"><b>' + App.esc(name) + '</b> hozircha qulflangan.</p>' +
-      '<p class="muted" style="margin:0 0 14px;font-size:13px;line-height:1.5">' +
-      'Qulflangan bo\'limlar lentada, qidiruvda va mashqlarda ham chiqmaydi — ' +
-      'diqqat ochiq bo\'limga qaratilsin uchun. Tayyor bo\'lganingizda ' +
-      '<b>Sozlamalar &rarr; Lug\'at qulfi</b> dan ochasiz.</p>' +
-      '<button class="btn" data-act="go" data-arg=\'' + App.arg({ v: 'settings' }) + '\'>Sozlamalarga o\'tish</button>',
-      { title: 'Qulflangan' }
-    );
-  };
 
   App.actions.vocabAiGuide = function (a) {
     var html =
@@ -1926,14 +1896,6 @@
   }
   /* Tanlangan oraliqdagi so'zlar (asl tartibda — aralashtirilmaydi) */
   function rangedWords(lang, cat) {
-    /* Ikkinchi to'siq. Kirish qatorda yopilgan, lekin mashqqa boshqa yo'l
-       bilan (eski havola, saqlangan holat) kelib qolinsa ham qulflangan
-       kategoriyadan so'z chiqmasligi kerak. */
-    /* `window.` prefiksi ikkala joyda ham yozilgan. Aralash yozuv
-       (`window.WordLock` tekshiruvi + yalang'och `WordLock` chaqiruvi)
-       brauzerda ishlaydi, chunki ular global — lekin bu tasodif, va
-       modul boshqa muhitda yuklansa darrov yiqiladi. */
-    if (window.WordLock && window.WordLock.isLocked(cat)) return [];
     var words = V.data[cat] || [];
     if (!words.length) return [];
     /* ORALIQ HAR DOIM ISHLAYDI — "Hammasi" yoqilganda ham.

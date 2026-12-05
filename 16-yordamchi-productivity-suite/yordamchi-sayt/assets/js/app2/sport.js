@@ -4,7 +4,10 @@
 
   /* ⚠️ `backend_py/app/handlers/sport.py::CATEGORIES` bilan BIR XIL bo'lishi
      shart — u yerda yo'q kategoriyadagi mashqlar saytga yetib kelmaydi. */
+  var COMBAT = ['judo', 'box', 'armwresling'];
   var CATS = [
+    { id: 'judo', n: 'Judo', c: 'var(--hint)', ic: 'trophy' },
+    { id: 'box', n: 'Box', c: 'var(--hint)', ic: 'trophy' },
     { id: 'turnik', n: 'Turnik', c: 'var(--accent)', ic: 'spTurnik' },
     { id: 'brus', n: 'Brus', c: 'var(--purple)', ic: 'spBrus' },
     { id: 'ajimaniya', n: 'Ajimaniya', c: 'var(--teal)', ic: 'spPush' },
@@ -82,24 +85,48 @@
   }
   function topbar(title, backView, backParams, rightHtml) {
     return '<div class="topbar" style="margin:-16px -15px 12px">' +
-      '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({ v: backView, p: backParams || {} }) + '\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
+      (backView ? '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({ v: backView, p: backParams || {} }) + '\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' : '') +
       '<h1>' + App.esc(title) + '</h1>' + (rightHtml || '') + '</div>';
   }
 
   /* =========================================================
      VIEW: sport — kategoriyalar
      ========================================================= */
+  function sportGroup(cat) {
+    return COMBAT.includes(cat) ? 'combat' : 'training';
+  }
+
+  function sportGroups() {
+    return [
+      ['training', 'Тренировка', 'spBody'],
+      ['combat', 'Боевые искусства', 'trophy']
+    ].map(function (group) {
+      return '<button type="button" class="list-row" data-act="go" data-arg=\'' +
+        App.arg({ v: 'sport', p: { group: group[0] } }) +
+        '\'><span class="li-ic" data-icon="' + group[2] +
+        '" data-icon-size="18"></span><span class="li-main"><span class="li-title">' + group[1] +
+        '</span></span><span class="li-chev" data-icon="arrowLeft" style="transform:rotate(180deg)"></span></button>';
+    }).join('');
+  }
+
   App.view('sport', {
     nav: 'sport',
-    render: function (page) {
-      page.innerHTML = '<div class="topbar" style="margin:-16px -15px 12px"><h1>Sport</h1></div>' +
+    render: function (page, params) {
+      var group = params.group;
+      var title = group === 'combat' ? 'Боевые искусства' : 'Тренировка';
+      if (group !== 'training' && group !== 'combat') {
+        page.innerHTML = topbar('Sport') + sportGroups();
+        App.icons(page);
+        return;
+      }
+      page.innerHTML = topbar(title, 'sport') +
         '<div id="sport-mine-entry"></div>' +
         '<div id="sport-cats"><div class="load-wrap"><div class="spinner"></div></div></div>';
       App.icons(page);
       loadAll().then(function (data) {
         /* "Mening mashqlarim" — eng tepada, kundalik ishlatiladigan qisqa ro'yxat */
         var me = App.el('sport-mine-entry');
-        if (me) {
+        if (me && group === 'training') {
           var mine = mineList();
           var doneN = mine.filter(function (x) { return loggedToday(x.id); }).length;
           me.innerHTML = '<button class="list-row" data-act="go" data-arg=\'' +
@@ -119,7 +146,7 @@
            O'zaro tartib o'zgarmaydi (barqaror saralash) — ya'ni faollar
            ham, to'xtatilganlar ham `CATS` dagi asl ketma-ketligini
            saqlaydi, faqat ikki guruhga ajraladi. */
-        var ordered = CATS.map(function (c, i) { return { c: c, i: i }; })
+        var ordered = CATS.filter(function (cat) { return sportGroup(cat.id) === group; }).map(function (c, i) { return { c: c, i: i }; })
           .sort(function (a, b) {
             var da = isCatDisabled(a.c.id) ? 1 : 0, db = isCatDisabled(b.c.id) ? 1 : 0;
             return da !== db ? da - db : a.i - b.i;
@@ -138,7 +165,7 @@
           '<span class="sp-c">' + (wp ? wp.done + ' / ' + wp.total + ' ko\'nikma' : 'Bosqichma-bosqich') +
           '</span></span></button>';
 
-        box.innerHTML = wkTile + ordered.map(function (c) {
+        box.innerHTML = (group === 'training' ? wkTile : '') + ordered.map(function (c) {
           var n = (data[c.id] || []).length;
           var img = catImg(c.id);
           var disabled = isCatDisabled(c.id);
@@ -153,6 +180,11 @@
             '<span class="sp-c">' + (disabled ? 'To\'xtatilgan' : (n ? n + ' ta mashq' : 'Mashq yo\'q')) + '</span></span></button>';
         }).join('');
         App.icons(box);
+      }).catch(function () {
+        var box = page.querySelector('#sport-cats');
+        if (!box) return;
+        box.innerHTML = '<button type="button" class="btn sec">Qayta urinish</button>';
+        box.querySelector('button').onclick = function () { App.reload(); };
       });
     }
   });
@@ -201,7 +233,7 @@
       '<label class="ui-switch" title="' + (disabled ? 'Turkumni yoqish' : 'Turkumni to\'xtatib turish') + '"><input type="checkbox" onchange="App.actions.catToggle()" ' + (!disabled ? 'checked' : '') + '><span class="ui-slider"></span></label>' +
       '<button class="icon-btn ghost" data-act="sendModeOn" title="Boostdayga yuborish" style="margin:0"><span data-icon="send" data-icon-size="18"></span></button>' +
       '</div>';
-    page.innerHTML = topbar(info.n, 'sport', null, rightHtml) +
+    page.innerHTML = topbar(info.n, 'sport', { group: sportGroup(cat) }, rightHtml) +
       (SEND.active
         ? '<div class="flex" style="gap:8px;margin-bottom:14px">' +
           '<button class="btn sec" style="flex:1" data-act="sendModeOff">Bekor qilish</button>' +

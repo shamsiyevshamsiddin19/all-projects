@@ -73,11 +73,6 @@
     }
 
     function dictionaryRow(key, name, view, params, dict) {
-      if (window.WordLock && WordLock.isLocked(key)) {
-        var locked = row(name, view, params);
-        locked.activate = function () { App.actions.vocabLocked({ p: key }); };
-        return locked;
-      }
       if (view === 'vocab') return section(name, view, params, dict);
       return row(name, view, params, function () {
         return App.vocabData.practiceMethods.map(function (method) {

@@ -14,7 +14,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .config import settings
 from .errors import ApiError, json_response, register_exception_handlers
-from .handlers import activity, app_sync, auth, boost, dictionary, goals, language_topics, lms, misc, quiz, reja, sport, storage, tts
+from .handlers import activity, app_sync, auth, boost, dictionary, goals, language_topics, misc, quiz, reja, server_status, sport, storage, tts
 from . import app_tokens, db, idempotency, security
 from .owner import owner_context
 
@@ -187,6 +187,7 @@ def _dispatch_query_action(request: Request, action: str, body: dict, q):
         "add_topic": lambda: language_topics.add_topic(request, body),
         "rename_topic": lambda: language_topics.rename_topic(request, body),
         "upload_topic_content": lambda: language_topics.upload_topic_content(request, body),
+        "delete_topic_folder": lambda: language_topics.delete_folder(request, body),
         "delete_topic": lambda: language_topics.delete_topic(request, body),
         "delete_lang_topics": lambda: language_topics.delete_lang_topics(request, body),
         "save_app_icon": lambda: misc.save_app_icon(request, body),
@@ -197,13 +198,6 @@ def _dispatch_query_action(request: Request, action: str, body: dict, q):
         "get_activity_log": lambda: activity.get_activity_log(
             request, body, q.get("from", ""), q.get("to", ""), q.get("section", "")
         ),
-        # LMS (lms_connect/lms_sync — tarmoqqa chiqadi, shuning uchun async
-        # tarmoqda alohida ushlanadi, quyidagi api_entry'ga qarang)
-        "lms_status": lambda: lms.get_status(request, body),
-        "lms_schedule": lambda: lms.get_schedule(request, body, q.get("from", ""), q.get("to", "")),
-        "lms_options": lambda: lms.set_options(request, body),
-        "lms_disconnect": lambda: lms.disconnect(request, body),
-
         # Egasining 12 belgilik kirish kodi — boshqaruv Sozlamalardan chaqiriladi.
         "kirish_kodi_holati": lambda: auth.handle_auth_action(
             request, {"amal": "kirish_kodi_holati"}),
@@ -288,6 +282,8 @@ async def api_entry(request: Request):
         return await boost.proxy(request, await _read_json_body(request), boost_action)
 
     # --- Multipart / maxsus (JSON body o'qilmaydi) ---
+    if action == "server_status":
+        return await run_in_threadpool(server_status.status, request)
     if action == "sport_save_exercise":
         return await _with_idempotency_async(
             request, action, lambda: sport.save_exercise(request)
@@ -307,12 +303,6 @@ async def api_entry(request: Request):
         return await misc.db_import(request)
 
     body = await _read_json_body(request)
-
-    # --- LMS: tashqi saytga (lms.tuit.uz) chiqadigan async amallar ---
-    if action == "lms_connect":
-        return await lms.connect(request, body)
-    if action == "lms_sync":
-        return await lms.sync(request, body)
 
     if action != "":
         return _with_idempotency(

@@ -304,7 +304,10 @@
     bindSwipe();
     App.boot();
     var sp = document.getElementById('splash');
-    if (sp) { sp.classList.add('gone'); setTimeout(function () { sp.remove(); }, 350); }
+    if (sp) setTimeout(function () {
+      sp.classList.add('gone');
+      setTimeout(function () { sp.remove(); }, 350);
+    }, Math.max(0, 2500 - performance.now()));
   }
 
   // Storage bridge tayyor bo'lgach ishga tushiramiz (localStorage server bilan sinxron)

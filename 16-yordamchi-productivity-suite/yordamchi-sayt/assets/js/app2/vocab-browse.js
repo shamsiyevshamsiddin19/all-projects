@@ -146,15 +146,7 @@
         B.data = res.data;
         var order = new Set(res.order);
         Object.keys(res.data).forEach(function (cat) { order.add(cat); });
-        /* IKKI filtr, bir joyda:
-             1) papka — "C" qaysi sahifada bosilgan bo'lsa, o'shanisi;
-             2) qulf — qulflangan bo'lim bu yerda ham ko'rinmasligi kerak.
-           Ikkinchisi ilgari YO'Q edi: bu ekran to'g'ridan-to'g'ri serverdan
-           o'qigani uchun qulflangan 22 ming so'z shu yerda ochiq chiqardi. */
-        B.order = Array.from(order).filter(function (c) {
-          if (!inScope(c)) return false;
-          return !(window.WordLock && WordLock.isLocked(c));
-        });
+        B.order = Array.from(order).filter(inScope);
         paint(page);
       }
 
@@ -265,6 +257,7 @@
   }
 
   function paintContent(page) {
+    hideTip();
     var host = App.el('vb-content'); if (!host) return;
     if (B.tab === 'saved') return paintSaved(host, page);
     if (B.tab === 'groups') return paintGroups(host, page);
@@ -314,7 +307,6 @@
     var data = B.searchResult && B.q ? B.searchResult.data : B.data;
     var order = B.searchResult && B.q ? B.searchResult.order : B.order;
     order.forEach(function (cat) {
-      if (window.WordLock && WordLock.isLocked(cat)) return;
       var words = (data[cat] || []).filter(matches);
       if (!words.length) return;
       var top = groupSeg(cat);
@@ -362,7 +354,6 @@
     if (B.searchResult && B.tab === 'all') {
       var seen = new Set(out.map(function (word) { return word.ru; }));
       B.searchResult.order.forEach(function (cat) {
-        if (window.WordLock && WordLock.isLocked(cat)) return;
         (B.searchResult.data[cat] || []).forEach(function (word) {
           if (!seen.has(word.ru)) { seen.add(word.ru); out.push(word); }
         });
@@ -458,8 +449,10 @@
       });
 
       /* Kompyuterda: sichqoncha ustiga kelsa tarjima darhol chiqadi */
-      el.onmouseenter = function () { showTip(el, w); };
-      el.onmouseleave = hideTip;
+      el.onpointerenter = function (event) {
+        if (event.pointerType === 'mouse') showTip(el, w);
+      };
+      el.onpointerleave = hideTip;
 
       el.onclick = function (e) {
         if (fired) {

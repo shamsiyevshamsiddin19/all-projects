@@ -212,3 +212,18 @@ def delete_topic(request: Request, body: dict):
         {"id": topic_id, "ot": ctx["owner_type"], "ok": ctx["owner_key"]},
     )
     return success()
+
+def delete_folder(request: Request, body: dict):
+    require_admin(request)
+    lang = _clean_lang(body.get("lang"))
+    folder = s(body.get("folder"))
+    if not folder or any(not part.strip() for part in folder.split("/")):
+        raise ApiError("Papka yo‘li noto‘g‘ri.", 422)
+    ctx = owner_context(request)
+    db.execute(
+        "DELETE FROM language_topics WHERE owner_type = :ot AND owner_key = :ok "
+        "AND lang = :l AND (folder = :f OR left(folder, length(:prefix)) = :prefix)",
+        {"ot": ctx["owner_type"], "ok": ctx["owner_key"], "l": lang,
+         "f": folder, "prefix": folder + "/"},
+    )
+    return success()

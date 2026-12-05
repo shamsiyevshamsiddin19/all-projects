@@ -427,7 +427,7 @@
 
       page.innerHTML =
         '<div class="topbar" style="margin:-16px -15px 12px">' +
-        '<button class="icon-btn ghost" data-act="go" data-arg=\'{"v":"sport"}\'>' +
+        '<button class="icon-btn ghost" data-act="go" data-arg=\'{"v":"sport","p":{"group":"training"}}\'>' +
         '<span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
         '<h1>Workout</h1>' +
         '<div style="flex:1"></div>' +

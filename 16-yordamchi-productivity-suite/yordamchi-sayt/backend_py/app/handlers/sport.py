@@ -29,7 +29,7 @@ PROGRESS_MODES = {"daily", "even", "odd", "alternate", "manual"}
 # kategoriyadagi mashqlar saytga UMUMAN yetib bormaydi (jimgina yo'qoladi).
 CATEGORIES = [
     "turnik", "brus", "ajimaniya", "full", "grud", "bitseps",
-    "triseps", "orqa", "yelka", "oyoq", "press", "kardio", "armwresling",
+    "triseps", "orqa", "yelka", "oyoq", "press", "kardio", "armwresling", "judo", "box",
     "futbol", "voleybol", "badminton", "basketbol",
 ]
 
