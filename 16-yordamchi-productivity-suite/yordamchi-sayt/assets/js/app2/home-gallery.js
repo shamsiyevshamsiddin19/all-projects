@@ -4,6 +4,50 @@
   var ROTATION_MS = 5 * 60 * 1000;
   var stopGallery;
 
+  function mountAgeClock(clock) {
+    // Birth time is unspecified. Use midnight in Tashkent (UTC+05:00).
+    var tashkentOffset = 5 * 60 * 60 * 1000;
+    var birth = Date.UTC(2007, 8, 19);
+    var started = performance.now();
+    var calendar = clock.querySelector('.home-age-calendar');
+    var decimal = clock.querySelector('.home-age-decimal');
+    var showDecimal = false;
+
+    function update() {
+      var now = Date.now() + tashkentOffset;
+      var date = new Date(now);
+      var months = (date.getUTCFullYear() - 2007) * 12 + date.getUTCMonth() - 8;
+      if (date.getUTCDate() < 19) months -= 1;
+      var years = Math.floor(months / 12);
+      var currentAnniversary = Date.UTC(2007 + years, 8, 19);
+      var nextAnniversary = Date.UTC(2008 + years, 8, 19);
+      var seconds = Math.floor((now - Date.UTC(2007, 8 + months, 19)) / 1000);
+      var parts = [
+        years, months % 12, Math.floor(seconds / 86400),
+        Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60
+      ].map(function (value) { return String(value).padStart(2, '0'); });
+
+      var calendarText = parts.slice(0, 3).join('.') + ' ' + parts.slice(3).join('.');
+      var decimalText = (years + (now - currentAnniversary) / (nextAnniversary - currentAnniversary)).toFixed(7);
+      if (calendar.textContent !== calendarText) calendar.textContent = calendarText;
+      if (decimal.textContent !== decimalText) decimal.textContent = decimalText;
+
+      var nextFormat = Math.floor((performance.now() - started) / 60000) % 2 === 1;
+      if (showDecimal !== nextFormat) {
+        showDecimal = nextFormat;
+        clock.classList.toggle('is-decimal', showDecimal);
+        calendar.setAttribute('aria-hidden', String(showDecimal));
+        decimal.setAttribute('aria-hidden', String(!showDecimal));
+      }
+    }
+
+    if (Date.now() + tashkentOffset < birth) return function () {};
+    clock.hidden = false;
+    update();
+    var timer = setInterval(update, 250);
+    return function () { clearInterval(timer); };
+  }
+
   function mountTopNav(nav) {
     var allowed = new Set(window.NavConfig.visible().map(function (item) { return item.v; }));
 
@@ -229,6 +273,18 @@
       page.appendChild(document.getElementById('home-gallery-template').content.cloneNode(true));
       var gallery = page.querySelector('.home-gallery');
       gallery.querySelector('.home-gallery-notices').innerHTML = window.Notify.bellHtml();
+      var mobile = window.matchMedia('(hover: none) and (pointer: coarse)');
+      var stopAgeClock;
+      function syncAgeClock() {
+        if (mobile.matches && !stopAgeClock && window.Auth && Auth.isAdmin()) {
+          stopAgeClock = mountAgeClock(gallery.querySelector('.home-age'));
+        } else if (!mobile.matches && stopAgeClock) {
+          stopAgeClock();
+          stopAgeClock = null;
+        }
+      }
+      mobile.addEventListener('change', syncAgeClock);
+      syncAgeClock();
       var unmountTopNav = mountTopNav(gallery.querySelector('.home-top-nav'));
       var slides = Array.from(gallery.querySelectorAll('.home-gallery-slide'));
       var place = gallery.querySelector('.home-gallery-place');
@@ -281,6 +337,8 @@
 
       stopGallery = function () {
         unmountTopNav();
+        if (stopAgeClock) stopAgeClock();
+        mobile.removeEventListener('change', syncAgeClock);
         clearTimeout(timer);
         document.removeEventListener('visibilitychange', schedule);
         motion.removeEventListener('change', onMotionChange);

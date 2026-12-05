@@ -2724,18 +2724,13 @@ async function ttsTests() {
     check('profil: sozlamalar tugmasi joyida', pf.indexOf('h-settings-btn') >= 0);
   }
 
-  /* Qo'ng'iroq panelida bugungi odatlar ko'rinadi. */
+  /* Qo‘ng‘iroq paneli faqat bildirishnomalar va eslatmalarni ko‘rsatadi. */
   {
     const nt = fs.readFileSync(path.join(ROOT, 'assets/js/app2/notify.js'), 'utf8');
-    check('qo\'ng\'iroq: odatlar joyi bor', nt.indexOf('habitsPlaceholder()') >= 0);
-    /* Chaqiruv AYNAN `ntOpen` ichida bo'lishi kerak — `fillHabits()`
-       satri funksiyaning O'Z ta'rifida ham uchraydi, shuning uchun
-       butun fayl bo'ylab qidirish testni aldab qo'yardi. */
-    const ntOpen = nt.slice(nt.indexOf('App.actions.ntOpen = function'),
-                            nt.indexOf('App.actions.ntGoSec'));
-    check('qo\'ng\'iroq: ochilganda ro\'yxat to\'ldiriladi',
-      ntOpen.indexOf('fillHabits();') >= 0, ntOpen);
-    check('qo\'ng\'iroq: belgilash ishlaydi', nt.indexOf('ntHabitToggle') >= 0);
+    check('bildirishnomalar: odatlar yuklanmaydi',
+      !/window\.Habits|Habits\.|ntHabitToggle|nt-habits/.test(nt));
+    check('bildirishnomalar: eslatmalar ko‘rsatiladi',
+      nt.includes('d.map(rowHtml)') && nt.includes('u.map(rowHtml)'));
     const hbjs2 = fs.readFileSync(path.join(ROOT, 'assets/js/app2/habits.js'), 'utf8');
     check('Habits.toggle ochiq', /toggle:\s*function/.test(hbjs2));
     check('Habits.today ochiq', /today:\s*function/.test(hbjs2));

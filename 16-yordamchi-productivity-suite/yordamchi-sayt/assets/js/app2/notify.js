@@ -72,59 +72,6 @@
       '</button>';
   }
 
-  /* ---------- Bugungi odatlar ----------
-     Qo'ng'iroq — "bugun nima qilishim kerak" degan savolning javobi.
-     Odatlar aynan shunday ish: har kuni takrorlanadi va odam ularni
-     unutadi. Ilgari ular faqat alohida bo'limda turardi.
-
-     Ro'yxat ASINXRON keladi (bot bazasidan), varaq esa sinxron
-     chiziladi — shuning uchun avval bo'sh joy qo'yiladi, keyin
-     to'ldiriladi. */
-  function habitsPlaceholder() {
-    return '<div id="nt-habits"></div>';
-  }
-
-  function habitsHtml(list) {
-    var today = (window.Habits && window.Habits.today) ? window.Habits.today(list) : [];
-    if (!today.length) return '';
-    var done = today.filter(function (h) { return h.done; }).length;
-
-    return '<div class="list-label nt-hb-head">' +
-        '<span>Bugungi odatlar · ' + done + '/' + today.length + '</span>' +
-        '<button class="nt-hb-all" data-act="goClose" data-arg=\'' +
-          App.arg({ v: 'habits' }) + '\'>Hammasi &rarr;</button>' +
-      '</div>' +
-      today.map(function (h) {
-        return '<div class="list-row nt-hb-row' + (h.done ? ' done' : '') + '">' +
-          '<button class="hb-check" data-act="ntHabitToggle" data-arg=\'' +
-            App.arg({ id: h.id }) + '\' aria-label="Belgilash">' +
-            (h.done ? '<span data-icon="check" data-icon-size="14"></span>' : '') + '</button>' +
-          '<div class="li-main">' +
-            '<div class="li-title">' + App.esc(h.name) + '</div>' +
-            '<div class="li-sub">' + App.esc(h.time || '') + '</div>' +
-          '</div></div>';
-      }).join('');
-  }
-
-  /* Varaq ochilgach ro'yxatni tortib, o'sha joyni to'ldiradi. */
-  function fillHabits() {
-    if (!window.Habits || !window.Habits.ensureLoaded) return;
-    Habits.ensureLoaded().then(function (list) {
-      var box = App.el('nt-habits');
-      if (!box) return;                       // varaq yopilgan
-      box.innerHTML = habitsHtml(list);
-      App.icons(box);
-    }).catch(function () {});
-  }
-
-  App.actions.ntHabitToggle = function (a) {
-    if (!a || !window.Habits || !window.Habits.toggle) return;
-    Habits.toggle(a.id).then(function (list) {
-      var box = App.el('nt-habits');
-      if (box) { box.innerHTML = habitsHtml(list); App.icons(box); }
-    }).catch(function (e) { App.toast('⚠️ ' + e.message); });
-  };
-
   /* ---------- Ro'yxat ---------- */
   function rowHtml(n) {
     var si = secInfo(n.sec);
@@ -150,7 +97,6 @@
     var u = upcoming(list).sort(function (a, b) { return (a.date || '') < (b.date || '') ? -1 : 1; });
 
     var html =
-      habitsPlaceholder() +
       '<button class="btn" data-act="ntAdd" style="margin-bottom:14px">' +
       '<span data-icon="plus" data-icon-size="16"></span>Yangi eslatma</button>';
 
@@ -185,7 +131,6 @@
   App.actions.ntOpen = function () {
     var sh = App.sheet('<div id="nt-body">' + sheetHtml() + '</div>', { title: 'Bildirishnomalar' });
     App.icons(sh);
-    fillHabits();
   };
 
   App.actions.ntGoSec = function (a) {

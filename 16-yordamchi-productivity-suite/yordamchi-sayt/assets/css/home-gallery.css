@@ -118,11 +118,53 @@
   .home-gallery-slide { transition: none; }
 }
 
-.home-gallery-notices {
+.home-gallery-controls {
   position: absolute;
   z-index: 4;
-  top: calc(env(safe-area-inset-top, 0px) + clamp(16px, 4vh, 48px));
-  inset-inline-end: calc(env(safe-area-inset-right, 0px) + 16px);
+  top: max(8px, env(safe-area-inset-top, 0px));
+  inset-inline-end: max(12px, env(safe-area-inset-right, 0px));
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .home-gallery-controls { display: flex; }
+}
+
+.home-age {
+  display: grid;
+  place-items: center;
+  min-height: 38px;
+  padding-inline: 12px;
+  border: 1px solid rgb(255 255 255 / .24);
+  border-radius: 20px;
+  background: rgb(20 22 26 / .88);
+  color: #fff;
+  font: 600 13px/1 var(--mono, monospace);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.home-age[hidden] { display: none; }
+
+.home-age > span {
+  grid-area: 1 / 1;
+  transition: opacity .32s ease, transform .32s ease;
+}
+
+.home-age-decimal,
+.home-age.is-decimal .home-age-calendar {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+.home-age:not(.is-decimal) .home-age-decimal { transform: translateY(6px); }
+.home-age.is-decimal .home-age-decimal { opacity: 1; transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .home-age > span { transition: none; }
 }
 
 .home-gallery-notices .nt-bell {
@@ -150,7 +192,7 @@
   top: calc(env(safe-area-inset-top, 0px) + clamp(16px, 4vh, 48px));
   inset-inline: 0;
   display: flex;
-  width: min(960px, calc(100% - 144px));
+  width: min(960px, calc(100% - 48px));
   margin-inline: auto;
   border: 1px solid var(--home-menu-border);
   border-radius: 10px;
