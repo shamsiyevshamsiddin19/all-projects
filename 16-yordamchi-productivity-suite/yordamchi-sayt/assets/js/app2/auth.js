@@ -512,15 +512,7 @@
   /* Orqa fondagi tekshiruv "ruxsat yo'q" desa: ilova allaqachon ochilgan
      bo'lsa ham uni yopib, kerakli ekranni ko'rsatamiz. */
   function showLocked(screenFn) {
-    hideSplash();
     screenFn();
-  }
-
-  function hideSplash() {
-    var sp = document.getElementById('splash');
-    if (sp) setTimeout(function () {
-      sp.classList.add('gone');
-      setTimeout(function () { sp.remove(); }, 350);
-    }, Math.max(0, 2500 - performance.now()));
+    if (window.dismissYordamchiSplash) window.dismissYordamchiSplash();
   }
 })();

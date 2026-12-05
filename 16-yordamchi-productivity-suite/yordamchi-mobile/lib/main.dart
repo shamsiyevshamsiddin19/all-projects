@@ -355,42 +355,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       final colorFolder = dark ? 'oq' : 'qora';
       return Scaffold(
         backgroundColor: background,
-        body: SafeArea(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Center(
-                child: Image.asset(
-                  'assets/www/assets/icons/sh-png/$colorFolder/sh-192.png',
-                  width: 96,
-                  height: 96,
-                  semanticLabel: 'Yordamchi yuklanmoqda',
-                ),
-              ),
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: 28,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Powered by',
-                      style: TextStyle(color: ink.withAlpha(178), fontSize: 12),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'Shamsiyev Shamsiddin',
-                      style: TextStyle(
-                        color: ink,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+        body: Center(
+          child: Image.asset(
+            'assets/www/assets/icons/sh-png/$colorFolder/sh-192.png',
+            width: 96,
+            height: 96,
+            semanticLabel: 'Yordamchi yuklanmoqda',
           ),
         ),
       );
