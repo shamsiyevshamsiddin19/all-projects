@@ -63,10 +63,12 @@
 
     var html =
       (!isHumo
-        ? '<div class="seg" style="margin-bottom:10px" id="fin-sh-kind">' +
-            '<button type="button" data-k="expense" class="' + (kind === 'expense' ? 'active' : '') + '">Chiqim</button>' +
-            '<button type="button" data-k="income" class="' + (kind === 'income' ? 'active' : '') + '">Kirim</button>' +
-          '</div>' +
+        ? (isEdit
+            ? '<div class="seg" style="margin-bottom:10px" id="fin-sh-kind">' +
+                '<button type="button" data-k="expense" class="' + (kind === 'expense' ? 'active' : '') + '">Chiqim</button>' +
+                '<button type="button" data-k="income" class="' + (kind === 'income' ? 'active' : '') + '">Kirim</button>' +
+              '</div>'
+            : '') +
           '<div class="seg" style="margin-bottom:12px" id="fin-sh-method">' +
             '<button type="button" data-m="cash" class="' + (method === 'cash' ? 'active' : '') + '">Naqd pul</button>' +
             '<button type="button" data-m="card" class="' + (method === 'card' ? 'active' : '') + '">Karta (HUMO)</button>' +
