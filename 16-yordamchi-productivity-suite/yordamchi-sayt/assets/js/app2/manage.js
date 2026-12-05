@@ -22,7 +22,8 @@
   function serverCard(data) {
     var name = App.esc(data.name);
     if (data.state !== 'online') {
-      return '<article class="server-card"><h2>' + name + '</h2><p role="status">Server javob bermadi</p></article>';
+      return '<article class="server-card"><h2>' + name + '</h2><p role="status">' +
+        (data.state === 'checking' ? 'Holat tekshirilmoqda…' : 'Server javob bermadi') + '</p></article>';
     }
     var units = data.services.map(function (service) {
       return '<li><span><strong>' + App.esc(service.name) + '</strong><small>' +
@@ -69,7 +70,7 @@
         }).catch(function () {
           if (status.isConnected) status.textContent = 'Server holatini olib bo‘lmadi. Qayta tekshiriladi.';
         }).finally(function () {
-          if (status.isConnected) refreshTimer = setTimeout(refresh, 5000);
+          if (status.isConnected) refreshTimer = setTimeout(refresh, 3000);
         });
       }
       refresh();
