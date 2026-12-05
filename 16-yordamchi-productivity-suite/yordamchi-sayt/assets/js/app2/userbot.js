@@ -419,7 +419,16 @@
     var bots = Number(sum.bots || 0);
     var total = Number(sum.total_chats || (priv + grp + chan + bots) || 0);
     var unread = Number(sum.unread_messages || 0);
-    var denom = Math.max(1, priv + grp + chan + bots);
+    var metrics = [
+      { label: 'Jami chatlar', count: total, key: 'total' },
+      { label: 'Shaxsiy', count: priv, key: 'priv' },
+      { label: 'Guruhlar', count: grp, key: 'grp' },
+      { label: 'Kanallar', count: chan, key: 'chan' },
+      { label: 'Botlar', count: bots, key: 'bot' },
+      { label: 'O‘qilmagan xabarlar', count: unread, key: 'unread' }
+    ];
+    var categories = metrics.slice(1, 5).filter(function (metric) { return metric.count > 0; });
+    var number = new Intl.NumberFormat('uz-UZ');
 
     return '<section class="ub-summary" aria-label="Akkaunt ko‘rsatkichlari">' +
       '<div class="ub-profile-row">' +
@@ -443,22 +452,14 @@
           '</div>' +
         '</div>' +
       '</div>' +
-      '<div class="ub-metrics">' +
-        '<div class="ub-metric"><span>Jami chatlar</span><strong>' + total + '</strong></div>' +
-        '<div class="ub-metric"><span>Shaxsiy</span><strong>' + priv + '</strong></div>' +
-        '<div class="ub-metric"><span>Guruhlar</span><strong>' + grp + '</strong></div>' +
-        '<div class="ub-metric"><span>Kanallar</span><strong>' + chan + '</strong></div>' +
-        '<div class="ub-metric"><span>Botlar</span><strong>' + bots + '</strong></div>' +
-        '<div class="ub-metric' + (unread > 0 ? ' unread' : '') + '"><span>O‘qilmagan</span><strong>' + unread + '</strong></div>' +
-      '</div>' +
-      (total > 0 ? (
-        '<div class="ub-dist" aria-hidden="true">' +
-          '<span class="ub-dist-priv" style="width:' + Math.max(2, Math.round(priv * 100 / denom)) + '%"></span>' +
-          '<span class="ub-dist-chan" style="width:' + Math.max(2, Math.round(chan * 100 / denom)) + '%"></span>' +
-          '<span class="ub-dist-grp" style="width:' + Math.max(2, Math.round(grp * 100 / denom)) + '%"></span>' +
-          '<span class="ub-dist-bot" style="width:' + Math.max(2, Math.round(bots * 100 / denom)) + '%"></span>' +
-        '</div>'
-      ) : '') +
+      '<dl class="ub-metrics">' + metrics.map(function (item) {
+        return '<div class="ub-metric ub-metric-' + item.key +
+          (item.key === 'unread' && item.count > 0 ? ' unread' : '') + '">' +
+          '<dt>' + item.label + '</dt><dd>' + App.esc(number.format(item.count)) + '</dd></div>';
+      }).join('') + '</dl>' +
+      (categories.length ? '<div class="ub-dist" aria-hidden="true">' + categories.map(function (item) {
+        return '<span class="ub-dist-' + item.key + '" style="flex-grow:' + item.count + '"></span>';
+      }).join('') + '</div>' : '') +
       '</section>';
   }
 
@@ -515,7 +516,6 @@
         '<span class="letter-icon" aria-hidden="true">U</span>' +
         '<div class="ub-heading-text">' +
           '<h1>Telegram Userbot</h1>' +
-          '<p>MTProto sessiyalar, muloqotlar va AI avtomatika boshqaruvi</p>' +
         '</div>' +
       '</div>';
 
@@ -644,7 +644,7 @@
     host.innerHTML = '<div class="ub-controls">' +
       '<div class="ub-search-row">' +
         '<div class="ub-search-wrap">' +
-          '<input type="search" class="ub-search-input" id="ub-chat-search" placeholder="Nom, @username yoki ID bo‘yicha qidirish…" value="' + App.esc(S.search) + '">' +
+          '<input type="search" class="ub-search-input" id="ub-chat-search" aria-label="Chatlarni qidirish" placeholder="Nom, @username yoki ID bo‘yicha qidirish…" value="' + App.esc(S.search) + '">' +
           '<button type="button" class="ub-search-clear' + (S.search ? '' : ' hidden') + '" id="ub-search-clear" aria-label="Tozalash"><span data-icon="close" data-icon-size="14"></span></button>' +
         '</div>' +
         '<button type="button" class="btn sm sec" data-act="ubToggleBatch">' +

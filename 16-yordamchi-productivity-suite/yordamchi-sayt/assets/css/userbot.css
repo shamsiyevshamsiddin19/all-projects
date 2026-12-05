@@ -82,12 +82,6 @@
   line-height: 1.2;
 }
 
-.ub-heading p {
-  margin: 4px 0 0;
-  font-size: 12.5px;
-  color: var(--hint);
-}
-
 /* Akkaunt almashtirgich (gorizontal suriluvchi lenta) */
 .ub-acc-strip {
   display: flex;
@@ -347,58 +341,69 @@
 .ub-metrics {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 10px 16px;
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border-soft);
+  gap: 8px;
+  margin: 16px 0 0;
 }
 
 .ub-metric {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 6px;
+  padding: 11px 12px;
   min-width: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: 9px;
+  background: var(--bg-elev);
 }
 
-.ub-metric span {
-  font-size: 11px;
-  color: var(--hint);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.ub-metric dt {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
 }
 
-.ub-metric strong {
-  font-size: clamp(16px, 2vw, 20px);
+.ub-metric dd {
+  align-self: end;
+  margin: 0;
+  font-size: clamp(20px, 2.3vw, 26px);
   font-weight: 750;
   font-variant-numeric: tabular-nums;
-  line-height: 1.2;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
-.ub-metric.unread strong {
-  color: var(--danger);
+.ub-metric.unread dd { color: var(--danger); }
+.ub-metric-priv, .ub-dist-priv { --ub-category: var(--accent); }
+.ub-metric-grp, .ub-dist-grp { --ub-category: var(--purple); }
+.ub-metric-chan, .ub-dist-chan { --ub-category: var(--teal); }
+.ub-metric-bot, .ub-dist-bot { --ub-category: var(--warn); }
+
+.ub-metric-priv dt::before, .ub-metric-grp dt::before,
+.ub-metric-chan dt::before, .ub-metric-bot dt::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: var(--ub-category);
+  vertical-align: 1px;
 }
 
 .ub-dist {
   display: flex;
-  height: 3px;
-  border-radius: 999px;
+  height: 5px;
   overflow: hidden;
-  background: var(--card-2);
-  gap: 2px;
-  margin-top: 10px;
+  border-radius: 99px;
+  margin: 10px 0 2px;
 }
 
 .ub-dist > span {
-  display: block;
-  height: 100%;
-  min-width: 3px;
+  flex-basis: 0;
+  min-width: 0;
+  background: var(--ub-category);
 }
-
-.ub-dist-priv { background: var(--accent); }
-.ub-dist-chan { background: var(--teal); }
-.ub-dist-grp  { background: var(--purple); }
-.ub-dist-bot  { background: var(--warn); }
 
 /* Bo'lim tablari (gorizontal suriluvchi chiziqli menyu) */
 .ub-tabs {
@@ -516,7 +521,7 @@
 
 .ub-search-input {
   width: 100%;
-  height: 36px;
+  height: 42px;
   padding: 0 32px 0 12px;
   border-radius: 9px;
   border: 1px solid var(--border);
@@ -638,24 +643,21 @@
   color: var(--danger);
 }
 
-/* Chatlar ro'yxati — kompyuterda 2 ustunli tekis qatorlar, telefonda 1 ustun */
+/* Chat qatorlari. */
 .ub-chat-grid {
   display: grid;
   grid-template-columns: 1fr;
 }
 
-@media (min-width: 1040px) {
-  .ub-chat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 28px;
-  }
+#ub-chats-list-box .ub-chat-grid {
+  border-top: 1px solid var(--border-soft);
 }
 
 .ub-chat-row {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 10px 4px;
+  padding: 11px 6px;
   min-width: 0;
   border-bottom: 1px solid var(--border-soft);
   transition: background 0.12s ease, opacity 0.15s ease;
@@ -1030,13 +1032,15 @@
   color: var(--danger);
 }
 
-/* Mobil moslashuvchanlik (320px - 680px ekranlarda ham surilmasdan sig'adi) */
-@media (max-width: 680px) {
-  .ub-metrics {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px 10px;
-  }
+@media (max-width: 940px) {
+  .ub-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 380px) {
+  .ub-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
+/* Mobil moslashuvchanlik. */
+@media (max-width: 680px) {
   .ub-type-tag {
     display: none;
   }
