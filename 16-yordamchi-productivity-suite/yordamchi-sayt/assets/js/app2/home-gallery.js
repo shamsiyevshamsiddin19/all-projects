@@ -449,15 +449,31 @@
       mobile.addEventListener('change', syncAgeClock);
       syncAgeClock();
       var unmountTopNav = mountTopNav(gallery.querySelector('.home-top-nav'));
-      var slides = Array.from(gallery.querySelectorAll('.home-gallery-slide'));
+      var allSlides = Array.from(gallery.querySelectorAll('.home-gallery-slide'));
+      var phoneLayout = window.matchMedia('(max-width: 919px), (hover: none) and (pointer: coarse)');
+      var slides = [];
       var place = gallery.querySelector('.home-gallery-place');
       var motion = window.matchMedia('(prefers-reduced-motion: reduce)');
       var playing = !motion.matches;
       var active = 0;
       var timer;
 
+      function syncSlides() {
+        slides = allSlides.filter(function (slide) {
+          var hide = phoneLayout.matches && slide.hasAttribute('data-desktop-only');
+          slide.hidden = hide;
+          if (hide) {
+            slide.classList.remove('is-current');
+            slide.setAttribute('aria-hidden', 'true');
+          }
+          return !hide;
+        });
+        show(active);
+      }
+
       function show(index) {
-        active = (index + slides.length) % slides.length;
+        if (!slides.length) return;
+        active = ((index % slides.length) + slides.length) % slides.length;
         slides.forEach(function (slide, i) {
           slide.classList.toggle('is-current', i === active);
           slide.setAttribute('aria-hidden', String(i !== active));
@@ -495,13 +511,15 @@
 
       document.addEventListener('visibilitychange', schedule);
       motion.addEventListener('change', onMotionChange);
-      show(0);
+      phoneLayout.addEventListener('change', syncSlides);
+      syncSlides();
       schedule();
 
       stopGallery = function () {
         unmountTopNav();
         if (stopAgeClock) stopAgeClock();
         mobile.removeEventListener('change', syncAgeClock);
+        phoneLayout.removeEventListener('change', syncSlides);
         clearTimeout(timer);
         document.removeEventListener('visibilitychange', schedule);
         motion.removeEventListener('change', onMotionChange);
