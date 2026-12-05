@@ -36,7 +36,7 @@
      krasota-zdorove.com, turnikom.ru). `yt` — tekshirilgan darslik. */
   var SKILLS = [
     {
-      id: 'detskiy', n: 'Bolalar chiqishi', ru: 'ДЕТСКИЙ ВЫХОД', lvl: 1,
+      id: 'detskiy', n: 'Bolalar chiqishi', ru: 'ДЕТСКИЙ ВЫХОД', lvl: 1, photoFocus: 26,
       goal: '3 takror',
       base: [
         { n: 'Tortilish', v: '8-10 ta' },
@@ -75,7 +75,7 @@
         "keskin yuk tushadi."
     },
     {
-      id: 'perevorot', n: "Ag'darilib ko'tarilish", ru: 'ПОДЪЁМ ПЕРЕВОРОТОМ', lvl: 1,
+      id: 'perevorot', n: "Ag'darilib ko'tarilish", ru: 'ПОДЪЁМ ПЕРЕВОРОТОМ', lvl: 1, photoFocus: 43,
       goal: '3 × 3 takror',
       base: [
         { n: 'Tortilish', v: '10 ta' },
@@ -116,7 +116,7 @@
         "xavfi bor. Panja charchaganda urinmang."
     },
     {
-      id: 'vihod-siloy', n: 'Kuch bilan chiqish', ru: 'ВЫХОД СИЛОЙ', lvl: 2,
+      id: 'vihod-siloy', n: 'Kuch bilan chiqish', ru: 'ВЫХОД СИЛОЙ', lvl: 2, photoFocus: 55,
       goal: '1 toza takror (silkinishsiz)',
       base: [
         { n: 'Tortilish', v: '12-15 ta' },
@@ -159,7 +159,7 @@
         "og'riq bo'lsa bu elementga umuman kirishmang — avval davolang."
     },
     {
-      id: 'sklepka', n: "Yozilib ko'tarilish", ru: 'ПОДЪЁМ РАЗГИБОМ (СКЛЁПКА)', lvl: 2,
+      id: 'sklepka', n: "Yozilib ko'tarilish", ru: 'ПОДЪЁМ РАЗГИБОМ (СКЛЁПКА)', lvl: 2, photoFocus: 47,
       goal: '3 toza takror',
       base: [
         { n: 'Tortilish', v: '5-8 ta' },
@@ -201,7 +201,7 @@
         "mumkin. Lyamka ishlating yoki yumshoq yerda mashq qiling."
     },
     {
-      id: 'kapitanskiy', n: "Kapitan ko'tarilishi", ru: 'КАПИТАНСКИЙ ПОДЪЁМ', lvl: 2,
+      id: 'kapitanskiy', n: "Kapitan ko'tarilishi", ru: 'КАПИТАНСКИЙ ПОДЪЁМ', lvl: 2, photoFocus: 45,
       goal: '3 takror (har ikki tomonga)',
       base: [
         { n: 'Tortilish', v: '10 ta' },
@@ -235,7 +235,7 @@
         "rivojlantiradi — har set'da tomonni almashtiring."
     },
     {
-      id: 'basket-kip', n: "Ikki oyoqlab ko'tarilish", ru: 'ПОДЪЁМ ДВУМЯ (BASKET KIP)', lvl: 2,
+      id: 'basket-kip', n: "Ikki oyoqlab ko'tarilish", ru: 'ПОДЪЁМ ДВУМЯ (BASKET KIP)', lvl: 2, photoFocus: 23,
       goal: '3 takror',
       base: [
         { n: 'Yozilib ko\'tarilish', v: '3 ta' },
@@ -268,7 +268,7 @@
         "davomi va tayyorgarliksiz chiqmaydi."
     },
     {
-      id: 'oficerskiy', n: 'Ofitser chiqishi', ru: 'ОФИЦЕРСКИЙ ВЫХОД', lvl: 3,
+      id: 'oficerskiy', n: 'Ofitser chiqishi', ru: 'ОФИЦЕРСКИЙ ВЫХОД', lvl: 3, photoFocus: 52,
       goal: '3 takror (har ikki tomonga)',
       base: [
         { n: 'Tortilish', v: '12-15 ta' },
@@ -306,7 +306,7 @@
         "urinmang."
     },
     {
-      id: 'zamok', n: "Orqaga silkinib ko'tarilish", ru: 'ПОДЪЁМ МАХОМ НАЗАД (ЗАМОК)', lvl: 3,
+      id: 'zamok', n: "Orqaga silkinib ko'tarilish", ru: 'ПОДЪЁМ МАХОМ НАЗАД (ЗАМОК)', lvl: 3, photoFocus: 48,
       goal: '3 takror',
       base: [
         { n: "Ikki oyoqlab ko'tarilish", v: '3 ta' },
@@ -341,7 +341,7 @@
         "turnikda, yumshoq yerda o'rganing."
     },
     {
-      id: 'iz-pod', n: 'Turnik ostidan chiqish', ru: 'ВЫХОД ИЗ-ПОД ТУРНИКА', lvl: 3,
+      id: 'iz-pod', n: 'Turnik ostidan chiqish', ru: 'ВЫХОД ИЗ-ПОД ТУРНИКА', lvl: 3, photoFocus: 50,
       goal: '1 toza takror',
       base: [
         { n: 'Kuch bilan chiqish', v: '5 ta' },
@@ -375,7 +375,7 @@
         "bo'g'im shikastlanishi mumkin."
     },
     {
-      id: 'cast-monkey', n: 'Upordan manki', ru: 'МАНКИ ИЗ УПОРА (CAST MONKEY)', lvl: 3,
+      id: 'cast-monkey', n: 'Upordan manki', ru: 'МАНКИ ИЗ УПОРА (CAST MONKEY)', lvl: 3, photoFocus: 79,
       goal: '1 toza takror',
       base: [
         { n: 'Uporda turish', v: '30 s' },
@@ -441,10 +441,10 @@
         '<div class="wk-prog"><i style="width:' + pct + '%"></i></div>' +
         '</div>' +
 
-        SKILLS.map(function (s, i) {
+        SKILLS.map(function (s) {
           var d = isDone(s.id), L = LVL[s.lvl] || LVL[1];
           return '<div class="list-row">' +
-            '<span class="letter-icon" aria-hidden="true">' + (i + 1) + '</span>' +
+            SportBridge.workoutPhoto(s.yt, s.photoFocus) +
             '<button class="li-main" style="background:none;border:none;text-align:left;padding:0" ' +
             'data-act="go" data-arg=\'' + App.arg({ v: 'workout_skill', p: { id: s.id } }) + '\'>' +
             '<div class="li-title">' + App.esc(s.n) + '</div>' +

@@ -35,11 +35,50 @@
     return CATS.find(function (c) { return c.id === id; }) || { id: id, n: id, c: 'var(--hint)', ic: 'trophy' };
   }
 
-  function sportBadge(label) {
-    var initials = String(label).trim().split(/\s+/).slice(0, 2).map(function (word) {
-      return Array.from(word)[0] || '';
-    }).join('').toUpperCase();
-    return '<span class="letter-icon" aria-hidden="true">' + App.esc(initials) + '</span>';
+  var SPORT_PHOTO = 'assets/img/sport/';
+  var GROUP_PHOTOS = {
+    training: 'full',
+    combat: 'judo',
+    games: 'voleybol',
+    skills: 'ex/turnik-4'
+  };
+
+  function categoryPhoto(cat) {
+    return SPORT_PHOTO + (CATS.some(function (c) { return c.id === cat; }) ? cat : 'full') + '.webp';
+  }
+
+  function roundPhoto(src, fallback, focus) {
+    return '<span class="sport-photo" aria-hidden="true"><img src="' + App.esc(src) +
+      '" alt="" width="52" height="52" loading="lazy" decoding="async" referrerpolicy="no-referrer"' +
+      (fallback ? ' data-sport-fallback="' + App.esc(fallback) + '"' : '') +
+      (Number.isFinite(focus) ? ' style="object-position:' + focus + '% 50%"' : '') + '></span>';
+  }
+
+  document.addEventListener('error', function (event) {
+    var img = event.target;
+    if (!(img instanceof HTMLImageElement) || !img.hasAttribute('data-sport-fallback')) return;
+    var fallback = img.getAttribute('data-sport-fallback');
+    img.removeAttribute('data-sport-fallback');
+    img.style.removeProperty('object-position');
+    img.src = fallback;
+  }, true);
+
+  function exercisePhoto(exercise, cat) {
+    var fallback = categoryPhoto(cat);
+    var media = (exercise.media || []).find(function (item) {
+      return typeof item === 'string' && /\.(?:webp|jpe?g|png|gif|avif)(?:[?#]|$)/i.test(item);
+    });
+    if (!media) return roundPhoto(fallback);
+
+    var bundled = media.match(/^\/?assets\/img\/sport\/ex\/([a-z0-9-]+)\.jpg$/i);
+    if (bundled) return roundPhoto(SPORT_PHOTO + 'avatar/' + bundled[1] + '.webp', fallback);
+    try {
+      var url = new URL(media, location.origin + '/');
+      if (url.protocol === 'https:' || url.origin === location.origin) {
+        return roundPhoto(url.origin === location.origin ? url.pathname + url.search : url.href, fallback);
+      }
+    } catch (error) { /* Yaroqsiz media manzili uchun toifa rasmini ko‘rsatamiz. */ }
+    return roundPhoto(fallback);
   }
 
   var S = { data: null, boostDone: [] };
@@ -85,9 +124,9 @@
     return isTeamCat(cat) ? 'games' : 'training';
   }
 
-  function sportLink(label, view, params, subtitle) {
+  function sportLink(label, view, params, photo, subtitle) {
     return '<button type="button" class="list-row" data-act="go" data-arg=\'' +
-      App.arg({ v: view, p: params }) + '\'>' + sportBadge(label) +
+      App.arg({ v: view, p: params }) + '\'>' + roundPhoto(photo) +
       '<span class="li-main"><span class="li-title">' + App.esc(label) + '</span>' +
       (subtitle ? '<span class="li-sub">' + App.esc(subtitle) + '</span>' : '') +
       '</span><span class="li-chev" data-icon="arrowLeft" style="transform:rotate(180deg)"></span></button>';
@@ -99,13 +138,13 @@
       var group = params.group;
       if (group === 'skills') {
         page.innerHTML = topbar(SPORT_GROUPS.skills, 'sport') +
-          sportLink('Workout', 'workout', {}, 'Turnikda bajariladigan elementlar');
+          sportLink('Workout', 'workout', {}, SPORT_PHOTO + 'workout.webp', 'Turnikda bajariladigan elementlar');
         App.icons(page);
         return;
       }
       if (!['training', 'combat', 'games'].includes(group)) {
         page.innerHTML = topbar('Sport') + Object.keys(SPORT_GROUPS).map(function (group) {
-          return sportLink(SPORT_GROUPS[group], 'sport', { group: group });
+          return sportLink(SPORT_GROUPS[group], 'sport', { group: group }, SPORT_PHOTO + GROUP_PHOTOS[group] + '.webp');
         }).join('');
         App.icons(page);
         return;
@@ -113,7 +152,8 @@
       var title = SPORT_GROUPS[group];
       page.innerHTML = topbar(title, 'sport') +
         '<div id="sport-mine-entry"></div>' +
-        '<div id="sport-cats"><div class="load-wrap"><div class="spinner"></div></div></div>';
+        '<div id="sport-cats"><div class="load-wrap"><div class="spinner"></div></div></div>' +
+        (group === 'combat' ? '<p class="sport-credits"><a href="assets/img/sport-photo-credits.txt">Rasm manbalari</a></p>' : '');
       App.icons(page);
       var box = page.querySelector('#sport-cats');
       var me = page.querySelector('#sport-mine-entry');
@@ -123,7 +163,7 @@
         if (group === 'training') {
           var mine = mineList();
           var doneN = mine.filter(function (x) { return loggedToday(x.id); }).length;
-          me.innerHTML = sportLink('Mening mashqlarim', 'sport_mine', {}, mine.length
+          me.innerHTML = sportLink('Mening mashqlarim', 'sport_mine', {}, SPORT_PHOTO + 'ex/turnik-5.webp', mine.length
             ? doneN + ' / ' + mine.length + ' bugun bajarildi'
             : 'Bajaradigan mashqlaringizni tanlang');
           App.icons(me);
@@ -143,7 +183,7 @@
         box.innerHTML = ordered.map(function (c) {
           var n = (data[c.id] || []).length;
           var subtitle = isCatDisabled(c.id) ? 'To‘xtatilgan' : n + ' ta mashq';
-          return sportLink(c.n, 'sport_cat', { cat: c.id }, subtitle);
+          return sportLink(c.n, 'sport_cat', { cat: c.id }, categoryPhoto(c.id), subtitle);
         }).join('');
         App.icons(box);
       }).catch(function () {
@@ -177,7 +217,7 @@
           (sub.trim() ? '<div class="li-sub">' + App.esc(sub) + '</div>' : '') + '</div></button>';
       }
       return '<div class="list-row">' +
-        sportBadge(e.name) +
+        exercisePhoto(e, cat) +
         '<button class="li-main" style="background:none;border:none;text-align:left;padding:0" data-act="go" data-arg=\'' +
         App.arg({ v: 'sport_exercise', p: { cat: cat, id: e.id } }) + '\'>' +
         '<div class="li-title">' + App.esc(e.name) + '</div>' + 
@@ -881,7 +921,7 @@
         var sub = exerciseSub(e) + (e.media && e.media.length ? ' · ' + e.media.length + ' media' : '');
         var on = loggedToday(e.id);
         return '<div class="list-row">' +
-          sportBadge(e.name) +
+          exercisePhoto(e, x.cat) +
           '<button class="li-main" style="background:none;border:none;text-align:left;padding:0" data-act="go" data-arg=\'' +
           App.arg({ v: 'sport_exercise', p: { cat: x.cat, id: e.id, from: 'mine' } }) + '\'>' +
           '<div class="li-title">' + App.esc(e.name) + '</div>' +
@@ -992,6 +1032,10 @@
   }
 
   window.SportBridge = {
+    workoutPhoto: function (video, focus) {
+      return roundPhoto('https://i.ytimg.com/vi/' + encodeURIComponent(video) + '/mqdefault.jpg',
+        SPORT_PHOTO + 'workout.webp', focus);
+    },
     ensureLoaded: function () { return loadAll(); },
     todayPending: function () { return scheduledPending(false); },
     hiddenPending: function () { return scheduledPending(true); },
