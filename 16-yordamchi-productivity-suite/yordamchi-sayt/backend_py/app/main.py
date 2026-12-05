@@ -14,7 +14,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .config import settings
 from .errors import ApiError, json_response, register_exception_handlers
-from .handlers import activity, app_sync, auth, boost, dictionary, goals, language_topics, misc, quiz, reja, server_status, sport, storage, tts, userbot
+from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, language_topics, misc, quiz, reja, server_status, sport, storage, tts, userbot
 from . import app_tokens, db, idempotency, security
 from .owner import owner_context
 
@@ -284,6 +284,19 @@ async def api_entry(request: Request):
     # --- Multipart / maxsus (JSON body o'qilmaydi) ---
     if action == "server_status":
         return await run_in_threadpool(server_status.status, request)
+    if action == "finance_list":
+        return finance.list_transactions(request, q)
+    if action == "finance_export_xlsx":
+        return finance.export_xlsx(request, q)
+    if action == "finance_add":
+        return await _with_idempotency(request, action, lambda: finance.add_transaction(request, body))
+    if action == "finance_update":
+        return await _with_idempotency(request, action, lambda: finance.update_transaction(request, body))
+    if action == "finance_delete":
+        return await _with_idempotency(request, action, lambda: finance.delete_transaction(request, body))
+    if action == "finance_import_humo":
+        return finance.import_humo(request, body)
+
     if action == "userbot_overview":
         return await userbot.overview(request, q.get("scope", ""))
     if action == "userbot_avatar":

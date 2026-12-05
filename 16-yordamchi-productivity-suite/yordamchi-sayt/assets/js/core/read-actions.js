@@ -11,6 +11,8 @@
     'boost_push_key',
     'boost_stats',
     'db_export',
+    'finance_export_xlsx',
+    'finance_list',
     'get_activity_log',
     'get_data',
     'get_dict_data',
@@ -38,7 +40,9 @@
     'tts_audio',
     'tts_download',
     'userbot_avatar',
-    'userbot_overview'
+    'userbot_overview',
+    'finance_list',
+    'finance_export_xlsx'
   ];
 
   /* Veb service worker POST kalitiga tana kirmaydi. Masalan, boost_get
@@ -56,6 +60,8 @@
     'app_tokens_list',
     'boost_push_key',
     'db_export',
+    'finance_export_xlsx',
+    'finance_list',
     'health',
     'kirish_kodi_holati',
     'reja_file',
@@ -65,7 +71,9 @@
     'tts_audio',
     'tts_download',
     'userbot_avatar',
-    'userbot_overview'
+    'userbot_overview',
+    'finance_list',
+    'finance_export_xlsx'
   ];
 
   /* Ilgari qurilma keshi POST tanasini hisobga olmagan. Eski yozuvni
@@ -97,6 +105,10 @@
     'app_token_revoke',
     'boost_push_test',
     'db_import',
+    'finance_add',
+    'finance_delete',
+    'finance_import_humo',
+    'finance_update',
     'kirish_kodi_ornatish',
     'lms_connect',
     'lms_disconnect',
@@ -112,7 +124,11 @@
     'userbot_chat_action',
     'userbot_persona_save',
     'userbot_refresh',
-    'userbot_toggle'
+    'userbot_toggle',
+    'finance_add',
+    'finance_update',
+    'finance_delete',
+    'finance_import_humo'
   ];
 
   root.READ_ACTIONS = read;

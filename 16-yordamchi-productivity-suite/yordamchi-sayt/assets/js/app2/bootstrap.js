@@ -6,6 +6,7 @@
     { v: 'home', n: 'Bosh', ic: 'home' },
     { v: 'languages', n: 'Learn', ic: 'globe' },
     { v: 'kun', n: 'Kun hisobi', bn: 'Kun', ic: 'calendar' },
+    { v: 'finance', n: 'Hisob-kitob', bn: 'Hisob', ic: 'wallet' },
     { v: 'sport', n: 'Sport', ic: 'trophy' },
     { v: 'profile', n: 'Profil', ic: 'user' },
     { v: 'goals', n: 'Maqsadlar', ic: 'check' },
