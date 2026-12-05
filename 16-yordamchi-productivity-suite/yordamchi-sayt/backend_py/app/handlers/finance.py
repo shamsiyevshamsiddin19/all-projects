@@ -400,31 +400,41 @@ def _compute_summary(
     months_set.add(cur_ym)
 
     # Karta balansidagi tafovutlarni (bot xabar yubormagan amallarni) aniqlash
+    # Bir daqiqada bir nechta to'lov bo'lganda (masalan 11:15 da 8 ta kredit to'lovi)
+    # noto'g'ri tartibdan soxta tafovut chiqmasligi uchun daqiqa bo'yicha guruhlab tekshiramiz.
     discrepancies: list[dict[str, Any]] = []
     card_chrono = [r for r in reversed(all_rows) if r["method"] == "card"]
-    expected_bal: int | None = None
+    minute_groups: list[tuple[str, list[dict[str, Any]]]] = []
     for r in card_chrono:
-        amt = int(r["amount"])
-        sign = 1 if r["kind"] == "income" else -1
-        bal = int(r["balance_after"]) if r.get("balance_after") is not None else None
+        occ = r.get("occurred_at")
+        m_key = occ.astimezone(UZ_TZ).strftime("%Y-%m-%d %H:%M") if isinstance(occ, datetime) else str(occ or "")[:16]
+        if minute_groups and minute_groups[-1][0] == m_key:
+            minute_groups[-1][1].append(r)
+        else:
+            minute_groups.append((m_key, [r]))
+
+    expected_bal: int | None = None
+    for m_key, grp in minute_groups:
+        # Bir daqiqa ichidagi chiqimlarni qoldiq kamayishi bo'yicha (haqiqiy ketma-ketlikda) tartiblaymiz
+        grp_bals = [int(x["balance_after"]) for x in grp if x.get("balance_after") is not None]
+        net_delta = sum((1 if x["kind"] == "income" else -1) * int(x["amount"]) for x in grp)
+        end_bal = (min(grp_bals) if net_delta <= 0 else max(grp_bals)) if grp_bals else None
         if expected_bal is None:
-            if bal is not None:
-                expected_bal = bal
+            if end_bal is not None:
+                expected_bal = end_bal
             continue
-        expected_bal += sign * amt
-        if bal is not None:
-            diff = bal - expected_bal
+        expected_bal += net_delta
+        if end_bal is not None:
+            diff = end_bal - expected_bal
             if abs(diff) >= 100:
-                occ = r.get("occurred_at")
-                d_str = occ.astimezone(UZ_TZ).strftime("%Y-%m-%d") if isinstance(occ, datetime) else str(occ or "")[:10]
                 discrepancies.append({
-                    "date": d_str,
+                    "date": m_key[:10],
                     "kind": "income" if diff > 0 else "expense",
                     "amount": abs(diff),
                     "expected": expected_bal,
-                    "actual": bal,
+                    "actual": end_bal,
                 })
-            expected_bal = bal
+            expected_bal = end_bal
     if expected_bal is not None:
         card_balance = expected_bal
 
