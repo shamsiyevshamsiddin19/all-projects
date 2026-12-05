@@ -221,6 +221,45 @@
   line-height: 1.15em;
 }
 
+/* Tez aylanadigan kasr xonalari uchun bosqichma-bosqich harakat sharpasi (motion blur) */
+.home-age-digit[data-blur="1"] .home-age-reel {
+  filter: blur(0.25px);
+  text-shadow: 0 -1.5px 2px rgb(248 250 252 / .28), 0 1.5px 2px rgb(248 250 252 / .28);
+}
+.home-age-digit[data-blur="2"] .home-age-reel {
+  filter: blur(0.45px);
+  opacity: .92;
+  text-shadow: 0 -2.5px 3px rgb(248 250 252 / .36), 0 2.5px 3px rgb(248 250 252 / .36);
+}
+.home-age-digit[data-blur="3"] .home-age-reel {
+  filter: blur(0.7px);
+  opacity: .86;
+  text-shadow: 0 -3.5px 4px rgb(248 250 252 / .44), 0 3.5px 4px rgb(248 250 252 / .44);
+}
+.home-age-digit[data-blur="4"] .home-age-reel {
+  filter: blur(0.95px);
+  opacity: .8;
+  text-shadow: 0 -4px 5px rgb(248 250 252 / .5), 0 4px 5px rgb(248 250 252 / .5);
+}
+.home-age-digit[data-blur="5"] .home-age-reel {
+  filter: blur(1.25px);
+  opacity: .74;
+  text-shadow: 0 -5px 6px rgb(248 250 252 / .56), 0 5px 6px rgb(248 250 252 / .56);
+}
+.home-age-digit[data-blur="6"] .home-age-reel {
+  filter: blur(1.6px);
+  opacity: .68;
+  text-shadow: 0 -6px 7px rgb(248 250 252 / .64), 0 6px 7px rgb(248 250 252 / .64);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-age-digit[data-blur] .home-age-reel {
+    filter: none;
+    opacity: 1;
+    text-shadow: none;
+  }
+}
+
 .home-age-decimal,
 .home-age.is-decimal .home-age-calendar {
   opacity: 0;
