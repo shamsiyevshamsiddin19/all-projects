@@ -311,7 +311,7 @@
     if (sp) setTimeout(function () {
       sp.classList.add('gone');
       setTimeout(function () { sp.remove(); }, 350);
-    }, Math.max(0, 2500 - performance.now()));
+    }, Math.max(0, 3000 - performance.now()));
   }
 
   // Storage bridge tayyor bo'lgach ishga tushiramiz (localStorage server bilan sinxron)
