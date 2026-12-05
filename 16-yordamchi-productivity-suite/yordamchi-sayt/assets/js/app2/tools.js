@@ -16,7 +16,7 @@
   var storageKey = 'tools_gpa_education_v1';
   var recordPrefix = 'tools_gpa_record_v2:';
   // Shopify Burst — https://www.shopify.com/stock-photos/photos/books-and-graduation-cap
-  var cover = 'assets/img/tools/gpa-graduation.webp';
+  var gpaIcon = '<span class="letter-icon" aria-hidden="true">GPA</span>';
   var roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 
   function read(key) {
@@ -185,7 +185,7 @@
     render: function (page) {
       page.innerHTML = '<div class="chat-list tools-list"><button type="button" class="chat-row" data-act="go" data-arg=\'' +
         App.arg({ v: 'gpa' }) + '\'>' +
-        '<span class="chat-av gpa-cover"><img src="' + cover + '" alt="" width="52" height="52"></span>' +
+        gpaIcon +
         '<span class="chat-main"><span class="chat-title">GPA kalkulyatori</span>' +
         '<span class="chat-sub">Fanlar, kreditlar va baholar bo‘yicha hisoblash</span></span>' +
         '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16" aria-hidden="true"></span></button></div>';
@@ -200,7 +200,7 @@
       var program = programs.find(function (item) { return !item.archived && item.id === params.education; });
       if (!program) {
         page.innerHTML = '<section class="gpa-page"><div class="gpa-toolbar">' + goButton('← Tools', 'tools') + '</div>' +
-          '<div class="gpa-heading"><img src="' + cover + '" width="56" height="56" alt="">' +
+          '<div class="gpa-heading">' + gpaIcon +
           '<h1>GPA kalkulyatori</h1></div><div class="chat-list">' + programs.filter(function (item) { return !item.archived; }).map(function (item) {
             var result = calculate(item.id === 'school' ? schoolGroups(item) : item.groups, item.weighted);
             var icon = item.id === 'school' ? 'book' : 'chart';
