@@ -135,11 +135,24 @@ def save_dict_cat(request: Request, body: dict):
     if category == "":
         raise ApiError("Kategoriya nomi bo'sh.")
 
+    create = body.get("create_only") is True
+    if create and not any(isinstance(word, dict) and (s(word.get("ru")) or s(word.get("uz"))) for word in words):
+        raise ApiError("Kamida bitta so‘z kerak.", 422)
     saved = 0
     with db.tx() as conn:
-        conn.execute(
-            text("DELETE FROM dictionary_words WHERE lang = :l AND category = :c"), {"l": lang, "c": category}
-        )
+        conn.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": lang + "/" + category})
+        if create:
+            exists = conn.execute(
+                text("SELECT 1 FROM dictionary_words WHERE lang = :l AND category = :c LIMIT 1"),
+                {"l": lang, "c": category},
+            ).scalar()
+            if exists:
+                raise ApiError("Bu nomdagi kategoriya allaqachon mavjud.", 409)
+        else:
+            conn.execute(
+                text("DELETE FROM dictionary_words WHERE lang = :l AND category = :c"),
+                {"l": lang, "c": category},
+            )
         for index, word in enumerate(words):
             if not isinstance(word, dict):
                 continue

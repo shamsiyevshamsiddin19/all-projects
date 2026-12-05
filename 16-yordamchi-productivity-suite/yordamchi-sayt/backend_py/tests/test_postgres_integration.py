@@ -156,3 +156,31 @@ def test_storage_uses_edit_time_and_keeps_delete_version(postgres_schema, monkey
         ]
         assert "school-grade" not in client.get("/api?action=storage_bootstrap").json()["items"]
         assert send(400, "3")["applied"] == 1
+
+
+def test_nested_folder_delete_and_dictionary_create_conflict(postgres_schema, monkeypatch):
+    with TestClient(app, base_url="https://testserver") as client:
+        assert client.get("/api?action=server_status").status_code == 401
+        login(client, monkeypatch)
+        for folder in ("A", "A/child", "AB"):
+            response = client.post(
+                "/api?action=add_topic",
+                json={"lang": "russian", "name": folder, "folder": folder},
+            )
+            assert response.status_code == 200
+        response = client.post(
+            "/api?action=delete_topic_folder", json={"lang": "russian", "folder": "A"},
+        )
+        assert response.status_code == 200, response.text
+        topics = client.get("/api?action=get_topics&lang=russian").json()["topics"]
+        assert [topic["folder"] for topic in topics] == ["AB"]
+
+        payload = {"lang": "russian", "category": "Sinov", "create_only": True}
+        assert client.post("/api?action=save_dict_cat", json={
+            **payload, "words": [{"ru": "один", "uz": "bir"}],
+        }).status_code == 200
+        assert client.post("/api?action=save_dict_cat", json={
+            **payload, "words": [{"ru": "два", "uz": "ikki"}],
+        }).status_code == 409
+        words = client.get("/api?action=get_dict_data&lang=russian").json()["items"]
+        assert [word["word_ru"] for word in words] == ["один"]

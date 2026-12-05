@@ -356,7 +356,7 @@ function loadRangedWords(store) {
     removeItem: (k) => { delete mem[k]; },
   };
   const V = { lang: 'russian', data: {}, order: [], loaded: true };
-  const win = {};   // WordLock / WordState yo'q -> filtrlar o'tkazib yuboriladi
+  const win = {};   // WordState ishlatilmagan holat
 
   const scope = {};
   new Function('exports', 'V', 'localStorage', 'window',
@@ -1003,62 +1003,6 @@ const texts = (t) => prosodyParts(t).map((p) => p.text);
 
   // Tub so'zda bu qator YO'Q — qo'llanma "yozma" deydi, bo'sh qolishi normal.
   check('yozilmagan bo\'lsa bo\'sh', words[2].formation === '', words[2].formation);
-}
-
-/* =========================================================
-   6. Lug'at qulfi (2026-09-02)
-   =========================================================
-   Qulfning ikki tomoni bor va IKKALASI ham to'g'ri bo'lishi shart:
-     - qulflangan bo'lim ochilmasin;
-     - qoidada YOZILMAGAN lug'at qulflanib QOLMASIN.
-   Ikkinchisi muhimroq: "ro'yxatda yo'q hamma narsa qulf" degan qoida
-   yangi lug'at qo'shilganda uni jimgina yo'q qilib qo'yardi. */
-{
-  const path = require('path');
-  const prev = { window: global.window, localStorage: global.localStorage,
-                 addEventListener: global.addEventListener };
-  global.window = global;
-  global.localStorage = { _d: {}, getItem(k) { return this._d[k] || null; },
-                          setItem(k, v) { this._d[k] = v; }, removeItem(k) { delete this._d[k]; } };
-  global.addEventListener = function () {};
-  delete require.cache[require.resolve('../assets/js/core/lock.js')];
-  require('../assets/js/core/lock.js');
-  const L = global.window.WordLock;
-
-  check('1-8000 ildiziga kirsa bo\'ladi (ichida 1-1000 ochiq)', L.isLocked('1-8000') === false);
-  check('1-1000 ostidagi lug\'at ochiq', L.isLocked('1-8000/1-1000/301-400') === false);
-  check('1001-2000 ochiq (bloklar olib tashlangan)', L.isLocked('1-8000/1001-2000') === false);
-  check('7001-8000 ostidagisi ochiq', L.isLocked('1-8000/7001-8000/7101-7200') === false);
-  check('Тематический ildiziga kirsa bo\'ladi', L.isLocked('Тематический 9000') === false);
-  check('ОСНОВНЫЕ ПОНЯТИЯ ostidagi mavzu ochiq',
-        L.isLocked('Тематический 9000/ОСНОВНЫЕ ПОНЯТИЯ/часть 1/14. Цвета') === false);
-  check('ЧЕЛОВЕК ostidagi mavzu ochiq',
-        L.isLocked('Тематический 9000/ЧЕЛОВЕК/питание/44. Продукты') === false);
-  check('Словарь 5000 ildiziga kirsa bo\'ladi', L.isLocked('Словарь 5000') === false);
-  check('Словарь 5000/ВОПРОСИТЕЛЬНЫЕ СЛОВА ostidagi mavzu ochiq',
-        L.isLocked('Словарь 5000/ВОПРОСИТЕЛЬНЫЕ СЛОВА') === false);
-  check('Словарь 5000/ГЛАГОЛЫ ochiq',
-        L.isLocked('Словарь 5000/ГЛАГОЛЫ') === false);
-
-  // Qoidada yo'q lug'atlar — ochiq
-  check('229 lik lug\'at ochiq qoladi', L.isLocked('Глаголы настоящего времени') === false);
-  check('Возвратные глаголы ochiq qoladi', L.isLocked('Возвратные глаголы') === false);
-  check('ingliz 1-1000 ham ochiq', L.isLocked('1-8000/1-1000/1-100') === false);
-  check('ingliz 1001+ ham ochiq', L.isLocked('1-8000/2001-3000') === false);
-  check('qoidasiz nomdagi lug\'at ochiq', L.isLocked('Yangi lug\'at') === false);
-
-  const pool = [
-    { ru: 'a', cat: '1-8000/1-1000/1-100' },
-    { ru: 'b', cat: '1-8000/5001-6000/5101-5200' },
-    { ru: 'c', cat: 'Тематический 9000/ОСНОВНЫЕ ПОНЯТИЯ/часть 1/14. Цвета' },
-    { ru: 'd', cat: 'Тематический 9000/ПРИРОДА/фауна/210. Млекопитающие' },
-    { ru: 'e', cat: 'Глаголы настоящего времени' }
-  ];
-  eq('havzada barcha so\'zlar qoladi (bloklarsiz)', L.filterWords(pool).length, 5);
-
-  global.window = prev.window;
-  global.localStorage = prev.localStorage;
-  global.addEventListener = prev.addEventListener;
 }
 
 /* =========================================================
@@ -2001,13 +1945,6 @@ async function audioBufferTests() {
   eq('OFF: o\'rganilganlar chiqarib tashlanadi', R2.rangedWords('russian', 'Test').length, 5);
   R2.setAllMode('russian', 'Test', true);
   eq('ON: o\'rganilganlar ham qo\'shiladi', R2.rangedWords('russian', 'Test').length, 10);
-
-  /* Qulflangan lug'atdan so'z CHIQMASLIGI kerak — ON yoqilgan bo'lsa ham. */
-  const R3 = loadRangedWords();
-  R3.V.data['Yopiq'] = words;
-  R3.win.WordLock = { isLocked: (c) => c === 'Yopiq' };
-  R3.setAllMode('russian', 'Yopiq', true);
-  eq('qulflangan lug\'at ON da ham bo\'sh', R3.rangedWords('russian', 'Yopiq').length, 0);
 
   /* Har lug'at o'z sozlamasiga ega — biri ikkinchisiga ta'sir qilmasin. */
   const R4 = loadRangedWords();

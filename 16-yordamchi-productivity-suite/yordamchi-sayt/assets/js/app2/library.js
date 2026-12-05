@@ -319,7 +319,7 @@
 
   App.actions.libAddFolder = function (a) {
     App.closeSheet();
-    App.prompt({ title: 'Yangi papka', label: 'Papka nomi', ok: 'Ochish' }, function (name) {
+    App.prompt({ title: 'Yangi papka', label: 'Papka nomi', ok: 'Yaratish' }, function (name) {
       name = (name || '').trim().replace(/\//g, '-');   // "/" yo'l ajratgichi — nomda bo'lmaydi
       if (!name) return;
       App.call('add_topic', { lang: a.sec, name: FOLDER_MARK, folder: joinPath(a.path, name) })
@@ -471,11 +471,7 @@
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
     var full = joinPath(a.path, a.n);
     App.confirm('"' + a.n + '" papkasi va ichidagi BARCHA materiallar o\'chiriladi.', function () {
-      App.call('get_topics', null, { query: 'lang=' + encodeURIComponent(a.sec) }).then(function (j) {
-        return eachSeq(branchRows(j.topics, full), function (t) {
-          return App.call('delete_topic', { id: t.id });
-        });
-      }).then(function () {
+      App.call('delete_topic_folder', { lang: a.sec, folder: full }).then(function () {
         App.closeSheet(); App.toast('O\'chirildi');
         App.go('library', { sec: a.sec, path: a.path });
       }).catch(function (e) { App.toast('⚠️ ' + e.message); });

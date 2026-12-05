@@ -398,7 +398,9 @@
   App.actions.topicDelete = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
     App.confirm('"' + a.name + '" mavzusi butunlay o\'chiriladi.', function () {
-      App.call('delete_topic', { id: a.id }).then(function () { App.closeSheet(); App.reload(); });
+      App.call('delete_topic', { id: a.id }).then(function () {
+        App.closeSheet(); App.toast('O‘chirildi'); App.reload();
+      }).catch(function (error) { App.toast(error.message); });
     }, { danger: true, yes: 'O\'chirish' });
   };
 

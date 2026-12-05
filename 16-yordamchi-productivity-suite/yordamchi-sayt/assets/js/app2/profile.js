@@ -44,7 +44,6 @@
       App.icons(page);
       renderHello();
       renderLessons();
-      if (window.LmsDay) LmsDay.ensureLoaded().then(renderLessons).catch(function () {});
       renderHeatmap();
       renderDailyWidget();
       bindResize();
