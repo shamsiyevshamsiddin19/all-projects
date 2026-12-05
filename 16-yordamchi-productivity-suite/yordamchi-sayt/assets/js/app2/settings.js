@@ -150,6 +150,33 @@
         };
       }
 
+      var appIconImg = el.querySelector('.settings-app-icon img[data-app-icon]');
+      if (appIconImg) {
+        var adaptIconTone = function () {
+          var box = appIconImg.closest('.settings-app-icon');
+          if (!box || !appIconImg.naturalWidth) return;
+          try {
+            var c = document.createElement('canvas');
+            c.width = 24; c.height = 24;
+            var ctx = c.getContext('2d');
+            ctx.drawImage(appIconImg, 0, 0, 24, 24);
+            var px = ctx.getImageData(0, 0, 24, 24).data;
+            var sum = 0, cnt = 0;
+            for (var i = 0; i < px.length; i += 4) {
+              if (px[i + 3] > 30) {
+                sum += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+                cnt++;
+              }
+            }
+            if (cnt > 0) {
+              box.setAttribute('data-tone', (sum / cnt) < 115 ? 'light' : 'dark');
+            }
+          } catch (_) {}
+        };
+        if (appIconImg.complete) adaptIconTone();
+        else appIconImg.addEventListener('load', adaptIconTone, { once: true });
+      }
+
       App.el('icon-file').onchange = function (e) {
         var f = e.target.files[0]; if (!f) return;
         resizeImage(f, 512, function (data) {
