@@ -121,11 +121,21 @@
 .home-gallery-controls {
   position: absolute;
   z-index: 4;
-  top: max(8px, env(safe-area-inset-top, 0px));
-  inset-inline-end: max(12px, env(safe-area-inset-right, 0px));
+  top: max(10px, env(safe-area-inset-top, 0px));
+  inset-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px));
   display: none;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.home-gallery-controls > * {
+  pointer-events: auto;
+}
+
+.home-gallery-notices {
+  margin-inline-start: auto;
 }
 
 @media (hover: none) and (pointer: coarse) {
@@ -133,23 +143,43 @@
 }
 
 .home-age {
-  display: grid;
-  place-items: center;
-  min-height: 38px;
-  padding-inline: 12px;
-  border: 1px solid rgb(255 255 255 / .24);
-  border-radius: 20px;
-  background: rgb(20 22 26 / .88);
-  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px 0 11px;
+  border: 1px solid rgb(255 255 255 / .22);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgb(28 31 38 / .82), rgb(16 18 22 / .86));
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: 0 8px 22px rgb(0 0 0 / .32), inset 0 1px 0 rgb(255 255 255 / .12);
+  color: #f8fafc;
   font: 600 13px/1 var(--mono, monospace);
+  letter-spacing: .03em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
 }
 
+.home-age::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #34c77b;
+  box-shadow: 0 0 8px rgb(52 199 123 / .75);
+}
+
 .home-age[hidden] { display: none; }
 
-.home-age > span {
+.home-age-stack {
+  display: grid;
+  place-items: center start;
+}
+
+.home-age-stack > span {
   grid-area: 1 / 1;
   transition: opacity .32s ease, transform .32s ease;
 }
@@ -164,7 +194,7 @@
 .home-age.is-decimal .home-age-decimal { opacity: 1; transform: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-age > span { transition: none; }
+  .home-age-stack > span { transition: none; }
 }
 
 .home-gallery-notices .nt-bell {
