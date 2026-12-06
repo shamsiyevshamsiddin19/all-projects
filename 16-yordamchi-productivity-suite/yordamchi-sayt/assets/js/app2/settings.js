@@ -63,6 +63,12 @@
         '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>' +
 
         '<div class="list-label">Ilova va Sinxronizatsiya</div>' +
+        '<button class="list-row" data-act="notifySettings">' +
+        '<span class="li-ic" data-icon="bell" data-icon-size="15"></span>' +
+        '<div class="li-main"><div class="li-title">Bildirishnomalar</div>' +
+        '<div class="li-sub" id="notify-row-sub">' + App.esc(window.Notify && Notify.subText ? Notify.subText() : 'APK, DEB va Kun hisobi eslatmalari') + '</div></div>' +
+        '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>' +
+
         '<button class="list-row" data-act="syncCenter">' +
         '<span class="li-ic" data-icon="refresh" data-icon-size="15"></span>' +
         '<div class="li-main"><div class="li-title">Qurilmalar va sinxronizatsiya</div>' +

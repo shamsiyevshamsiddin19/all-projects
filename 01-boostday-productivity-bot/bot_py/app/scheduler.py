@@ -277,14 +277,8 @@ def run_group_reminders(n: datetime) -> None:
             body = f"{when}\n{left_n} ta vazifa"
 
             try:
-                sent = push.send(int(plan.get("owner_id") or 0), title, body,
-                                 url="/#/kun", tag=f"group-{pid}-{gi}")
-                if sent == 0:
-                    send_user_message_by_id(
-                        int(plan.get("owner_id") or 0),
-                        f"<b>{title}</b>\n{body}" + (
-                            "\n\n<i>Bildirishnoma ulanmagan — Sozlamalardan yoqing.</i>"
-                            if left == 0 else ""))
+                push.send(int(plan.get("owner_id") or 0), title, body,
+                          url="/#/kun", tag=f"group-{pid}-{gi}")
                 db.run("INSERT INTO group_sent (plan_id, group_index, sent_date, offset_min) "
                        "VALUES (:p,:g,:d,:o) ON CONFLICT DO NOTHING",
                        {"p": pid, "g": gi, "d": today, "o": left})
@@ -376,17 +370,9 @@ def run_habit_reminders(n: datetime) -> None:
             body += f"\n{h['note']}"
 
         try:
-            # Avval TELEFON BILDIRISHNOMASI (Instagram/YouTube kabi).
-            # Telegram — faqat zaxira: obuna bo'lmasa yoki push yetib
-            # bormasa foydalanuvchi eslatmasiz qolmasin.
-            n = push.send(int(h["owner_id"]), title, body,
-                          url="/#habits", tag=f"habit-{hid}")
-            if n == 0:
-                send_user_message_by_id(
-                    int(h["owner_id"]),
-                    f"<b>{title}</b>\n{body}" + (
-                        "\n\n<i>Bildirishnoma ulanmagan — Sozlamalardan yoqing.</i>"
-                        if left == 0 else ""))
+            # Faqat ilova/brauzer push bildirishnomasi — Telegram botga spam yuborilmaydi.
+            push.send(int(h["owner_id"]), title, body,
+                      url="/#habits", tag=f"habit-{hid}")
             db.run("INSERT INTO habit_sent (habit_id, sent_date, offset_min) "
                    "VALUES (:h,:d,:o) ON CONFLICT DO NOTHING",
                    {"h": hid, "d": today, "o": left})
@@ -395,14 +381,14 @@ def run_habit_reminders(n: datetime) -> None:
 
 
 def run_habits_standalone_if_needed(n: datetime) -> None:
-    """Ertaga reja bo'lmasa — odatlar ro'yxati O'ZI yuboriladi.
+    """Kunlik odatlar ro'yxatini Telegramga avtomatik spam qilib yubormaslik.
 
-    Odatda odatlar Boostday'ning kunlik xabariga qo'shiladi
-    (`run_daily_todo_posts` -> `habits_text_block`). Ammo o'sha kuni
-    birorta ham `daily_todo` reja yuborilmasa, foydalanuvchi kunlik
-    odatlar ro'yxatini umuman ko'rmay qolardi — shuning uchun kunning
-    BELGILANGAN vaqtida alohida xabar ketadi.
+    Foydalanuvchi ilovaning o'z bildirishnomalaridan foydalanadi; Telegramga
+    ertalabki avtomatik xabar faqat `BOOSTDAY_TG_HABITS_SUMMARY=1` bo'lsagina ketadi.
     """
+    import os
+    if os.getenv("BOOSTDAY_TG_HABITS_SUMMARY", "0") != "1":
+        return
     from .webapp import habits_text_block
 
     if not db.table_exists("habits"):

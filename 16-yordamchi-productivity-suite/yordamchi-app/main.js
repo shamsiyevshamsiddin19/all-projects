@@ -4,7 +4,7 @@ const { spawn } = require('node:child_process');
 const { installDeb } = require('./src/deb-installer');
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain, nativeTheme, safeStorage, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, nativeImage, nativeTheme, Notification, safeStorage, shell } = require('electron');
 
 const { DesktopStore } = require('./src/store');
 const { SyncEngine } = require('./src/sync-engine');
@@ -200,6 +200,37 @@ ipcMain.handle('yordamchi:check-updates', async () => {
 ipcMain.handle('yordamchi:apply-update', async () => {
   if (ota) await ota.applyUpdate();
   return { ok: true };
+});
+
+ipcMain.handle('yordamchi:notify', async (_ev, payload) => {
+  try {
+    if (!Notification.isSupported()) return { ok: false, reason: 'unsupported' };
+    const title = String((payload && payload.title) || 'Yordamchi').slice(0, 120);
+    const body = String((payload && payload.body) || '').slice(0, 300);
+    const route = String((payload && payload.route) || 'kun');
+    const iconPath = path.join(__dirname, 'assets', 'icons', 'app-icon.png');
+    const icon = fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : undefined;
+    const notif = new Notification({
+      title,
+      body,
+      icon,
+      silent: Boolean(payload && payload.silent),
+    });
+    notif.on('click', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+        if (route) {
+          mainWindow.webContents.send('yordamchi:navigate', route);
+        }
+      }
+    });
+    notif.show();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : String(err) };
+  }
 });
 
 app.on('second-instance', () => {
