@@ -28,6 +28,7 @@ class KeepAliveService : Service() {
             try {
                 ReminderReceiver.fireOverdue(this@KeepAliveService)
                 ticks++
+                if (ticks % 3 == 0) FinanceWatcher.check(this@KeepAliveService) // ~45 soniyada
                 if (ticks % 40 == 0) ReminderReceiver.restoreScheduledAlarms(this@KeepAliveService) // ~10 daqiqada
             } catch (_: Throwable) {}
             handler.postDelayed(this, 15_000L)

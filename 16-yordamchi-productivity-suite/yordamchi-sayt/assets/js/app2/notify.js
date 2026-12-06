@@ -1017,6 +1017,9 @@
   var FIN_SEEN_KEY = 'yordamchi_fin_seen_v1';
   var _finBusy = false;
   function finSum(n) { return String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' so\'m'; }
+  function nativeAndroidFin() {
+    return !!(window.YordamchiShell && YordamchiShell.isNative && YordamchiShell.platform === 'android');
+  }
   function watchFinance() {
     if (_finBusy || !window.App || !App.call) return;
     var pr = loadPrefs();
@@ -1038,11 +1041,14 @@
         var inc = it.kind === 'income';
         var what = String(it.note || it.merchant || it.category || '').trim();
         var bal = (it.balance_after != null) ? ('Qoldiq: ' + finSum(it.balance_after)) : '';
-        Notify.emit({
-          uid: 'fin_' + it.id, sec: 'finance', route: 'finance',
-          title: (inc ? 'Kirim +' : 'Chiqim −') + finSum(it.amount),
-          body: [what, bal].filter(Boolean).join(' · '), tag: 'fin-' + it.id
-        });
+        var ft = (inc ? 'Kirim +' : 'Chiqim −') + finSum(it.amount);
+        var fb = [what, bal].filter(Boolean).join(' · ');
+        if (nativeAndroidFin()) {
+          /* Android: tizim xabarini fon xizmati o'zi chiqaradi — bu yerda faqat ro'yxatga yozamiz */
+          recordFeedItem({ uid: 'fin_' + it.id, title: ft, body: fb, route: 'finance', sec: 'finance', ts: Date.now() });
+        } else {
+          Notify.emit({ uid: 'fin_' + it.id, sec: 'finance', route: 'finance', title: ft, body: fb, tag: 'fin-' + it.id });
+        }
       });
       if (maxId > seen.max) {
         try { localStorage.setItem(FIN_SEEN_KEY, JSON.stringify({ max: maxId })); } catch (e) {}
