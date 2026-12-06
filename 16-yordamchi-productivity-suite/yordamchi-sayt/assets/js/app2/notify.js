@@ -1059,7 +1059,6 @@
 
   function startUnifiedWatcher() {
     if (_unifiedTimer) return;
-    syncAllReminders();
     warmCachesAndSync();
     _unifiedTimer = setInterval(function () {
       tickAllReminders();
@@ -1176,6 +1175,7 @@
           healthBox.innerHTML =
             row(h.notifEnabled, 'Bildirishnomalar ruxsati', h.notifEnabled ? 'Yoqilgan' : 'Tizimda o\'chirilgan — xabar kelmaydi', 'notif', 'Yoqish') +
             row(h.headsUp !== false, 'Tepadan chiqish (Telegram kabi)', h.headsUp !== false ? 'Yoqilgan' : 'Xabar faqat pardada chiqadi — "Qalqib chiquvchi/Floating" ni yoqing', 'headsup', 'Yoqish') +
+            (h.service === undefined ? '' : row(h.service === true, 'Fonda ishlash xizmati', h.service ? 'Ishlayapti — ilova yopiq bo\'lsa ham xabar keladi' : 'To\'xtagan — ilova yopiq paytda xabar kechikishi mumkin', 'service', 'Ishga tushirish')) +
             row(h.exactAlarm, 'Aniq vaqtli signal', h.exactAlarm ? 'Yoqilgan' : 'Ruxsat yo\'q — xabar kechikishi mumkin', 'exact', 'Ruxsat berish') +
             row(h.batteryIgnored, 'Batareya cheklovi', h.batteryIgnored ? 'Cheklanmagan' : 'Tizim ilovani uxlatib qo\'yishi mumkin — xabar kelmay qoladi', 'battery', 'Cheklovni olib tashlash') +
             (aggressive ? (function () {

@@ -22,11 +22,10 @@ import org.json.JSONObject
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val act = intent.action
-        if (act == Intent.ACTION_BOOT_COMPLETED || act == Intent.ACTION_MY_PACKAGE_REPLACED) {
-            restoreScheduledAlarms(context)
-            return
-        }
         if (act != null && act != ACTION_FIRE_REMINDER && act != ACTION_SNOOZE) {
+            // Qayta yoqish, paket yangilanishi, vaqt/zona o'zgarishi: signallarni tiklaymiz va o'tkazib yuborilganini beramiz
+            restoreScheduledAlarms(context)
+            KeepAliveService.start(context)
             return
         }
         val id = intent.getIntExtra("id", 2001)
@@ -43,10 +42,50 @@ class ReminderReceiver : BroadcastReceiver() {
             snoozeOnce(context, id, title, body, route, secName, color, silent, icon, 10 * 60 * 1000L)
             return
         }
-        showAppNotification(context, id, title, body, route, secName, color, silent, icon)
+        if (markFired(context, id)) {
+            showAppNotification(context, id, title, body, route, secName, color, silent, icon)
+        }
+        KeepAliveService.start(context)
     }
 
     companion object {
+        private const val PREF_FIRED = "yordamchi_fired_ids"
+
+        /** true — bu xabar hali berilmagan (signal va xizmat ikki marta chiqarmasligi uchun). */
+        @Synchronized
+        fun markFired(context: Context, id: Int): Boolean {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val set = HashSet(prefs.getStringSet(PREF_FIRED, emptySet()) ?: emptySet())
+            val key = id.toString()
+            if (set.contains(key)) return false
+            set.add(key)
+            val trimmed = if (set.size > 600) set.toList().takeLast(400).toHashSet() else set
+            prefs.edit().putStringSet(PREF_FIRED, trimmed).apply()
+            return true
+        }
+
+        /** Vaqti kelgan (yoki oxirgi 20 daqiqada o'tib ketgan), lekin hali berilmagan xabarlarni beradi. */
+        fun fireOverdue(context: Context) {
+            try {
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val raw = prefs.getString(PREF_SCHEDULED_JSON, null) ?: return
+                val arr = JSONArray(raw)
+                val now = System.currentTimeMillis()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val at = o.optLong("triggerAtMillis")
+                    if (at > now || at < now - 20 * 60_000L) continue
+                    val id = o.optInt("id")
+                    if (!markFired(context, id)) continue
+                    showAppNotification(
+                        context, id, o.optString("title", "Yordamchi"), o.optString("body", ""),
+                        o.optString("route", "kun"), o.optString("secName", ""), o.optString("color", ""),
+                        o.optBoolean("silent", false), o.optString("icon", "")
+                    )
+                }
+            } catch (_: Exception) {}
+        }
+
         // v2: o'ziga xos ovozli kanal (Android kanal ovozini keyin o'zgartirib bo'lmaydi — yangi ID kerak)
         const val CHANNEL_ID = "yordamchi_alerts_v3"
         const val CHANNEL_QUIET_ID = "yordamchi_quiet_v3"
@@ -185,7 +224,8 @@ class ReminderReceiver : BroadcastReceiver() {
             for (item in rawItems) {
                 val id = (item["id"] as? Number)?.toInt() ?: continue
                 val triggerMs = (item["triggerAtMillis"] as? Number)?.toLong() ?: continue
-                if (triggerMs <= nowMs + 2000) continue
+                val overdue = triggerMs <= nowMs + 2000
+                if (overdue && triggerMs < nowMs - 20 * 60_000L) continue
                 val title = (item["title"] as? String) ?: "Yordamchi"
                 val body = (item["body"] as? String) ?: ""
                 val route = (item["route"] as? String) ?: "kun"
@@ -205,9 +245,11 @@ class ReminderReceiver : BroadcastReceiver() {
                     putExtra("silent", silent)
                     putExtra("icon", icon)
                 }
-                val pi = PendingIntent.getBroadcast(context, id, intent, piFlags)
-                scheduleAlarm(context, am, triggerMs, pi)
-                newIds.add(id.toString())
+                if (!overdue) {
+                    val pi = PendingIntent.getBroadcast(context, id, intent, piFlags)
+                    scheduleAlarm(context, am, triggerMs, pi)
+                    newIds.add(id.toString())
+                }
                 jsonArr.put(
                     JSONObject()
                         .put("id", id)
@@ -252,6 +294,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     )
                 }
                 applySchedule(context, list)
+                fireOverdue(context)
             } catch (_: Exception) {}
         }
 

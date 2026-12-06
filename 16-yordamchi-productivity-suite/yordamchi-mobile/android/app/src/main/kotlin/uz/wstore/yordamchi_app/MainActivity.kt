@@ -91,6 +91,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        KeepAliveService.start(this)
         super.configureFlutterEngine(flutterEngine)
         val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
         methodChannel = ch
@@ -217,6 +218,7 @@ class MainActivity : FlutterActivity() {
                                 "batteryIgnored" to pm.isIgnoringBatteryOptimizations(packageName),
                                 "autostart" to miuiAutostart(),
                                 "headsUp" to headsUpEnabled(),
+                                "service" to KeepAliveService.running,
                                 "manufacturer" to Build.MANUFACTURER.lowercase(),
                                 "scheduled" to scheduled
                             )
@@ -233,6 +235,7 @@ class MainActivity : FlutterActivity() {
                             "exact" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
                                 Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
                             "battery" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)
+                            "service" -> { KeepAliveService.start(this); null }
                             "headsup" -> Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                                 .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
                                 .putExtra(Settings.EXTRA_CHANNEL_ID, ReminderReceiver.CHANNEL_ID)
@@ -241,11 +244,13 @@ class MainActivity : FlutterActivity() {
                             )
                             else -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
                         }
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        try {
-                            startActivity(intent)
-                        } catch (_: Exception) {
-                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        if (intent != null) {
+                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            try {
+                                startActivity(intent)
+                            } catch (_: Exception) {
+                                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
                         }
                         result.success(true)
                     } catch (e: Exception) {
