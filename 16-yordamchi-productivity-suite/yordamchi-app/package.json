@@ -29,6 +29,7 @@
       "src/**/*",
       "www/**/*",
       "assets/icons/app-icon.png",
+      "assets/icons/notify-icon.png",
       "assets/icons/app-icon.ico",
       "package.json"
     ],

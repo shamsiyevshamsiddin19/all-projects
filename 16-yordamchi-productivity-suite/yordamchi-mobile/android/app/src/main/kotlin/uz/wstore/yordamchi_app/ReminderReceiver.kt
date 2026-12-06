@@ -60,7 +60,7 @@ class ReminderReceiver : BroadcastReceiver() {
             val pi = PendingIntent.getActivity(context, id, openIntent, piFlags)
 
             val largeIcon = try {
-                BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
+                BitmapFactory.decodeResource(context.resources, R.drawable.ic_notify_circle)
             } catch (_: Exception) {
                 null
             }
