@@ -171,6 +171,10 @@ class MainActivity : FlutterActivity() {
                         val title = call.argument<String>("title") ?: "Yordamchi"
                         val body = call.argument<String>("body") ?: ""
                         val route = call.argument<String>("route") ?: "kun"
+                        val secName = call.argument<String>("secName") ?: ""
+                        val color = call.argument<String>("color") ?: ""
+                        val silent = call.argument<Boolean>("silent") ?: false
+                        val iconName = call.argument<String>("icon") ?: ""
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             val granted = ContextCompat.checkSelfPermission(
                                 this,
@@ -188,7 +192,7 @@ class MainActivity : FlutterActivity() {
                                 return@setMethodCallHandler
                             }
                         }
-                        ReminderReceiver.showAppNotification(this, id, title, body, route)
+                        ReminderReceiver.showAppNotification(this, id, title, body, route, secName, color, silent, iconName)
                         result.success(true)
                     } catch (e: Exception) {
                         result.error("NOTIFY_ERR", e.message, null)

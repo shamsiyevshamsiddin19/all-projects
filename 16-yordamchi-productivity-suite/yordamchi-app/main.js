@@ -10,6 +10,7 @@ const { DesktopStore } = require('./src/store');
 const { SyncEngine } = require('./src/sync-engine');
 const { DesktopOtaUpdater } = require('./src/ota-updater');
 const { LocalProxyServer } = require('./src/local-proxy');
+const toast = require('./src/toast');
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -31,7 +32,17 @@ let notifTimer = null;
 let scheduledNotifs = [];
 const firedNotifKeys = new Set();
 
-function showDesktopNotification(payload) {
+function openRoute(route) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    if (route) mainWindow.webContents.send('yordamchi:navigate', route);
+  }
+}
+
+/* Tizim bildirishnomasi (zaxira yo'l: toast oynasi ochilmasa) */
+function showSystemNotification(payload) {
   if (!Notification.isSupported()) return false;
   const title = String((payload && payload.title) || 'Yordamchi').slice(0, 120);
   const body = String((payload && payload.body) || '').slice(0, 300);
@@ -40,23 +51,35 @@ function showDesktopNotification(payload) {
   const fallbackIconPath = path.join(__dirname, 'assets', 'icons', 'app-icon.png');
   const chosenPath = fs.existsSync(notifyIconPath) ? notifyIconPath : fallbackIconPath;
   const icon = fs.existsSync(chosenPath) ? nativeImage.createFromPath(chosenPath) : undefined;
-  const notif = new Notification({
-    title,
-    body,
-    icon,
-    silent: Boolean(payload && payload.silent),
-  });
-  notif.on('click', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
-      if (route) {
-        mainWindow.webContents.send('yordamchi:navigate', route);
-      }
-    }
-  });
+  const notif = new Notification({ title, body, icon, silent: Boolean(payload && payload.silent) });
+  notif.on('click', () => openRoute(route));
   notif.show();
+  return true;
+}
+
+const recentShown = new Map();
+function showDesktopNotification(payload) {
+  const p = payload || {};
+  /* Bir xil xabar (JS taymer + native jadval) ikki marta chiqmasin */
+  const dk = String(p.id || p.tag || '');
+  const now = Date.now();
+  for (const [k, ts] of recentShown) if (now - ts > 120000) recentShown.delete(k);
+  if (dk && p.tag !== 'yordamchi-test') {
+    if (recentShown.has(dk)) return true;
+    recentShown.set(dk, now);
+  }
+  const data = {
+    id: String(p.id || p.tag || Date.now()),
+    title: String(p.title || 'Yordamchi').slice(0, 120),
+    body: String(p.body || '').slice(0, 300),
+    route: String(p.route || 'kun'),
+    sec: String(p.sec || ''),
+    secName: String(p.secName || ''),
+    color: String(p.color || ''),
+    icon: String(p.icon || 'bell'),
+    silent: Boolean(p.silent),
+  };
+  toast.show(data, openRoute).catch(() => { try { showSystemNotification(p); } catch (_) {} });
   return true;
 }
 
@@ -68,7 +91,7 @@ function ensureDesktopNotifScheduler() {
     const keep = [];
     for (const item of scheduledNotifs) {
       if (!item || typeof item.triggerAtMillis !== 'number') continue;
-      const key = String(item.uid || item.id || item.triggerAtMillis);
+      const key = String(item.id || item.tag || item.uid || item.triggerAtMillis);
       if (nowMs >= item.triggerAtMillis) {
         if (nowMs - item.triggerAtMillis <= 120000 && !firedNotifKeys.has(key)) {
           firedNotifKeys.add(key);

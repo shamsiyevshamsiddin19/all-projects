@@ -1,6 +1,6 @@
 {
   "name": "yordamchi-app",
-  "version": "2.0.8",
+  "version": "2.0.9",
   "description": "Yordamchi — Smart Gibrid Shaxsiy Rivojlanish va Ta'lim Dasturi",
   "homepage": "https://y.wstore.uz",
   "main": "main.js",
@@ -31,6 +31,8 @@
       "assets/icons/app-icon.png",
       "assets/icons/notify-icon.png",
       "assets/icons/app-icon.ico",
+      "assets/toast/**/*",
+      "assets/sounds/*.ogg",
       "package.json"
     ],
     "linux": {

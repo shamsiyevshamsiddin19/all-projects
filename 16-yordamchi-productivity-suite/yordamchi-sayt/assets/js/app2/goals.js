@@ -246,7 +246,7 @@
     if (g) g.completed = +g.completed === 1 ? 0 : 1; // optimistik
     if (g && +g.completed === 1 && window.Notify && Notify.emit) {
       var st = stats();
-      Notify.emit({ sec: 'goals', route: 'goals', title: '🎉 Maqsad bajarildi', body: String(g.text || '') + ' · ' + st.done + '/' + st.total + ' (' + st.pct + '%)' });
+      Notify.emit({ sec: 'goals', route: 'goals', title: 'Maqsad bajarildi', body: String(g.text || '') + ' · ' + st.done + '/' + st.total + ' (' + st.pct + '%)' });
     }
     App.reload();
     App.call('toggle_goal', { id: a.id }).catch(function (e) { App.toast('⚠️ ' + e.message); load().then(App.reload); });

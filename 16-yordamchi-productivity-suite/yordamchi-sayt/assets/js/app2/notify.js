@@ -21,6 +21,12 @@
   // Eski qurilmadan sinxronlangan tanishtiruv xabarlari ham ko‘rsatilmaydi.
   var RETIRED_IDS = new Set(['n_welcome_1', 'n_welcome_2', 'n_welcome_3']);
 
+  /* Sarlavhadagi emoji olib tashlanadi: ikonka sifatida bo'lim SVG belgisi ishlatiladi */
+  function plain(t) {
+    var r = String(t == null ? '' : t).replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '').trim();
+    return r || String(t || '').trim();
+  }
+
   function todayStr() {
     var d = new Date();
     return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
@@ -65,7 +71,7 @@
     list.unshift({
       id: 'f_' + ts + '_' + Math.floor(Math.random() * 1000),
       uid: uid,
-      title: String(opts.title).trim(),
+      title: plain(opts.title),
       body: String(opts.body || '').trim(),
       route: String(opts.route || 'kun'),
       sec: String(opts.sec || ''),
@@ -86,55 +92,6 @@
       host.innerHTML = bellHtml();
       if (window.App && App.icons) App.icons(host);
     });
-  }
-
-  /* ---------- Ovoz, tebranish va ilova ichidagi banner (Telegram uslubi) ---------- */
-  var _actx = null;
-  function chime() {
-    try {
-      var AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      _actx = _actx || new AC();
-      if (_actx.state === 'suspended') _actx.resume();
-      var t0 = _actx.currentTime;
-      [[880, 0], [1318.5, 0.11]].forEach(function (n) {
-        var o = _actx.createOscillator(), g = _actx.createGain();
-        o.type = 'sine'; o.frequency.value = n[0];
-        g.gain.setValueAtTime(0.0001, t0 + n[1]);
-        g.gain.exponentialRampToValueAtTime(0.22, t0 + n[1] + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1] + 0.32);
-        o.connect(g); g.connect(_actx.destination);
-        o.start(t0 + n[1]); o.stop(t0 + n[1] + 0.34);
-      });
-    } catch (e) {}
-  }
-  function buzz() { try { if (navigator.vibrate) navigator.vibrate([90, 50, 90]); } catch (e) {} }
-
-  var _bannerTimer = null;
-  function showBanner(item) {
-    if (document.hidden) return;
-    var pr = loadPrefs();
-    if (pr.sound) chime();
-    if (pr.vibrate) buzz();
-    var si = secInfo(item.sec || item.route || '');
-    var el = document.getElementById('nt-banner');
-    if (!el) {
-      el = document.createElement('div');
-      el.id = 'nt-banner';
-      el.className = 'nt-banner';
-      document.body.appendChild(el);
-    }
-    el.innerHTML = '<span class="nt-av" style="background:' + si.c + '"><span data-icon="' + si.ic + '" data-icon-size="18"></span></span>' +
-      '<span class="nt-bn-txt"><b>' + App.esc(item.title) + '</b><i>' + App.esc(String(item.body || '').split('\n')[0]) + '</i></span>';
-    if (App.icons) App.icons(el);
-    el.onclick = function () {
-      el.classList.remove('show');
-      if (item.route && window.App && App.go) App.go(item.route);
-    };
-    void el.offsetWidth;
-    el.classList.add('show');
-    clearTimeout(_bannerTimer);
-    _bannerTimer = setTimeout(function () { el.classList.remove('show'); }, 5200);
   }
 
   /* Bugungi vaqti kelib bo'lgan avtomatik bildirishnomalarni ham lentaga
@@ -219,7 +176,7 @@
     { k: 'languages', n: 'Til', ic: 'globe', c: '#06b6d4' },
     { k: 'fanlar', n: 'Testlar', ic: 'book', c: '#ec4899' },
     { k: 'goals', n: 'Maqsadlar', ic: 'check', c: '#14b8a6' },
-    { k: 'deadlines', n: 'Deadline', ic: 'clock', c: '#f97316' }
+    { k: 'deadlines', n: 'Muddat', ic: 'clock', c: '#f97316' }
   ];
   function secInfo(k) {
     return SECS.find(function (s) { return s.k === (k || ''); }) || SECS[0];
@@ -249,7 +206,7 @@
       '<span class="nt-av" style="background:' + si.c + '" data-act="ntFeedToggle" data-arg=\'' + App.arg({ id: f.id }) + '\'>' +
         '<span data-icon="' + si.ic + '" data-icon-size="18"></span></span>' +
       '<div class="nt-main" data-act="ntFeedOpen" data-arg=\'' + App.arg({ id: f.id, route: f.route || 'kun' }) + '\'>' +
-        '<div class="nt-top"><b>' + App.esc(f.title) + '</b><time>' + App.esc(f.time || '') + '</time></div>' +
+        '<div class="nt-top"><b>' + App.esc(plain(f.title)) + '</b><time>' + App.esc(f.time || '') + '</time></div>' +
         '<div class="nt-sub"><span class="nt-sec" style="color:' + si.c + '">' + App.esc(si.n) + '</span>' +
           (body ? ' · ' + App.esc(body) : '') + '</div>' +
       '</div>' +
@@ -305,7 +262,7 @@
       '<span class="nt-av" style="background:' + si.c + '" data-act="ntToggleRead" data-arg=\'' + App.arg({ id: f.id }) + '\'>' +
         '<span data-icon="' + si.ic + '" data-icon-size="18"></span></span>' +
       '<div class="nt-main" data-act="ntGoSec" data-arg=\'' + App.arg({ id: f.id, sec: f.sec || 'home' }) + '\'>' +
-        '<div class="nt-top"><b>' + App.esc(f.title) + '</b></div>' +
+        '<div class="nt-top"><b>' + App.esc(plain(f.title)) + '</b></div>' +
         '<div class="nt-sub"><span class="nt-sec" style="color:' + si.c + '">Eslatma</span>' + (f.body ? ' · ' + App.esc(f.body) : '') + '</div>' +
       '</div>' +
       (f.read ? '' : '<span class="nt-dot"></span>') +
@@ -568,7 +525,7 @@
   }
 
   function formatOffsetWhen(offsetMin, span) {
-    if (offsetMin === 0) return span ? ('Boshlandi · ' + span) : 'Vaqti bo\'ldi!';
+    if (offsetMin === 0) return span ? (span + ' · Boshlandi') : 'Vaqti bo\'ldi!';
     if (offsetMin >= 60) {
       var h = Math.floor(offsetMin / 60), r = offsetMin % 60;
       var q = h + ' soat' + (r ? (' ' + r + ' daq') : '') + ' qoldi';
@@ -593,7 +550,7 @@
       triggers.push({
         uid: fullUid,
         fireMin: fireMin,
-        title: title,
+        title: plain(title).replace(/^\d{1,2}:\d{2}(?:\s*[-–—]\s*\d{1,2}:\d{2})?\s*[—–-]\s*/, ''),
         body: body,
         route: route || 'kun',
         sec: sec || route || 'kun'
@@ -884,21 +841,26 @@
     if (!opts || !opts.title) return Promise.resolve(false);
     var tagStr = String(opts.tag || ('y_' + Date.now()));
     var numId = opts.id ? Number(opts.id) : hashUidToInt(opts.uid || tagStr);
+    var si0 = secInfo(opts.sec || opts.route || '');
     var payload = {
       id: numId,
-      title: String(opts.title),
+      title: plain(opts.title),
       body: String(opts.body || ''),
       route: String(opts.route || 'kun'),
-      tag: tagStr
+      tag: tagStr,
+      sec: String(opts.sec || opts.route || ''),
+      secName: si0.n,
+      color: si0.c,
+      icon: si0.ic,
+      silent: !loadPrefs().sound
     };
-    var isNew = recordFeedItem({
+    recordFeedItem({
       uid: opts.uid || (payload.tag === 'yordamchi-test' ? ('test_' + Date.now()) : payload.tag),
       title: payload.title,
       body: payload.body,
       route: payload.route,
       sec: opts.sec || ''
     });
-    if (isNew) showBanner({ title: payload.title, body: payload.body, route: payload.route, sec: opts.sec || '' });
     if (window.YordamchiShell && typeof YordamchiShell.notify === 'function') {
       try {
         return Promise.resolve(YordamchiShell.notify(payload)).then(function (res) {
@@ -974,13 +936,19 @@
       trigs.forEach(function (tr) {
         var fireMs = baseMs + tr.fireMin * 60000;
         if (fireMs > nowMs + 4000) {
+          var sx = secInfo(tr.sec || tr.route || '');
           scheduled.push({
             id: hashUidToInt(tr.uid),
             uid: tr.uid,
             triggerAtMillis: fireMs,
             title: tr.title,
             body: tr.body,
-            route: tr.route
+            route: tr.route,
+            sec: tr.sec || tr.route || '',
+            secName: sx.n,
+            color: sx.c,
+            icon: sx.ic,
+            silent: !prefs.sound
           });
         }
       });
@@ -1102,8 +1070,7 @@
       timeRow('ns-goals', 'Maqsadlar', 'Kunlik maqsadlarni ko\'rib chiqish', p.goalsAuto, p.times.goals) +
       timeRow('ns-fin', 'Hisob-kitob', 'Xarajat va daromadni yozish', p.finAuto, p.times.fin) +
       '<div class="list-label" style="margin-top:12px">Signal</div>' +
-      toggleRow('ns-sound', 'Ovoz', 'Ilova ochiq bo\'lganda xabar kelsa ovoz chiqadi', p.sound) +
-      toggleRow('ns-vibrate', 'Tebranish', 'Xabar kelganda telefon tebranadi', p.vibrate) +
+      toggleRow('ns-sound', 'Ovoz va tebranish', 'Yordamchining o\'z ovozi chalinadi. O\'chirilsa xabarlar jimgina keladi', p.sound) +
       '<div class="list-label" style="margin-top:12px">Qachon ogohlantirilsin?</div>' +
       '<div class="flex" id="ns-offsets" style="gap:8px;flex-wrap:wrap;margin:8px 0 16px">' +
         [[30, '30 daq oldin'], [15, '15 daq oldin'], [5, '5 daq oldin'], [0, 'Boshlanishida']].map(function (o) {
@@ -1212,7 +1179,7 @@
         goalsAuto: !!sh.querySelector('#ns-goals').checked,
         finAuto: !!sh.querySelector('#ns-fin').checked,
         sound: !!sh.querySelector('#ns-sound').checked,
-        vibrate: !!sh.querySelector('#ns-vibrate').checked,
+        vibrate: !!sh.querySelector('#ns-sound').checked,
         times: {
           sport: sh.querySelector('#ns-sport-t').value || '18:00',
           lang: sh.querySelector('#ns-lang-t').value || '20:00',

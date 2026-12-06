@@ -268,6 +268,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       'title': (p['title'] ?? 'Yordamchi').toString(),
                       'body': (p['body'] ?? '').toString(),
                       'route': (p['route'] ?? 'kun').toString(),
+                      'secName': (p['secName'] ?? '').toString(),
+                      'color': (p['color'] ?? '').toString(),
+                      'silent': p['silent'] == true,
+                      'icon': (p['icon'] ?? '').toString(),
                     }).catchError((_) => null),
                   );
                 } else if (c == 'scheduleNotifications') {
