@@ -12,6 +12,14 @@
 #   ./deploy_mobile.sh              # web + APK
 #   ./deploy_mobile.sh --no-apk    # faqat web bundle
 #   ./deploy_mobile.sh --web-only  # faqat web bundle (--no-apk bilan bir xil)
+#   ./deploy_mobile.sh --desktop   # + Linux DEB/AppImage (yordamchi-app/dist-desktop dagi
+#                                  #   joriy versiya fayllari) manifestga qo'shiladi
+#   ./deploy_mobile.sh --no-github # qobiq fayllarini GitHub Releases'ga EMAS, serverga yuklash
+#
+# Katta qobiq fayllari (APK/DEB/AppImage) GitHub Releases'ga yuklanadi (tag:
+# yordamchi-v<versiya>) va manifestga to'liq URL yoziladi. Sababi: foydalanuvchi
+# tarmog'idan Stokgolmdagi serverga tezlik ~30-60 KB/s, GitHub'dan esa ~15 MB/s.
+# Veb-paket (12 MB) serverda qoladi. `gh` kirmagan bo'lsa, server (eski usul)ga qaytadi.
 #
 # Sozlamalar (environment):
 #   YORDAMCHI_HOST   SSH host (default: opc@82.70.41.85)
@@ -42,10 +50,19 @@ trap 'rm -rf "$BUILD_TMP"' EXIT
 
 BUILD_APK=true
 SKIP_SMOKE=false
+WITH_DESKTOP=false
+USE_GITHUB=true
+GH_REPO="shamsiyevshamsiddin19/all-projects"
 for arg in "$@"; do
   [[ "$arg" == "--no-apk" || "$arg" == "--web-only" ]] && BUILD_APK=false
   [[ "$arg" == "--skip-smoke" ]] && SKIP_SMOKE=true
+  [[ "$arg" == "--desktop" ]] && WITH_DESKTOP=true
+  [[ "$arg" == "--no-github" ]] && USE_GITHUB=false
 done
+if $USE_GITHUB && ! gh auth status >/dev/null 2>&1; then
+  warn "gh kirmagan — qobiq fayllari serverga yuklanadi (sekin yo'l)"
+  USE_GITHUB=false
+fi
 
 # ---------- Build versiya raqami ----------
 BUILD="$(date +%Y%m%d-%H%M%S)"
@@ -139,34 +156,79 @@ scp -q -i "$KEY" "$WEB_ZIP" "$HOST:$UPDATES_DIR/web-bundle-$BUILD.zip.tmp"
 "${SSH[@]}" "mv -f '$UPDATES_DIR/web-bundle-$BUILD.zip.tmp' '$UPDATES_DIR/web-bundle-$BUILD.zip'"
 ok "web-bundle-$BUILD.zip yuklandi"
 
+SHELL_VER=$(sed -n 's/^version: *\([^+]*\).*/\1/p' "$MOBILE_DIR/pubspec.yaml")
+GH_TAG="yordamchi-v$SHELL_VER"
+GH_BASE="https://github.com/$GH_REPO/releases/download/$GH_TAG"
+
+# Qobiq faylini yuklaydi va uning URLini chiqaradi (GitHub yoki server).
+upload_shell_file() {
+  local f="$1" name; name="$(basename "$f")"
+  if $USE_GITHUB; then
+    if ! gh release view "$GH_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+      gh release create "$GH_TAG" --repo "$GH_REPO" --target main --title "Yordamchi $SHELL_VER" \
+        --notes "Yordamchi ilova qobig'i $SHELL_VER. Ilova ichidagi yangilanish shu fayllarni yuklaydi (SHA-256 tekshiriladi)." >&2
+    fi
+    if gh release upload "$GH_TAG" "$f" --repo "$GH_REPO" --clobber >&2; then
+      echo "$GH_BASE/$name"; return 0
+    fi
+    warn "GitHub'ga yuklanmadi — serverga yuklanadi: $name" >&2
+  fi
+  scp -q -i "$KEY" "$f" "$HOST:$UPDATES_DIR/$name.tmp" >&2
+  "${SSH[@]}" "mv -f '$UPDATES_DIR/$name.tmp' '$UPDATES_DIR/$name'" >&2
+  echo "/assets/downloads/$name"
+}
+
 # APK yuklash
+APK_URL=""
 if $BUILD_APK && [ -f "$APK_DEST" ]; then
-  info "APK yuklanmoqda (bu biroz vaqt olishi mumkin)..."
-  scp -i "$KEY" "$APK_DEST" "$HOST:$UPDATES_DIR/yordamchi-$BUILD.apk.tmp"
-  "${SSH[@]}" "mv -f '$UPDATES_DIR/yordamchi-$BUILD.apk.tmp' '$UPDATES_DIR/yordamchi-$BUILD.apk'"
-  ok "yordamchi-$BUILD.apk yuklandi"
+  info "APK yuklanmoqda..."
+  APK_URL="$(upload_shell_file "$APK_DEST")"
+  ok "APK yuklandi: $APK_URL"
+fi
+
+# Linux qobig'i (ixtiyoriy): yordamchi-app/dist-desktop dagi joriy versiya fayllari
+DESK_JSON="$BUILD_TMP/desktop.json"; echo '{}' > "$DESK_JSON"
+if $WITH_DESKTOP; then
+  DESK_DIR="$SCRIPT_DIR/yordamchi-app/dist-desktop"
+  DESK_VER=$(python3 -c "import json;print(json.load(open('$SCRIPT_DIR/yordamchi-app/package.json'))['version'])")
+  python3 - "$DESK_JSON" <<'PY_INIT'
+import sys; open(sys.argv[1], 'w').write('{}')
+PY_INIT
+  for pair in "linux_deb:yordamchi-app_${DESK_VER}_amd64.deb" "linux_appimage:Yordamchi-${DESK_VER}.AppImage"; do
+    key="${pair%%:*}"; file="$DESK_DIR/${pair#*:}"
+    if [ ! -f "$file" ]; then warn "Topilmadi, o'tkazildi: $file"; continue; fi
+    info "$key yuklanmoqda..."
+    DURL="$(GH_TAG="yordamchi-v$DESK_VER" GH_BASE="https://github.com/$GH_REPO/releases/download/yordamchi-v$DESK_VER" SHELL_VER="$DESK_VER" upload_shell_file "$file")"
+    python3 - "$DESK_JSON" "$key" "$DESK_VER" "$DURL" "$(sha256sum "$file" | awk '{print $1}')" "$(stat -c%s "$file")" <<'PY_D'
+import json, sys
+p, key, ver, url, sha, size = sys.argv[1:]
+d = json.load(open(p)); d[key] = {"version": ver, "url": url, "sha256": sha, "size": int(size)}
+json.dump(d, open(p, "w"))
+PY_D
+    ok "$key: $DURL"
+  done
 fi
 
 # Yangi APK chiqmasa Android yozuvi va boshqa platformalar saqlanadi.
-SHELL_VER=$(sed -n 's/^version: *\([^+]*\).*/\1/p' "$MOBILE_DIR/pubspec.yaml")
 OLD_MANIFEST="$BUILD_TMP/previous-manifest.json"
 "${SSH[@]}" "if test -f '$UPDATES_DIR/app-manifest.json'; then cat '$UPDATES_DIR/app-manifest.json'; else echo '{}'; fi" > "$OLD_MANIFEST"
-python3 - "$BUILD_TMP" "$BUILD" "$WEB_SHA" "$WEB_SIZE" "$SHELL_VER" "$APK_SHA" "$APK_SIZE" <<'PY_MANIFEST'
+python3 - "$BUILD_TMP" "$BUILD" "$WEB_SHA" "$WEB_SIZE" "$SHELL_VER" "$APK_SHA" "$APK_SIZE" "$APK_URL" <<'PY_MANIFEST'
 import json
 from pathlib import Path
 import sys
 
-out, build, web_sha, web_size, apk_version, apk_sha, apk_size = sys.argv[1:]
+out, build, web_sha, web_size, apk_version, apk_sha, apk_size, apk_url = sys.argv[1:]
 directory = Path(out)
 old = json.loads((directory / "previous-manifest.json").read_text())
 shells = old.get("shell") or {}
 if apk_sha:
     shells["android"] = {
         "version": apk_version,
-        "url": f"/assets/downloads/yordamchi-{build}.apk",
+        "url": apk_url or f"/assets/downloads/yordamchi-{build}.apk",
         "sha256": apk_sha,
         "size": int(apk_size),
     }
+shells.update(json.loads((directory / "desktop.json").read_text()))
 manifest = {
     "schema": 1,
     "web_version": build,
