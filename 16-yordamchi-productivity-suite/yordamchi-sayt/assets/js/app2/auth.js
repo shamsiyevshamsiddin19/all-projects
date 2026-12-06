@@ -457,7 +457,7 @@
         quiz_manage: 'fanlar', quiz_play: 'fanlar',
         home: 'home',
         stats: 'stats',
-        kun: 'kun', habits: 'kun',
+        kun: 'kun', habits: 'kun', finance: 'kun',
         sport: 'sport', workout: 'sport',
         sport_cat: 'sport', sport_exercise: 'sport', sport_mine: 'sport',
         workout_skill: 'sport',
