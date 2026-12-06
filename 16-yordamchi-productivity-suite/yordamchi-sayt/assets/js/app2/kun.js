@@ -1132,6 +1132,7 @@
         goDate = dkey(addDays(cur, ndMonOff - curMonOff));
       }
       saveSchedule(); saveEvents();
+      if (window.Notify && Notify.ensureReadyFromGesture) Notify.ensureReadyFromGesture();
       App.closeSheet();
       App.go('kun', { date: goDate });
     };
@@ -1908,6 +1909,7 @@
       }
 
       App.confirm(msg.join('\n'), function () {
+        if (window.Notify && Notify.ensureReadyFromGesture) Notify.ensureReadyFromGesture();
         App.closeSheet();
         runImport(plan, sched, planMode, schedMode, linkSport, habits, targetChanId);
       }, { yes: 'Qo\'shish', title: 'Tasdiqlang' });

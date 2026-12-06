@@ -258,6 +258,10 @@ ipcMain.handle('yordamchi:apply-update', async () => {
 
 ipcMain.handle('yordamchi:notify', async (_ev, payload) => {
   try {
+    if (payload && (payload.id || payload.tag)) {
+      const k = String(payload.id || payload.tag);
+      firedNotifKeys.add(k);
+    }
     const ok = showDesktopNotification(payload);
     return ok ? { ok: true } : { ok: false, reason: 'unsupported' };
   } catch (err) {

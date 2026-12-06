@@ -571,6 +571,9 @@
       });
     }
 
+    var effOffsets = prefs.offsets.slice();
+    if (effOffsets.indexOf(0) < 0) effOffsets.push(0);
+
     /* 1) KUN HISOBI (haftalik dars/jadval + aniq sanalar) */
     if (prefs.kunAuto) {
       var refWeek = new Date(2026, 2, 17, 0, 0, 0, 0);
@@ -589,11 +592,11 @@
           if (sm === null) return;
           var span = it.end ? (it.start + ' – ' + it.end) : it.start;
           var extra = it.room ? (' · ' + String(it.room).trim()) : '';
-          prefs.offsets.forEach(function (off) {
+          effOffsets.forEach(function (off) {
             addTrig(
               'kun_s_' + (it.id || idx) + '_' + it.start + '@' + off,
               sm - off,
-              (off === 0 ? '⏰ ' : '🔔 ') + nm,
+              off === 0 ? ('⏰ ' + it.start + ' — ' + nm) : ('🔔 ' + nm),
               formatOffsetWhen(off, span) + extra,
               'kun'
             );
@@ -612,11 +615,11 @@
           if (sm === null) return;
           var span = it.end ? (it.start + ' – ' + it.end) : it.start;
           var extra = it.room ? (' · ' + String(it.room).trim()) : '';
-          prefs.offsets.forEach(function (off) {
+          effOffsets.forEach(function (off) {
             addTrig(
               'kun_e_' + (it.id || idx) + '_' + it.start + '@' + off,
               sm - off,
-              (off === 0 ? '⏰ ' : '🔔 ') + nm,
+              off === 0 ? ('⏰ ' + it.start + ' — ' + nm) : ('🔔 ' + nm),
               formatOffsetWhen(off, span) + extra,
               'kun'
             );
@@ -682,16 +685,39 @@
               if (!leftTasks.length) return;
               var rawTime = String(g.time || '').trim();
               var sm = parseMin(rawTime);
-              if (sm === null) return;
-              var gname = String(g.name || p.preview || 'Vazifa').trim();
-              prefs.offsets.forEach(function (off) {
-                addTrig(
-                  'bp_' + p.id + '_' + gi + '@' + off,
-                  sm - off,
-                  (off === 0 ? '⏰ ' : '🔔 ') + gname,
-                  formatOffsetWhen(off, rawTime) + ' · ' + leftTasks.length + ' ta vazifa',
-                  'kun'
-                );
+              if (sm !== null) {
+                var gname = String(g.name || p.preview || 'Vazifa').trim();
+                var startLabel = rawTime.split(/[-–—]/)[0].trim();
+                var previewLines = leftTasks.slice(0, 4).map(function (t) { return '• ' + String(t.text || '').trim(); }).join('\n');
+                if (leftTasks.length > 4) previewLines += '\n+ yana ' + (leftTasks.length - 4) + ' ta';
+                effOffsets.forEach(function (off) {
+                  addTrig(
+                    'bp_' + p.id + '_' + gi + '@' + off,
+                    sm - off,
+                    off === 0 ? ('⏰ ' + startLabel + ' — ' + gname) : ('🔔 ' + gname),
+                    off === 0 ? (previewLines || formatOffsetWhen(0, rawTime)) : (formatOffsetWhen(off, rawTime) + '\n' + previewLines),
+                    'kun'
+                  );
+                });
+              }
+              /* Agar alohida vazifaning o'z matnida soat yozilgan bo'lsa (masalan "12:00 Tushlik va dam olish"),
+                 uni ham aynan o'sha soatda alohida eslatamiz! */
+              leftTasks.forEach(function (t, ti) {
+                var txt = String(t.text || '').trim();
+                var tm = /^(\d{1,2}:\d{2})(?:\s*[-–—]\s*\d{1,2}:\d{2})?[\s—–\-:|]+(.+)$/.exec(txt);
+                if (!tm) return;
+                var tsm = parseMin(tm[1]);
+                if (tsm === null || tsm === sm) return;
+                var cleanTitle = tm[2].trim();
+                effOffsets.forEach(function (off) {
+                  addTrig(
+                    'bpt_' + p.id + '_' + gi + '_' + ti + '@' + off,
+                    tsm - off,
+                    off === 0 ? ('⏰ ' + tm[1] + ' — ' + cleanTitle) : ('🔔 ' + cleanTitle),
+                    formatOffsetWhen(off, tm[1]),
+                    'kun'
+                  );
+                });
               });
             });
           });
@@ -745,6 +771,11 @@
   function showWebNotification(payload) {
     var iconUrl = 'assets/icons/notify-icon.png?v=circle1';
     var badgeUrl = 'assets/icons/notify-icon-192.png?v=circle1';
+    /* Avval to'g'ridan-to'g'ri OS Notification (Desktop brauzer va Electron uchun darhol chiqadi).
+       Mobil Chrome `Illegal constructor` xatosi otsagina ServiceWorker orqali yuboramiz. */
+    if (fallbackWindowNotification(payload, iconUrl)) {
+      return Promise.resolve(true);
+    }
     if ('serviceWorker' in navigator && navigator.serviceWorker) {
       return navigator.serviceWorker.getRegistration().then(function (reg) {
         if (reg && typeof reg.showNotification === 'function') {
@@ -759,12 +790,9 @@
           }).then(function () { return true; });
         }
         return false;
-      }).catch(function () { return false; }).then(function (shown) {
-        if (shown) return true;
-        return fallbackWindowNotification(payload, iconUrl);
-      });
+      }).catch(function () { return false; });
     }
-    return Promise.resolve(fallbackWindowNotification(payload, iconUrl));
+    return Promise.resolve(false);
   }
 
   function fallbackWindowNotification(payload, iconUrl) {
@@ -788,11 +816,14 @@
 
   function sendNative(opts) {
     if (!opts || !opts.title) return Promise.resolve(false);
+    var tagStr = String(opts.tag || ('y_' + Date.now()));
+    var numId = opts.id ? Number(opts.id) : hashUidToInt(opts.uid || tagStr);
     var payload = {
+      id: numId,
       title: String(opts.title),
       body: String(opts.body || ''),
       route: String(opts.route || 'kun'),
-      tag: String(opts.tag || ('y_' + Date.now()))
+      tag: tagStr
     };
     recordFeedItem({
       uid: opts.uid || (payload.tag === 'yordamchi-test' ? ('test_' + Date.now()) : payload.tag),
@@ -890,17 +921,11 @@
     try { YordamchiShell.scheduleNotifications(scheduled.slice(0, 120)); } catch (e) {}
   }
 
-  /* Ochiq oynada har 25 soniyada tekshiruv (Web va ochiq qobiq uchun;
-     agar native scheduler uxlab qolmagan bo'lsa tag dublikatni bosib ketadi) */
+  /* Har 10 soniyada aniq daqiqani tekshiradi. Ilova ochiq bo'lganda darhol otadi;
+     bir xil `id` va `tag` ishlatilgani uchun native AlarmManager bilan ustma-ust dublikat bo'lmaydi. */
   function tickAllReminders() {
     var prefs = loadPrefs();
     if (!prefs.enabled) return;
-    /* Agar native scheduler (APK AlarmManager / DEB Electron main) mavjud bo'lsa,
-       native jarayon o'zi aniq soniyada chiqaradi — ikki marta chiqmasligi uchun
-       faqat native scheduler YO'Q muhitlarda (veb) JS timer otadi. */
-    if (window.YordamchiShell && typeof YordamchiShell.scheduleNotifications === 'function') {
-      return;
-    }
     var now = new Date();
     var curMin = now.getHours() * 60 + now.getMinutes();
     var trigs = collectDayTriggers(now, true, prefs);
@@ -913,6 +938,8 @@
       sent[tr.uid] = 1;
       changed = true;
       sendNative({
+        id: hashUidToInt(tr.uid),
+        uid: tr.uid,
         title: tr.title,
         body: tr.body,
         route: tr.route,
@@ -943,9 +970,9 @@
     warmCachesAndSync();
     _unifiedTimer = setInterval(function () {
       tickAllReminders();
-    }, 25000);
-    /* Har 30 daqiqada 48 soatlik navbatni yangilab turamiz */
-    setInterval(syncAllReminders, 30 * 60 * 1000);
+    }, 10000);
+    /* Har 15 daqiqada 48 soatlik navbatni yangilab turamiz */
+    setInterval(syncAllReminders, 15 * 60 * 1000);
   }
 
   function renderNotifySettingsSheet() {
@@ -1149,6 +1176,9 @@
     syncKunReminders: syncAllReminders,
     syncAllReminders: syncAllReminders,
     subText: notifySubText,
+    ensureReadyFromGesture: function () {
+      return requestPermissionFromGesture().catch(function () { return 'default'; });
+    },
     add: function (text, date, sec, note) {
       if (!String(text || '').trim()) return;
       var list = load();
