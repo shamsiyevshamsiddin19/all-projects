@@ -651,55 +651,74 @@
       try {
         var bdata = JSON.parse(localStorage.getItem('boost_plans_cache_v1') || 'null');
         if (bdata && typeof bdata === 'object') {
+          /* Kun hisobi (BoostDay.dayItems) bilan AYNAN bir xil manba va qoidalar:
+             daily_routines + todos + plans (challenge'dan tashqari). Ilgari `plans`
+             o'tkazib yuborilgan va hafta rejimi boshqacha edi — Kun hisobida ko'ringan
+             bo'lim uchun xabar kelmasdi. */
+          var dow = dateObj.getDay();
+          var bWeekOk = function (mode) {
+            mode = String(mode || 'everyday').toLowerCase();
+            if (mode !== 'odd' && mode !== 'even') return true;
+            var n = dow === 0 ? 7 : dow;
+            if (n === 7) return false;
+            return mode === 'odd' ? (n % 2) === 1 : (n % 2) === 0;
+          };
           var todoPlans = [];
           (bdata.daily_routines || []).forEach(function (p) {
-            if (p && p.status !== 'deleted' && weekModeMatchesDate(p.week_mode, dateObj)) todoPlans.push(p);
+            if (p && p.status !== 'deleted' && bWeekOk(p.week_mode)) todoPlans.push(p);
           });
           (bdata.todos || []).forEach(function (p) {
             if (p && p.status !== 'deleted' && String(p.date || '').slice(0, 10) === dstr) todoPlans.push(p);
           });
+          (bdata.plans || []).forEach(function (p) {
+            if (!p || p.status === 'deleted' || p.plan_type === 'challenge') return;
+            if (bWeekOk(p.week_mode)) todoPlans.push(p);
+          });
           todoPlans.forEach(function (p) {
-            var groups = Array.isArray(p.task_groups) && p.task_groups.length
+            var rawGroups = Array.isArray(p.task_groups) && p.task_groups.length
               ? p.task_groups
-              : [{ name: p.preview || 'Reja', time: p.time || '', tasks: p.tasks || [] }];
-            groups.forEach(function (g, gi) {
-              var tasks = g.tasks || [];
+              : [{ name: '', time: '', tasks: Array.isArray(p.tasks) ? p.tasks : [] }];
+            var timed = [], untimedTasks = [];
+            rawGroups.forEach(function (g, gi) {
+              var tasks = (g.tasks || []).filter(function (t) { return t && String(t.text || '').trim(); });
               if (!tasks.length) return;
-              var leftTasks = isToday
-                ? tasks.filter(function (t) { return Number(t.status || 0) !== 1; })
-                : tasks;
-              if (!leftTasks.length) return;
-              var rawTime = String(g.time || '').trim();
-              var sm = parseMin(rawTime);
-              if (sm !== null) {
-                var gname = String(g.name || p.preview || 'Vazifa').trim();
-                var startLabel = rawTime.split(/[-–—]/)[0].trim();
-                var previewLines = leftTasks.slice(0, 4).map(function (t) { return '• ' + String(t.text || '').trim(); }).join('\n');
-                if (leftTasks.length > 4) previewLines += '\n+ yana ' + (leftTasks.length - 4) + ' ta';
-                effOffsets.forEach(function (off) {
-                  addTrig(
-                    'bp_' + p.id + '_' + gi + '@' + off,
-                    sm - off,
-                    off === 0 ? ('⏰ ' + startLabel + ' — ' + gname) : ('🔔 ' + gname),
-                    off === 0 ? (previewLines || formatOffsetWhen(0, rawTime)) : (formatOffsetWhen(off, rawTime) + '\n' + previewLines),
-                    'kun'
-                  );
-                });
-              }
-              /* Agar alohida vazifaning o'z matnida soat yozilgan bo'lsa (masalan "12:00 Tushlik va dam olish"),
-                 uni ham aynan o'sha soatda alohida eslatamiz! */
-              leftTasks.forEach(function (t, ti) {
+              var left = isToday ? tasks.filter(function (t) { return Number(t.status || 0) !== 1; }) : tasks;
+              if (!left.length) return;
+              var raw = String(g.time || '').trim();
+              if (parseMin(raw) !== null) timed.push({ gi: gi, name: String(g.name || '').trim(), raw: raw, tasks: left });
+              else untimedTasks = untimedTasks.concat(left);
+            });
+            var planTitle = String(p.preview || p.channel_name || 'Reja').trim();
+            if (untimedTasks.length && parseMin(String(p.time || '').trim()) !== null) {
+              timed.push({ gi: 'p', name: planTitle, raw: String(p.time).trim(), tasks: untimedTasks });
+            }
+            timed.forEach(function (g) {
+              var sm = parseMin(g.raw);
+              var gname = g.name || planTitle || 'Vazifa';
+              var startLabel = g.raw.split(/[-–—]/)[0].trim();
+              var previewLines = g.tasks.slice(0, 4).map(function (t) { return '• ' + String(t.text || '').trim(); }).join('\n');
+              if (g.tasks.length > 4) previewLines += '\n+ yana ' + (g.tasks.length - 4) + ' ta';
+              effOffsets.forEach(function (off) {
+                addTrig(
+                  'bp_' + p.id + '_' + g.gi + '@' + off,
+                  sm - off,
+                  off === 0 ? (startLabel + ' — ' + gname) : gname,
+                  off === 0 ? (previewLines || formatOffsetWhen(0, g.raw)) : (formatOffsetWhen(off, g.raw) + '\n' + previewLines),
+                  'kun'
+                );
+              });
+              /* Vazifaning o'z matnida soat yozilgan bo'lsa ("12:00 Tushlik...") — alohida eslatma */
+              g.tasks.forEach(function (t, ti) {
                 var txt = String(t.text || '').trim();
                 var tm = /^(\d{1,2}:\d{2})(?:\s*[-–—]\s*\d{1,2}:\d{2})?[\s—–\-:|]+(.+)$/.exec(txt);
                 if (!tm) return;
                 var tsm = parseMin(tm[1]);
                 if (tsm === null || tsm === sm) return;
-                var cleanTitle = tm[2].trim();
                 effOffsets.forEach(function (off) {
                   addTrig(
-                    'bpt_' + p.id + '_' + gi + '_' + ti + '@' + off,
+                    'bpt_' + p.id + '_' + g.gi + '_' + ti + '@' + off,
                     tsm - off,
-                    off === 0 ? ('⏰ ' + tm[1] + ' — ' + cleanTitle) : ('🔔 ' + cleanTitle),
+                    off === 0 ? (tm[1] + ' — ' + tm[2].trim()) : tm[2].trim(),
                     formatOffsetWhen(off, tm[1]),
                     'kun'
                   );
@@ -954,7 +973,7 @@
       });
     }
     scheduled.sort(function (a, b) { return a.triggerAtMillis - b.triggerAtMillis; });
-    try { YordamchiShell.scheduleNotifications(scheduled.slice(0, 120)); } catch (e) {}
+    try { YordamchiShell.scheduleNotifications(scheduled.slice(0, 250)); } catch (e) {}
   }
 
   /* Har 10 soniyada aniq daqiqani tekshiradi. Ilova ochiq bo'lganda darhol otadi;
@@ -1071,6 +1090,9 @@
       timeRow('ns-fin', 'Hisob-kitob', 'Xarajat va daromadni yozish', p.finAuto, p.times.fin) +
       '<div class="list-label" style="margin-top:12px">Signal</div>' +
       toggleRow('ns-sound', 'Ovoz va tebranish', 'Yordamchining o\'z ovozi chalinadi. O\'chirilsa xabarlar jimgina keladi', p.sound) +
+      ((isNative && window.YordamchiShell && typeof YordamchiShell.notifyHealth === 'function')
+        ? '<div class="list-label" style="margin-top:12px">Ishonchlilik (telefon)</div><div id="ns-health" class="muted" style="font-size:12.5px;padding:6px 0">Tekshirilmoqda...</div>'
+        : '') +
       '<div class="list-label" style="margin-top:12px">Qachon ogohlantirilsin?</div>' +
       '<div class="flex" id="ns-offsets" style="gap:8px;flex-wrap:wrap;margin:8px 0 16px">' +
         [[30, '30 daq oldin'], [15, '15 daq oldin'], [5, '5 daq oldin'], [0, 'Boshlanishida']].map(function (o) {
@@ -1086,6 +1108,38 @@
 
     var sh = App.sheet(html, { title: 'Bildirishnomalar' });
     App.icons(sh);
+
+    var healthBox = sh.querySelector('#ns-health');
+    if (healthBox) {
+      var paintHealth = function () {
+        YordamchiShell.notifyHealth().then(function (h) {
+          if (!document.body.contains(healthBox)) return;
+          if (!h) { healthBox.textContent = 'Holatni aniqlab bo\'lmadi (ilovani yangilang).'; return; }
+          function row(ok, title, sub, kind, btn) {
+            return '<div class="list-row" style="padding:8px 0"><div class="li-main"><div class="li-title">' + (ok ? '✓ ' : '⚠ ') + title + '</div>' +
+              '<div class="li-sub">' + sub + '</div></div>' +
+              (ok ? '' : '<button type="button" class="btn sm" data-fix="' + kind + '">' + btn + '</button>') + '</div>';
+          }
+          var oem = String(h.manufacturer || '');
+          var aggressive = /xiaomi|redmi|poco|huawei|honor|oppo|realme|vivo|oneplus|samsung/.test(oem);
+          healthBox.innerHTML =
+            row(h.notifEnabled, 'Bildirishnomalar ruxsati', h.notifEnabled ? 'Yoqilgan' : 'Tizimda o\'chirilgan — xabar kelmaydi', 'notif', 'Yoqish') +
+            row(h.exactAlarm, 'Aniq vaqtli signal', h.exactAlarm ? 'Yoqilgan' : 'Ruxsat yo\'q — xabar kechikishi mumkin', 'exact', 'Ruxsat berish') +
+            row(h.batteryIgnored, 'Batareya cheklovi', h.batteryIgnored ? 'Cheklanmagan' : 'Tizim ilovani uxlatib qo\'yishi mumkin — xabar kelmay qoladi', 'battery', 'Cheklovni olib tashlash') +
+            (aggressive ? row(false, 'Avtomatik ishga tushish', 'Xiaomi/Huawei/Oppo kabi telefonlarda ilovaga "Avtoishga tushirish" va "Cheklovsiz" ruxsat bering — aks holda ilova yopiq paytda xabar kelmaydi', 'autostart', 'Sozlamani ochish') : '') +
+            '<div class="li-sub" style="padding:4px 0">Rejalashtirilgan xabarlar: ' + (h.scheduled || 0) + ' ta</div>';
+          healthBox.querySelectorAll('[data-fix]').forEach(function (b) {
+            b.onclick = function () { YordamchiShell.notifyFix(b.getAttribute('data-fix')); };
+          });
+        });
+      };
+      paintHealth();
+      var onVis = function () {
+        if (!document.body.contains(healthBox)) { document.removeEventListener('visibilitychange', onVis); return; }
+        if (!document.hidden) paintHealth();
+      };
+      document.addEventListener('visibilitychange', onVis);
+    }
 
     var updBtn = sh.querySelector('#ns-upd-shell');
     if (updBtn) {
@@ -1254,6 +1308,8 @@
         tag: o.tag || ('ev-' + Date.now())
       });
     },
+    /* Berilgan kun uchun barcha bo'limlardan yig'ilgan bildirishnoma nuqtalari (diagnostika va testlar uchun) */
+    triggersFor: function (d, isToday) { return collectDayTriggers(d || new Date(), isToday !== false, loadPrefs()); },
     syncKunReminders: syncAllReminders,
     syncAllReminders: syncAllReminders,
     subText: notifySubText,

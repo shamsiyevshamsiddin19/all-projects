@@ -173,6 +173,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     requestNotifyPermission: function () {
       postAction('requestNotifyPermission');
       return Promise.resolve('granted');
+    },
+    notifyHealth: function () {
+      return new Promise(function (resolve) {
+        var done = false;
+        window.__ntHealth = function (r) { if (done) return; done = true; resolve(r); };
+        postAction(JSON.stringify({ cmd: 'notifyHealth' }));
+        setTimeout(function () { if (!done) { done = true; resolve(null); } }, 4000);
+      });
+    },
+    notifyFix: function (kind) {
+      postAction(JSON.stringify({ cmd: 'notifyFix', kind: String(kind || 'notif') }));
+      return Promise.resolve({ ok: true });
     }
   };
   if (window.App && App.onShellStatus) {
@@ -273,6 +285,22 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       'silent': p['silent'] == true,
                       'icon': (p['icon'] ?? '').toString(),
                     }).catchError((_) => null),
+                  );
+                } else if (c == 'notifyHealth') {
+                  unawaited(() async {
+                    try {
+                      final r = await _platformChannel.invokeMethod<dynamic>('notifyHealth');
+                      await _runJs('if (window.__ntHealth) window.__ntHealth(${jsonEncode(r)});');
+                    } catch (_) {
+                      await _runJs('if (window.__ntHealth) window.__ntHealth(null);');
+                    }
+                  }());
+                } else if (c == 'notifyFix') {
+                  unawaited(
+                    _platformChannel.invokeMethod<dynamic>(
+                      'notifyFix',
+                      {'kind': (data['kind'] ?? 'notif').toString()},
+                    ).catchError((_) => null),
                   );
                 } else if (c == 'scheduleNotifications') {
                   final items = (data['items'] as List?) ?? const [];
