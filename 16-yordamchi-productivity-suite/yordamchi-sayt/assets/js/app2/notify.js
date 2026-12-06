@@ -16,12 +16,94 @@
   'use strict';
 
   var KEY = 'notify_v1';
+  var FEED_KEY = 'yordamchi_notif_feed_v1';
+  var NT_TAB = 'inbox'; // 'inbox' | 'upcoming'
   // Eski qurilmadan sinxronlangan tanishtiruv xabarlari ham ko‘rsatilmaydi.
   var RETIRED_IDS = new Set(['n_welcome_1', 'n_welcome_2', 'n_welcome_3']);
 
   function todayStr() {
     var d = new Date();
     return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+
+  function loadFeed() {
+    try {
+      var list = JSON.parse(localStorage.getItem(FEED_KEY) || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+  }
+
+  function saveFeed(list) {
+    try { localStorage.setItem(FEED_KEY, JSON.stringify(list.slice(0, 120))); } catch (e) {}
+  }
+
+  function fmtHHMM(ms) {
+    var d = new Date(ms || Date.now());
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+
+  function recordFeedItem(opts) {
+    if (!opts || !opts.title) return;
+    var list = loadFeed();
+    var uid = String(opts.uid || opts.tag || '');
+    if (uid && list.some(function (x) { return x && x.uid === uid; })) return;
+    var ts = Number(opts.ts || Date.now());
+    var dt = new Date(ts);
+    list.unshift({
+      id: 'f_' + ts + '_' + Math.floor(Math.random() * 1000),
+      uid: uid,
+      title: String(opts.title).trim(),
+      body: String(opts.body || '').trim(),
+      route: String(opts.route || 'kun'),
+      date: dt.getFullYear() + '-' + ('0' + (dt.getMonth() + 1)).slice(-2) + '-' + ('0' + dt.getDate()).slice(-2),
+      time: fmtHHMM(ts),
+      read: 0,
+      ts: ts
+    });
+    list.sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+    saveFeed(list);
+    var host = App.el('nt-bell-host');
+    if (host) { host.innerHTML = bellHtml(); App.icons(host); }
+  }
+
+  /* Bugungi vaqti kelib bo'lgan avtomatik bildirishnomalarni ham lentaga
+     kiritib qo'yamiz (masalan APK/DEB fonda chiqargan bo'lsa, ilova ichidagi
+     Bildirishnomalar markazida ham ko'rinib tursin). */
+  function syncElapsedTodayToFeed() {
+    if (typeof loadPrefs !== 'function' || typeof collectDayTriggers !== 'function') return;
+    var prefs = loadPrefs();
+    if (!prefs.enabled) return;
+    var now = new Date();
+    var nowMin = now.getHours() * 60 + now.getMinutes();
+    var baseMs = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
+    var trigs = collectDayTriggers(now, true, prefs);
+    if (!trigs.length) return;
+    var list = loadFeed();
+    var seen = {};
+    list.forEach(function (x) { if (x && x.uid) seen[x.uid] = 1; });
+    var changed = false;
+    trigs.forEach(function (tr) {
+      if (tr.fireMin > nowMin) return;
+      if (seen[tr.uid]) return;
+      seen[tr.uid] = 1;
+      var ts = baseMs + tr.fireMin * 60000;
+      list.push({
+        id: 'f_' + ts + '_' + Math.floor(Math.random() * 1000),
+        uid: tr.uid,
+        title: tr.title,
+        body: tr.body,
+        route: tr.route || 'kun',
+        date: todayStr(),
+        time: fmtHHMM(ts),
+        read: 0,
+        ts: ts
+      });
+      changed = true;
+    });
+    if (changed) {
+      list.sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+      saveFeed(list);
+    }
   }
 
   function load() {
@@ -48,14 +130,19 @@
     return (list || load()).filter(function (n) { return n.date && n.date > t; });
   }
   function unreadCount() {
-    return due().filter(function (n) { return !n.read; }).length;
+    var noteUnread = due().filter(function (n) { return !n.read; }).length;
+    var feedUnread = loadFeed().filter(function (f) { return f && !f.read; }).length;
+    return noteUnread + feedUnread;
   }
 
   /* Bo'limlar — eslatmani qaysi sohaga tegishli qilish (ixtiyoriy) */
   var SECS = [
     { k: '', n: 'Umumiy', ic: 'bell' },
-    { k: 'sport', n: 'Sport', ic: 'trophy' },
+    { k: 'kun', n: 'Kun hisobi', ic: 'calendar' },
+    { k: 'habits', n: 'Odatlar', ic: 'check' },
     { k: 'boost', n: 'Boostday', ic: 'message' },
+    { k: 'finance', n: 'Hisob-kitob', ic: 'wallet' },
+    { k: 'sport', n: 'Sport', ic: 'trophy' },
     { k: 'languages', n: 'Til', ic: 'globe' },
     { k: 'fanlar', n: 'Testlar', ic: 'book' },
     { k: 'goals', n: 'Maqsadlar', ic: 'check' }
@@ -92,32 +179,126 @@
       '<span data-icon="trash" data-icon-size="13"></span></button></div>';
   }
 
+  function feedRowHtml(f) {
+    var si = secInfo(f.route || '');
+    var whenLabel = (f.date === todayStr() ? 'Bugun' : App.uzDate(f.date)) + (f.time ? ' · ' + f.time : '');
+    return '<div class="list-row nt-row' + (f.read ? ' read' : '') + '">' +
+      '<button class="li-ic" style="border:none;background:' + (f.read ? 'var(--card-2)' : 'var(--accent-soft)') +
+        ';color:' + (f.read ? 'var(--hint)' : 'var(--accent)') + '" ' +
+        'data-act="ntFeedToggle" data-arg=\'' + App.arg({ id: f.id }) + '\' aria-label="O\'qildi">' +
+      '<span data-icon="' + si.ic + '" data-icon-size="15"></span></button>' +
+      '<div class="li-main" style="cursor:pointer" data-act="ntFeedOpen" data-arg=\'' + App.arg({ id: f.id, route: f.route || 'kun' }) + '\'>' +
+      '<div class="li-title">' + App.esc(f.title) + '</div>' +
+      '<div class="li-sub">' + (f.body ? App.esc(f.body) + ' · ' : '') + App.esc(whenLabel) + '</div></div>' +
+      '<button class="icon-btn ghost" style="width:28px;height:28px" aria-label="O\'chirish" ' +
+      'data-act="ntFeedDelete" data-arg=\'' + App.arg({ id: f.id }) + '\'>' +
+      '<span data-icon="trash" data-icon-size="13"></span></button></div>';
+  }
+
+  function upcomingTriggerRowHtml(item) {
+    var si = secInfo(item.route || 'kun');
+    var dt = new Date(item.triggerAtMillis);
+    var isToday = dateStrOf(dt) === todayStr();
+    var diffMin = Math.max(1, Math.round((item.triggerAtMillis - Date.now()) / 60000));
+    var eta = diffMin < 60
+      ? (diffMin + ' daq qoldi')
+      : (Math.floor(diffMin / 60) + ' soat ' + (diffMin % 60 ? (diffMin % 60) + ' daq ' : '') + 'qoldi');
+    var when = (isToday ? 'Bugun ' : 'Ertaga ') + fmtHHMM(item.triggerAtMillis) + ' · ' + eta;
+    return '<div class="list-row nt-row">' +
+      '<span class="li-ic" style="background:var(--card-2);color:var(--hint)"><span data-icon="' + si.ic + '" data-icon-size="15"></span></span>' +
+      '<div class="li-main" style="cursor:pointer" data-act="ntGoRoute" data-arg=\'' + App.arg({ route: item.route || 'kun' }) + '\'>' +
+      '<div class="li-title">' + App.esc(item.title) + '</div>' +
+      '<div class="li-sub">' + App.esc(when) + (item.body ? ' · ' + App.esc(item.body) : '') + '</div></div></div>';
+  }
+
+  function getUpcomingTriggersList() {
+    if (typeof loadPrefs !== 'function' || typeof collectDayTriggers !== 'function') return [];
+    var prefs = loadPrefs();
+    if (!prefs.enabled) return [];
+    var now = new Date();
+    var nowMs = now.getTime();
+    var out = [];
+    for (var dayOff = 0; dayOff <= 1; dayOff++) {
+      var dayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOff, 0, 0, 0, 0);
+      var baseMs = dayDate.getTime();
+      collectDayTriggers(dayDate, dayOff === 0, prefs).forEach(function (tr) {
+        var fireMs = baseMs + tr.fireMin * 60000;
+        if (fireMs > nowMs + 1000) {
+          out.push({
+            uid: tr.uid,
+            triggerAtMillis: fireMs,
+            title: tr.title,
+            body: tr.body,
+            route: tr.route
+          });
+        }
+      });
+    }
+    out.sort(function (a, b) { return a.triggerAtMillis - b.triggerAtMillis; });
+    return out.slice(0, 30);
+  }
+
   function sheetHtml() {
+    syncElapsedTodayToFeed();
+    var feed = loadFeed();
     var list = load();
     var d = due(list).sort(function (a, b) { return (b.date || '') < (a.date || '') ? -1 : 1; });
     var u = upcoming(list).sort(function (a, b) { return (a.date || '') < (b.date || '') ? -1 : 1; });
+    var upTrigs = getUpcomingTriggersList();
+
+    var inboxCount = feed.filter(function (f) { return !f.read; }).length + d.filter(function (n) { return !n.read; }).length;
+    var upCount = upTrigs.length + u.length;
 
     var html =
-      '<button class="btn" data-act="ntAdd" style="margin-bottom:14px">' +
-      '<span data-icon="plus" data-icon-size="16"></span>Yangi eslatma</button>';
+      '<div class="between" style="gap:8px;margin-bottom:12px">' +
+        '<div class="seg seg-sm" style="flex:1;margin:0">' +
+          '<button type="button" class="' + (NT_TAB === 'inbox' ? 'active' : '') + '" data-act="ntTab" data-arg=\'{"t":"inbox"}\'>' +
+            'Kelgan' + (inboxCount ? ' (' + inboxCount + ')' : '') +
+          '</button>' +
+          '<button type="button" class="' + (NT_TAB === 'upcoming' ? 'active' : '') + '" data-act="ntTab" data-arg=\'{"t":"upcoming"}\'>' +
+            'Yaqin' + (upCount ? ' (' + upCount + ')' : '') +
+          '</button>' +
+        '</div>' +
+        '<button type="button" class="icon-btn ghost" data-act="ntAdd" title="Eslatma qo\'shish" aria-label="Eslatma qo\'shish" style="width:32px;height:32px;flex-shrink:0"><span data-icon="plus" data-icon-size="16"></span></button>' +
+        '<button type="button" class="icon-btn ghost" data-act="notifySettings" title="Bildirishnoma sozlamalari" aria-label="Sozlamalar" style="width:32px;height:32px;flex-shrink:0"><span data-icon="settings" data-icon-size="16"></span></button>' +
+      '</div>';
 
-    if (!d.length && !u.length) {
+    if (NT_TAB === 'upcoming') {
+      if (!upTrigs.length && !u.length) {
+        return html + App.empty({
+          icon: 'clock',
+          title: 'Yaqin bildirishnoma yo\'q',
+          text: 'Kun hisobi, odatlar va rejalaringizdagi vaqtli vazifalar avtomatik ravishda shu yerda ko\'rinadi.'
+        });
+      }
+      if (upTrigs.length) {
+        html += '<div class="list-label">Keyingi bildirishnomalar</div>' + upTrigs.map(upcomingTriggerRowHtml).join('');
+      }
+      if (u.length) {
+        html += '<div class="list-label">Rejalashtirilgan eslatmalar</div>' + u.map(rowHtml).join('');
+      }
+      return html;
+    }
+
+    if (!feed.length && !d.length) {
       return html + App.empty({
-        icon: 'bell', title: 'Bildirishnoma yo\'q',
-        text: 'Kelajakdagi ishni oldindan yozib qo\'ying — masalan "keyingi hafta futbolda yangi mashq qo\'shish". O\'sha kun kelganda shu yerda chiqadi.'
+        icon: 'bell',
+        title: 'Hozircha bildirishnoma yo\'q',
+        text: 'Kun hisobi, odatlar, Boostday va taymerdan kelgan barcha bildirishnomalar shu yerda to\'planadi.'
       });
     }
 
-    if (d.length) {
-      html += '<div class="list-label">Kelgan' + (unreadCount() ? ' · ' + unreadCount() + ' ta yangi' : '') + '</div>' +
-        d.map(rowHtml).join('');
-    }
-    if (u.length) {
-      html += '<div class="list-label">Rejalashtirilgan</div>' + u.map(rowHtml).join('');
+    if (feed.length) {
+      html += '<div class="list-label">Bildirishnomalar' + (inboxCount ? ' · ' + inboxCount + ' ta yangi' : '') + '</div>' +
+        feed.map(feedRowHtml).join('');
     }
     if (d.length) {
-      html += '<button class="btn sec" data-act="ntReadAll" style="margin-top:14px">Hammasini o\'qilgan qilish</button>';
+      html += '<div class="list-label">Eslatmalar</div>' + d.map(rowHtml).join('');
     }
+    html += '<div class="btn-row" style="margin-top:14px">' +
+      '<button type="button" class="btn sec" data-act="ntReadAll">Hammasini o\'qilgan qilish</button>' +
+      (feed.length ? '<button type="button" class="btn ghost" data-act="ntClearFeed">Tozalash</button>' : '') +
+    '</div>';
     return html;
   }
 
@@ -130,8 +311,46 @@
   }
 
   App.actions.ntOpen = function () {
+    NT_TAB = 'inbox';
     var sh = App.sheet('<div id="nt-body">' + sheetHtml() + '</div>', { title: 'Bildirishnomalar' });
     App.icons(sh);
+  };
+
+  App.actions.ntTab = function (a) {
+    NT_TAB = (a && a.t === 'upcoming') ? 'upcoming' : 'inbox';
+    repaint();
+  };
+
+  App.actions.ntGoRoute = function (a) {
+    App.closeSheet();
+    if (a && a.route) App.go(a.route);
+  };
+
+  App.actions.ntFeedOpen = function (a) {
+    if (!a) return;
+    var feed = loadFeed();
+    var it = feed.find(function (x) { return String(x.id) === String(a.id); });
+    if (it) { it.read = 1; saveFeed(feed); }
+    var host = App.el('nt-bell-host');
+    if (host) { host.innerHTML = bellHtml(); App.icons(host); }
+    App.closeSheet();
+    if (a.route) App.go(a.route);
+  };
+
+  App.actions.ntFeedToggle = function (a) {
+    var feed = loadFeed();
+    var it = feed.find(function (x) { return String(x.id) === String(a.id); });
+    if (it) { it.read = it.read ? 0 : 1; saveFeed(feed); repaint(); }
+  };
+
+  App.actions.ntFeedDelete = function (a) {
+    saveFeed(loadFeed().filter(function (x) { return String(x.id) !== String(a.id); }));
+    repaint();
+  };
+
+  App.actions.ntClearFeed = function () {
+    saveFeed([]);
+    repaint();
   };
 
   App.actions.ntGoSec = function (a) {
@@ -152,7 +371,11 @@
     var t = todayStr();
     var list = load();
     list.forEach(function (n) { if (!n.date || n.date <= t) n.read = 1; });
-    save(list); repaint();
+    save(list);
+    var feed = loadFeed();
+    feed.forEach(function (f) { f.read = 1; });
+    saveFeed(feed);
+    repaint();
   };
   App.actions.ntDelete = function (a) {
     save(load().filter(function (x) { return String(x.id) !== String(a.id); }));
@@ -562,6 +785,12 @@
       route: String(opts.route || 'kun'),
       tag: String(opts.tag || ('y_' + Date.now()))
     };
+    recordFeedItem({
+      uid: opts.uid || (payload.tag === 'yordamchi-test' ? ('test_' + Date.now()) : payload.tag),
+      title: payload.title,
+      body: payload.body,
+      route: payload.route
+    });
     if (window.YordamchiShell && typeof YordamchiShell.notify === 'function') {
       try {
         return Promise.resolve(YordamchiShell.notify(payload)).then(function (res) {
