@@ -85,7 +85,7 @@
   App.view('habits', {
     nav: 'home',
     render: function (page, params) {
-      var back = params.from === 'kun' ? 'kun' : 'home';
+      var back = 'kun';
       page.innerHTML =
         '<div class="topbar" style="margin:-16px -15px 12px">' +
         '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({ v: back }) + '\'>' +
@@ -116,8 +116,7 @@
         '<div class="hb-top">' +
         '<div class="hb-top-n"><b>' + st.done + ' / ' + st.total + '</b><span>bugun bajarildi</span></div>' +
         '<div class="hb-bar"><i style="width:' + st.pct + '%"></i></div>' +
-        '</div>' +
-        '<div id="hb-push"></div>';
+        '</div>';
 
       /* Ma'lum rejimlarga TUSHMAGAN odatlar ham chiqishi kerak.
          Ilgari ro'yxat faqat beshta rejim bo'yicha aylanardi: `week_mode`
@@ -153,7 +152,6 @@
 
       box.innerHTML = html;
       App.icons(box);
-      paintPush();
     }).catch(function (e) {
       var box = App.el('hb-body'); if (!box) return;
       box.innerHTML = App.empty({ icon: 'alert', title: 'Yuklanmadi', text: e.message });
@@ -161,60 +159,8 @@
     });
   }
 
-  /* Telefon bildirishnomasi holati — Kunlik odatlar sahifasining tepasida.
-     Yoqilmagan bo'lsa eslatmalar Telegram orqali keladi (zaxira yo'l),
-     shuning uchun holatni ochiq ko'rsatib turamiz. */
-  function paintPush() {
-    var box = App.el('hb-push'); if (!box) return;
-    var isNative = !!(window.YordamchiShell && YordamchiShell.isNative);
-    if (isNative) {
-      var on = !window.Notify || !Notify.prefs || (Notify.prefs().enabled !== false && Notify.prefs().habitsAuto !== false);
-      if (on) {
-        box.innerHTML = '<div class="hb-push on">' +
-          '<span data-icon="bell" data-icon-size="15"></span>' +
-          '<div>Ilova bildirishnomasi <b>yoqilgan</b></div>' +
-          '<button class="chip-btn" data-act="pushTest">Sinash</button>' +
-          '<button class="chip-btn" data-act="notifySettings">Sozlash</button></div>';
-      } else {
-        box.innerHTML = '<div class="hb-push">' +
-          '<span data-icon="bell" data-icon-size="15"></span>' +
-          '<div>Kunlik odatlar bildirishnomasi o\'chirilgan</div>' +
-          '<button class="chip-btn active" data-act="notifySettings">Yoqish</button></div>';
-      }
-      App.icons(box);
-      return;
-    }
-    if (!window.Push || !Push.supported()) {
-      box.innerHTML = '<div class="hb-push">' +
-        '<span data-icon="bell" data-icon-size="15"></span>' +
-        '<div>Bildirishnoma sozlamalari</div>' +
-        '<button class="chip-btn active" data-act="notifySettings">Sozlash</button></div>';
-      App.icons(box);
-      return;
-    }
-    if (Push.state() === 'denied') {
-      box.innerHTML = '<div class="hb-push warn">Bildirishnoma <b>bloklangan</b>. ' +
-        '<button class="chip-btn" data-act="notifySettings" style="margin-left:auto">Sozlash</button></div>';
-      return;
-    }
-    Push.currentSub().then(function (sub) {
-      var b = App.el('hb-push'); if (!b) return;
-      if (sub && Push.state() === 'granted') {
-        b.innerHTML = '<div class="hb-push on">' +
-          '<span data-icon="bell" data-icon-size="15"></span>' +
-          '<div>Bildirishnomalar <b>yoqilgan</b></div>' +
-          '<button class="chip-btn" data-act="pushTest">Sinash</button>' +
-          '<button class="chip-btn" data-act="notifySettings">Sozlash</button></div>';
-      } else {
-        b.innerHTML = '<div class="hb-push">' +
-          '<span data-icon="bell" data-icon-size="15"></span>' +
-          '<div>Eslatmalar bildirishnoma bo\'lib kelsin</div>' +
-          '<button class="chip-btn active" data-act="pushEnable">Yoqish</button></div>';
-      }
-      App.icons(b);
-    }).catch(function () {});
-  }
-  window.PushUI = { repaint: paintPush };
+  /* Bildirishnoma sozlamalari faqat Sozlamalar bo'limida boshqariladi. */
+  window.PushUI = { repaint: function () {} };
 
   function remindText(remind) {
     var parts = String(remind || '').split(',').filter(Boolean);

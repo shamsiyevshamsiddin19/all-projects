@@ -108,7 +108,7 @@
   App.view('boost', {
     nav: 'boost',
     render: function (page) {
-      page.innerHTML = topbar('Boostday', null, null,
+      page.innerHTML = topbar('Boostday', 'kun', null,
         '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({ v: 'boost_stats' }) + '\' style="margin-left:auto" aria-label="Statistika"><span data-icon="clock" data-icon-size="18"></span></button>' +
         '<button class="icon-btn ghost" data-act="boostChannels" aria-label="Kanallar"><span data-icon="settings" data-icon-size="18"></span></button>') +
 
@@ -740,13 +740,18 @@
         '<div class="s"><div class="n">' + pct + '%</div><div class="l">Natija</div></div></div>' +
         '<div class="bar" style="margin:0 1px 14px"><i style="width:' + pct + '%"></i></div>' : '') +
 
-      '<div class="list-row"><span class="li-ic" data-icon="clock" data-icon-size="15"></span>' +
-      '<div class="li-main"><div class="li-title">Vaqt</div><div class="li-sub" style="display:flex;gap:6px;margin-top:4px">' +
-      '<input type="time" class="input bo-field" data-f="time" value="' + App.esc(p.time || '') + '" style="padding:4px 8px;font-size:13px;width:110px">' +
-      (p.plan_type === 'daily_todo' ? '<select class="input bo-field" data-f="week_mode" style="padding:4px 8px;font-size:13px;width:120px"><option value="everyday"'+(p.week_mode==='everyday'?' selected':'')+'>Har kuni</option><option value="odd"'+(p.week_mode==='odd'?' selected':'')+'>Toq kunlar</option><option value="even"'+(p.week_mode==='even'?' selected':'')+'>Juft kunlar</option></select>' : '') +
-      '</div></div></div>' +
-      (p.date !== undefined && (p.plan_type === 'todo' || p.plan_type === 'super_todo' || p.plan_type === 'reminder') ? '<div class="list-row"><span class="li-ic" data-icon="calendar" data-icon-size="15"></span>' +
-        '<div class="li-main"><div class="li-title">Sana</div><div class="li-sub" style="margin-top:4px"><input type="date" class="input bo-field" data-f="date" value="' + App.esc(p.date) + '" style="padding:4px 8px;font-size:13px;width:150px"></div></div></div>' : '') +
+      ((p.date !== undefined && (p.plan_type === 'todo' || p.plan_type === 'super_todo' || p.plan_type === 'reminder'))
+        ? '<div class="list-row" style="display:flex;gap:10px;align-items:center">' +
+          '<div style="flex:1;min-width:0"><div class="li-title" style="font-size:12px;color:var(--hint);margin-bottom:4px;display:flex;align-items:center;gap:5px"><span data-icon="clock" data-icon-size="13"></span>Vaqt</div>' +
+          '<input type="time" class="input bo-field" data-f="time" value="' + App.esc(p.time || '') + '" style="padding:5px 8px;font-size:12.5px;width:100%;min-height:34px"></div>' +
+          '<div style="flex:1.25;min-width:0"><div class="li-title" style="font-size:12px;color:var(--hint);margin-bottom:4px;display:flex;align-items:center;gap:5px"><span data-icon="calendar" data-icon-size="13"></span>Sana</div>' +
+          '<input type="date" class="input bo-field" data-f="date" value="' + App.esc(p.date) + '" style="padding:5px 8px;font-size:12.5px;width:100%;min-height:34px"></div>' +
+          '</div>'
+        : '<div class="list-row"><span class="li-ic" data-icon="clock" data-icon-size="15"></span>' +
+          '<div class="li-main"><div class="li-title">Vaqt</div><div class="li-sub" style="display:flex;gap:6px;margin-top:4px">' +
+          '<input type="time" class="input bo-field" data-f="time" value="' + App.esc(p.time || '') + '" style="padding:4px 8px;font-size:13px;width:110px">' +
+          (p.plan_type === 'daily_todo' ? '<select class="input bo-field" data-f="week_mode" style="padding:4px 8px;font-size:13px;width:120px"><option value="everyday"'+(p.week_mode==='everyday'?' selected':'')+'>Har kuni</option><option value="odd"'+(p.week_mode==='odd'?' selected':'')+'>Toq kunlar</option><option value="even"'+(p.week_mode==='even'?' selected':'')+'>Juft kunlar</option></select>' : '') +
+          '</div></div></div>') +
       (p.start_date !== undefined && p.plan_type === 'challenge' ? '<div class="list-row"><span class="li-ic" data-icon="calendar" data-icon-size="15"></span>' +
         '<div class="li-main"><div class="li-title">Muddat</div><div class="li-sub" style="display:flex;gap:6px;margin-top:4px"><input type="date" class="input bo-field" data-f="start_date" value="' + App.esc(p.start_date) + '" style="padding:4px 8px;font-size:13px;flex:1"><input type="date" class="input bo-field" data-f="end_date" value="' + App.esc(p.end_date || '') + '" style="padding:4px 8px;font-size:13px;flex:1"></div></div></div>' : '') +
 

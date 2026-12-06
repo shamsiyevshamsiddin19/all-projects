@@ -24,7 +24,7 @@
 
   function topbar(title, right) {
     return '<div class="topbar" style="margin:-16px -15px 12px">' +
-      '<button class="icon-btn ghost" data-act="go" data-arg=\'{"v":"home"}\'>' +
+      '<button class="icon-btn ghost" data-act="go" data-arg=\'{"v":"kun"}\' aria-label="Kun hisobi">' +
       '<span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
       '<h1>' + App.esc(title) + '</h1>' + (right || '') + '</div>';
   }
@@ -447,7 +447,7 @@
       var ct = localStorage.getItem('chart_type') || 'line';
       page.innerHTML =
         '<div class="topbar" style="margin:-16px -15px 12px">' +
-        '<button class="icon-btn ghost" data-act="go" data-arg=\'{"v":"home"}\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
+        '<button class="icon-btn ghost" data-act="go" data-arg=\'{"v":"kun"}\' aria-label="Kun hisobi"><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
         '<h1>Statistika</h1>' +
         '<div style="flex:1"></div>' +
         '<div class="seg" style="margin:0;width:auto;min-height:30px;font-size:12px">' +
