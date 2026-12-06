@@ -18,6 +18,7 @@
   var KEY = 'notify_v1';
   var FEED_KEY = 'yordamchi_notif_feed_v1';
   var NT_TAB = 'inbox'; // 'inbox' | 'upcoming'
+  var NT_FILTER = '';
   // Eski qurilmadan sinxronlangan tanishtiruv xabarlari ham ko‘rsatilmaydi.
   var RETIRED_IDS = new Set(['n_welcome_1', 'n_welcome_2', 'n_welcome_3']);
 
@@ -43,10 +44,10 @@
   }
 
   function recordFeedItem(opts) {
-    if (!opts || !opts.title) return;
+    if (!opts || !opts.title) return false;
     var list = loadFeed();
     var uid = String(opts.uid || opts.tag || '');
-    if (uid && list.some(function (x) { return x && x.uid === uid; })) return;
+    if (uid && list.some(function (x) { return x && x.uid === uid; })) return false;
     var ts = Number(opts.ts || Date.now());
     var dt = new Date(ts);
     list.unshift({
@@ -55,6 +56,7 @@
       title: String(opts.title).trim(),
       body: String(opts.body || '').trim(),
       route: String(opts.route || 'kun'),
+      sec: String(opts.sec || ''),
       date: dt.getFullYear() + '-' + ('0' + (dt.getMonth() + 1)).slice(-2) + '-' + ('0' + dt.getDate()).slice(-2),
       time: fmtHHMM(ts),
       read: 0,
@@ -62,8 +64,65 @@
     });
     list.sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
     saveFeed(list);
-    var host = App.el('nt-bell-host');
-    if (host) { host.innerHTML = bellHtml(); App.icons(host); }
+    refreshBells();
+    if (document.getElementById('nt-body')) repaint();
+    return true;
+  }
+
+  function refreshBells() {
+    document.querySelectorAll('#nt-bell-host, .home-gallery-notices').forEach(function (host) {
+      host.innerHTML = bellHtml();
+      if (window.App && App.icons) App.icons(host);
+    });
+  }
+
+  /* ---------- Ovoz, tebranish va ilova ichidagi banner (Telegram uslubi) ---------- */
+  var _actx = null;
+  function chime() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      _actx = _actx || new AC();
+      if (_actx.state === 'suspended') _actx.resume();
+      var t0 = _actx.currentTime;
+      [[880, 0], [1318.5, 0.11]].forEach(function (n) {
+        var o = _actx.createOscillator(), g = _actx.createGain();
+        o.type = 'sine'; o.frequency.value = n[0];
+        g.gain.setValueAtTime(0.0001, t0 + n[1]);
+        g.gain.exponentialRampToValueAtTime(0.22, t0 + n[1] + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1] + 0.32);
+        o.connect(g); g.connect(_actx.destination);
+        o.start(t0 + n[1]); o.stop(t0 + n[1] + 0.34);
+      });
+    } catch (e) {}
+  }
+  function buzz() { try { if (navigator.vibrate) navigator.vibrate([90, 50, 90]); } catch (e) {} }
+
+  var _bannerTimer = null;
+  function showBanner(item) {
+    if (document.hidden) return;
+    var pr = loadPrefs();
+    if (pr.sound) chime();
+    if (pr.vibrate) buzz();
+    var si = secInfo(item.sec || item.route || '');
+    var el = document.getElementById('nt-banner');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'nt-banner';
+      el.className = 'nt-banner';
+      document.body.appendChild(el);
+    }
+    el.innerHTML = '<span class="nt-av" style="background:' + si.c + '"><span data-icon="' + si.ic + '" data-icon-size="18"></span></span>' +
+      '<span class="nt-bn-txt"><b>' + App.esc(item.title) + '</b><i>' + App.esc(String(item.body || '').split('\n')[0]) + '</i></span>';
+    if (App.icons) App.icons(el);
+    el.onclick = function () {
+      el.classList.remove('show');
+      if (item.route && window.App && App.go) App.go(item.route);
+    };
+    void el.offsetWidth;
+    el.classList.add('show');
+    clearTimeout(_bannerTimer);
+    _bannerTimer = setTimeout(function () { el.classList.remove('show'); }, 5200);
   }
 
   /* Bugungi vaqti kelib bo'lgan avtomatik bildirishnomalarni ham lentaga
@@ -93,6 +152,7 @@
         title: tr.title,
         body: tr.body,
         route: tr.route || 'kun',
+        sec: tr.sec || '',
         date: todayStr(),
         time: fmtHHMM(ts),
         read: 0,
@@ -137,15 +197,17 @@
 
   /* Bo'limlar — eslatmani qaysi sohaga tegishli qilish (ixtiyoriy) */
   var SECS = [
-    { k: '', n: 'Umumiy', ic: 'bell' },
-    { k: 'kun', n: 'Kun hisobi', ic: 'calendar' },
-    { k: 'habits', n: 'Odatlar', ic: 'check' },
-    { k: 'boost', n: 'Boostday', ic: 'message' },
-    { k: 'finance', n: 'Hisob-kitob', ic: 'wallet' },
-    { k: 'sport', n: 'Sport', ic: 'trophy' },
-    { k: 'languages', n: 'Til', ic: 'globe' },
-    { k: 'fanlar', n: 'Testlar', ic: 'book' },
-    { k: 'goals', n: 'Maqsadlar', ic: 'check' }
+    { k: '', n: 'Umumiy', ic: 'bell', c: '#6b7280' },
+    { k: 'home', n: 'Umumiy', ic: 'bell', c: '#6b7280' },
+    { k: 'kun', n: 'Kun hisobi', ic: 'calendar', c: '#3b82f6' },
+    { k: 'habits', n: 'Odatlar', ic: 'check', c: '#10b981' },
+    { k: 'boost', n: 'Boostday', ic: 'message', c: '#8b5cf6' },
+    { k: 'finance', n: 'Hisob-kitob', ic: 'wallet', c: '#f59e0b' },
+    { k: 'sport', n: 'Sport', ic: 'trophy', c: '#ef4444' },
+    { k: 'languages', n: 'Til', ic: 'globe', c: '#06b6d4' },
+    { k: 'fanlar', n: 'Testlar', ic: 'book', c: '#ec4899' },
+    { k: 'goals', n: 'Maqsadlar', ic: 'check', c: '#14b8a6' },
+    { k: 'deadlines', n: 'Deadline', ic: 'clock', c: '#f97316' }
   ];
   function secInfo(k) {
     return SECS.find(function (s) { return s.k === (k || ''); }) || SECS[0];
@@ -179,20 +241,28 @@
       '<span data-icon="trash" data-icon-size="13"></span></button></div>';
   }
 
+  function dayLabel(dateStr) {
+    var t = todayStr();
+    if (dateStr === t) return 'Bugun';
+    var y = new Date(); y.setDate(y.getDate() - 1);
+    if (dateStr === dateStrOf(y)) return 'Kecha';
+    return App.uzDate(dateStr);
+  }
+
   function feedRowHtml(f) {
-    var si = secInfo(f.route || '');
-    var whenLabel = (f.date === todayStr() ? 'Bugun' : App.uzDate(f.date)) + (f.time ? ' · ' + f.time : '');
-    return '<div class="list-row nt-row' + (f.read ? ' read' : '') + '">' +
-      '<button class="li-ic" style="border:none;background:' + (f.read ? 'var(--card-2)' : 'var(--accent-soft)') +
-        ';color:' + (f.read ? 'var(--hint)' : 'var(--accent)') + '" ' +
-        'data-act="ntFeedToggle" data-arg=\'' + App.arg({ id: f.id }) + '\' aria-label="O\'qildi">' +
-      '<span data-icon="' + si.ic + '" data-icon-size="15"></span></button>' +
-      '<div class="li-main" style="cursor:pointer" data-act="ntFeedOpen" data-arg=\'' + App.arg({ id: f.id, route: f.route || 'kun' }) + '\'>' +
-      '<div class="li-title">' + App.esc(f.title) + '</div>' +
-      '<div class="li-sub">' + App.esc(si.n) + ' · ' + (f.body ? App.esc(f.body) + ' · ' : '') + App.esc(whenLabel) + '</div></div>' +
-      '<button class="icon-btn ghost" style="width:28px;height:28px" aria-label="O\'chirish" ' +
-      'data-act="ntFeedDelete" data-arg=\'' + App.arg({ id: f.id }) + '\'>' +
-      '<span data-icon="trash" data-icon-size="13"></span></button></div>';
+    var si = secInfo(f.sec || f.route || '');
+    var body = String(f.body || '').split('\n')[0];
+    return '<div class="nt-item' + (f.read ? ' read' : '') + '">' +
+      '<span class="nt-av" style="background:' + si.c + '" data-act="ntFeedToggle" data-arg=\'' + App.arg({ id: f.id }) + '\'>' +
+        '<span data-icon="' + si.ic + '" data-icon-size="18"></span></span>' +
+      '<div class="nt-main" data-act="ntFeedOpen" data-arg=\'' + App.arg({ id: f.id, route: f.route || 'kun' }) + '\'>' +
+        '<div class="nt-top"><b>' + App.esc(f.title) + '</b><time>' + App.esc(f.time || '') + '</time></div>' +
+        '<div class="nt-sub"><span class="nt-sec" style="color:' + si.c + '">' + App.esc(si.n) + '</span>' +
+          (body ? ' · ' + App.esc(body) : '') + '</div>' +
+      '</div>' +
+      (f.read ? '' : '<span class="nt-dot"></span>') +
+      '<button class="nt-del" aria-label="O\'chirish" data-act="ntFeedDelete" data-arg=\'' + App.arg({ id: f.id }) + '\'>' +
+        '<span data-icon="trash" data-icon-size="14"></span></button></div>';
   }
 
   function upcomingTriggerRowHtml(item) {
@@ -280,26 +350,67 @@
       return html;
     }
 
-    if (!feed.length && !d.length) {
+    /* Eslatmalar (rejalashtirilgan, sanasi kelgan) ham xuddi shu lentaga qo'shiladi */
+    var all = feed.slice();
+    d.forEach(function (n) {
+      var ts = n.date ? new Date(n.date + 'T09:00:00').getTime() : Date.now();
+      all.push({ id: n.id, _note: 1, title: n.text, body: n.note || '', route: n.sec || 'home', sec: n.sec || '',
+        date: n.date || todayStr(), time: '', read: n.read ? 1 : 0, ts: ts });
+    });
+    all.sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+
+    if (!all.length) {
       return html + App.empty({
         icon: 'bell',
         title: 'Hozircha bildirishnoma yo\'q',
-        text: 'Kun hisobi, odatlar, Boostday va taymerdan kelgan barcha bildirishnomalar shu yerda to\'planadi.'
+        text: 'Odat, dars, vazifa, deadline va boshqa bo\'limlar eslatmasi shu yerga tushadi.'
       });
     }
 
-    if (feed.length) {
-      html += '<div class="list-label">Bildirishnomalar' + (inboxCount ? ' · ' + inboxCount + ' ta yangi' : '') + '</div>' +
-        feed.map(feedRowHtml).join('');
+    /* Bo'lim filtri */
+    var counts = {};
+    all.forEach(function (f) {
+      var k = secInfo(f.sec || f.route || '').n;
+      counts[k] = (counts[k] || 0) + 1;
+    });
+    var names = Object.keys(counts);
+    if (NT_FILTER && !counts[NT_FILTER]) NT_FILTER = '';
+    if (names.length > 1) {
+      html += '<div class="nt-chips">' +
+        '<button type="button" class="' + (!NT_FILTER ? 'active' : '') + '" data-act="ntFilter" data-arg=\'{"f":""}\'>Hammasi</button>' +
+        names.map(function (nm) {
+          return '<button type="button" class="' + (NT_FILTER === nm ? 'active' : '') + '" data-act="ntFilter" data-arg=\'' + App.arg({ f: nm }) + '\'>' + App.esc(nm) + '</button>';
+        }).join('') + '</div>';
     }
-    if (d.length) {
-      html += '<div class="list-label">Eslatmalar</div>' + d.map(rowHtml).join('');
-    }
+    var shown = NT_FILTER ? all.filter(function (f) { return secInfo(f.sec || f.route || '').n === NT_FILTER; }) : all;
+
+    var lastDay = '';
+    shown.forEach(function (f) {
+      if (f.date !== lastDay) {
+        lastDay = f.date;
+        html += '<div class="nt-day">' + App.esc(dayLabel(f.date)) + '</div>';
+      }
+      html += f._note ? noteItemHtml(f) : feedRowHtml(f);
+    });
     html += '<div class="btn-row" style="margin-top:14px">' +
       '<button type="button" class="btn sec" data-act="ntReadAll">Hammasini o\'qilgan qilish</button>' +
       (feed.length ? '<button type="button" class="btn ghost" data-act="ntClearFeed">Tozalash</button>' : '') +
     '</div>';
     return html;
+  }
+
+  function noteItemHtml(f) {
+    var si = secInfo(f.sec || '');
+    return '<div class="nt-item' + (f.read ? ' read' : '') + '">' +
+      '<span class="nt-av" style="background:' + si.c + '" data-act="ntToggleRead" data-arg=\'' + App.arg({ id: f.id }) + '\'>' +
+        '<span data-icon="' + si.ic + '" data-icon-size="18"></span></span>' +
+      '<div class="nt-main" data-act="ntGoSec" data-arg=\'' + App.arg({ id: f.id, sec: f.sec || 'home' }) + '\'>' +
+        '<div class="nt-top"><b>' + App.esc(f.title) + '</b></div>' +
+        '<div class="nt-sub"><span class="nt-sec" style="color:' + si.c + '">Eslatma</span>' + (f.body ? ' · ' + App.esc(f.body) : '') + '</div>' +
+      '</div>' +
+      (f.read ? '' : '<span class="nt-dot"></span>') +
+      '<button class="nt-del" aria-label="O\'chirish" data-act="ntDelete" data-arg=\'' + App.arg({ id: f.id }) + '\'>' +
+        '<span data-icon="trash" data-icon-size="14"></span></button></div>';
   }
 
   function repaint() {
@@ -314,6 +425,11 @@
     NT_TAB = 'inbox';
     var sh = App.sheet('<div id="nt-body">' + sheetHtml() + '</div>', { title: 'Bildirishnomalar' });
     App.icons(sh);
+  };
+
+  App.actions.ntFilter = function (a) {
+    NT_FILTER = (a && a.f) || '';
+    repaint();
   };
 
   App.actions.ntTab = function (a) {
@@ -458,6 +574,14 @@
       boostAuto: true,
       notesAuto: true,
       timerAuto: true,
+      sound: true,
+      vibrate: true,
+      dlAuto: true,
+      sportAuto: true,
+      langAuto: true,
+      goalsAuto: true,
+      finAuto: true,
+      times: { sport: '18:00', lang: '20:00', goals: '09:30', fin: '21:00' },
       offsets: [15, 0]
     };
   }
@@ -477,6 +601,14 @@
         boostAuto: raw.boostAuto !== false,
         notesAuto: raw.notesAuto !== false,
         timerAuto: raw.timerAuto !== false,
+        sound: raw.sound !== false,
+        vibrate: raw.vibrate !== false,
+        dlAuto: raw.dlAuto !== false,
+        sportAuto: raw.sportAuto !== false,
+        langAuto: raw.langAuto !== false,
+        goalsAuto: raw.goalsAuto !== false,
+        finAuto: raw.finAuto !== false,
+        times: Object.assign(defaultPrefs().times, raw.times || {}),
         offsets: offs
       };
     } catch (e) {
@@ -557,7 +689,7 @@
     var triggers = [];
     var seenKeys = {};
 
-    function addTrig(uid, fireMin, title, body, route) {
+    function addTrig(uid, fireMin, title, body, route, sec) {
       if (fireMin < 0 || fireMin >= 24 * 60) return;
       var fullUid = dstr + '|' + uid;
       if (seenKeys[fullUid]) return;
@@ -567,7 +699,8 @@
         fireMin: fireMin,
         title: title,
         body: body,
-        route: route || 'kun'
+        route: route || 'kun',
+        sec: sec || route || 'kun'
       });
     }
 
@@ -755,6 +888,43 @@
       } catch (e) {}
     }
 
+    /* 5) DEADLINELAR — tugash kuniga 7 / 3 / 1 kun qolganda va o'sha kuni 09:00 da */
+    if (prefs.dlAuto) {
+      try {
+        var dls = JSON.parse(localStorage.getItem('home_deadlines_v1') || '[]');
+        var d0 = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate()).getTime();
+        (dls || []).forEach(function (dl) {
+          if (!dl || dl.status === 'done' || !dl.end || !dl.name) return;
+          var p = String(dl.end).split('-');
+          var left = Math.round((new Date(+p[0], +p[1] - 1, +p[2]).getTime() - d0) / 86400000);
+          if ([7, 3, 1, 0].indexOf(left) < 0) return;
+          addTrig('dl_' + dl.id + '@' + left, 9 * 60,
+            (left === 0 ? '🔥 ' : '⏳ ') + dl.name,
+            left === 0 ? 'Deadline bugun tugaydi!' : (left === 1 ? 'Ertaga tugaydi' : left + ' kun qoldi'),
+            'home', 'deadlines');
+        });
+      } catch (e) {}
+    }
+
+    /* 6) KUNLIK ESLATMALAR: sport, til, maqsadlar, hisob-kitob */
+    var T = prefs.times || {};
+    function dailyAt(key, flag, title, body, route, sec, skipIf) {
+      if (!flag) return;
+      var m = parseMin(T[key]);
+      if (m === null) return;
+      if (isToday && skipIf && skipIf()) return;
+      addTrig('daily_' + key, m, title, body, route, sec);
+    }
+    dailyAt('sport', prefs.sportAuto, '💪 Mashq vaqti', 'Bugun hali mashq qilmadingiz — kamida bittasini bajaring', 'sport', 'sport', function () {
+      try {
+        var log = JSON.parse(localStorage.getItem('sport_log_v1') || '[]');
+        return log.some(function (x) { return x && x.d === dstr; });
+      } catch (e) { return false; }
+    });
+    dailyAt('lang', prefs.langAuto, '🌍 Til mashqi', 'Bugungi so\'zlar va grammatikani takrorlash vaqti', 'languages', 'languages');
+    dailyAt('goals', prefs.goalsAuto, '🎯 Maqsadlar', 'Bugungi maqsadlaringizni ko\'rib chiqing', 'goals', 'goals');
+    dailyAt('fin', prefs.finAuto, '💰 Hisob-kitob', 'Bugungi xarajat va daromadlarni yozib qo\'ying', 'finance', 'finance');
+
     return triggers;
   }
 
@@ -825,12 +995,14 @@
       route: String(opts.route || 'kun'),
       tag: tagStr
     };
-    recordFeedItem({
+    var isNew = recordFeedItem({
       uid: opts.uid || (payload.tag === 'yordamchi-test' ? ('test_' + Date.now()) : payload.tag),
       title: payload.title,
       body: payload.body,
-      route: payload.route
+      route: payload.route,
+      sec: opts.sec || ''
     });
+    if (isNew) showBanner({ title: payload.title, body: payload.body, route: payload.route, sec: opts.sec || '' });
     if (window.YordamchiShell && typeof YordamchiShell.notify === 'function') {
       try {
         return Promise.resolve(YordamchiShell.notify(payload)).then(function (res) {
@@ -943,6 +1115,7 @@
         title: tr.title,
         body: tr.body,
         route: tr.route,
+        sec: tr.sec,
         tag: 'yr-' + tr.uid
       });
     });
@@ -1006,6 +1179,14 @@
       '</label>';
     }
 
+    function timeRow(id, title, sub, checked, time) {
+      return '<div class="list-row" style="padding:9px 0">' +
+        '<label style="display:flex;flex:1;align-items:center;gap:10px;cursor:pointer;min-width:0">' +
+        '<input type="checkbox" id="' + id + '" ' + (checked ? 'checked' : '') + ' style="width:18px;height:18px;accent-color:var(--accent)">' +
+        '<span class="li-main"><span class="li-title" style="display:block">' + title + '</span>' +
+        '<span class="li-sub" style="display:block">' + sub + '</span></span></label>' +
+        '<input type="time" id="' + id + '-t" value="' + App.esc(time || '') + '" class="input" style="width:104px;flex:none"></div>';
+    }
     var html =
       '<div class="muted" style="font-size:12.5px;margin-bottom:12px;line-height:1.5">' +
         'Muhit: <b>' + App.esc(platformLabel()) + '</b> · Barcha bo\'lim bildirishnomalari ilovaning o\'zidan mustaqil ishlaydi.' +
@@ -1019,6 +1200,14 @@
       toggleRow('ns-boost-auto', 'Boostday vazifalar va eslatmalar', 'TO-DO bo\'limlari va bir martalik eslatmalar', p.boostAuto) +
       toggleRow('ns-notes-auto', 'Eslatmalar markazi', 'Rejalashtirilgan eslatma sanasi kelganda', p.notesAuto) +
       toggleRow('ns-timer-auto', 'Fokus / Pomodoro taymeri', 'Ish va tanaffus vaqti tugaganda', p.timerAuto) +
+      toggleRow('ns-dl-auto', 'Deadlinelar', 'Tugashiga 7, 3, 1 kun qolganda va o\'sha kuni', p.dlAuto) +
+      timeRow('ns-sport', 'Sport', 'Bugun mashq qilinmagan bo\'lsa eslatadi', p.sportAuto, p.times.sport) +
+      timeRow('ns-lang', 'Til o\'rganish', 'Kunlik so\'z va grammatika', p.langAuto, p.times.lang) +
+      timeRow('ns-goals', 'Maqsadlar', 'Kunlik maqsadlarni ko\'rib chiqish', p.goalsAuto, p.times.goals) +
+      timeRow('ns-fin', 'Hisob-kitob', 'Xarajat va daromadni yozish', p.finAuto, p.times.fin) +
+      '<div class="list-label" style="margin-top:12px">Signal</div>' +
+      toggleRow('ns-sound', 'Ovoz', 'Ilova ochiq bo\'lganda xabar kelsa ovoz chiqadi', p.sound) +
+      toggleRow('ns-vibrate', 'Tebranish', 'Xabar kelganda telefon tebranadi', p.vibrate) +
       '<div class="list-label" style="margin-top:12px">Qachon ogohlantirilsin?</div>' +
       '<div class="flex" id="ns-offsets" style="gap:8px;flex-wrap:wrap;margin:8px 0 16px">' +
         [[30, '30 daq oldin'], [15, '15 daq oldin'], [5, '5 daq oldin'], [0, 'Boshlanishida']].map(function (o) {
@@ -1121,6 +1310,19 @@
         boostAuto: !!sh.querySelector('#ns-boost-auto').checked,
         notesAuto: !!sh.querySelector('#ns-notes-auto').checked,
         timerAuto: !!sh.querySelector('#ns-timer-auto').checked,
+        dlAuto: !!sh.querySelector('#ns-dl-auto').checked,
+        sportAuto: !!sh.querySelector('#ns-sport').checked,
+        langAuto: !!sh.querySelector('#ns-lang').checked,
+        goalsAuto: !!sh.querySelector('#ns-goals').checked,
+        finAuto: !!sh.querySelector('#ns-fin').checked,
+        sound: !!sh.querySelector('#ns-sound').checked,
+        vibrate: !!sh.querySelector('#ns-vibrate').checked,
+        times: {
+          sport: sh.querySelector('#ns-sport-t').value || '18:00',
+          lang: sh.querySelector('#ns-lang-t').value || '20:00',
+          goals: sh.querySelector('#ns-goals-t').value || '09:30',
+          fin: sh.querySelector('#ns-fin-t').value || '21:00'
+        },
         offsets: offs.sort(function (a, b) { return b - a; })
       };
       var finish = function () {
@@ -1151,8 +1353,13 @@
     if (p.boostAuto) active.push('Boostday');
     if (p.notesAuto) active.push('Eslatmalar');
     if (p.timerAuto) active.push('Taymer');
+    if (p.dlAuto) active.push('Deadline');
+    if (p.sportAuto) active.push('Sport');
+    if (p.langAuto) active.push('Til');
+    if (p.goalsAuto) active.push('Maqsadlar');
+    if (p.finAuto) active.push('Hisob-kitob');
     if (!active.length) return 'Yoqilgan · Bo\'lim tanlanmagan';
-    if (active.length === 5) return 'Barcha bo\'limlarda faol';
+    if (active.length === 10) return 'Barcha bo\'limlarda faol';
     return 'Faol: ' + active.join(', ');
   }
 
@@ -1173,6 +1380,17 @@
     prefs: loadPrefs,
     savePrefs: savePrefs,
     sendNative: sendNative,
+    /* Istalgan bo'lim chaqirishi mumkin: Notify.emit({sec:'goals', title:'...', body:'...', route:'goals'}) */
+    emit: function (o) {
+      if (!o || !o.title) return Promise.resolve(false);
+      var pr = loadPrefs();
+      if (!pr.enabled) return Promise.resolve(false);
+      return sendNative({
+        uid: o.uid || ('ev_' + Date.now() + '_' + Math.floor(Math.random() * 1000)),
+        title: o.title, body: o.body || '', route: o.route || o.sec || 'home', sec: o.sec || o.route || '',
+        tag: o.tag || ('ev-' + Date.now())
+      });
+    },
     syncKunReminders: syncAllReminders,
     syncAllReminders: syncAllReminders,
     subText: notifySubText,

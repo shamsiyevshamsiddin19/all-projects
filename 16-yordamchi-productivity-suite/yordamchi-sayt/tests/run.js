@@ -2731,7 +2731,7 @@ async function ttsTests() {
     check('bildirishnomalar: odatlar yuklanmaydi',
       !/window\.Habits|Habits\.|ntHabitToggle|nt-habits/.test(nt));
     check('bildirishnomalar: eslatmalar ko‘rsatiladi',
-      nt.includes('d.map(rowHtml)') && nt.includes('u.map(rowHtml)'));
+      nt.includes('d.forEach(function (n)') && nt.includes('noteItemHtml') && nt.includes('u.map(rowHtml)'));
     const hbjs2 = fs.readFileSync(path.join(ROOT, 'assets/js/app2/habits.js'), 'utf8');
     check('Habits.toggle ochiq', /toggle:\s*function/.test(hbjs2));
     check('Habits.today ochiq', /today:\s*function/.test(hbjs2));
