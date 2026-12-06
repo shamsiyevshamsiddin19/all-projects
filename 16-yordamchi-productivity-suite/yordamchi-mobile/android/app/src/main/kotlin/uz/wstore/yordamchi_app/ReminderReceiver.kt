@@ -124,6 +124,24 @@ class ReminderReceiver : BroadcastReceiver() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             else PendingIntent.FLAG_UPDATE_CURRENT
 
+        /** Eng ishonchli usul: setAlarmClock — Doze, batareya tejash va MIUI cheklovlarida ham ekran o'chiq paytda uyg'otadi. */
+        fun scheduleAlarm(context: Context, am: AlarmManager, at: Long, pi: PendingIntent) {
+            try {
+                val open = PendingIntent.getActivity(
+                    context, 7001,
+                    Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+                )
+                am.setAlarmClock(AlarmManager.AlarmClockInfo(at, open), pi)
+                return
+            } catch (_: Exception) {}
+            try {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            } catch (_: Exception) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            }
+        }
+
         /** Bitta marta, 10 daqiqadan keyin qaytuvchi eslatma (jadvaldan mustaqil). */
         fun snoozeOnce(
             context: Context, id: Int, title: String, body: String, route: String,
@@ -137,15 +155,7 @@ class ReminderReceiver : BroadcastReceiver() {
             }
             val pi = PendingIntent.getBroadcast(context, id + 5_000_000, intent, piFlags())
             val at = System.currentTimeMillis() + delayMs
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
-                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-                } else {
-                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-                }
-            } catch (_: SecurityException) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-            }
+            scheduleAlarm(context, am, at, pi)
         }
 
         fun applySchedule(context: Context, rawItems: List<Map<String, Any?>>): Int {
@@ -196,25 +206,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     putExtra("icon", icon)
                 }
                 val pi = PendingIntent.getBroadcast(context, id, intent, piFlags)
-                try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        if (am.canScheduleExactAlarms()) {
-                            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi)
-                        } else {
-                            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi)
-                        }
-                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi)
-                    } else {
-                        am.setExact(AlarmManager.RTC_WAKEUP, triggerMs, pi)
-                    }
-                } catch (_: SecurityException) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi)
-                    } else {
-                        am.set(AlarmManager.RTC_WAKEUP, triggerMs, pi)
-                    }
-                }
+                scheduleAlarm(context, am, triggerMs, pi)
                 newIds.add(id.toString())
                 jsonArr.put(
                     JSONObject()
