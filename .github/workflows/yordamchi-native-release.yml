@@ -29,6 +29,9 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Sync web assets from yordamchi-sayt
+        run: ./build-assets.sh
+
       - name: Install dependencies & test
         run: |
           flutter pub get
@@ -65,13 +68,13 @@ jobs:
           npm test
 
       - name: Build Linux packages
-        run: npx electron-builder --linux deb AppImage
+        run: npm run build:linux
 
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
         with:
           name: yordamchi-linux-desktop
           path: |
-            16-yordamchi-productivity-suite/yordamchi-app/dist/*.deb
-            16-yordamchi-productivity-suite/yordamchi-app/dist/*.AppImage
+            16-yordamchi-productivity-suite/yordamchi-app/dist-desktop/*.deb
+            16-yordamchi-productivity-suite/yordamchi-app/dist-desktop/*.AppImage
           retention-days: 30
