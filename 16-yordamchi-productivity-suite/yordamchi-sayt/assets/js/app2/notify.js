@@ -573,11 +573,18 @@
 
     /* 1) KUN HISOBI (haftalik dars/jadval + aniq sanalar) */
     if (prefs.kunAuto) {
+      var refWeek = new Date(2026, 2, 17, 0, 0, 0, 0);
+      var curDay0 = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate(), 0, 0, 0, 0);
+      var diffW = Math.floor((curDay0.getTime() - refWeek.getTime()) / (7 * 86400000));
+      var leftWeek = ((diffW % 2) + 2) % 2 === 0;
       try {
         var sched = JSON.parse(localStorage.getItem('kun_schedule_v1') || 'null');
         var slist = (sched && Array.isArray(sched[dow])) ? sched[dow] : [];
         slist.forEach(function (it, idx) {
-          if (!it || !it.start || !it.title) return;
+          var nm = it && String(it.subject || it.title || '').trim();
+          if (!it || !it.start || !nm) return;
+          if (it.weekType === 'left' && !leftWeek) return;
+          if (it.weekType === 'right' && leftWeek) return;
           var sm = parseMin(it.start);
           if (sm === null) return;
           var span = it.end ? (it.start + ' – ' + it.end) : it.start;
@@ -586,7 +593,7 @@
             addTrig(
               'kun_s_' + (it.id || idx) + '_' + it.start + '@' + off,
               sm - off,
-              (off === 0 ? '⏰ ' : '🔔 ') + String(it.title).trim(),
+              (off === 0 ? '⏰ ' : '🔔 ') + nm,
               formatOffsetWhen(off, span) + extra,
               'kun'
             );
@@ -598,7 +605,9 @@
         var evs = JSON.parse(localStorage.getItem('kun_events_v1') || 'null');
         var elist = (evs && Array.isArray(evs[dstr])) ? evs[dstr] : [];
         elist.forEach(function (it, idx) {
-          if (!it || !it.start || !it.title) return;
+          var nm = it && String(it.subject || it.title || '').trim();
+          if (!it || !it.start || !nm) return;
+          if (isToday && it.done) return;
           var sm = parseMin(it.start);
           if (sm === null) return;
           var span = it.end ? (it.start + ' – ' + it.end) : it.start;
@@ -607,7 +616,7 @@
             addTrig(
               'kun_e_' + (it.id || idx) + '_' + it.start + '@' + off,
               sm - off,
-              (off === 0 ? '⏰ ' : '🔔 ') + String(it.title).trim(),
+              (off === 0 ? '⏰ ' : '🔔 ') + nm,
               formatOffsetWhen(off, span) + extra,
               'kun'
             );

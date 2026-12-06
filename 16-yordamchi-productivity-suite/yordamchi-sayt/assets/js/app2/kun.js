@@ -156,15 +156,16 @@
      ko'rinmay qolardi. */
   function refreshStores() { SCHEDULE = loadSchedule(); EVENTS = loadEvents(); }
 
-  function isLeftWeekActive() {
-    var today = new Date(); today.setHours(0, 0, 0, 0);
+  function isLeftWeekActive(dateObj) {
+    var d = dateObj ? new Date(dateObj.getTime()) : new Date();
+    d.setHours(0, 0, 0, 0);
     var ref = new Date(REF_WEEK_START); ref.setHours(0, 0, 0, 0);
-    var diffWeeks = Math.floor((today - ref) / (1000 * 60 * 60 * 24 * 7));
-    return diffWeeks % 2 === 0;
+    var diffWeeks = Math.floor((d - ref) / (1000 * 60 * 60 * 24 * 7));
+    return ((diffWeeks % 2) + 2) % 2 === 0;
   }
-  function isLessonActive(lesson) {
+  function isLessonActive(lesson, dateObj) {
     if (!lesson.weekType) return true;
-    var leftActive = isLeftWeekActive();
+    var leftActive = isLeftWeekActive(dateObj);
     return lesson.weekType === 'left' ? leftActive : !leftActive;
   }
   function toMins(t) { var p = String(t || '').split(':'); return (+p[0] || 0) * 60 + (+p[1] || 0); }
@@ -215,7 +216,7 @@
     var dow = d.getDay(), out = [];
 
     (SCHEDULE[dow] || []).forEach(function (l, i) {
-      var active = isLessonActive(l);
+      var active = isLessonActive(l, d);
       if (!active && !includeInactive) return;     // 1/2-hafta almashinuvi
       var ki = kindInfo(l.kind), c = lessonCat(l);
       out.push({
@@ -322,6 +323,7 @@
   function statusOf(it, isToday) {
     if (!isToday || !it.start) return '';
     var n = nowMins(), s = toMins(it.start), e = it.end ? toMins(it.end) : s + 60;
+    if (e < s) e += 24 * 60; // yarim tundan o'tadigan oraliq (masalan 23:00 - 07:00)
     if (n >= e) return 'past';
     if (n >= s) return 'live';
     return '';
@@ -998,7 +1000,7 @@
   App.actions.kunToggleTask = function (a) {
     if (!window.BoostDay) return;
     BoostDay.toggle(parseInt(a.id, 10), parseInt(a.index, 10))
-      .then(function () { renderDay(); if (window.Activity) Activity.mark(); })
+      .then(function () { renderBody(); if (window.Activity) Activity.mark(); })
       .catch(function (e) { App.toast('⚠️ ' + e.message); });
   };
   App.actions.kunToggleEvent = function (a) {
@@ -1007,7 +1009,7 @@
     if (!it) return;
     it.done = !it.done;
     saveEvents();
-    renderDay();
+    renderBody();
     if (it.done && window.Activity) Activity.mark();
   };
   /* ---------- Mashg'ulot qo'shish / tahrirlash ----------
@@ -1123,9 +1125,11 @@
         if (rep) item.weekType = rep;
         if (!SCHEDULE[nd]) SCHEDULE[nd] = [];
         SCHEDULE[nd].push(item);
-        // Tanlangan haftadagi shu kunga o'tamiz (sanani yo'qotmasdan)
+        // Joriy haftaning ichida shu hafta kuniga o'tamiz (oldinga sakrab ketmasdan)
         var cur = parseKey(SEL_DATE) || new Date();
-        goDate = dkey(addDays(cur, (nd - cur.getDay() + 7) % 7));
+        var curMonOff = (cur.getDay() + 6) % 7;
+        var ndMonOff = (nd + 6) % 7;
+        goDate = dkey(addDays(cur, ndMonOff - curMonOff));
       }
       saveSchedule(); saveEvents();
       App.closeSheet();
@@ -2015,69 +2019,6 @@
       boot.then(function () { App.go('kun', { date: plan.days[0].date }); });
     });
   }
-
-  /* ---------- Qo'lda kiritish (Kun hisobi UI) ---------- */
-  App.actions.kunAdd = function () {
-    var d = parseKey(SEL_DATE) || new Date();
-    
-    var html =
-      '<label class="field"><span>Sarlavha (Nomi)</span><input type="text" id="k-add-title" class="input" placeholder="Masalan: Ingliz tili kursi yoki Ish"></label>' +
-      '<div style="display:flex;gap:10px">' +
-        '<label class="field" style="flex:1"><span>Boshlanish</span><input type="time" id="k-add-start" class="input"></label>' +
-        '<label class="field" style="flex:1"><span>Tugash</span><input type="time" id="k-add-end" class="input"></label>' +
-      '</div>' +
-      '<label class="field"><span>Turi</span><select id="k-add-kind" class="input">' +
-        KINDS.map(function(k) { return '<option value="' + k.k + '">' + k.e + ' ' + k.n + '</option>'; }).join('') +
-      '</select></label>' +
-      '<label class="field"><span>Turkum (rangni shu belgilaydi)</span><select id="k-add-cat" class="input">' +
-        CATS.map(function(c) { return '<option value="' + c.id + '">' + c.e + ' ' + c.n + '</option>'; }).join('') +
-      '</select></label>' +
-      '<label class="field"><span>Xona yoki Manzil (ixtiyoriy)</span><input type="text" id="k-add-room" class="input"></label>' +
-      '<label class="field"><span>Takrorlanish</span><select id="k-add-rep" class="input">' +
-        '<option value="plan">Haftalik (' + DAY_FULL[d.getDay()] + ' kunlari takrorlanadi)</option>' +
-        '<option value="event">Bir martalik (faqat shu sana uchun)</option>' +
-      '</select></label>' +
-      '<button class="btn" id="k-add-save" style="margin-top:10px">Saqlash</button>';
-      
-    var sh = App.sheet(html, { title: 'Mashg\'ulot qo\'shish' });
-
-    // Tur tanlanganda turkum ham o'sha turnikiga o'tadi
-    sh.querySelector('#k-add-kind').onchange = function () {
-      sh.querySelector('#k-add-cat').value = kindInfo(this.value).cat;
-    };
-
-    sh.querySelector('#k-add-save').onclick = function () {
-      var t = sh.querySelector('#k-add-title').value.trim();
-      var st = sh.querySelector('#k-add-start').value;
-      var en = sh.querySelector('#k-add-end').value;
-      var ki = sh.querySelector('#k-add-kind').value;
-      var rm = sh.querySelector('#k-add-room').value.trim();
-      var rep = sh.querySelector('#k-add-rep').value;
-
-      if (!t) return App.toast('Sarlavha yozish majburiy');
-      if (!st) return App.toast('Boshlanish vaqtini kiriting');
-
-      var obj = { subject: t, kind: ki, cat: sh.querySelector('#k-add-cat').value, room: rm };
-      if (st) obj.start = st;
-      if (en) obj.end = en;
-      
-      if (rep === 'plan') {
-        var dow = d.getDay();
-        if (!SCHEDULE[dow]) SCHEDULE[dow] = [];
-        SCHEDULE[dow].push(obj);
-        saveSchedule();
-      } else {
-        var k = dkey(d);
-        if (!EVENTS[k]) EVENTS[k] = [];
-        EVENTS[k].push(obj);
-        saveEvents();
-      }
-      
-      App.closeSheet();
-      App.toast('✅ Muvaffaqiyatli qo\'shildi');
-      App.reload();
-    };
-  };
 
   window.Kun = {
     dayLessons: function (dayIdx) {
