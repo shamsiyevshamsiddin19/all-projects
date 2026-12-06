@@ -260,8 +260,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 final c = data['cmd'];
                 if (c == 'notify') {
                   final p = (data['payload'] as Map?) ?? {};
+                  final rawId = p['id'];
+                  final notifId = rawId is num ? rawId.toInt() : null;
                   unawaited(
                     _platformChannel.invokeMethod<dynamic>('showNotification', {
+                      if (notifId != null) 'id': notifId,
                       'title': (p['title'] ?? 'Yordamchi').toString(),
                       'body': (p['body'] ?? '').toString(),
                       'route': (p['route'] ?? 'kun').toString(),

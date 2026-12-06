@@ -95,10 +95,24 @@ class ReminderReceiver : BroadcastReceiver() {
                     putExtra("route", route)
                 }
                 val pi = PendingIntent.getBroadcast(context, id, intent, piFlags)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi)
-                } else {
-                    am.set(AlarmManager.RTC_WAKEUP, triggerMs, pi)
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        if (am.canScheduleExactAlarms()) {
+                            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi)
+                        } else {
+                            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi)
+                        }
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi)
+                    } else {
+                        am.setExact(AlarmManager.RTC_WAKEUP, triggerMs, pi)
+                    }
+                } catch (_: SecurityException) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi)
+                    } else {
+                        am.set(AlarmManager.RTC_WAKEUP, triggerMs, pi)
+                    }
                 }
                 newIds.add(id.toString())
                 jsonArr.put(
