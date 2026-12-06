@@ -266,18 +266,32 @@ class OtaUpdater {
       await dest.parent.create(recursive: true);
     }
     final tmp = File('${dest.path}.part');
-    if (await tmp.exists()) await tmp.delete();
+    // Sekin/uzilgan tarmoqda har urinish NOLDAN boshlamasin — oldingi
+    // qisman faylni davom ettiramiz (HTTP Range). Katta (~15-20 MB) web
+    // bundle mobil internetda bir urinishda tugamasligi oddiy holat edi.
+    var resumeFrom = await tmp.exists() ? await tmp.length() : 0;
 
     final req = await client.getUrl(_resolveRemoteUrl(urlPath)).timeout(const Duration(seconds: 20));
+    if (resumeFrom > 0) {
+      req.headers.set(HttpHeaders.rangeHeader, 'bytes=$resumeFrom-');
+    }
     final resp = await req.close().timeout(const Duration(seconds: 30));
-    if (resp.statusCode != 200) {
+
+    final bool resuming = resp.statusCode == 206;
+    if (resp.statusCode != 200 && !resuming) {
       throw HttpException('Yuklab bo\'lmadi (HTTP ${resp.statusCode})');
     }
+    if (!resuming && resumeFrom > 0) {
+      // Server qisman yuklashni qo'llamadi (yoki rad etdi) — boshidan yozamiz.
+      resumeFrom = 0;
+    }
 
-    final total = resp.contentLength > 0 ? resp.contentLength : fallbackTotalBytes;
-    var received = 0;
+    final total = resp.contentLength > 0
+        ? (resuming ? resumeFrom + resp.contentLength : resp.contentLength)
+        : fallbackTotalBytes;
+    var received = resumeFrom;
     var lastPct = -1;
-    final sink = tmp.openWrite();
+    final sink = tmp.openWrite(mode: resuming ? FileMode.append : FileMode.write);
     try {
       await for (final chunk in resp) {
         sink.add(chunk);
