@@ -61,6 +61,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _platformChannel.setMethodCallHandler((call) async {
+      if (call.method == 'navigate') {
+        final route = (call.arguments ?? '').toString().trim();
+        if (route.isNotEmpty) {
+          await _runJs(
+            'if (window.App && App.go) App.go(${jsonEncode(route)});',
+          );
+        }
+      }
+      return null;
+    });
     _boot();
   }
 
@@ -280,6 +291,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             onPageFinished: (_) async {
               await ota.markBootHealthy();
               await _runJs(_bridgeJs(jsonEncode(ota.statusPayload())));
+              try {
+                final pending = await _platformChannel.invokeMethod<String>(
+                  'consumePendingRoute',
+                );
+                if (pending != null && pending.trim().isNotEmpty) {
+                  await _runJs(
+                    'if (window.App && App.go) App.go(${jsonEncode(pending.trim())});',
+                  );
+                }
+              } catch (_) {}
             },
             onWebResourceError: (e) async {
               if (e.isForMainFrame == true) {

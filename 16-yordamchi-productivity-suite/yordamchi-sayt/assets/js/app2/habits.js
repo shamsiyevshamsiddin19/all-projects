@@ -16,8 +16,17 @@
 
   var H = { items: null, modes: null, loading: null };
 
+  function cacheHabits(items) {
+    if (!Array.isArray(items)) return;
+    try { localStorage.setItem('habits_cache_v1', JSON.stringify(items)); } catch (_) {}
+    if (window.Notify && Notify.syncAllReminders) Notify.syncAllReminders();
+  }
+
   function call(action, payload) {
-    return App.call('boost_' + action, payload || {});
+    return App.call('boost_' + action, payload || {}).then(function (j) {
+      if (j && Array.isArray(j.habits)) cacheHabits(j.habits);
+      return j;
+    });
   }
 
   function load(force) {
@@ -156,15 +165,36 @@
      Yoqilmagan bo'lsa eslatmalar Telegram orqali keladi (zaxira yo'l),
      shuning uchun holatni ochiq ko'rsatib turamiz. */
   function paintPush() {
-    var box = App.el('hb-push'); if (!box || !window.Push) return;
-    if (!Push.supported()) {
-      box.innerHTML = '<div class="hb-push warn">Bu brauzer telefon bildirishnomasini qo\'llamaydi. ' +
-        'Eslatmalar Telegram orqali keladi.</div>';
+    var box = App.el('hb-push'); if (!box) return;
+    var isNative = !!(window.YordamchiShell && YordamchiShell.isNative);
+    if (isNative) {
+      var on = !window.Notify || !Notify.prefs || (Notify.prefs().enabled !== false && Notify.prefs().habitsAuto !== false);
+      if (on) {
+        box.innerHTML = '<div class="hb-push on">' +
+          '<span data-icon="bell" data-icon-size="15"></span>' +
+          '<div>Ilova bildirishnomasi <b>yoqilgan</b></div>' +
+          '<button class="chip-btn" data-act="pushTest">Sinash</button>' +
+          '<button class="chip-btn" data-act="notifySettings">Sozlash</button></div>';
+      } else {
+        box.innerHTML = '<div class="hb-push">' +
+          '<span data-icon="bell" data-icon-size="15"></span>' +
+          '<div>Kunlik odatlar bildirishnomasi o\'chirilgan</div>' +
+          '<button class="chip-btn active" data-act="notifySettings">Yoqish</button></div>';
+      }
+      App.icons(box);
+      return;
+    }
+    if (!window.Push || !Push.supported()) {
+      box.innerHTML = '<div class="hb-push">' +
+        '<span data-icon="bell" data-icon-size="15"></span>' +
+        '<div>Bildirishnoma sozlamalari</div>' +
+        '<button class="chip-btn active" data-act="notifySettings">Sozlash</button></div>';
+      App.icons(box);
       return;
     }
     if (Push.state() === 'denied') {
       box.innerHTML = '<div class="hb-push warn">Bildirishnoma <b>bloklangan</b>. ' +
-        'Brauzer sozlamalaridan shu sayt uchun ruxsat bering, keyin qayta yoqing.</div>';
+        '<button class="chip-btn" data-act="notifySettings" style="margin-left:auto">Sozlash</button></div>';
       return;
     }
     Push.currentSub().then(function (sub) {
@@ -172,13 +202,13 @@
       if (sub && Push.state() === 'granted') {
         b.innerHTML = '<div class="hb-push on">' +
           '<span data-icon="bell" data-icon-size="15"></span>' +
-          '<div>Telefon bildirishnomasi <b>yoqilgan</b></div>' +
+          '<div>Bildirishnomalar <b>yoqilgan</b></div>' +
           '<button class="chip-btn" data-act="pushTest">Sinash</button>' +
-          '<button class="chip-btn" data-act="pushDisable">O\'chirish</button></div>';
+          '<button class="chip-btn" data-act="notifySettings">Sozlash</button></div>';
       } else {
         b.innerHTML = '<div class="hb-push">' +
           '<span data-icon="bell" data-icon-size="15"></span>' +
-          '<div>Eslatmalar telefonga bildirishnoma bo\'lib kelsin</div>' +
+          '<div>Eslatmalar bildirishnoma bo\'lib kelsin</div>' +
           '<button class="chip-btn active" data-act="pushEnable">Yoqish</button></div>';
       }
       App.icons(b);
@@ -275,6 +305,10 @@
       if (window.Home && Home.refreshHabits) Home.refreshHabits();
     }).catch(function (e) { App.toast('⚠️ ' + e.message); });
   };
+
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    setTimeout(function () { load(false).catch(function () {}); }, 2200);
+  }
 
   window.Habits = {
     load: load, stat: stat, ringHtml: ringHtml,

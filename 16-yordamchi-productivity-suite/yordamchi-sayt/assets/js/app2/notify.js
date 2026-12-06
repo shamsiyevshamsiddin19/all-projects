@@ -35,6 +35,7 @@
 
   function save(list) {
     try { localStorage.setItem(KEY, JSON.stringify(list.slice(-300))); } catch (e) {}
+    if (typeof syncAllReminders === 'function') syncAllReminders();
   }
 
   /* Sanasi kelgan (yoki o'tgan) eslatmalar — ular "kelgan xabar" hisoblanadi */
@@ -218,14 +219,24 @@
   };
 
   /* =====================================================================
-     TIZIM BILDIRISHNOMALARI (APK / DEB / Web) + KUN HISOBI AVTO-ESLATMA
+     YAGONA BILDIRISHNOMALAR TIZIMI (APK / DEB / Web) — BARCHA BO'LIMLAR
+     Brauzerga bog'liq bo'lmagan holda Kun hisobi, Kunlik odatlar, Boostday
+     rejalari/eslatmalari, Eslatmalar markazi va Fokus taymerni boshqaradi.
      ===================================================================== */
   var PREF_KEY = 'yordamchi_notify_prefs_v1';
   var SENT_KEY = 'yordamchi_notified_v1';
-  var VALID_OFFSETS = [30, 15, 5, 0];
+  var VALID_OFFSETS = [60, 30, 15, 5, 0];
 
   function defaultPrefs() {
-    return { enabled: true, kunAuto: true, offsets: [15, 0] };
+    return {
+      enabled: true,
+      kunAuto: true,
+      habitsAuto: true,
+      boostAuto: true,
+      notesAuto: true,
+      timerAuto: true,
+      offsets: [15, 0]
+    };
   }
 
   function loadPrefs() {
@@ -239,6 +250,10 @@
       return {
         enabled: raw.enabled !== false,
         kunAuto: raw.kunAuto !== false,
+        habitsAuto: raw.habitsAuto !== false,
+        boostAuto: raw.boostAuto !== false,
+        notesAuto: raw.notesAuto !== false,
+        timerAuto: raw.timerAuto !== false,
         offsets: offs
       };
     } catch (e) {
@@ -248,7 +263,8 @@
 
   function savePrefs(p) {
     try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch (e) {}
-    syncKunReminders();
+    syncAllReminders();
+    if (window.PushUI && typeof PushUI.repaint === 'function') PushUI.repaint();
   }
 
   function loadSentMap() {
@@ -266,6 +282,20 @@
     try { localStorage.setItem(SENT_KEY, JSON.stringify(m)); } catch (e) {}
   }
 
+  function dateStrOf(d) {
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+
+  function weekModeMatchesDate(mode, dateObj) {
+    var m = String(mode || 'everyday').toLowerCase();
+    var dow = dateObj.getDay(); // 0=Yak, 1=Dush .. 6=Shan
+    if (m === 'odd') return dow === 1 || dow === 3 || dow === 5;
+    if (m === 'even') return dow === 2 || dow === 4 || dow === 6;
+    if (m === 'weekday') return dow >= 1 && dow <= 5;
+    if (m === 'weekend') return dow === 0 || dow === 6;
+    return true;
+  }
+
   function platformLabel() {
     if (window.YordamchiShell && YordamchiShell.isNative) {
       var pl = String(YordamchiShell.platform || '').toLowerCase();
@@ -275,57 +305,199 @@
       if (pl === 'macos') return 'macOS dastur';
       return 'Native ilova';
     }
-    return 'Veb brauzer';
+    return 'Veb ilova';
   }
 
   function parseMin(t) {
-    var m = /^(\d{1,2}):(\d{2})/.exec(String(t || '').trim());
+    var m = /^\s*(\d{1,2}):(\d{2})/.exec(String(t || ''));
     if (!m) return null;
     var hh = +m[1], mm = +m[2];
     if (hh > 23 || mm > 59) return null;
     return hh * 60 + mm;
   }
 
-  function collectTodayKunItems() {
-    var now = new Date();
-    var dow = now.getDay();
-    var today = todayStr();
-    var items = [];
-    try {
-      var sched = JSON.parse(localStorage.getItem('kun_schedule_v1') || 'null');
-      var list = (sched && Array.isArray(sched[dow])) ? sched[dow] : [];
-      list.forEach(function (it, idx) {
-        if (!it || !it.start || !it.title) return;
-        var sm = parseMin(it.start);
-        if (sm === null) return;
-        items.push({
-          key: 's_' + dow + '_' + (it.id || idx) + '_' + it.start,
-          title: String(it.title).trim(),
-          start: String(it.start).trim(),
-          end: String(it.end || '').trim(),
-          startMin: sm,
-          room: String(it.room || '').trim()
-        });
+  function formatOffsetWhen(offsetMin, span) {
+    if (offsetMin === 0) return span ? ('Boshlandi · ' + span) : 'Vaqti bo\'ldi!';
+    if (offsetMin >= 60) {
+      var h = Math.floor(offsetMin / 60), r = offsetMin % 60;
+      var q = h + ' soat' + (r ? (' ' + r + ' daq') : '') + ' qoldi';
+      return span ? (q + ' · ' + span) : q;
+    }
+    return offsetMin + ' daqiqa qoldi' + (span ? (' · ' + span) : '');
+  }
+
+  /* Berilgan kun (`dateObj`, `isToday`) uchun BARCHA bo'limlardan aniq
+     tetiklanish nuqtalarini (`{ uid, fireMin, title, body, route }`) yig'adi. */
+  function collectDayTriggers(dateObj, isToday, prefs) {
+    var dow = dateObj.getDay();
+    var dstr = dateStrOf(dateObj);
+    var triggers = [];
+    var seenKeys = {};
+
+    function addTrig(uid, fireMin, title, body, route) {
+      if (fireMin < 0 || fireMin >= 24 * 60) return;
+      var fullUid = dstr + '|' + uid;
+      if (seenKeys[fullUid]) return;
+      seenKeys[fullUid] = 1;
+      triggers.push({
+        uid: fullUid,
+        fireMin: fireMin,
+        title: title,
+        body: body,
+        route: route || 'kun'
       });
-    } catch (e) {}
-    try {
-      var evs = JSON.parse(localStorage.getItem('kun_events_v1') || 'null');
-      var elist = (evs && Array.isArray(evs[today])) ? evs[today] : [];
-      elist.forEach(function (it, idx) {
-        if (!it || !it.start || !it.title) return;
-        var sm = parseMin(it.start);
-        if (sm === null) return;
-        items.push({
-          key: 'e_' + today + '_' + (it.id || idx) + '_' + it.start,
-          title: String(it.title).trim(),
-          start: String(it.start).trim(),
-          end: String(it.end || '').trim(),
-          startMin: sm,
-          room: String(it.room || '').trim()
+    }
+
+    /* 1) KUN HISOBI (haftalik dars/jadval + aniq sanalar) */
+    if (prefs.kunAuto) {
+      try {
+        var sched = JSON.parse(localStorage.getItem('kun_schedule_v1') || 'null');
+        var slist = (sched && Array.isArray(sched[dow])) ? sched[dow] : [];
+        slist.forEach(function (it, idx) {
+          if (!it || !it.start || !it.title) return;
+          var sm = parseMin(it.start);
+          if (sm === null) return;
+          var span = it.end ? (it.start + ' – ' + it.end) : it.start;
+          var extra = it.room ? (' · ' + String(it.room).trim()) : '';
+          prefs.offsets.forEach(function (off) {
+            addTrig(
+              'kun_s_' + (it.id || idx) + '_' + it.start + '@' + off,
+              sm - off,
+              (off === 0 ? '⏰ ' : '🔔 ') + String(it.title).trim(),
+              formatOffsetWhen(off, span) + extra,
+              'kun'
+            );
+          });
         });
-      });
-    } catch (e) {}
-    return items;
+      } catch (e) {}
+
+      try {
+        var evs = JSON.parse(localStorage.getItem('kun_events_v1') || 'null');
+        var elist = (evs && Array.isArray(evs[dstr])) ? evs[dstr] : [];
+        elist.forEach(function (it, idx) {
+          if (!it || !it.start || !it.title) return;
+          var sm = parseMin(it.start);
+          if (sm === null) return;
+          var span = it.end ? (it.start + ' – ' + it.end) : it.start;
+          var extra = it.room ? (' · ' + String(it.room).trim()) : '';
+          prefs.offsets.forEach(function (off) {
+            addTrig(
+              'kun_e_' + (it.id || idx) + '_' + it.start + '@' + off,
+              sm - off,
+              (off === 0 ? '⏰ ' : '🔔 ') + String(it.title).trim(),
+              formatOffsetWhen(off, span) + extra,
+              'kun'
+            );
+          });
+        });
+      } catch (e) {}
+    }
+
+    /* 2) KUNLIK ODATLAR (`habits_cache_v1`) */
+    if (prefs.habitsAuto) {
+      try {
+        var habits = JSON.parse(localStorage.getItem('habits_cache_v1') || '[]');
+        if (Array.isArray(habits)) {
+          habits.forEach(function (h) {
+            if (!h || h.active === false || h.is_active === 0) return;
+            if (isToday && h.done) return;
+            if (!weekModeMatchesDate(h.week_mode, dateObj)) return;
+            var tStr = String(h.time || h.at_time || '').trim();
+            var sm = parseMin(tStr);
+            if (sm === null) return;
+            var hOffs = [0];
+            String(h.remind === undefined ? '30,15' : h.remind).split(',').forEach(function (part) {
+              var n = parseInt(part.trim(), 10);
+              if (!isNaN(n) && n > 0 && hOffs.indexOf(n) < 0) hOffs.push(n);
+            });
+            hOffs.forEach(function (off) {
+              var body = formatOffsetWhen(off, tStr) + (h.note ? ('\n' + h.note) : '');
+              addTrig(
+                'hb_' + h.id + '@' + off,
+                sm - off,
+                (off === 0 ? '⏰ ' : '🔔 ') + String(h.name || 'Odat').trim(),
+                body,
+                'habits'
+              );
+            });
+          });
+        }
+      } catch (e) {}
+    }
+
+    /* 3) BOOSTDAY REJALARI, TO-DO BO'LIMLARI VA ESLATMALAR (`boost_plans_cache_v1`) */
+    if (prefs.boostAuto) {
+      try {
+        var bdata = JSON.parse(localStorage.getItem('boost_plans_cache_v1') || 'null');
+        if (bdata && typeof bdata === 'object') {
+          var todoPlans = [];
+          (bdata.daily_routines || []).forEach(function (p) {
+            if (p && p.status !== 'deleted' && weekModeMatchesDate(p.week_mode, dateObj)) todoPlans.push(p);
+          });
+          (bdata.todos || []).forEach(function (p) {
+            if (p && p.status !== 'deleted' && String(p.date || '').slice(0, 10) === dstr) todoPlans.push(p);
+          });
+          todoPlans.forEach(function (p) {
+            var groups = Array.isArray(p.task_groups) && p.task_groups.length
+              ? p.task_groups
+              : [{ name: p.preview || 'Reja', time: p.time || '', tasks: p.tasks || [] }];
+            groups.forEach(function (g, gi) {
+              var tasks = g.tasks || [];
+              if (!tasks.length) return;
+              var leftTasks = isToday
+                ? tasks.filter(function (t) { return Number(t.status || 0) !== 1; })
+                : tasks;
+              if (!leftTasks.length) return;
+              var rawTime = String(g.time || '').trim();
+              var sm = parseMin(rawTime);
+              if (sm === null) return;
+              var gname = String(g.name || p.preview || 'Vazifa').trim();
+              prefs.offsets.forEach(function (off) {
+                addTrig(
+                  'bp_' + p.id + '_' + gi + '@' + off,
+                  sm - off,
+                  (off === 0 ? '⏰ ' : '🔔 ') + gname,
+                  formatOffsetWhen(off, rawTime) + ' · ' + leftTasks.length + ' ta vazifa',
+                  'kun'
+                );
+              });
+            });
+          });
+
+          (bdata.reminders || []).forEach(function (r) {
+            if (!r || r.status !== 'active' || String(r.date || '').slice(0, 10) !== dstr) return;
+            var sm = parseMin(r.time);
+            if (sm === null) return;
+            addTrig(
+              'brem_' + r.id,
+              sm,
+              '🎗 Eslatma',
+              String(r.preview || 'Belgilangan vaqt keldi').trim(),
+              'boost'
+            );
+          });
+        }
+      } catch (e) {}
+    }
+
+    /* 4) BILDIRISHNOMALAR MARKAZI (`notify_v1`) — kelgan kunida soat 09:00 da */
+    if (prefs.notesAuto) {
+      try {
+        var notes = load();
+        notes.forEach(function (n) {
+          if (!n || n.read || String(n.date || '') !== dstr) return;
+          addTrig(
+            'note_' + n.id,
+            9 * 60,
+            '🔔 ' + String(n.text || 'Eslatma').trim(),
+            String(n.note || 'Bugungi rejalashtirilgan eslatma').trim(),
+            n.sec || 'home'
+          );
+        });
+      } catch (e) {}
+    }
+
+    return triggers;
   }
 
   function isNativeShell() {
@@ -341,8 +513,6 @@
   function showWebNotification(payload) {
     var iconUrl = 'assets/icons/notify-icon.png?v=circle1';
     var badgeUrl = 'assets/icons/notify-icon-192.png?v=circle1';
-    /* Telefon brauzerlarida (Android Chrome) `new Notification()` taqiqlangan
-       (`Illegal constructor`) — faqat `ServiceWorkerRegistration.showNotification` ishlaydi! */
     if ('serviceWorker' in navigator && navigator.serviceWorker) {
       return navigator.serviceWorker.getRegistration().then(function (reg) {
         if (reg && typeof reg.showNotification === 'function') {
@@ -408,8 +578,6 @@
     return Promise.resolve(false);
   }
 
-  /* MUHIM: Telefon brauzerlarida `Notification.requestPermission()` aynan
-     foydalanuvchi tugmani bosgan sinxron hodisa ichida chaqirilishi shart! */
   function requestPermissionFromGesture() {
     if (window.YordamchiShell && typeof YordamchiShell.requestNotifyPermission === 'function') {
       try {
@@ -419,7 +587,6 @@
       }
     }
     if (isNativeShell()) {
-      /* Eski APK/DEB qobig'i o'rnatilgan (hali native notify bridge yo'q) */
       return Promise.resolve('shell_outdated');
     }
     if (!('Notification' in window)) {
@@ -440,81 +607,107 @@
     }
   }
 
-  function formatBody(it, offsetMin) {
-    var span = it.end ? (it.start + ' – ' + it.end) : it.start;
-    var when = offsetMin === 0 ? ('Boshlandi · ' + span) : (offsetMin + ' daqiqa qoldi · ' + span);
-    return it.room ? (when + ' · ' + it.room) : when;
+  function hashUidToInt(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return 10000 + (Math.abs(h) % 900000);
   }
 
-  /* Android APK uchun bugungi barcha kelajakdagi bildirishnomalarni tizim
-     AlarmManager'iga oldindan yozib qo'yadi (ilova yopiq paytda ham ishlaydi). */
-  function syncKunReminders() {
+  /* APK (Android AlarmManager) va DEB (Electron native scheduler) ga
+     BUGUN va ERTAGA (48 soat) uchun barcha bildirishnomalarni yozib qo'yadi —
+     ilova yopiq turganda ham brauzerga bog'liq bo'lmasdan o'zi chiqadi! */
+  function syncAllReminders() {
     var prefs = loadPrefs();
     var canSchedule = !!(window.YordamchiShell && typeof YordamchiShell.scheduleNotifications === 'function');
     if (!canSchedule) return;
-    if (!prefs.enabled || !prefs.kunAuto) {
+    if (!prefs.enabled) {
       try { YordamchiShell.scheduleNotifications([]); } catch (e) {}
       return;
     }
     var now = new Date();
     var nowMs = now.getTime();
-    var baseDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
-    var items = collectTodayKunItems();
     var scheduled = [];
-    var nid = 2000;
-    items.forEach(function (it) {
-      prefs.offsets.forEach(function (off) {
-        var fireMs = baseDay + (it.startMin - off) * 60000;
-        if (fireMs > nowMs + 5000) {
-          nid += 1;
+    for (var dayOff = 0; dayOff <= 1; dayOff++) {
+      var dayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOff, 0, 0, 0, 0);
+      var baseMs = dayDate.getTime();
+      var trigs = collectDayTriggers(dayDate, dayOff === 0, prefs);
+      trigs.forEach(function (tr) {
+        var fireMs = baseMs + tr.fireMin * 60000;
+        if (fireMs > nowMs + 4000) {
           scheduled.push({
-            id: nid,
+            id: hashUidToInt(tr.uid),
+            uid: tr.uid,
             triggerAtMillis: fireMs,
-            title: (off === 0 ? '⏰ ' : '🔔 ') + it.title,
-            body: formatBody(it, off),
-            route: 'kun'
+            title: tr.title,
+            body: tr.body,
+            route: tr.route
           });
         }
       });
-    });
-    try { YordamchiShell.scheduleNotifications(scheduled.slice(0, 48)); } catch (e) {}
+    }
+    scheduled.sort(function (a, b) { return a.triggerAtMillis - b.triggerAtMillis; });
+    try { YordamchiShell.scheduleNotifications(scheduled.slice(0, 120)); } catch (e) {}
   }
 
-  /* Ochiq ilova / DEB / Web uchun har 30 soniyada aniq vaqtni tekshiradi */
-  function tickKunReminders() {
+  /* Ochiq oynada har 25 soniyada tekshiruv (Web va ochiq qobiq uchun;
+     agar native scheduler uxlab qolmagan bo'lsa tag dublikatni bosib ketadi) */
+  function tickAllReminders() {
     var prefs = loadPrefs();
-    if (!prefs.enabled || !prefs.kunAuto) return;
+    if (!prefs.enabled) return;
+    /* Agar native scheduler (APK AlarmManager / DEB Electron main) mavjud bo'lsa,
+       native jarayon o'zi aniq soniyada chiqaradi — ikki marta chiqmasligi uchun
+       faqat native scheduler YO'Q muhitlarda (veb) JS timer otadi. */
+    if (window.YordamchiShell && typeof YordamchiShell.scheduleNotifications === 'function') {
+      return;
+    }
     var now = new Date();
     var curMin = now.getHours() * 60 + now.getMinutes();
-    var items = collectTodayKunItems();
-    if (!items.length) return;
+    var trigs = collectDayTriggers(now, true, prefs);
+    if (!trigs.length) return;
     var sent = loadSentMap();
     var changed = false;
-    items.forEach(function (it) {
-      prefs.offsets.forEach(function (off) {
-        var targetMin = it.startMin - off;
-        if (curMin !== targetMin) return;
-        var sk = it.key + '@' + off;
-        if (sent[sk]) return;
-        sent[sk] = 1;
-        changed = true;
-        sendNative({
-          title: (off === 0 ? '⏰ ' : '🔔 ') + it.title,
-          body: formatBody(it, off),
-          route: 'kun',
-          tag: 'kun-' + sk
-        });
+    trigs.forEach(function (tr) {
+      if (tr.fireMin !== curMin) return;
+      if (sent[tr.uid]) return;
+      sent[tr.uid] = 1;
+      changed = true;
+      sendNative({
+        title: tr.title,
+        body: tr.body,
+        route: tr.route,
+        tag: 'yr-' + tr.uid
       });
     });
     if (changed) saveSentMap(sent);
   }
 
-  var _kunTimer = null;
-  function startKunWatcher() {
-    if (_kunTimer) return;
-    syncKunReminders();
-    tickKunReminders();
-    _kunTimer = setInterval(tickKunReminders, 30000);
+  var _unifiedTimer = null;
+  function warmCachesAndSync() {
+    /* Ilovada bildirishnoma ruxsatini brauzersiz to'g'ridan-to'g'ri olamiz */
+    if (window.YordamchiShell && typeof YordamchiShell.requestNotifyPermission === 'function') {
+      try { YordamchiShell.requestNotifyPermission(); } catch (_) {}
+    }
+    var p = (window.BoostDay && typeof BoostDay.ensureLoaded === 'function')
+      ? BoostDay.ensureLoaded().catch(function () {})
+      : Promise.resolve();
+    p.finally(function () {
+      syncAllReminders();
+      tickAllReminders();
+    });
+  }
+
+  function startUnifiedWatcher() {
+    if (_unifiedTimer) return;
+    syncAllReminders();
+    warmCachesAndSync();
+    _unifiedTimer = setInterval(function () {
+      tickAllReminders();
+    }, 25000);
+    /* Har 30 daqiqada 48 soatlik navbatni yangilab turamiz */
+    setInterval(syncAllReminders, 30 * 60 * 1000);
   }
 
   function renderNotifySettingsSheet() {
@@ -522,39 +715,45 @@
     var isNative = isNativeShell();
     var bridgeReady = hasNativeNotifyBridge();
     var webPerm = (!isNative && 'Notification' in window) ? Notification.permission : 'granted';
+
     var outdatedShellHtml = (isNative && !bridgeReady)
       ? '<div style="padding:10px 12px;border-radius:10px;background:var(--accent-soft);margin-bottom:14px;font-size:12.5px;line-height:1.5">' +
-          '<b>Ilova yangilanishi kerak:</b> telefoningizdagi APK eski talqinda. Bildirishnomalar ishlashi uchun yangi APK ni o\'rnating.' +
+          '<b>Ilovani yangilang:</b> telefoningizdagi APK eski talqinda. Bildirishnomalar ishlashi uchun yangi talqinni o\'rnating.' +
           '<button type="button" class="btn sm" id="ns-upd-shell" style="margin-top:8px;width:100%">Ilovani yangilash</button>' +
         '</div>'
       : '';
     var askPermBtnHtml = (!isNative && 'Notification' in window && webPerm === 'default')
       ? '<button type="button" class="btn sec" id="ns-ask-perm" style="width:100%;margin-bottom:12px">' +
-          '<span data-icon="bell" data-icon-size="15"></span>Brauzerda bildirishnomaga ruxsat berish' +
+          '<span data-icon="bell" data-icon-size="15"></span>Bildirishnomaga ruxsat berish' +
         '</button>'
       : '';
     var deniedHtml = (!isNative && webPerm === 'denied')
       ? '<p style="font-size:12px;color:var(--danger);margin:0 0 12px;line-height:1.45">' +
-          'Brauzerda bildirishnoma bloklangan. Manzil satridagi qulfcha (🔒) belgisini bosib, <b>Bildirishnomalar → Ruxsat berish</b> ni yoqing.' +
+          'Bildirishnoma ruxsati o\'chirilgan. Manzil satridagi qulfcha (🔒) belgisini bosib, <b>Bildirishnomalar → Ruxsat berish</b> ni yoqing.' +
         '</p>'
       : '';
 
+    function toggleRow(id, title, sub, checked) {
+      return '<label class="list-row" style="cursor:pointer;padding:9px 0">' +
+        '<div class="li-main"><div class="li-title">' + title + '</div>' +
+        '<div class="li-sub">' + sub + '</div></div>' +
+        '<input type="checkbox" id="' + id + '" ' + (checked ? 'checked' : '') + ' style="width:18px;height:18px;accent-color:var(--accent)">' +
+      '</label>';
+    }
+
     var html =
-      '<div class="muted" style="font-size:12.5px;margin-bottom:14px;line-height:1.5">' +
-        'Platforma: <b>' + App.esc(platformLabel()) + '</b> · Bildirishnomalar ilovaning o\'z belgisi bilan keladi.' +
+      '<div class="muted" style="font-size:12.5px;margin-bottom:12px;line-height:1.5">' +
+        'Muhit: <b>' + App.esc(platformLabel()) + '</b> · Barcha bo\'lim bildirishnomalari ilovaning o\'zidan mustaqil ishlaydi.' +
       '</div>' +
       outdatedShellHtml +
       askPermBtnHtml +
-      '<label class="list-row" style="cursor:pointer;padding:10px 0">' +
-        '<div class="li-main"><div class="li-title">Ilova bildirishnomalari</div>' +
-        '<div class="li-sub">APK, DEB va vebda tizim xabarnomalarini yoqish</div></div>' +
-        '<input type="checkbox" id="ns-enabled" ' + (p.enabled ? 'checked' : '') + ' style="width:18px;height:18px;accent-color:var(--accent)">' +
-      '</label>' +
-      '<label class="list-row" style="cursor:pointer;padding:10px 0">' +
-        '<div class="li-main"><div class="li-title">Kun hisobi vazifalarini avtomatik yuborish</div>' +
-        '<div class="li-sub">Jadvaldagi vazifalar vaqti kelganda o\'zi eslatma yuboradi</div></div>' +
-        '<input type="checkbox" id="ns-kun-auto" ' + (p.kunAuto ? 'checked' : '') + ' style="width:18px;height:18px;accent-color:var(--accent)">' +
-      '</label>' +
+      toggleRow('ns-enabled', 'Barcha bildirishnomalar (Asosiy)', 'Ilovadagi hamma eslatmalarni yoqish / o\'chirish', p.enabled) +
+      '<div class="list-label" style="margin-top:10px">Bo\'limlar bo\'yicha</div>' +
+      toggleRow('ns-kun-auto', 'Kun hisobi (jadval va darslar)', 'Dars va kunlik mashg\'ulotlar vaqtida eslatadi', p.kunAuto) +
+      toggleRow('ns-habits-auto', 'Kunlik odatlar', 'Har bir odat o\'z vaqtida va oldindan eslatadi', p.habitsAuto) +
+      toggleRow('ns-boost-auto', 'Boostday vazifalar va eslatmalar', 'TO-DO bo\'limlari va bir martalik eslatmalar', p.boostAuto) +
+      toggleRow('ns-notes-auto', 'Eslatmalar markazi', 'Rejalashtirilgan eslatma sanasi kelganda', p.notesAuto) +
+      toggleRow('ns-timer-auto', 'Fokus / Pomodoro taymeri', 'Ish va tanaffus vaqti tugaganda', p.timerAuto) +
       '<div class="list-label" style="margin-top:12px">Qachon ogohlantirilsin?</div>' +
       '<div class="flex" id="ns-offsets" style="gap:8px;flex-wrap:wrap;margin:8px 0 16px">' +
         [[30, '30 daq oldin'], [15, '15 daq oldin'], [5, '5 daq oldin'], [0, 'Boshlanishida']].map(function (o) {
@@ -592,7 +791,7 @@
             App.closeSheet();
             renderNotifySettingsSheet();
           } else if (perm === 'denied') {
-            App.toast('⚠️ Ruxsat rad etildi — brauzer sozlamalaridan yoqing');
+            App.toast('⚠️ Ruxsat berilmadi');
             App.closeSheet();
             renderNotifySettingsSheet();
           }
@@ -617,13 +816,12 @@
     });
 
     sh.querySelector('#ns-test').onclick = function () {
-      /* Sinxron gesture ichida ruxsat so'raymiz (mobil brauzer va Android 13+ uchun) */
       requestPermissionFromGesture().then(function (perm) {
         if (perm === 'shell_outdated') {
           if (window.YordamchiShell && typeof YordamchiShell.checkUpdates === 'function') {
             YordamchiShell.checkUpdates().catch(function () {});
           }
-          App.toast('📲 Yangi APK talqini yuklanmoqda — Sozlamalardan ilovani yangilang');
+          App.toast('📲 Yangi ilova talqini yuklanmoqda — Sozlamalardan yangilang');
           if (App.actions && App.actions.syncCenter) {
             App.closeSheet();
             App.actions.syncCenter();
@@ -634,18 +832,18 @@
           return App.toast('⚠️ Ushbu muhit bildirishnomalarni qo\'llamaydi');
         }
         if (perm !== 'granted') {
-          return App.toast('⚠️ Bildirishnoma uchun ruxsat bering');
+          return App.toast('⚠️ Bildirishnoma ruxsatini yoqing');
         }
         if (!isNative && window.Push && Push.enable) {
           Push.enable().catch(function () {});
         }
         return sendNative({
           title: 'Yordamchi',
-          body: 'Bildirishnoma tizimi ilova belgisi bilan ishlayapti!',
+          body: 'Barcha bo\'lim bildirishnomalari ilovada faol ishlayapti!',
           route: 'kun',
           tag: 'yordamchi-test'
         }).then(function (ok) {
-          App.toast(ok ? '✅ Sinov bildirishnomasi yuborildi' : '⚠️ Bildirishnomani ko\'rsatib bo\'lmadi');
+          App.toast(ok ? '✅ Sinov bildirishnomasi yuborildi' : '⚠️ Tizim sozlamalaridan bildirishnomaga ruxsat bering');
         });
       });
     };
@@ -654,12 +852,16 @@
       var next = {
         enabled: !!sh.querySelector('#ns-enabled').checked,
         kunAuto: !!sh.querySelector('#ns-kun-auto').checked,
+        habitsAuto: !!sh.querySelector('#ns-habits-auto').checked,
+        boostAuto: !!sh.querySelector('#ns-boost-auto').checked,
+        notesAuto: !!sh.querySelector('#ns-notes-auto').checked,
+        timerAuto: !!sh.querySelector('#ns-timer-auto').checked,
         offsets: offs.sort(function (a, b) { return b - a; })
       };
       var finish = function () {
         savePrefs(next);
         App.closeSheet();
-        App.toast(next.enabled && next.kunAuto ? '✅ Kun hisobi bildirishnomalari yoqildi' : '✅ Bildirishnoma sozlamalari saqlandi');
+        App.toast(next.enabled ? '✅ Bildirishnomalar saqlandi va faollashtirildi' : 'Bildirishnomalar o\'chirildi');
         var sub = document.getElementById('notify-row-sub');
         if (sub) sub.textContent = notifySubText();
       };
@@ -678,16 +880,25 @@
   function notifySubText() {
     var p = loadPrefs();
     if (!p.enabled) return 'O\'chirilgan';
-    if (!p.kunAuto) return 'Yoqilgan · Kun hisobi avto-eslatma o\'chiq';
-    var lbls = p.offsets.map(function (x) { return x === 0 ? 'boshlanishida' : (x + ' daq oldin'); });
-    return 'Kun hisobi avto: ' + lbls.join(', ');
+    var active = [];
+    if (p.kunAuto) active.push('Kun hisobi');
+    if (p.habitsAuto) active.push('Odatlar');
+    if (p.boostAuto) active.push('Boostday');
+    if (p.notesAuto) active.push('Eslatmalar');
+    if (p.timerAuto) active.push('Taymer');
+    if (!active.length) return 'Yoqilgan · Bo\'lim tanlanmagan';
+    if (active.length === 5) return 'Barcha bo\'limlarda faol';
+    return 'Faol: ' + active.join(', ');
   }
 
   App.actions.notifySettings = renderNotifySettingsSheet;
 
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-    setTimeout(startKunWatcher, 2500);
-    window.addEventListener('yordamchi:shell-status', function () { syncKunReminders(); });
+    setTimeout(startUnifiedWatcher, 1800);
+    window.addEventListener('yordamchi:shell-status', function () { syncAllReminders(); });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) syncAllReminders();
+    });
   }
 
   /* Boshqa modullar uchun (bosh sahifa qo'ng'iroqni shundan oladi) */
@@ -697,9 +908,9 @@
     prefs: loadPrefs,
     savePrefs: savePrefs,
     sendNative: sendNative,
-    syncKunReminders: syncKunReminders,
+    syncKunReminders: syncAllReminders,
+    syncAllReminders: syncAllReminders,
     subText: notifySubText,
-    /* Kod ichidan eslatma qo'shish (kelajakda avtomatik eslatmalar uchun) */
     add: function (text, date, sec, note) {
       if (!String(text || '').trim()) return;
       var list = load();

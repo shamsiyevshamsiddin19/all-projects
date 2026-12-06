@@ -27,6 +27,60 @@ let sync = null;
 let ota = null;
 let proxy = null;
 let bgTimer = null;
+let notifTimer = null;
+let scheduledNotifs = [];
+const firedNotifKeys = new Set();
+
+function showDesktopNotification(payload) {
+  if (!Notification.isSupported()) return false;
+  const title = String((payload && payload.title) || 'Yordamchi').slice(0, 120);
+  const body = String((payload && payload.body) || '').slice(0, 300);
+  const route = String((payload && payload.route) || 'kun');
+  const notifyIconPath = path.join(__dirname, 'assets', 'icons', 'notify-icon.png');
+  const fallbackIconPath = path.join(__dirname, 'assets', 'icons', 'app-icon.png');
+  const chosenPath = fs.existsSync(notifyIconPath) ? notifyIconPath : fallbackIconPath;
+  const icon = fs.existsSync(chosenPath) ? nativeImage.createFromPath(chosenPath) : undefined;
+  const notif = new Notification({
+    title,
+    body,
+    icon,
+    silent: Boolean(payload && payload.silent),
+  });
+  notif.on('click', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+      if (route) {
+        mainWindow.webContents.send('yordamchi:navigate', route);
+      }
+    }
+  });
+  notif.show();
+  return true;
+}
+
+function ensureDesktopNotifScheduler() {
+  if (notifTimer) return;
+  notifTimer = setInterval(() => {
+    if (!scheduledNotifs.length) return;
+    const nowMs = Date.now();
+    const keep = [];
+    for (const item of scheduledNotifs) {
+      if (!item || typeof item.triggerAtMillis !== 'number') continue;
+      const key = String(item.uid || item.id || item.triggerAtMillis);
+      if (nowMs >= item.triggerAtMillis) {
+        if (nowMs - item.triggerAtMillis <= 120000 && !firedNotifKeys.has(key)) {
+          firedNotifKeys.add(key);
+          try { showDesktopNotification(item); } catch (_) {}
+        }
+      } else {
+        keep.push(item);
+      }
+    }
+    scheduledNotifs = keep;
+  }, 15000);
+}
 
 function resolveBundledPaths() {
   const wwwDir = path.join(__dirname, 'www');
@@ -204,32 +258,21 @@ ipcMain.handle('yordamchi:apply-update', async () => {
 
 ipcMain.handle('yordamchi:notify', async (_ev, payload) => {
   try {
-    if (!Notification.isSupported()) return { ok: false, reason: 'unsupported' };
-    const title = String((payload && payload.title) || 'Yordamchi').slice(0, 120);
-    const body = String((payload && payload.body) || '').slice(0, 300);
-    const route = String((payload && payload.route) || 'kun');
-    const notifyIconPath = path.join(__dirname, 'assets', 'icons', 'notify-icon.png');
-    const fallbackIconPath = path.join(__dirname, 'assets', 'icons', 'app-icon.png');
-    const chosenPath = fs.existsSync(notifyIconPath) ? notifyIconPath : fallbackIconPath;
-    const icon = fs.existsSync(chosenPath) ? nativeImage.createFromPath(chosenPath) : undefined;
-    const notif = new Notification({
-      title,
-      body,
-      icon,
-      silent: Boolean(payload && payload.silent),
-    });
-    notif.on('click', () => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        if (mainWindow.isMinimized()) mainWindow.restore();
-        mainWindow.show();
-        mainWindow.focus();
-        if (route) {
-          mainWindow.webContents.send('yordamchi:navigate', route);
-        }
-      }
-    });
-    notif.show();
-    return { ok: true };
+    const ok = showDesktopNotification(payload);
+    return ok ? { ok: true } : { ok: false, reason: 'unsupported' };
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : String(err) };
+  }
+});
+
+ipcMain.handle('yordamchi:schedule-notifications', async (_ev, items) => {
+  try {
+    ensureDesktopNotifScheduler();
+    const nowMs = Date.now();
+    scheduledNotifs = Array.isArray(items)
+      ? items.filter((x) => x && Number(x.triggerAtMillis) > nowMs - 5000)
+      : [];
+    return { ok: true, count: scheduledNotifs.length };
   } catch (err) {
     return { ok: false, error: err && err.message ? err.message : String(err) };
   }
@@ -246,6 +289,7 @@ app.whenReady().then(() => createWindow());
 
 app.on('before-quit', async () => {
   if (bgTimer) clearInterval(bgTimer);
+  if (notifTimer) clearInterval(notifTimer);
   if (store) store.flush();
   if (proxy) await proxy.stop();
 });

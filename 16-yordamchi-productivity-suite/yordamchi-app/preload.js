@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld('YordamchiShell', {
   checkUpdates: () => ipcRenderer.invoke('yordamchi:check-updates'),
   applyUpdate: () => ipcRenderer.invoke('yordamchi:apply-update'),
   notify: (payload) => ipcRenderer.invoke('yordamchi:notify', payload || {}),
+  scheduleNotifications: (items) => ipcRenderer.invoke('yordamchi:schedule-notifications', Array.isArray(items) ? items : []),
   requestNotifyPermission: () => Promise.resolve('granted'),
 });
 

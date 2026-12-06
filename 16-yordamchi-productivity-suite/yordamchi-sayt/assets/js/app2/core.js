@@ -1227,10 +1227,15 @@
       this.el.querySelector('.p-time').textContent = (m < 10 ? '0'+m : m) + ':' + (s < 10 ? '0'+s : s);
     },
     notify: function() {
-      if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification(this.mode === 'work' ? 'Vaqt tugadi! Dam oling.' : 'Dam olish tugadi! Ishga qayting.');
-      } else if ('Notification' in window && Notification.permission !== 'denied') {
-        Notification.requestPermission();
+      var title = this.mode === 'work' ? '⏰ Vaqt tugadi!' : '🔔 Tanaffus tugadi!';
+      var body = this.mode === 'work' ? '5 daqiqa dam oling.' : 'Ishga qaytish vaqti bo\'ldi.';
+      if (window.Notify && typeof Notify.sendNative === 'function') {
+        var prefs = Notify.prefs ? Notify.prefs() : { enabled: true, timerAuto: true };
+        if (prefs.enabled !== false && prefs.timerAuto !== false) {
+          Notify.sendNative({ title: title, body: body, route: 'home', tag: 'yordamchi-pomo' });
+        }
+      } else if ('Notification' in window && Notification.permission === 'granted') {
+        try { new Notification(title, { body: body, icon: 'assets/icons/notify-icon.png?v=circle1' }); } catch (_) {}
       }
       App.toast(this.mode === 'work' ? 'Vaqt tugadi! 5 daqiqa dam oling.' : 'Dam olish tugadi! Ishga qayting.');
     }
