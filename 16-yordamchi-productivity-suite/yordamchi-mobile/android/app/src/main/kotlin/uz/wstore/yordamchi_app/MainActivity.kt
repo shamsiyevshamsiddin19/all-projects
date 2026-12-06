@@ -215,6 +215,7 @@ class MainActivity : FlutterActivity() {
                                 "notifEnabled" to NotificationManagerCompat.from(this).areNotificationsEnabled(),
                                 "exactAlarm" to exact,
                                 "batteryIgnored" to pm.isIgnoringBatteryOptimizations(packageName),
+                                "autostart" to miuiAutostart(),
                                 "manufacturer" to Build.MANUFACTURER.lowercase(),
                                 "scheduled" to scheduled
                             )
@@ -258,6 +259,22 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    // Xiaomi/MIUI/HyperOS: "Avtomatik ishga tushish" holati (AppOps 10008). true/false, noma'lum bo'lsa null.
+    private fun miuiAutostart(): Boolean? {
+        val m = Build.MANUFACTURER.lowercase()
+        if (!(m.contains("xiaomi") || m.contains("redmi") || m.contains("poco"))) return null
+        return try {
+            val ops = getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+            val meth = ops.javaClass.getMethod(
+                "checkOpNoThrow", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, String::class.java
+            )
+            val r = meth.invoke(ops, 10008, android.os.Process.myUid(), packageName) as Int
+            r == android.app.AppOpsManager.MODE_ALLOWED
+        } catch (_: Throwable) {
+            null
         }
     }
 }

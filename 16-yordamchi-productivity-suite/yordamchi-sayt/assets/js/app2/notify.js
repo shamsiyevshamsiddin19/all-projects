@@ -1126,8 +1126,19 @@
             row(h.notifEnabled, 'Bildirishnomalar ruxsati', h.notifEnabled ? 'Yoqilgan' : 'Tizimda o\'chirilgan — xabar kelmaydi', 'notif', 'Yoqish') +
             row(h.exactAlarm, 'Aniq vaqtli signal', h.exactAlarm ? 'Yoqilgan' : 'Ruxsat yo\'q — xabar kechikishi mumkin', 'exact', 'Ruxsat berish') +
             row(h.batteryIgnored, 'Batareya cheklovi', h.batteryIgnored ? 'Cheklanmagan' : 'Tizim ilovani uxlatib qo\'yishi mumkin — xabar kelmay qoladi', 'battery', 'Cheklovni olib tashlash') +
-            (aggressive ? row(false, 'Avtomatik ishga tushish', 'Xiaomi/Huawei/Oppo kabi telefonlarda ilovaga "Avtoishga tushirish" va "Cheklovsiz" ruxsat bering — aks holda ilova yopiq paytda xabar kelmaydi', 'autostart', 'Sozlamani ochish') : '') +
+            (aggressive ? (function () {
+              var done = false;
+              try { done = localStorage.getItem('yordamchi_autostart_ok') === '1'; } catch (e) {}
+              if (h.autostart === true) done = true;
+              if (h.autostart === false) return row(false, 'Avtomatik ishga tushish', 'O\'chirilgan — ilova yopiq paytda xabar kelmaydi. Sozlamada Yordamchi ni yoqing', 'autostart', 'Sozlamani ochish');
+              return done
+                ? '<div class="list-row" style="padding:8px 0"><div class="li-main"><div class="li-title">✓ Avtomatik ishga tushish</div><div class="li-sub">Yoqilgan</div></div><button type="button" class="btn sm sec" data-fix="autostart">Qayta ochish</button></div>'
+                : row(false, 'Avtomatik ishga tushish', 'Sozlamada Yordamchi yoqilgan bo\'lsa, "Tasdiqlash" ni bosing', 'autostart', 'Sozlamani ochish') +
+                  '<div style="padding:0 0 8px"><button type="button" class="btn sm" id="ns-auto-ok">Yoqdim — tasdiqlash</button></div>';
+            })() : '') +
             '<div class="li-sub" style="padding:4px 0">Rejalashtirilgan xabarlar: ' + (h.scheduled || 0) + ' ta</div>';
+          var okb = healthBox.querySelector('#ns-auto-ok');
+          if (okb) okb.onclick = function () { try { localStorage.setItem('yordamchi_autostart_ok', '1'); } catch (e) {} paintHealth(); };
           healthBox.querySelectorAll('[data-fix]').forEach(function (b) {
             b.onclick = function () { YordamchiShell.notifyFix(b.getAttribute('data-fix')); };
           });
