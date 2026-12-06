@@ -25,8 +25,7 @@
         var customFolders = G.folders.filter(function (f) { return !idEq(f.id, 'default'); });
         if (customFolders.length) {
           G.curFolder = customFolders[0].id;
-          var secs = sectionsOf(G.curFolder);
-          if (secs.length) G.curSection = secs[0].id;
+          G.curSection = 'default';
         }
       }
       return G;
@@ -145,15 +144,18 @@
     }).join('');
 
     var secs = sectionsOf(G.curFolder);
-    if (idEq(G.curSection, 'default') && secs.length) G.curSection = secs[0].id;
-    var sectionChips = secs.map(function (s) {
-      return '<button class="chip-btn sect ' + (idEq(s.id, G.curSection) ? 'active' : '') +
-        '" data-act="goalSection" data-arg=\'' + App.arg({ id: s.id }) + '\'>' + App.esc(s.name) + '</button>';
-    }).join('');
+    var sectionChips = secs.length
+      ? ('<button class="chip-btn sect ' + (idEq('default', G.curSection) ? 'active' : '') +
+          '" data-act="goalSection" data-arg=\'' + App.arg({ id: 'default' }) + '\'>Barchasi</button>' +
+          secs.map(function (s) {
+            return '<button class="chip-btn sect ' + (idEq(s.id, G.curSection) ? 'active' : '') +
+              '" data-act="goalSection" data-arg=\'' + App.arg({ id: s.id }) + '\'>' + App.esc(s.name) + '</button>';
+          }).join(''))
+      : '';
 
     var list;
     if (idEq(G.curSection, 'default')) {
-      // Barcha bo'lim: jilddagi barcha maqsadlar (bo'limsiz + har bo'lim)
+      // Barchasi: jilddagi barcha bo'limlarning hamma maqsadi (bo'limsiz + har bo'lim)
       var groups = [];
       groups.push({ name: '', items: goalsOf(G.curFolder, 'default') });
       secs.forEach(function (s) { groups.push({ name: s.name, items: goalsOf(G.curFolder, s.id) }); });
@@ -163,11 +165,6 @@
       }).join('');
     } else {
       var items = goalsOf(G.curFolder, G.curSection);
-      // Bo'lim yaratilishidan oldin qo'shilgan "bo'limsiz" maqsadlar yo'qolib qolmasin —
-      // birinchi bo'lim tanlanganda ular ham shu yerda ko'rsatiladi.
-      if (secs.length && idEq(G.curSection, secs[0].id)) {
-        items = goalsOf(G.curFolder, 'default').concat(items);
-      }
       list = items.map(goalRow).join('');
     }
 
