@@ -29,12 +29,12 @@
 
   function call(action, payload) {
     return App.call('boost_' + action, payload || {}).then(function (j) {
-      if (action === 'list' && j && j.ok) {
+      if (action === 'list' && j && (j.ok || j.success)) {
         try { localStorage.setItem('boost_plans_cache_v1', JSON.stringify(j)); } catch (_) {}
         if (window.Notify && Notify.syncAllReminders) Notify.syncAllReminders();
-      } else if ((action === 'save' || action === 'delete' || action === 'toggle_task') && j && j.ok) {
+      } else if ((action === 'save' || action === 'delete' || action === 'toggle_task') && j && (j.ok || j.success)) {
         App.call('boost_list', {}).then(function (lj) {
-          if (lj && lj.ok) {
+          if (lj && (lj.ok || lj.success)) {
             B.data = lj;
             try { localStorage.setItem('boost_plans_cache_v1', JSON.stringify(lj)); } catch (_) {}
             if (window.Notify && Notify.syncAllReminders) Notify.syncAllReminders();

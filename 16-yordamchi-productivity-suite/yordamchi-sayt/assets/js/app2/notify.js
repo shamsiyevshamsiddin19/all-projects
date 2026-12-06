@@ -972,6 +972,14 @@
         }
       });
     }
+    try {
+      var bc = JSON.parse(localStorage.getItem('boost_plans_cache_v1') || 'null');
+      var by = {};
+      scheduled.forEach(function (x) { by[x.sec] = (by[x.sec] || 0) + 1; });
+      console.log('NTDIAG sched=' + scheduled.length + ' bySec=' + JSON.stringify(by) +
+        ' boostAuto=' + prefs.boostAuto + ' kunAuto=' + prefs.kunAuto + ' offs=' + JSON.stringify(prefs.offsets) +
+        ' cache=' + (bc ? ('dr' + (bc.daily_routines || []).length + '/td' + (bc.todos || []).length + '/pl' + (bc.plans || []).length + '/rm' + (bc.reminders || []).length) : 'NONE'));
+    } catch (e) { console.log('NTDIAG err ' + e); }
     scheduled.sort(function (a, b) { return a.triggerAtMillis - b.triggerAtMillis; });
     try { YordamchiShell.scheduleNotifications(scheduled.slice(0, 250)); } catch (e) {}
   }
