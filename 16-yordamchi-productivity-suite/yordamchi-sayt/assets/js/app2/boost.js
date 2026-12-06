@@ -112,20 +112,6 @@
         '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({ v: 'boost_stats' }) + '\' style="margin-left:auto" aria-label="Statistika"><span data-icon="clock" data-icon-size="18"></span></button>' +
         '<button class="icon-btn ghost" data-act="boostChannels" aria-label="Kanallar"><span data-icon="settings" data-icon-size="18"></span></button>') +
 
-        /* Bugungi barcha ishlar — Boostday vazifalari + Sport mashqlari BITTA
-           ro'yxatda (band 5.1), lekin ro'yxat sahifa boshini bosib
-           ketmasin deb TUGMA orqasida (sheet ichida) turadi. */
-        '<button class="list-row" data-act="boostTodaySheet" style="margin-bottom:8px">' +
-        '<span class="li-ic" style="background:var(--accent-soft);color:var(--accent)"><span data-icon="check" data-icon-size="15"></span></span>' +
-        '<div class="li-main"><div class="li-title">Bugungi ishlar</div>' +
-        '<div class="li-sub" id="bo-today-sub">Yuklanmoqda...</div></div>' +
-        '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>' +
-        '<button class="list-row" data-act="boostAllSheet" style="margin-bottom:10px">' +
-        '<span class="li-ic" style="background:var(--card-2);color:var(--hint)"><span data-icon="list" data-icon-size="15"></span></span>' +
-        '<div class="li-main"><div class="li-title">Barcha vazifalar</div>' +
-        '<div class="li-sub">Tizimdagi barcha reja va mashqlar</div></div>' +
-        '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>' +
-
         /* Stat kartochkalar */
         '<div id="bo-stats"></div>' +
 
