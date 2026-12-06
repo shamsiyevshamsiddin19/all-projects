@@ -29,12 +29,23 @@
     return out;
   }
 
+  function isNativeApp() {
+    return !!(window.YordamchiShell && YordamchiShell.isNative);
+  }
+
+  function nativeEnabled() {
+    if (!window.Notify || typeof Notify.prefs !== 'function') return true;
+    return Notify.prefs().enabled !== false;
+  }
+
   function supported() {
+    if (isNativeApp()) return true;
     return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   }
 
   /* Qurilma nima deydi: yoqilganmi, rad etilganmi, qo'llab-quvvatlanmaydimi */
   function state() {
+    if (isNativeApp()) return nativeEnabled() ? 'granted' : 'default';
     if (!supported()) return 'unsupported';
     if (Notification.permission === 'denied') return 'denied';
     if (Notification.permission === 'granted') return 'granted';
@@ -42,6 +53,9 @@
   }
 
   function currentSub() {
+    if (isNativeApp()) {
+      return Promise.resolve(nativeEnabled() ? { native: true } : null);
+    }
     if (!supported()) return Promise.resolve(null);
     return navigator.serviceWorker.ready
       .then(function (reg) { return reg.pushManager.getSubscription(); })
@@ -58,14 +72,23 @@
     };
   }
 
-  /* Yoqish — ruxsat so'raydi, obuna bo'ladi va serverga saqlaydi */
+  /* Yoqish — native ilovada to'g'ridan-to'g'ri tizim bildirishnomasi yoqiladi */
   function enable() {
+    if (isNativeApp()) {
+      var p = (window.Notify && Notify.prefs) ? Notify.prefs() : { enabled: true };
+      p.enabled = true;
+      if (window.Notify && Notify.savePrefs) Notify.savePrefs(p);
+      if (window.YordamchiShell && typeof YordamchiShell.requestNotifyPermission === 'function') {
+        try { YordamchiShell.requestNotifyPermission(); } catch (_) {}
+      }
+      return Promise.resolve({ ok: true, message: 'Ilova bildirishnomasi yoqildi' });
+    }
     if (!supported()) {
-      return Promise.reject(new Error('Bu brauzer bildirishnomani qo\'llamaydi'));
+      return Promise.reject(new Error('Ushbu muhit Web Push ni qo\'llamaydi'));
     }
     if (Notification.permission === 'denied') {
       return Promise.reject(new Error(
-        'Bildirishnoma brauzer sozlamalarida bloklangan — avval o\'sha yerdan ruxsat bering'));
+        'Bildirishnoma sozlamalarda bloklangan — avval ruxsat bering'));
     }
 
     return Notification.requestPermission().then(function (perm) {
@@ -88,6 +111,12 @@
   }
 
   function disable() {
+    if (isNativeApp()) {
+      var p = (window.Notify && Notify.prefs) ? Notify.prefs() : {};
+      p.enabled = false;
+      if (window.Notify && Notify.savePrefs) Notify.savePrefs(p);
+      return Promise.resolve({ ok: true });
+    }
     return currentSub().then(function (sub) {
       if (!sub) return { ok: true };
       var ep = sub.toJSON().endpoint;
@@ -96,7 +125,19 @@
     });
   }
 
-  function test() { return call('push_test'); }
+  function test() {
+    if (isNativeApp() && window.Notify && Notify.sendNative) {
+      return Notify.sendNative({
+        title: 'Yordamchi',
+        body: 'Ilova bildirishnomasi faol ishlayapti!',
+        route: 'habits',
+        tag: 'yordamchi-push-test'
+      }).then(function () {
+        return { ok: true, message: 'Ilova bildirishnomasi yuborildi' };
+      });
+    }
+    return call('push_test');
+  }
 
   App.actions.pushEnable = function () {
     App.toast('Ruxsat so\'ralmoqda...');

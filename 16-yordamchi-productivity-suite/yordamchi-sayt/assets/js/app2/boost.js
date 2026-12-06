@@ -28,7 +28,21 @@
   });
 
   function call(action, payload) {
-    return App.call('boost_' + action, payload || {});
+    return App.call('boost_' + action, payload || {}).then(function (j) {
+      if (action === 'list' && j && j.ok) {
+        try { localStorage.setItem('boost_plans_cache_v1', JSON.stringify(j)); } catch (_) {}
+        if (window.Notify && Notify.syncAllReminders) Notify.syncAllReminders();
+      } else if ((action === 'save' || action === 'delete' || action === 'toggle_task') && j && j.ok) {
+        App.call('boost_list', {}).then(function (lj) {
+          if (lj && lj.ok) {
+            B.data = lj;
+            try { localStorage.setItem('boost_plans_cache_v1', JSON.stringify(lj)); } catch (_) {}
+            if (window.Notify && Notify.syncAllReminders) Notify.syncAllReminders();
+          }
+        }).catch(function () {});
+      }
+      return j;
+    });
   }
 
   function topbar(title, back, params, rightHtml) {
