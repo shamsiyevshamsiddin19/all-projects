@@ -17,8 +17,7 @@
 
   var KEY = 'notify_v1';
   var FEED_KEY = 'yordamchi_notif_feed_v1';
-  var NT_TAB = 'inbox'; // 'inbox' | 'upcoming'
-  var NT_FILTER = '';
+  var DEL_KEY = 'yordamchi_notif_deleted_v1';
   // Eski qurilmadan sinxronlangan tanishtiruv xabarlari ham ko‘rsatilmaydi.
   var RETIRED_IDS = new Set(['n_welcome_1', 'n_welcome_2', 'n_welcome_3']);
 
@@ -32,6 +31,19 @@
       var list = JSON.parse(localStorage.getItem(FEED_KEY) || '[]');
       return Array.isArray(list) ? list : [];
     } catch (e) { return []; }
+  }
+
+  /* O'chirilgan xabarlar uid'i: aks holda "bugun vaqti kelganlar" qayta lentaga tushib qoladi */
+  function loadDeleted() {
+    try { var m = JSON.parse(localStorage.getItem(DEL_KEY) || '{}'); return m && typeof m === 'object' ? m : {}; }
+    catch (e) { return {}; }
+  }
+  function markDeleted(uids) {
+    var m = loadDeleted();
+    uids.forEach(function (u) { if (u) m[u] = Date.now(); });
+    var keys = Object.keys(m).sort(function (a, b) { return m[b] - m[a]; }).slice(0, 400);
+    var out = {}; keys.forEach(function (k) { out[k] = m[k]; });
+    try { localStorage.setItem(DEL_KEY, JSON.stringify(out)); } catch (e) {}
   }
 
   function saveFeed(list) {
@@ -138,7 +150,7 @@
     var trigs = collectDayTriggers(now, true, prefs);
     if (!trigs.length) return;
     var list = loadFeed();
-    var seen = {};
+    var seen = loadDeleted();
     list.forEach(function (x) { if (x && x.uid) seen[x.uid] = 1; });
     var changed = false;
     trigs.forEach(function (tr) {
@@ -222,25 +234,6 @@
       '</button>';
   }
 
-  /* ---------- Ro'yxat ---------- */
-  function rowHtml(n) {
-    var si = secInfo(n.sec);
-    var when = n.date ? App.uzDate(n.date) : '';
-    return '<div class="list-row nt-row' + (n.read ? ' read' : '') + '">' +
-      '<button class="li-ic" style="border:none;background:' + (n.read ? 'var(--card-2)' : 'var(--accent-soft)') +
-        ';color:' + (n.read ? 'var(--hint)' : 'var(--accent)') + '" ' +
-        'data-act="ntToggleRead" data-arg=\'' + App.arg({ id: n.id }) + '\' ' +
-        'aria-label="' + (n.read ? 'O\'qilmagan qilish' : 'O\'qildi') + '">' +
-      '<span data-icon="' + si.ic + '" data-icon-size="15"></span></button>' +
-      '<div class="li-main"' + (n.sec ? ' style="cursor:pointer" data-act="ntGoSec" data-arg=\'' + App.arg({ id: n.id, sec: n.sec }) + '\'' : '') + '>' +
-      '<div class="li-title">' + App.esc(n.text) + '</div>' +
-      '<div class="li-sub">' + App.esc(si.n) + (when ? ' · ' + App.esc(when) : '') +
-      (n.note ? ' · ' + App.esc(n.note) : '') + (n.sec ? ' · <b style="color:var(--accent)">Ochish &rarr;</b>' : '') + '</div></div>' +
-      '<button class="icon-btn ghost" style="width:28px;height:28px" aria-label="O\'chirish" ' +
-      'data-act="ntDelete" data-arg=\'' + App.arg({ id: n.id }) + '\'>' +
-      '<span data-icon="trash" data-icon-size="13"></span></button></div>';
-  }
-
   function dayLabel(dateStr) {
     var t = todayStr();
     if (dateStr === t) return 'Bugun';
@@ -265,92 +258,12 @@
         '<span data-icon="trash" data-icon-size="14"></span></button></div>';
   }
 
-  function upcomingTriggerRowHtml(item) {
-    var si = secInfo(item.route || 'kun');
-    var dt = new Date(item.triggerAtMillis);
-    var isToday = dateStrOf(dt) === todayStr();
-    var diffMin = Math.max(1, Math.round((item.triggerAtMillis - Date.now()) / 60000));
-    var eta = diffMin < 60
-      ? (diffMin + ' daq qoldi')
-      : (Math.floor(diffMin / 60) + ' soat ' + (diffMin % 60 ? (diffMin % 60) + ' daq ' : '') + 'qoldi');
-    var when = (isToday ? 'Bugun ' : 'Ertaga ') + fmtHHMM(item.triggerAtMillis) + ' · ' + eta;
-    return '<div class="list-row nt-row">' +
-      '<span class="li-ic" style="background:var(--card-2);color:var(--hint)"><span data-icon="' + si.ic + '" data-icon-size="15"></span></span>' +
-      '<div class="li-main" style="cursor:pointer" data-act="ntGoRoute" data-arg=\'' + App.arg({ route: item.route || 'kun' }) + '\'>' +
-      '<div class="li-title">' + App.esc(item.title) + '</div>' +
-      '<div class="li-sub">' + App.esc(si.n) + ' · ' + App.esc(when) + (item.body ? ' · ' + App.esc(item.body) : '') + '</div></div></div>';
-  }
-
-  function getUpcomingTriggersList() {
-    if (typeof loadPrefs !== 'function' || typeof collectDayTriggers !== 'function') return [];
-    var prefs = loadPrefs();
-    if (!prefs.enabled) return [];
-    var now = new Date();
-    var nowMs = now.getTime();
-    var out = [];
-    for (var dayOff = 0; dayOff <= 1; dayOff++) {
-      var dayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOff, 0, 0, 0, 0);
-      var baseMs = dayDate.getTime();
-      collectDayTriggers(dayDate, dayOff === 0, prefs).forEach(function (tr) {
-        var fireMs = baseMs + tr.fireMin * 60000;
-        if (fireMs > nowMs + 1000) {
-          out.push({
-            uid: tr.uid,
-            triggerAtMillis: fireMs,
-            title: tr.title,
-            body: tr.body,
-            route: tr.route
-          });
-        }
-      });
-    }
-    out.sort(function (a, b) { return a.triggerAtMillis - b.triggerAtMillis; });
-    return out.slice(0, 30);
-  }
-
   function sheetHtml() {
     syncElapsedTodayToFeed();
     var feed = loadFeed();
-    var list = load();
-    var d = due(list).sort(function (a, b) { return (b.date || '') < (a.date || '') ? -1 : 1; });
-    var u = upcoming(list).sort(function (a, b) { return (a.date || '') < (b.date || '') ? -1 : 1; });
-    var upTrigs = getUpcomingTriggersList();
+    var d = due(load()).sort(function (a, b) { return (b.date || '') < (a.date || '') ? -1 : 1; });
 
-    var inboxCount = feed.filter(function (f) { return !f.read; }).length + d.filter(function (n) { return !n.read; }).length;
-    var upCount = upTrigs.length + u.length;
-
-    var html =
-      '<div class="between" style="gap:8px;margin-bottom:12px">' +
-        '<div class="seg seg-sm" style="flex:1;margin:0">' +
-          '<button type="button" class="' + (NT_TAB === 'inbox' ? 'active' : '') + '" data-act="ntTab" data-arg=\'{"t":"inbox"}\'>' +
-            'Kelgan' + (inboxCount ? ' (' + inboxCount + ')' : '') +
-          '</button>' +
-          '<button type="button" class="' + (NT_TAB === 'upcoming' ? 'active' : '') + '" data-act="ntTab" data-arg=\'{"t":"upcoming"}\'>' +
-            'Yaqin' + (upCount ? ' (' + upCount + ')' : '') +
-          '</button>' +
-        '</div>' +
-        '<button type="button" class="icon-btn ghost" data-act="ntAdd" title="Eslatma qo\'shish" aria-label="Eslatma qo\'shish" style="width:32px;height:32px;flex-shrink:0"><span data-icon="plus" data-icon-size="16"></span></button>' +
-        '<button type="button" class="icon-btn ghost" data-act="notifySettings" title="Bildirishnoma sozlamalari" aria-label="Sozlamalar" style="width:32px;height:32px;flex-shrink:0"><span data-icon="settings" data-icon-size="16"></span></button>' +
-      '</div>';
-
-    if (NT_TAB === 'upcoming') {
-      if (!upTrigs.length && !u.length) {
-        return html + App.empty({
-          icon: 'clock',
-          title: 'Yaqin bildirishnoma yo\'q',
-          text: 'Kun hisobi, odatlar va rejalaringizdagi vaqtli vazifalar avtomatik ravishda shu yerda ko\'rinadi.'
-        });
-      }
-      if (upTrigs.length) {
-        html += '<div class="list-label">Keyingi bildirishnomalar</div>' + upTrigs.map(upcomingTriggerRowHtml).join('');
-      }
-      if (u.length) {
-        html += '<div class="list-label">Rejalashtirilgan eslatmalar</div>' + u.map(rowHtml).join('');
-      }
-      return html;
-    }
-
-    /* Eslatmalar (rejalashtirilgan, sanasi kelgan) ham xuddi shu lentaga qo'shiladi */
+    /* Eslatmalar (sanasi kelgan) ham xuddi shu lentaga qo'shiladi */
     var all = feed.slice();
     d.forEach(function (n) {
       var ts = n.date ? new Date(n.date + 'T09:00:00').getTime() : Date.now();
@@ -360,42 +273,29 @@
     all.sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
 
     if (!all.length) {
-      return html + App.empty({
+      return App.empty({
         icon: 'bell',
         title: 'Hozircha bildirishnoma yo\'q',
         text: 'Odat, dars, vazifa, deadline va boshqa bo\'limlar eslatmasi shu yerga tushadi.'
       });
     }
 
-    /* Bo'lim filtri */
-    var counts = {};
-    all.forEach(function (f) {
-      var k = secInfo(f.sec || f.route || '').n;
-      counts[k] = (counts[k] || 0) + 1;
-    });
-    var names = Object.keys(counts);
-    if (NT_FILTER && !counts[NT_FILTER]) NT_FILTER = '';
-    if (names.length > 1) {
-      html += '<div class="nt-chips">' +
-        '<button type="button" class="' + (!NT_FILTER ? 'active' : '') + '" data-act="ntFilter" data-arg=\'{"f":""}\'>Hammasi</button>' +
-        names.map(function (nm) {
-          return '<button type="button" class="' + (NT_FILTER === nm ? 'active' : '') + '" data-act="ntFilter" data-arg=\'' + App.arg({ f: nm }) + '\'>' + App.esc(nm) + '</button>';
-        }).join('') + '</div>';
-    }
-    var shown = NT_FILTER ? all.filter(function (f) { return secInfo(f.sec || f.route || '').n === NT_FILTER; }) : all;
+    var unread = all.filter(function (f) { return !f.read; }).length;
+    var html = '<div class="nt-tools">' +
+      '<span>' + (unread ? unread + ' ta yangi' : 'Hammasi o\'qilgan') + '</span>' +
+      '<span class="nt-tools-btns">' +
+        (unread ? '<button type="button" data-act="ntReadAll">O\'qilgan qilish</button>' : '') +
+        '<button type="button" data-act="ntClearFeed">Tozalash</button>' +
+      '</span></div>';
 
     var lastDay = '';
-    shown.forEach(function (f) {
+    all.forEach(function (f) {
       if (f.date !== lastDay) {
         lastDay = f.date;
         html += '<div class="nt-day">' + App.esc(dayLabel(f.date)) + '</div>';
       }
       html += f._note ? noteItemHtml(f) : feedRowHtml(f);
     });
-    html += '<div class="btn-row" style="margin-top:14px">' +
-      '<button type="button" class="btn sec" data-act="ntReadAll">Hammasini o\'qilgan qilish</button>' +
-      (feed.length ? '<button type="button" class="btn ghost" data-act="ntClearFeed">Tozalash</button>' : '') +
-    '</div>';
     return html;
   }
 
@@ -422,19 +322,8 @@
   }
 
   App.actions.ntOpen = function () {
-    NT_TAB = 'inbox';
     var sh = App.sheet('<div id="nt-body">' + sheetHtml() + '</div>', { title: 'Bildirishnomalar' });
     App.icons(sh);
-  };
-
-  App.actions.ntFilter = function (a) {
-    NT_FILTER = (a && a.f) || '';
-    repaint();
-  };
-
-  App.actions.ntTab = function (a) {
-    NT_TAB = (a && a.t === 'upcoming') ? 'upcoming' : 'inbox';
-    repaint();
   };
 
   App.actions.ntGoRoute = function (a) {
@@ -460,12 +349,19 @@
   };
 
   App.actions.ntFeedDelete = function (a) {
-    saveFeed(loadFeed().filter(function (x) { return String(x.id) !== String(a.id); }));
+    var feed = loadFeed();
+    var gone = feed.filter(function (x) { return String(x.id) === String(a.id); });
+    markDeleted(gone.map(function (x) { return x.uid; }));
+    saveFeed(feed.filter(function (x) { return String(x.id) !== String(a.id); }));
     repaint();
   };
 
   App.actions.ntClearFeed = function () {
+    markDeleted(loadFeed().map(function (x) { return x.uid; }));
     saveFeed([]);
+    var t = todayStr();
+    var left = load().filter(function (n) { return n.date && n.date > t; });
+    if (left.length !== load().length) save(left);
     repaint();
   };
 
