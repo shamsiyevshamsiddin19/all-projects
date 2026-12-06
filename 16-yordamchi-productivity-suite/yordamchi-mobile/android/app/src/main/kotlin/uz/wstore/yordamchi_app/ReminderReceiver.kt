@@ -87,8 +87,8 @@ class ReminderReceiver : BroadcastReceiver() {
         }
 
         // v2: o'ziga xos ovozli kanal (Android kanal ovozini keyin o'zgartirib bo'lmaydi — yangi ID kerak)
-        const val CHANNEL_ID = "yordamchi_alerts_v3"
-        const val CHANNEL_QUIET_ID = "yordamchi_quiet_v3"
+        const val CHANNEL_ID = "yordamchi_alerts_v4"
+        const val CHANNEL_QUIET_ID = "yordamchi_quiet_v4"
         const val ACTION_FIRE_REMINDER = "uz.wstore.yordamchi_app.FIRE_REMINDER"
         const val ACTION_SNOOZE = "uz.wstore.yordamchi_app.SNOOZE_REMINDER"
         private const val GROUP_KEY = "uz.wstore.yordamchi.GROUP"
@@ -102,7 +102,14 @@ class ReminderReceiver : BroadcastReceiver() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 // Eski (standart ovozli) kanalni tozalaymiz
-                for (old in listOf("yordamchi_reminders", "yordamchi_alerts_v2", "yordamchi_quiet_v2")) { try { nm.deleteNotificationChannel(old) } catch (_: Exception) {} }
+                for (old in listOf("yordamchi_reminders", "yordamchi_alerts_v2", "yordamchi_quiet_v2", "yordamchi_alerts_v3", "yordamchi_quiet_v3")) { try { nm.deleteNotificationChannel(old) } catch (_: Exception) {} }
+                // DND ruxsati berilgan bo'lsa-yu, kanal hali "bezovta qilmang"ni chetlab o'tmasa — qayta yaratamiz
+                try {
+                    val ex = nm.getNotificationChannel(CHANNEL_ID)
+                    if (ex != null && nm.isNotificationPolicyAccessGranted && !ex.canBypassDnd()) {
+                        nm.deleteNotificationChannel(CHANNEL_ID)
+                    }
+                } catch (_: Exception) {}
                 if (nm.getNotificationChannel(CHANNEL_ID) == null) {
                     val sound = Uri.parse("android.resource://${context.packageName}/${R.raw.yordamchi_notify}")
                     val attrs = AudioAttributes.Builder()
@@ -118,6 +125,7 @@ class ReminderReceiver : BroadcastReceiver() {
                         lightColor = Color.parseColor("#4F8CFF")
                         lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
                         setShowBadge(true)
+                        if (nm.isNotificationPolicyAccessGranted) setBypassDnd(true)
                     }
                     nm.createNotificationChannel(ch)
                 }

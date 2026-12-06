@@ -206,6 +206,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "notifyHealth" -> {
                     try {
+                        ReminderReceiver.ensureChannel(this)
                         val am = getSystemService(Context.ALARM_SERVICE) as AlarmManager
                         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
                         val exact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.canScheduleExactAlarms() else true
@@ -219,6 +220,8 @@ class MainActivity : FlutterActivity() {
                                 "autostart" to miuiAutostart(),
                                 "headsUp" to headsUpEnabled(),
                                 "service" to KeepAliveService.running,
+                                "dndOn" to dndOn(),
+                                "dndBypass" to dndBypass(),
                                 "manufacturer" to Build.MANUFACTURER.lowercase(),
                                 "scheduled" to scheduled
                             )
@@ -236,6 +239,10 @@ class MainActivity : FlutterActivity() {
                                 Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
                             "battery" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)
                             "service" -> { KeepAliveService.start(this); null }
+                            "dnd" -> Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                            "svcicon" -> Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                                .putExtra(Settings.EXTRA_CHANNEL_ID, "yordamchi_service_v1")
                             "headsup" -> Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                                 .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
                                 .putExtra(Settings.EXTRA_CHANNEL_ID, ReminderReceiver.CHANNEL_ID)
@@ -293,5 +300,16 @@ class MainActivity : FlutterActivity() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
         val ch = nm.getNotificationChannel(ReminderReceiver.CHANNEL_ID) ?: return true
         return ch.importance >= android.app.NotificationManager.IMPORTANCE_HIGH
+    }
+
+    private fun dndOn(): Boolean {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        return nm.currentInterruptionFilter > android.app.NotificationManager.INTERRUPTION_FILTER_ALL
+    }
+
+    private fun dndBypass(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        return nm.getNotificationChannel(ReminderReceiver.CHANNEL_ID)?.canBypassDnd() ?: false
     }
 }

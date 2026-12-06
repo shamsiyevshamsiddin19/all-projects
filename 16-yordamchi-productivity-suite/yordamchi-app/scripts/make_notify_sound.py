@@ -9,8 +9,8 @@ import math, random, struct, subprocess, wave, pathlib
 
 SR = 44100
 random.seed(7)
-NOTES = [(587.33, 0.00, 0.9), (739.99, 0.13, 0.9), (880.00, 0.26, 0.95), (1174.66, 0.40, 1.0)]  # D5 F#5 A5 D6
-DUR = 1.9
+NOTES = [(523.25, 0.00, 0.8), (659.25, 0.09, 0.85), (783.99, 0.18, 0.9), (987.77, 0.27, 0.95), (1046.50, 0.40, 1.0), (1318.51, 0.40, 0.7), (1567.98, 0.52, 0.55)]  # C5 E5 G5 B5 C6 + E6 G6 shu'la
+DUR = 2.3
 
 def voice(freq, t0, amp, n):
     out = [0.0] * n
@@ -44,7 +44,7 @@ def render():
     fade = int(0.25 * SR)
     for i in range(n - fade, n):
         wet[i] *= (n - i) / fade
-    return [x / peak * 0.82 for x in wet]
+    return [x / peak * 0.97 for x in wet]
 
 def main():
     root = pathlib.Path(__file__).resolve().parent.parent
