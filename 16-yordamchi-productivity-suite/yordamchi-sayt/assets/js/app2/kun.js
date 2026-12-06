@@ -1810,6 +1810,10 @@
       '<a href="#" data-act="kunGuide" style="color:var(--accent);text-decoration:underline;font-weight:600">qo\'llanmani yuklab oling</a></i>' +
       '</p>' +
 
+      '<label class="field"><span>Reja qayerga yuborilsin?</span>' +
+      '<select class="select" id="k-chan">' +
+      '<option value="">Boostday bot (Shaxsiy chat — standart)</option>' +
+      '</select></label>' +
       '<label class="field"><span>Reja qanday yozilsin?</span>' +
       '<select class="select" id="k-pmode">' +
       '<option value="replace">O\'sha kunlardagi rejani almashtirish</option>' +
@@ -1828,6 +1832,17 @@
 
     var sh = App.sheet(html, { title: 'Fayldan yuklash', cls: 'wide-sheet' });
     App.icons(sh);
+
+    if (window.BoostDay && BoostDay.listChannels) {
+      BoostDay.listChannels().then(function (chans) {
+        var sel = sh.querySelector('#k-chan');
+        if (!sel || !chans || !chans.length) return;
+        sel.innerHTML = chans.map(function (c, idx) {
+          var lbl = c.channel_name + (c.is_self_chat ? ' (Standart)' : '');
+          return '<option value="' + App.esc(c.channel_id) + '"' + (idx === 0 ? ' selected' : '') + '>' + App.esc(lbl) + '</option>';
+        }).join('');
+      });
+    }
 
     var fileEl = sh.querySelector('#k-file');
     var info = sh.querySelector('#k-finfo');
@@ -1864,6 +1879,8 @@
       if (!plan.stats.tasks && !sched.stats.total && !habits.stats.total) {
         return App.toast('Hech narsa topilmadi — formatni tekshiring');
       }
+      var chanSel = sh.querySelector('#k-chan');
+      var targetChanId = chanSel ? chanSel.value : '';
       var planMode = sh.querySelector('#k-pmode').value;
       var schedMode = sh.querySelector('#k-mode').value;
       var linkSport = sh.querySelector('#k-sport').checked;
@@ -1891,7 +1908,7 @@
 
       App.confirm(msg.join('\n'), function () {
         App.closeSheet();
-        runImport(plan, sched, planMode, schedMode, linkSport, habits);
+        runImport(plan, sched, planMode, schedMode, linkSport, habits, targetChanId);
       }, { yes: 'Qo\'shish', title: 'Tasdiqlang' });
     };
   };
@@ -1934,7 +1951,7 @@
     }).catch(function () { return 0; });
   }
 
-  function runImport(plan, sched, planMode, schedMode, linkSport, habits) {
+  function runImport(plan, sched, planMode, schedMode, linkSport, habits, targetChanId) {
     /* 0) Odatlar — bot bazasiga. Reja/jadvaldan MUSTAQIL: fayl faqat
        odatlardan iborat bo'lsa ham qo'shiladi. */
     var habitsDone = importHabits(habits);
@@ -1984,7 +2001,7 @@
     plan.days.forEach(function (d) {
       chain = chain.then(function () {
         if (failed) return;
-        return BoostPush.pushDayPlan('kun', d.date, DAY_FULL[d.dow] + ' — kun rejasi', d.groups, { mode: planMode })
+        return BoostPush.pushDayPlan('kun', d.date, DAY_FULL[d.dow] + ' — kun rejasi', d.groups, { mode: planMode, channelId: targetChanId || '' })
           .then(function () { okDays++; })
           .catch(function (e) { failed = e; });
       });

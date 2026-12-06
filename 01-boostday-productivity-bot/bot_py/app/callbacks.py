@@ -57,6 +57,10 @@ def dispatch_callback(cb: dict) -> None:
 
     if starts_with(data, "delete_channel:"):
         cid = int(data.split(":")[1])
+        row = db.one("SELECT channel_id FROM user_channels WHERE id = :id AND user_id = :u", {"id": cid, "u": user["id"]})
+        if row and str(row.get("channel_id") or "") == str(user.get("chat_id") or ""):
+            answer_callback(cb["id"], "Standart bot chatini o‘chirib bo‘lmaydi")
+            return
         db.run("DELETE FROM user_channels WHERE id = :id AND user_id = :u", {"id": cid, "u": user["id"]})
         answer_callback(cb["id"], "O‘chirildi")
         send_message(chat_id, "Kanal yoki guruh o‘chirildi ✅", keyboard_main())
