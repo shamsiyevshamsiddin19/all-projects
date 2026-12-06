@@ -111,7 +111,7 @@
     list.forEach(function (x) { if (x && x.uid) seen[x.uid] = 1; });
     var changed = false;
     trigs.forEach(function (tr) {
-      if (tr.fireMin > nowMin) return;
+      if (tr.fireMin > nowMin || tr.fireMin < 0) return;
       if (seen[tr.uid]) return;
       seen[tr.uid] = 1;
       var ts = baseMs + tr.fireMin * 60000;
@@ -543,7 +543,7 @@
     var seenKeys = {};
 
     function addTrig(uid, fireMin, title, body, route, sec) {
-      if (fireMin < 0 || fireMin >= 24 * 60) return;
+      if (fireMin <= -24 * 60 || fireMin >= 24 * 60) return;
       var fullUid = dstr + '|' + uid;
       if (seenKeys[fullUid]) return;
       seenKeys[fullUid] = 1;
@@ -948,7 +948,7 @@
     var now = new Date();
     var nowMs = now.getTime();
     var scheduled = [];
-    for (var dayOff = 0; dayOff <= 1; dayOff++) {
+    for (var dayOff = 0; dayOff <= 2; dayOff++) {
       var dayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOff, 0, 0, 0, 0);
       var baseMs = dayDate.getTime();
       var trigs = collectDayTriggers(dayDate, dayOff === 0, prefs);
