@@ -42,11 +42,20 @@
     return uzTodayDate(0).slice(0, 8) + '01';
   }
 
-  function openTxSheet(existing, presetKind, presetMethod, onSaved) {
+  function openTxSheet(existing, presetKind, presetMethod, onSaved, presetExtra) {
     var isEdit = !!existing;
     var isHumo = isEdit && existing.source === 'humo';
+    var extra = presetExtra || {};
     var kind = isEdit ? existing.kind : (presetKind || 'expense');
     var method = isEdit ? existing.method : (presetMethod || 'cash');
+    var initTransfer = isEdit ? !!existing.is_transfer : !!extra.is_transfer;
+    var initCardLast4 = isEdit ? (existing.card_last4 || '') : (extra.card_last4 || '');
+    var initDt = '';
+    if (extra.occurred_at && extra.occurred_at.length >= 16) {
+      initDt = extra.occurred_at.slice(0, 16);
+    } else if (isEdit && existing.occurred_at && existing.occurred_at.length >= 16) {
+      initDt = existing.occurred_at.slice(0, 16);
+    }
     var cats = (state.data && state.data.categories) || {
       expense: ['Ovqat', 'Transport', 'O\'qish', 'Uy va kommunal', 'Kiyim', 'Sog\'liq', 'Texnika', 'O\'tkazma', 'Boshqa'],
       income: ['Maosh', 'Loyiha / Frilans', 'Stipendiya', 'Oila / Sovg\'a', 'Keshbek', 'Boshqa']
@@ -75,8 +84,13 @@
             '<button type="button" data-m="card" class="' + (method === 'card' ? 'active' : '') + '">Karta (HUMO)</button>' +
           '</div>' +
           '<label class="field"><span>Summa (so\'m)</span>' +
-            '<input class="input" id="fin-sh-amt" type="number" inputmode="numeric" min="1" placeholder="50000" value="' + (isEdit ? existing.amount : '') + '">' +
-          '</label>'
+            '<input class="input" id="fin-sh-amt" type="number" inputmode="numeric" min="1" placeholder="50000" value="' + (isEdit ? existing.amount : (extra.amount || '')) + '">' +
+          '</label>' +
+          (!isEdit
+            ? '<label class="field"><span>Sana va vaqt (ixtiyoriy)</span>' +
+                '<input class="input" id="fin-sh-dt" type="datetime-local" value="' + App.esc(initDt) + '">' +
+              '</label>'
+            : '')
         : '<div class="muted" style="font-size:12.5px;margin-bottom:12px">' +
             '@HUMOcardbot amali (<b>' + (kind === 'income' ? '+' : '−') + fmtSum(existing.amount) + '</b>) — o\'chirib bo\'lmaydi, faqat kategoriya va izohini tahrirlashingiz mumkin.' +
           '</div>') +
@@ -88,7 +102,11 @@
         '<input class="input" id="fin-sh-custom-cat" type="text" maxlength="60" placeholder="Masalan: Ta\'lim, Sayohat, Kitob...">' +
       '</label>' +
       '<label class="field"><span>Izoh (nimaga sarflandi / nimadan keldi)</span>' +
-        '<input class="input" id="fin-sh-note" type="text" maxlength="300" placeholder="Masalan: Tushlik, taksi, loyiha to\'lovi..." value="' + App.esc(isEdit ? (existing.note || existing.merchant || '') : '') + '">' +
+        '<input class="input" id="fin-sh-note" type="text" maxlength="300" placeholder="Masalan: Tushlik, taksi, loyiha to\'lovi..." value="' + App.esc(isEdit ? (existing.note || existing.merchant || '') : (extra.note || '')) + '">' +
+      '</label>' +
+      '<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-2);margin:8px 0 4px;cursor:pointer">' +
+        '<input type="checkbox" id="fin-sh-tr"' + (initTransfer ? ' checked' : '') + '>' +
+        '<span>O\'z hisoblarim orasida o\'tkazma (kirim/chiqimga qo\'shilmaydi)</span>' +
       '</label>' +
       '<div style="display:flex;gap:8px;margin-top:14px">' +
         '<button type="button" class="btn" id="fin-sh-save" style="flex:1;width:auto;white-space:nowrap">' + (isEdit ? 'Saqlash' : 'Qo\'shish') + '</button>' +
@@ -131,13 +149,20 @@
       if (chosenCat === 'Boshqa' && customInp && customInp.value.trim()) {
         chosenCat = customInp.value.trim();
       }
+      var trBox = sh.querySelector('#fin-sh-tr');
       var payload = {
         kind: curKind,
         method: curMethod,
         amount: amt,
         category: chosenCat,
-        note: sh.querySelector('#fin-sh-note').value.trim()
+        note: sh.querySelector('#fin-sh-note').value.trim(),
+        is_transfer: !!(trBox && trBox.checked)
       };
+      if (initCardLast4 && curMethod === 'card') payload.card_last4 = initCardLast4;
+      var dtInp = sh.querySelector('#fin-sh-dt');
+      if (!isEdit && dtInp && dtInp.value) {
+        payload.occurred_at = dtInp.value + ':00+05:00';
+      }
       if (isEdit) payload.id = existing.id;
       var btn = this;
       btn.disabled = true;
@@ -272,7 +297,7 @@
     var exp = summary.month_expense || 0;
     var net = summary.month_net || 0;
     var saveRate = inc > 0 ? Math.round((net / inc) * 100) : 0;
-    var activeDays = Math.max(1, daily.length);
+    var activeDays = Math.max(1, summary.month_active_days || daily.length);
     var avgDailyExp = Math.round(exp / activeDays);
     var cardPct = (summary.card_balance + summary.cash_balance) > 0
       ? Math.round((Math.max(0, summary.card_balance) / Math.max(1, Math.max(0, summary.card_balance) + Math.max(0, summary.cash_balance))) * 100)
@@ -524,6 +549,7 @@
                   '<span>' + App.esc(it.category) + '</span>' +
                   '<span class="fin-tag">' + App.esc(methodTxt) + '</span>' +
                   (it.source === 'humo' ? '<span class="fin-tag is-humo">@HUMOcardbot</span>' : '') +
+                  (it.is_transfer ? '<span class="fin-tag">O\'zaro</span>' : '') +
                 '</div>' +
                 '<div class="fin-row-note">' + App.esc(noteTxt) + '</div>' +
               '</div>' +
@@ -541,7 +567,7 @@
   App.view('finance', {
     nav: 'finance',
     render: function (page) {
-      function load() {
+      function load(append) {
         var parts = [];
         if (state.dateFrom) parts.push('date_from=' + encodeURIComponent(state.dateFrom));
         if (state.dateTo) parts.push('date_to=' + encodeURIComponent(state.dateTo));
@@ -549,8 +575,14 @@
         if (state.method) parts.push('method=' + encodeURIComponent(state.method));
         if (state.category) parts.push('category=' + encodeURIComponent(state.category));
         if (state.q) parts.push('q=' + encodeURIComponent(state.q));
+        if (append && state.data && state.data.items) {
+          parts.push('offset=' + encodeURIComponent(state.data.items.length));
+        }
         App.call('finance_list', null, { query: parts.join('&') })
           .then(function (res) {
+            if (append && state.data && Array.isArray(state.data.items)) {
+              res.items = state.data.items.concat(res.items || []);
+            }
             state.data = res;
             draw();
           })
@@ -699,7 +731,15 @@
                 '</div>'
               : '') +
 
-            (state.tab === 'stats' ? renderStatsTab(s) : renderListTab(d.items || [])) +
+            (state.tab === 'stats'
+              ? renderStatsTab(s)
+              : renderListTab(d.items || []) +
+                (d.has_more
+                  ? '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 4px;font-size:12.5px" class="muted">' +
+                      '<span>Ko\'rsatilmoqda: ' + (d.items || []).length + ' / ' + (d.total_count || 0) + ' ta amal</span>' +
+                      '<button type="button" class="btn sec sm" id="fin-more-btn">Yana yuklash</button>' +
+                    '</div>'
+                  : '')) +
           '</section>';
 
         App.icons(page);
@@ -725,15 +765,23 @@
           btn.onclick = function () {
             var disc = (s.discrepancies || [])[Number(btn.getAttribute('data-disc'))];
             if (!disc) return;
-            openTxSheet(null, disc.kind, 'card', load);
-            setTimeout(function () {
-              var amtEl = document.getElementById('fin-sh-amt');
-              var noteEl = document.getElementById('fin-sh-note');
-              if (amtEl) amtEl.value = String(disc.amount);
-              if (noteEl) noteEl.value = 'Bot yubormagan amal (' + disc.date + ')';
-            }, 30);
+            openTxSheet(null, disc.kind, 'card', load, {
+              amount: disc.amount,
+              occurred_at: disc.occurred_at || (disc.date ? disc.date + 'T12:00' : ''),
+              card_last4: disc.card_last4 || '',
+              note: 'Bot yubormagan amal (' + disc.date + ')'
+            });
           };
         });
+
+        var moreBtn = page.querySelector('#fin-more-btn');
+        if (moreBtn) {
+          moreBtn.onclick = function () {
+            moreBtn.disabled = true;
+            moreBtn.textContent = 'Yuklanmoqda...';
+            load(true);
+          };
+        }
 
         page.querySelectorAll('#fin-tabs button').forEach(function (b) {
           b.onclick = function () {
