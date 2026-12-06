@@ -134,43 +134,80 @@ class DesktopOtaUpdater {
   async _downloadVerified(urlPath, destFile, expectedSha256, fallbackBytes, label) {
     fs.mkdirSync(path.dirname(destFile), { recursive: true });
     const part = `${destFile}.part`;
-    try { fs.unlinkSync(part); } catch (_) {}
+    // Sekin/uzilgan tarmoqda bir martalik qattiq 60s muddat katta (~20-120 MB)
+    // faylni deyarli har doim kesib tashlardi, va har urinish qisman faylni
+    // o'chirib NOLDAN boshlardi. Endi: (1) HTTP Range orqali davom ettiramiz,
+    // (2) muddat butun yuklash uchun EMAS, faqat JIM TURIB QOLGANDA ishlaydi
+    // (har qism kelganda qayta boshlanadi) — uzoq lekin OQIB turgan yuklash
+    // endi muvaffaqiyatli tugaydi.
+    let resumeFrom = 0;
+    try { resumeFrom = fs.statSync(part).size; } catch (_) {}
 
-    const resp = await fetch(this._resolveUrl(urlPath), { signal: AbortSignal.timeout(60000) });
-    if (!resp.ok || !resp.body) throw new Error(`Yuklab bo'lmadi (HTTP ${resp.status})`);
+    const controller = new AbortController();
+    const IDLE_MS = 30000;
+    let idleTimer = setTimeout(() => controller.abort(), IDLE_MS);
+    const bump = () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => controller.abort(), IDLE_MS); };
+
+    const headers = resumeFrom > 0 ? { Range: `bytes=${resumeFrom}-` } : {};
+    let resp;
+    try {
+      resp = await fetch(this._resolveUrl(urlPath), { headers, signal: controller.signal });
+    } catch (e) {
+      clearTimeout(idleTimer);
+      throw e;
+    }
+
+    const resuming = resp.status === 206;
+    if (!resp.ok && !resuming) {
+      clearTimeout(idleTimer);
+      throw new Error(`Yuklab bo'lmadi (HTTP ${resp.status})`);
+    }
+    if (!resp.body) {
+      clearTimeout(idleTimer);
+      throw new Error("Yuklab bo'lmadi (bo'sh javob tanasi)");
+    }
+    if (!resuming && resumeFrom > 0) resumeFrom = 0;
 
     const cl = Number(resp.headers.get('content-length') || 0);
-    const total = cl > 0 ? cl : Number(fallbackBytes || 0);
-    let received = 0;
+    const total = cl > 0 ? (resuming ? resumeFrom + cl : cl) : Number(fallbackBytes || 0);
+    let received = resumeFrom;
     let lastPct = -1;
     const hash = crypto.createHash('sha256');
-    const chunks = [];
+    if (resuming) hash.update(fs.readFileSync(part));
 
+    const out = fs.createWriteStream(part, { flags: resuming ? 'a' : 'w' });
     const reader = resp.body.getReader();
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const buf = Buffer.from(value);
-      chunks.push(buf);
-      hash.update(buf);
-      received += buf.length;
-      if (total > 0) {
-        const pct = Math.max(0, Math.min(99, Math.round((received * 100) / total)));
-        if (pct !== lastPct) {
-          lastPct = pct;
-          this._emit('downloading', { pct, msg: `${label} (${pct}%)` });
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bump();
+        const buf = Buffer.from(value);
+        out.write(buf);
+        hash.update(buf);
+        received += buf.length;
+        if (total > 0) {
+          const pct = Math.max(0, Math.min(99, Math.round((received * 100) / total)));
+          if (pct !== lastPct) {
+            lastPct = pct;
+            this._emit('downloading', { pct, msg: `${label} (${pct}%)` });
+          }
         }
       }
+    } finally {
+      clearTimeout(idleTimer);
+      await new Promise((resolve, reject) => out.end((err) => (err ? reject(err) : resolve())));
     }
 
-    const full = Buffer.concat(chunks);
     const actualSha = hash.digest('hex').toLowerCase();
     if (actualSha !== expectedSha256.toLowerCase()) {
+      // Qisman/buzilgan fayl — tozalab, keyingi urinish TO'LIQ boshidan
+      // boshlasin (cheksiz "deyarli tugadi-yana xato" aylanishi bo'lmasin).
+      try { fs.unlinkSync(part); } catch (_) {}
       throw new Error(`SHA-256 tekshiruvi mos kelmadi (${label})`);
     }
-    fs.writeFileSync(part, full);
     fs.renameSync(part, destFile);
-    return full;
+    return fs.readFileSync(destFile);
   }
 
   _pickShellTarget(shellObj) {

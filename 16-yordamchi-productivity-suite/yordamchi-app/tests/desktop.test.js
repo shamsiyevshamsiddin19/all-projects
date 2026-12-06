@@ -215,3 +215,66 @@ test('SQLite migration preserves old data and replays pending edits after reopen
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('OTA yuklab olish — uzilgandan keyin HTTP Range orqali qisman fayldan davom etadi', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'yordamchi-ota-dl-'));
+  const payload = crypto.randomBytes(256 * 1024);
+  const expectedSha = crypto.createHash('sha256').update(payload).digest('hex');
+  let dropNext = true;
+
+  const server = http.createServer((req, res) => {
+    const range = req.headers.range;
+    if (range) {
+      const m = /^bytes=(\d+)-$/.exec(range);
+      const start = m ? parseInt(m[1], 10) : 0;
+      const slice = payload.subarray(start);
+      res.writeHead(206, {
+        'Content-Range': `bytes ${start}-${payload.length - 1}/${payload.length}`,
+        'Content-Length': String(slice.length),
+        'Accept-Ranges': 'bytes',
+      });
+      res.end(slice);
+      return;
+    }
+    res.writeHead(200, { 'Content-Length': String(payload.length), 'Accept-Ranges': 'bytes' });
+    if (dropNext) {
+      dropNext = false;
+      res.write(payload.subarray(0, 50 * 1024));
+      setTimeout(() => res.socket.destroy(), 20);
+      return;
+    }
+    res.end(payload);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address();
+
+  try {
+    const ota = new DesktopOtaUpdater({
+      store: {},
+      bundledDir: tmp,
+      remoteOrigin: `http://127.0.0.1:${port}`,
+      shellVersion: '2.0.0',
+    });
+
+    const dest = path.join(tmp, 'downloaded.bin');
+    const part = `${dest}.part`;
+
+    // 1-urinish: ulanish yarmida uziladi — eski kod BUTUN javobni xotirada
+    // yig'ib, hech narsa saqlamasdi; endi .part faylga allaqachon kelgan
+    // baytlar yozilgan bo'lishi kerak.
+    await assert.rejects(() => ota._downloadVerified('/file.bin', dest, expectedSha, payload.length, 'Test'));
+    assert.ok(fs.existsSync(part));
+    const partialLen = fs.statSync(part).size;
+    assert.ok(partialLen > 0 && partialLen < payload.length);
+
+    // 2-urinish: Range bilan xuddi shu .part fayldan davom etadi, NOLDAN
+    // qayta boshlamaydi, va yakunda to'liq-to'g'ri fayl bilan tugaydi.
+    const full = await ota._downloadVerified('/file.bin', dest, expectedSha, payload.length, 'Test');
+    assert.equal(fs.existsSync(part), false);
+    assert.equal(crypto.createHash('sha256').update(full).digest('hex'), expectedSha);
+    assert.deepEqual(fs.readFileSync(dest), payload);
+  } finally {
+    await new Promise((r) => server.close(r));
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
