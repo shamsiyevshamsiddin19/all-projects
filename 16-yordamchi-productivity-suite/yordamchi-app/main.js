@@ -4,7 +4,7 @@ const { spawn } = require('node:child_process');
 const { installDeb } = require('./src/deb-installer');
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain, nativeImage, nativeTheme, Notification, safeStorage, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, nativeTheme, Notification, safeStorage, shell } = require('electron');
 
 const { DesktopStore } = require('./src/store');
 const { SyncEngine } = require('./src/sync-engine');
@@ -23,6 +23,9 @@ if (process.platform === 'linux' && typeof app.setDesktopName === 'function') {
 }
 
 let mainWindow = null;
+let tray = null;
+let quitting = false;
+const startHidden = process.argv.includes('--hidden');
 let store = null;
 let sync = null;
 let ota = null;
@@ -137,6 +140,47 @@ async function installNativeUpdate(filePath) {
   if (error) throw new Error(error);
 }
 
+function createTray(iconPng) {
+  if (tray) return;
+  try {
+    const img = fs.existsSync(iconPng) ? nativeImage.createFromPath(iconPng).resize({ width: 22, height: 22 }) : nativeImage.createEmpty();
+    tray = new Tray(img);
+    tray.setToolTip('Yordamchi');
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: 'Ochish', click: () => openRoute() },
+      { type: 'separator' },
+      { label: 'Chiqish', click: () => { quitting = true; app.quit(); } },
+    ]));
+    tray.on('click', () => openRoute());
+  } catch (_) {}
+}
+
+function loginItemEnabled() {
+  try { return !!app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin; } catch (_) { return false; }
+}
+
+function setLoginItem(on) {
+  try {
+    app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
+  } catch (_) {}
+  // Linux: setLoginItemSettings ba'zi muhitlarda ishlamaydi — .desktop faylni o'zimiz yozamiz
+  if (process.platform === 'linux') {
+    try {
+      const dir = path.join(app.getPath('home'), '.config', 'autostart');
+      const file = path.join(dir, 'yordamchi.desktop');
+      if (on) {
+        fs.mkdirSync(dir, { recursive: true });
+        const exec = process.env.APPIMAGE || process.execPath;
+        fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=Yordamchi\nExec="${exec}" --hidden\nIcon=yordamchi\nX-GNOME-Autostart-enabled=true\n`);
+      } else if (fs.existsSync(file)) fs.unlinkSync(file);
+    } catch (_) {}
+  }
+}
+
+function linuxAutostartFile() {
+  return path.join(app.getPath('home'), '.config', 'autostart', 'yordamchi.desktop');
+}
+
 async function createWindow() {
   const { wwwDir, snapFile } = resolveBundledPaths();
   const canEncrypt = safeStorage && typeof safeStorage.isEncryptionAvailable === 'function' && safeStorage.isEncryptionAvailable();
@@ -211,6 +255,7 @@ async function createWindow() {
     icon: fs.existsSync(iconPng) ? iconPng : undefined,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#111111' : '#f4f6f9',
     autoHideMenuBar: true,
+    show: !startHidden,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -218,6 +263,14 @@ async function createWindow() {
       sandbox: true,
     },
   });
+
+  mainWindow.on('close', (ev) => {
+    if (!quitting) {
+      ev.preventDefault();
+      mainWindow.hide();
+    }
+  });
+  createTray(iconPng);
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) {
@@ -305,16 +358,31 @@ ipcMain.handle('yordamchi:schedule-notifications', async (_ev, items) => {
   }
 });
 
+ipcMain.handle('yordamchi:notify-health', async () => {
+  let autostart = loginItemEnabled();
+  if (process.platform === 'linux') autostart = fs.existsSync(linuxAutostartFile());
+  return {
+    desktop: true,
+    notifEnabled: Notification.isSupported(),
+    trayActive: !!tray,
+    autostart,
+    scheduled: scheduledNotifs.length,
+  };
+});
+
+ipcMain.handle('yordamchi:notify-fix', async (_ev, kind) => {
+  if (kind === 'autostart') setLoginItem(true);
+  return { ok: true };
+});
+
 app.on('second-instance', () => {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.focus();
-  }
+  openRoute();
 });
 
 app.whenReady().then(() => createWindow());
 
 app.on('before-quit', async () => {
+  quitting = true;
   if (bgTimer) clearInterval(bgTimer);
   if (notifTimer) clearInterval(notifTimer);
   if (store) store.flush();
@@ -322,7 +390,7 @@ app.on('before-quit', async () => {
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  // tray'da ishlashda davom etadi (xabarlar kelishi uchun)
 });
 
 app.on('activate', () => {

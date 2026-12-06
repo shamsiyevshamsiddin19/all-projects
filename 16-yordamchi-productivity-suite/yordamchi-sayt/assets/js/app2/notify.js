@@ -1091,7 +1091,7 @@
       '<div class="list-label" style="margin-top:12px">Signal</div>' +
       toggleRow('ns-sound', 'Ovoz va tebranish', 'Yordamchining o\'z ovozi chalinadi. O\'chirilsa xabarlar jimgina keladi', p.sound) +
       ((isNative && window.YordamchiShell && typeof YordamchiShell.notifyHealth === 'function')
-        ? '<div class="list-label" style="margin-top:12px">Ishonchlilik (telefon)</div><div id="ns-health" class="muted" style="font-size:12.5px;padding:6px 0">Tekshirilmoqda...</div>'
+        ? '<div class="list-label" style="margin-top:12px">Ishonchlilik</div><div id="ns-health" class="muted" style="font-size:12.5px;padding:6px 0">Tekshirilmoqda...</div>'
         : '') +
       '<div class="list-label" style="margin-top:12px">Qachon ogohlantirilsin?</div>' +
       '<div class="flex" id="ns-offsets" style="gap:8px;flex-wrap:wrap;margin:8px 0 16px">' +
@@ -1119,6 +1119,17 @@
             return '<div class="list-row" style="padding:8px 0"><div class="li-main"><div class="li-title">' + (ok ? '✓ ' : '⚠ ') + title + '</div>' +
               '<div class="li-sub">' + sub + '</div></div>' +
               (ok ? '' : '<button type="button" class="btn sm" data-fix="' + kind + '">' + btn + '</button>') + '</div>';
+          }
+          if (h.desktop) {
+            healthBox.innerHTML =
+              row(h.notifEnabled, 'Tizim bildirishnomalari', h.notifEnabled ? 'Ishlaydi' : 'Bu tizimda qo\'llab-quvvatlanmaydi', 'notif', 'Yoqish') +
+              row(h.trayActive, 'Fonda ishlash', h.trayActive ? 'Oyna yopilganda ilova tray\'da qoladi va xabarlar keladi' : 'Tray yo\'q — oyna yopilsa xabar kelmaydi', 'tray', 'Yoqish') +
+              row(h.autostart, 'Kompyuter yoqilganda ochish', h.autostart ? 'Yoqilgan' : 'O\'chiq — kompyuter qayta yoqilgach ilova o\'zi ochilmaydi, xabar kelmaydi', 'autostart', 'Yoqish') +
+              '<div class="li-sub" style="padding:4px 0">Rejalashtirilgan xabarlar: ' + (h.scheduled || 0) + ' ta</div>';
+            healthBox.querySelectorAll('[data-fix]').forEach(function (b) {
+              b.onclick = function () { YordamchiShell.notifyFix(b.getAttribute('data-fix')); setTimeout(paintHealth, 400); };
+            });
+            return;
           }
           var oem = String(h.manufacturer || '');
           var aggressive = /xiaomi|redmi|poco|huawei|honor|oppo|realme|vivo|oneplus|samsung/.test(oem);
