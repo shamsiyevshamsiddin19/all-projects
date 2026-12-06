@@ -1005,6 +1005,43 @@
     if (changed) saveSentMap(sent);
   }
 
+  /* Hisob-kitob: Humo karta botidan kelgan yangi amallar uchun xabar */
+  var FIN_SEEN_KEY = 'yordamchi_fin_seen_v1';
+  var _finBusy = false;
+  function finSum(n) { return String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' so\'m'; }
+  function watchFinance() {
+    if (_finBusy || !window.App || !App.call) return;
+    var pr = loadPrefs();
+    if (!pr.enabled || !pr.finAuto) return;
+    _finBusy = true;
+    var month = new Date().toISOString().slice(0, 7);
+    App.call('finance_list', null, { query: 'month=' + month + '&limit=30' }).then(function (res) {
+      var items = (res && res.items) || [];
+      var seen = null;
+      try { seen = JSON.parse(localStorage.getItem(FIN_SEEN_KEY) || 'null'); } catch (e) {}
+      var maxId = items.reduce(function (m, it) { return Math.max(m, +it.id || 0); }, 0);
+      if (!seen || typeof seen.max !== 'number') {
+        try { localStorage.setItem(FIN_SEEN_KEY, JSON.stringify({ max: maxId })); } catch (e) {}
+        return;
+      }
+      var fresh = items.filter(function (it) { return (+it.id || 0) > seen.max && it.source === 'humo'; })
+        .sort(function (a, b) { return a.id - b.id; }).slice(-5);
+      fresh.forEach(function (it) {
+        var inc = it.kind === 'income';
+        var what = String(it.note || it.merchant || it.category || '').trim();
+        var bal = (it.balance_after != null) ? ('Qoldiq: ' + finSum(it.balance_after)) : '';
+        Notify.emit({
+          uid: 'fin_' + it.id, sec: 'finance', route: 'finance',
+          title: (inc ? 'Kirim +' : 'Chiqim −') + finSum(it.amount),
+          body: [what, bal].filter(Boolean).join(' · '), tag: 'fin-' + it.id
+        });
+      });
+      if (maxId > seen.max) {
+        try { localStorage.setItem(FIN_SEEN_KEY, JSON.stringify({ max: maxId })); } catch (e) {}
+      }
+    }).catch(function () {}).then(function () { _finBusy = false; });
+  }
+
   var _unifiedTimer = null;
   function warmCachesAndSync() {
     /* Ilovada bildirishnoma ruxsatini brauzersiz to'g'ridan-to'g'ri olamiz */
@@ -1027,6 +1064,9 @@
     _unifiedTimer = setInterval(function () {
       tickAllReminders();
     }, 10000);
+    setTimeout(watchFinance, 3000);
+    setInterval(watchFinance, 45000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) watchFinance(); });
     /* Har 15 daqiqada 48 soatlik navbatni yangilab turamiz */
     setInterval(syncAllReminders, 15 * 60 * 1000);
   }
