@@ -24,6 +24,25 @@ class MainActivity : FlutterActivity() {
         private const val PREF_SCHEDULED_IDS = "yordamchi_scheduled_notif_ids"
     }
 
+    private var pendingNotif: Triple<Int, String, String>? = null
+    private var pendingNotifRoute: String = "kun"
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_POST_NOTIFICATIONS) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            val p = pendingNotif
+            pendingNotif = null
+            if (granted && p != null) {
+                ReminderReceiver.showAppNotification(this, p.first, p.second, p.third, pendingNotifRoute)
+            }
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
@@ -103,6 +122,23 @@ class MainActivity : FlutterActivity() {
                         val title = call.argument<String>("title") ?: "Yordamchi"
                         val body = call.argument<String>("body") ?: ""
                         val route = call.argument<String>("route") ?: "kun"
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            val granted = ContextCompat.checkSelfPermission(
+                                this,
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (!granted) {
+                                pendingNotif = Triple(id, title, body)
+                                pendingNotifRoute = route
+                                ActivityCompat.requestPermissions(
+                                    this,
+                                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                    REQ_POST_NOTIFICATIONS
+                                )
+                                result.success(true)
+                                return@setMethodCallHandler
+                            }
+                        }
                         ReminderReceiver.showAppNotification(this, id, title, body, route)
                         result.success(true)
                     } catch (e: Exception) {

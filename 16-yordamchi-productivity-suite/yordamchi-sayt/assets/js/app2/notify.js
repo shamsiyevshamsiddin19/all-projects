@@ -328,24 +328,46 @@
     return items;
   }
 
-  function sendNative(opts) {
-    if (!opts || !opts.title) return Promise.resolve(false);
-    var payload = {
-      title: String(opts.title),
-      body: String(opts.body || ''),
-      route: String(opts.route || 'kun'),
-      tag: String(opts.tag || ('y_' + Date.now()))
-    };
-    if (window.YordamchiShell && typeof YordamchiShell.notify === 'function') {
-      try {
-        return Promise.resolve(YordamchiShell.notify(payload)).then(function () { return true; }).catch(function () { return false; });
-      } catch (e) {
-        return Promise.resolve(false);
-      }
+  function isNativeShell() {
+    return !!(window.YordamchiShell && YordamchiShell.isNative);
+  }
+
+  function hasNativeNotifyBridge() {
+    return !!((window.YordamchiShell && typeof YordamchiShell.notify === 'function') ||
+              (window.YordamchiBridge && typeof YordamchiBridge.postMessage === 'function' &&
+               window.YordamchiShell && typeof YordamchiShell.requestNotifyPermission === 'function'));
+  }
+
+  function showWebNotification(payload) {
+    var iconUrl = 'assets/icons/notify-icon.png?v=circle1';
+    var badgeUrl = 'assets/icons/notify-icon-192.png?v=circle1';
+    /* Telefon brauzerlarida (Android Chrome) `new Notification()` taqiqlangan
+       (`Illegal constructor`) — faqat `ServiceWorkerRegistration.showNotification` ishlaydi! */
+    if ('serviceWorker' in navigator && navigator.serviceWorker) {
+      return navigator.serviceWorker.getRegistration().then(function (reg) {
+        if (reg && typeof reg.showNotification === 'function') {
+          return reg.showNotification(payload.title, {
+            body: payload.body,
+            icon: iconUrl,
+            badge: badgeUrl,
+            tag: payload.tag,
+            renotify: true,
+            vibrate: [140, 70, 140],
+            data: { url: '/#/' + (payload.route || 'kun') }
+          }).then(function () { return true; });
+        }
+        return false;
+      }).catch(function () { return false; }).then(function (shown) {
+        if (shown) return true;
+        return fallbackWindowNotification(payload, iconUrl);
+      });
     }
-    if ('Notification' in window && Notification.permission === 'granted') {
-      try {
-        var iconUrl = 'assets/icons/notify-icon.png?v=circle1';
+    return Promise.resolve(fallbackWindowNotification(payload, iconUrl));
+  }
+
+  function fallbackWindowNotification(payload, iconUrl) {
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
         var n = new Notification(payload.title, {
           body: payload.body,
           icon: iconUrl,
@@ -356,24 +378,66 @@
           try { window.focus(); } catch (_) {}
           if (payload.route && window.App && App.go) App.go(payload.route);
         };
-        return Promise.resolve(true);
-      } catch (e) {}
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function sendNative(opts) {
+    if (!opts || !opts.title) return Promise.resolve(false);
+    var payload = {
+      title: String(opts.title),
+      body: String(opts.body || ''),
+      route: String(opts.route || 'kun'),
+      tag: String(opts.tag || ('y_' + Date.now()))
+    };
+    if (window.YordamchiShell && typeof YordamchiShell.notify === 'function') {
+      try {
+        return Promise.resolve(YordamchiShell.notify(payload)).then(function (res) {
+          if (res && res.ok === false) return false;
+          return true;
+        }).catch(function () { return false; });
+      } catch (e) {
+        return Promise.resolve(false);
+      }
+    }
+    if ('Notification' in window && Notification.permission === 'granted') {
+      return showWebNotification(payload);
     }
     return Promise.resolve(false);
   }
 
-  function requestPermission() {
+  /* MUHIM: Telefon brauzerlarida `Notification.requestPermission()` aynan
+     foydalanuvchi tugmani bosgan sinxron hodisa ichida chaqirilishi shart! */
+  function requestPermissionFromGesture() {
     if (window.YordamchiShell && typeof YordamchiShell.requestNotifyPermission === 'function') {
-      return Promise.resolve(YordamchiShell.requestNotifyPermission()).catch(function () { return 'granted'; });
+      try {
+        return Promise.resolve(YordamchiShell.requestNotifyPermission()).then(function () { return 'granted'; }).catch(function () { return 'granted'; });
+      } catch (e) {
+        return Promise.resolve('granted');
+      }
     }
-    if (window.YordamchiShell && YordamchiShell.isNative) {
+    if (isNativeShell()) {
+      /* Eski APK/DEB qobig'i o'rnatilgan (hali native notify bridge yo'q) */
+      return Promise.resolve('shell_outdated');
+    }
+    if (!('Notification' in window)) {
+      return Promise.resolve('unsupported');
+    }
+    if (Notification.permission === 'granted') {
       return Promise.resolve('granted');
     }
-    if ('Notification' in window) {
-      if (Notification.permission === 'granted') return Promise.resolve('granted');
-      return Notification.requestPermission();
+    try {
+      var res = Notification.requestPermission();
+      if (res && typeof res.then === 'function') return res;
+      return Promise.resolve(res || Notification.permission);
+    } catch (e) {
+      return new Promise(function (resolve) {
+        try { Notification.requestPermission(function (p) { resolve(p); }); }
+        catch (_) { resolve(Notification.permission || 'denied'); }
+      });
     }
-    return Promise.resolve('unsupported');
   }
 
   function formatBody(it, offsetMin) {
@@ -455,12 +519,32 @@
 
   function renderNotifySettingsSheet() {
     var p = loadPrefs();
-    var isNative = !!(window.YordamchiShell && YordamchiShell.isNative);
+    var isNative = isNativeShell();
+    var bridgeReady = hasNativeNotifyBridge();
     var webPerm = (!isNative && 'Notification' in window) ? Notification.permission : 'granted';
+    var outdatedShellHtml = (isNative && !bridgeReady)
+      ? '<div style="padding:10px 12px;border-radius:10px;background:var(--accent-soft);margin-bottom:14px;font-size:12.5px;line-height:1.5">' +
+          '<b>Ilova yangilanishi kerak:</b> telefoningizdagi APK eski talqinda. Bildirishnomalar ishlashi uchun yangi APK ni o\'rnating.' +
+          '<button type="button" class="btn sm" id="ns-upd-shell" style="margin-top:8px;width:100%">Ilovani yangilash</button>' +
+        '</div>'
+      : '';
+    var askPermBtnHtml = (!isNative && 'Notification' in window && webPerm === 'default')
+      ? '<button type="button" class="btn sec" id="ns-ask-perm" style="width:100%;margin-bottom:12px">' +
+          '<span data-icon="bell" data-icon-size="15"></span>Brauzerda bildirishnomaga ruxsat berish' +
+        '</button>'
+      : '';
+    var deniedHtml = (!isNative && webPerm === 'denied')
+      ? '<p style="font-size:12px;color:var(--danger);margin:0 0 12px;line-height:1.45">' +
+          'Brauzerda bildirishnoma bloklangan. Manzil satridagi qulfcha (🔒) belgisini bosib, <b>Bildirishnomalar → Ruxsat berish</b> ni yoqing.' +
+        '</p>'
+      : '';
+
     var html =
       '<div class="muted" style="font-size:12.5px;margin-bottom:14px;line-height:1.5">' +
-        'Platforma: <b>' + App.esc(platformLabel()) + '</b> · Bildirishnomalar ilovaning o\'z belgisi bilan keladi (Telegram botga ortiqcha xabar yuborilmaydi).' +
+        'Platforma: <b>' + App.esc(platformLabel()) + '</b> · Bildirishnomalar ilovaning o\'z belgisi bilan keladi.' +
       '</div>' +
+      outdatedShellHtml +
+      askPermBtnHtml +
       '<label class="list-row" style="cursor:pointer;padding:10px 0">' +
         '<div class="li-main"><div class="li-title">Ilova bildirishnomalari</div>' +
         '<div class="li-sub">APK, DEB va vebda tizim xabarnomalarini yoqish</div></div>' +
@@ -478,9 +562,7 @@
           return '<button type="button" class="chip-btn' + (act ? ' active' : '') + '" data-off="' + o[0] + '">' + o[1] + '</button>';
         }).join('') +
       '</div>' +
-      (webPerm === 'denied'
-        ? '<p style="font-size:12px;color:var(--danger);margin:0 0 12px">Brauzerda bildirishnoma bloklangan — sayt sozlamalaridan ruxsat bering.</p>'
-        : '') +
+      deniedHtml +
       '<div class="btn-row">' +
         '<button type="button" class="btn sec" id="ns-test"><span data-icon="bell" data-icon-size="15"></span>Sinov xabari</button>' +
         '<button type="button" class="btn" id="ns-save">Saqlash</button>' +
@@ -488,6 +570,35 @@
 
     var sh = App.sheet(html, { title: 'Bildirishnomalar' });
     App.icons(sh);
+
+    var updBtn = sh.querySelector('#ns-upd-shell');
+    if (updBtn) {
+      updBtn.onclick = function () {
+        App.closeSheet();
+        if (window.YordamchiShell && typeof YordamchiShell.checkUpdates === 'function') {
+          YordamchiShell.checkUpdates().catch(function () {});
+        }
+        if (App.actions && App.actions.syncCenter) App.actions.syncCenter();
+      };
+    }
+
+    var askBtn = sh.querySelector('#ns-ask-perm');
+    if (askBtn) {
+      askBtn.onclick = function () {
+        requestPermissionFromGesture().then(function (perm) {
+          if (perm === 'granted') {
+            if (window.Push && Push.enable) Push.enable().catch(function () {});
+            App.toast('✅ Bildirishnomaga ruxsat berildi!');
+            App.closeSheet();
+            renderNotifySettingsSheet();
+          } else if (perm === 'denied') {
+            App.toast('⚠️ Ruxsat rad etildi — brauzer sozlamalaridan yoqing');
+            App.closeSheet();
+            renderNotifySettingsSheet();
+          }
+        });
+      };
+    }
 
     var offs = p.offsets.slice();
     sh.querySelectorAll('#ns-offsets .chip-btn').forEach(function (b) {
@@ -506,15 +617,35 @@
     });
 
     sh.querySelector('#ns-test').onclick = function () {
-      requestPermission().then(function (perm) {
-        if (perm === 'denied') return App.toast('⚠️ Bildirishnoma ruxsati berilmagan');
+      /* Sinxron gesture ichida ruxsat so'raymiz (mobil brauzer va Android 13+ uchun) */
+      requestPermissionFromGesture().then(function (perm) {
+        if (perm === 'shell_outdated') {
+          if (window.YordamchiShell && typeof YordamchiShell.checkUpdates === 'function') {
+            YordamchiShell.checkUpdates().catch(function () {});
+          }
+          App.toast('📲 Yangi APK talqini yuklanmoqda — Sozlamalardan ilovani yangilang');
+          if (App.actions && App.actions.syncCenter) {
+            App.closeSheet();
+            App.actions.syncCenter();
+          }
+          return;
+        }
+        if (perm === 'unsupported') {
+          return App.toast('⚠️ Ushbu muhit bildirishnomalarni qo\'llamaydi');
+        }
+        if (perm !== 'granted') {
+          return App.toast('⚠️ Bildirishnoma uchun ruxsat bering');
+        }
+        if (!isNative && window.Push && Push.enable) {
+          Push.enable().catch(function () {});
+        }
         return sendNative({
           title: 'Yordamchi',
           body: 'Bildirishnoma tizimi ilova belgisi bilan ishlayapti!',
           route: 'kun',
           tag: 'yordamchi-test'
         }).then(function (ok) {
-          App.toast(ok ? '✅ Sinov bildirishnomasi yuborildi' : '⚠️ Brauzer ruxsat bermadi');
+          App.toast(ok ? '✅ Sinov bildirishnomasi yuborildi' : '⚠️ Bildirishnomani ko\'rsatib bo\'lmadi');
         });
       });
     };
@@ -533,7 +664,11 @@
         if (sub) sub.textContent = notifySubText();
       };
       if (next.enabled) {
-        requestPermission().finally(finish);
+        requestPermissionFromGesture().then(function (perm) {
+          if (perm === 'granted' && !isNative && window.Push && Push.enable) {
+            Push.enable().catch(function () {});
+          }
+        }).finally(finish);
       } else {
         finish();
       }
