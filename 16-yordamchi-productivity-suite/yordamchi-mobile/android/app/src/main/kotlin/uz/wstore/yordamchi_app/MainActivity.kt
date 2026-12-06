@@ -216,6 +216,7 @@ class MainActivity : FlutterActivity() {
                                 "exactAlarm" to exact,
                                 "batteryIgnored" to pm.isIgnoringBatteryOptimizations(packageName),
                                 "autostart" to miuiAutostart(),
+                                "headsUp" to headsUpEnabled(),
                                 "manufacturer" to Build.MANUFACTURER.lowercase(),
                                 "scheduled" to scheduled
                             )
@@ -232,6 +233,9 @@ class MainActivity : FlutterActivity() {
                             "exact" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
                                 Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
                             "battery" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)
+                            "headsup" -> Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                                .putExtra(Settings.EXTRA_CHANNEL_ID, ReminderReceiver.CHANNEL_ID)
                             "autostart" -> Intent().setComponent(
                                 ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
                             )
@@ -276,5 +280,13 @@ class MainActivity : FlutterActivity() {
         } catch (_: Throwable) {
             null
         }
+    }
+
+    // Xabar ekran tepasidan (heads-up) chiqishi uchun kanal muhimligi HIGH bo'lishi kerak
+    private fun headsUpEnabled(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val ch = nm.getNotificationChannel(ReminderReceiver.CHANNEL_ID) ?: return true
+        return ch.importance >= android.app.NotificationManager.IMPORTANCE_HIGH
     }
 }

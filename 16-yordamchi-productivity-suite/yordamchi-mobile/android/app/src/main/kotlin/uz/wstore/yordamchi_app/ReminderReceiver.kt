@@ -48,8 +48,8 @@ class ReminderReceiver : BroadcastReceiver() {
 
     companion object {
         // v2: o'ziga xos ovozli kanal (Android kanal ovozini keyin o'zgartirib bo'lmaydi — yangi ID kerak)
-        const val CHANNEL_ID = "yordamchi_alerts_v2"
-        const val CHANNEL_QUIET_ID = "yordamchi_quiet_v2"
+        const val CHANNEL_ID = "yordamchi_alerts_v3"
+        const val CHANNEL_QUIET_ID = "yordamchi_quiet_v3"
         const val ACTION_FIRE_REMINDER = "uz.wstore.yordamchi_app.FIRE_REMINDER"
         const val ACTION_SNOOZE = "uz.wstore.yordamchi_app.SNOOZE_REMINDER"
         private const val GROUP_KEY = "uz.wstore.yordamchi.GROUP"
@@ -63,7 +63,7 @@ class ReminderReceiver : BroadcastReceiver() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 // Eski (standart ovozli) kanalni tozalaymiz
-                try { nm.deleteNotificationChannel("yordamchi_reminders") } catch (_: Exception) {}
+                for (old in listOf("yordamchi_reminders", "yordamchi_alerts_v2", "yordamchi_quiet_v2")) { try { nm.deleteNotificationChannel(old) } catch (_: Exception) {} }
                 if (nm.getNotificationChannel(CHANNEL_ID) == null) {
                     val sound = Uri.parse("android.resource://${context.packageName}/${R.raw.yordamchi_notify}")
                     val attrs = AudioAttributes.Builder()
@@ -83,7 +83,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     nm.createNotificationChannel(ch)
                 }
                 if (nm.getNotificationChannel(CHANNEL_QUIET_ID) == null) {
-                    val quiet = NotificationChannel(CHANNEL_QUIET_ID, "$CHANNEL_NAME (ovozsiz)", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    val quiet = NotificationChannel(CHANNEL_QUIET_ID, "$CHANNEL_NAME (ovozsiz)", NotificationManager.IMPORTANCE_HIGH).apply {
                         description = "Ovoz va tebranishsiz xabarlar"
                         setSound(null, null)
                         enableVibration(false)
@@ -300,7 +300,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 .setContentText(body.lineSequence().firstOrNull() ?: "")
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body).setSummaryText(if (secName.isNotBlank()) secName else null))
                 .setSubText(secName.ifBlank { null })
-                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setShowWhen(true)
