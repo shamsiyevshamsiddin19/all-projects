@@ -150,6 +150,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     applyUpdate: function () {
       postAction('applyUpdate');
       return fetch('/__shell/apply_update', { cache: 'no-store' }).then(function (r) { return r.json(); });
+    },
+    notify: function (payload) {
+      postAction(JSON.stringify({ cmd: 'notify', payload: payload || {} }));
+      return Promise.resolve({ ok: true });
+    },
+    scheduleNotifications: function (items) {
+      postAction(JSON.stringify({ cmd: 'scheduleNotifications', items: Array.isArray(items) ? items : [] }));
+      return Promise.resolve({ ok: true });
+    },
+    requestNotifyPermission: function () {
+      postAction('requestNotifyPermission');
+      return Promise.resolve('granted');
     }
   };
   if (window.App && App.onShellStatus) {
@@ -225,6 +237,35 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               unawaited(ota.checkUpdates(silent: false));
             } else if (cmd == 'applyUpdate') {
               unawaited(ota.applyUpdate());
+            } else if (cmd == 'requestNotifyPermission') {
+              unawaited(
+                _platformChannel
+                    .invokeMethod<dynamic>('requestNotifyPermission')
+                    .catchError((_) => null),
+              );
+            } else if (cmd.startsWith('{')) {
+              try {
+                final data = jsonDecode(cmd) as Map<String, dynamic>;
+                final c = data['cmd'];
+                if (c == 'notify') {
+                  final p = (data['payload'] as Map?) ?? {};
+                  unawaited(
+                    _platformChannel.invokeMethod<dynamic>('showNotification', {
+                      'title': (p['title'] ?? 'Yordamchi').toString(),
+                      'body': (p['body'] ?? '').toString(),
+                      'route': (p['route'] ?? 'kun').toString(),
+                    }).catchError((_) => null),
+                  );
+                } else if (c == 'scheduleNotifications') {
+                  final items = (data['items'] as List?) ?? const [];
+                  unawaited(
+                    _platformChannel.invokeMethod<dynamic>(
+                      'scheduleNotifications',
+                      {'items': items},
+                    ).catchError((_) => null),
+                  );
+                }
+              } catch (_) {}
             }
           },
         )

@@ -37,6 +37,14 @@ ipcRenderer.on('yordamchi:session-expired', () => {
   } catch (_) {}
 });
 
+ipcRenderer.on('yordamchi:navigate', (_ev, route) => {
+  try {
+    if (route && window.App && typeof window.App.go === 'function') {
+      window.App.go(String(route));
+    }
+  } catch (_) {}
+});
+
 contextBridge.exposeInMainWorld('YordamchiShell', {
   isNative: true,
   platform: process.platform === 'win32' ? 'windows' : (process.platform === 'darwin' ? 'macos' : 'linux'),
@@ -44,5 +52,7 @@ contextBridge.exposeInMainWorld('YordamchiShell', {
   syncNow: () => ipcRenderer.invoke('yordamchi:sync-now'),
   checkUpdates: () => ipcRenderer.invoke('yordamchi:check-updates'),
   applyUpdate: () => ipcRenderer.invoke('yordamchi:apply-update'),
+  notify: (payload) => ipcRenderer.invoke('yordamchi:notify', payload || {}),
+  requestNotifyPermission: () => Promise.resolve('granted'),
 });
 

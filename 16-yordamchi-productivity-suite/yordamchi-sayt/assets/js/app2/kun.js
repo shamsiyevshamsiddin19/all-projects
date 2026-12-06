@@ -130,6 +130,7 @@
   }
   function saveSchedule() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(SCHEDULE)); } catch (e) {}
+    if (window.Notify && Notify.syncKunReminders) Notify.syncKunReminders();
   }
   function loadEvents() {
     try {
@@ -143,6 +144,7 @@
   }
   function saveEvents() {
     try { localStorage.setItem(EVENT_KEY, JSON.stringify(EVENTS)); } catch (e) {}
+    if (window.Notify && Notify.syncKunReminders) Notify.syncKunReminders();
   }
   function ensureLoaded() {
     if (!SCHEDULE) SCHEDULE = loadSchedule();
@@ -382,7 +384,10 @@
         '<div class="topbar kun-topbar" style="margin:-16px -15px 12px">' +
         '<h1 style="display:flex;align-items:center;gap:6px">Kun hisobi <label style="cursor:pointer;color:var(--accent);display:flex"><span data-icon="calendar" data-icon-size="18"></span><input type="date" style="position:absolute;opacity:0;width:1px;height:1px;overflow:hidden;padding:0;border:0" onchange="App.go(\'kun\', {date: this.value})"></label></h1>' +
         dayNavHtml() +
-        '<button class="icon-btn ghost kun-import-btn" data-act="kunImport" aria-label="Rejani fayldan yuklash" title="Rejani fayldan yuklash"><span data-icon="upload" data-icon-size="19"></span></button></div>' +
+        '<div style="display:flex;align-items:center;gap:2px">' +
+        '<button class="icon-btn ghost" data-act="notifySettings" aria-label="Bildirishnoma sozlamalari" title="Bildirishnoma sozlamalari"><span data-icon="bell" data-icon-size="18"></span></button>' +
+        '<button class="icon-btn ghost kun-import-btn" data-act="kunImport" aria-label="Rejani fayldan yuklash" title="Rejani fayldan yuklash"><span data-icon="upload" data-icon-size="19"></span></button>' +
+        '</div></div>' +
         /* Bitta ixcham qator: chapda hafta o'qlari, o'ngda rejim tanlagichi
            va qo'shish tugmasi */
         '<div class="kun-bar">' +
