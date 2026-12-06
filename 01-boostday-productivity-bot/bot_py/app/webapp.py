@@ -793,6 +793,17 @@ def handle_action(action: str, params: dict) -> dict:
             raise JsonResult(False, "Hech qanday qurilma ulanmagan — avval yoqing")
         return {"ok": True, "message": f"{n} ta qurilmaga yuborildi", "sent": n}
 
+    # Yordamchi-saytning Kun hisobi cron'i (`kun_reminders_due`) uchun ichki
+    # yuborish — frontendga OCHIQ EMAS (boost.py::ALLOWED_ACTIONS'da yo'q),
+    # faqat `scheduler.py::run_kun_hisobi_reminders` sayt bilan bir xil
+    # `BOOST_SITE_SECRET` orqali chaqiradi.
+    if action == "push_send":
+        title = s("title")
+        if not title:
+            raise JsonResult(False, "title kerak")
+        n = push_mod.send(owner_id, title, s("body"), s("url") or "/", s("tag"))
+        return {"ok": True, "sent": n}
+
     # --- Kunlik odatlar ---
     if action == "habits_list":
         return {"ok": True, "message": "OK",

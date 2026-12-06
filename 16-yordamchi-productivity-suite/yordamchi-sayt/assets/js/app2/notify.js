@@ -189,7 +189,7 @@
       '<span data-icon="' + si.ic + '" data-icon-size="15"></span></button>' +
       '<div class="li-main" style="cursor:pointer" data-act="ntFeedOpen" data-arg=\'' + App.arg({ id: f.id, route: f.route || 'kun' }) + '\'>' +
       '<div class="li-title">' + App.esc(f.title) + '</div>' +
-      '<div class="li-sub">' + (f.body ? App.esc(f.body) + ' · ' : '') + App.esc(whenLabel) + '</div></div>' +
+      '<div class="li-sub">' + App.esc(si.n) + ' · ' + (f.body ? App.esc(f.body) + ' · ' : '') + App.esc(whenLabel) + '</div></div>' +
       '<button class="icon-btn ghost" style="width:28px;height:28px" aria-label="O\'chirish" ' +
       'data-act="ntFeedDelete" data-arg=\'' + App.arg({ id: f.id }) + '\'>' +
       '<span data-icon="trash" data-icon-size="13"></span></button></div>';
@@ -208,7 +208,7 @@
       '<span class="li-ic" style="background:var(--card-2);color:var(--hint)"><span data-icon="' + si.ic + '" data-icon-size="15"></span></span>' +
       '<div class="li-main" style="cursor:pointer" data-act="ntGoRoute" data-arg=\'' + App.arg({ route: item.route || 'kun' }) + '\'>' +
       '<div class="li-title">' + App.esc(item.title) + '</div>' +
-      '<div class="li-sub">' + App.esc(when) + (item.body ? ' · ' + App.esc(item.body) : '') + '</div></div></div>';
+      '<div class="li-sub">' + App.esc(si.n) + ' · ' + App.esc(when) + (item.body ? ' · ' + App.esc(item.body) : '') + '</div></div></div>';
   }
 
   function getUpcomingTriggersList() {

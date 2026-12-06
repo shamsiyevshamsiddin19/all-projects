@@ -620,20 +620,21 @@ function loadNotify(store) {
     removeItem: (k) => { delete mem[k]; },
   };
   const actions = {};
+  const sheets = [];
   const App = {
     actions,
     el: () => null,
     esc: (x) => String(x == null ? '' : x),
     arg: (o) => JSON.stringify(o),
     icons: () => {},
-    sheet: () => ({}),
+    sheet: (html, opts) => { sheets.push({ html, opts }); return {}; },
     empty: (o) => '<div>' + o.title + '</div>',
     uzDate: (d) => String(d),
     toast: () => {},
   };
   const win = {};
   new Function('App', 'localStorage', 'window', src)(App, ls, win);
-  return { actions, mem, Notify: win.Notify, ls };
+  return { actions, mem, Notify: win.Notify, ls, sheets };
 }
 
 /* `vocab.js` dagi flashcard javob berish va ORQAGA QAYTARISH mantiqi.
@@ -2781,6 +2782,23 @@ async function ttsTests() {
     N.actions.ntDelete({ id: list(N)[0].id });
     eq('eslatma o\'chdi va qaytmadi', N.Notify.unreadCount(), 0);
   }
+}
+
+/* =========================================================
+   BILDIRISHNOMALAR — ro'yxatda bo'lim nomi ko'rinishi ("chalkash" shikoyati).
+   Ilgari feed/keyingi-bildirishnoma qatorlarida faqat kichik ikonka bor edi,
+   qaysi bo'limdan (Kun hisobi/Odatlar/...) ekanini matn bilan aytmasdi.
+   ========================================================= */
+{
+  const FEED_KEY = 'yordamchi_notif_feed_v1';
+  const feedItem = {
+    id: 'f_1', uid: 'kun_s_0_09:00@0', title: 'Matematika', body: 'Boshlandi · 09:00',
+    route: 'kun', date: '2099-01-01', time: '09:00', read: 0, ts: 1,
+  };
+  const N = loadNotify({ [FEED_KEY]: JSON.stringify([feedItem]) });
+  N.actions.ntOpen();
+  const html = N.sheets[N.sheets.length - 1].html;
+  check('feed qatorida bo\'lim nomi ("Kun hisobi") ko\'rinadi', html.indexOf('Kun hisobi') >= 0);
 }
 
 /* =========================================================

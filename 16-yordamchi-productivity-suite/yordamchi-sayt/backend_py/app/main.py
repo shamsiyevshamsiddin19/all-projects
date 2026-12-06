@@ -14,7 +14,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .config import settings
 from .errors import ApiError, json_response, register_exception_handlers
-from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, language_topics, misc, quiz, reja, server_status, sport, storage, tts, userbot
+from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, kun_reminders, language_topics, misc, quiz, reja, server_status, sport, storage, tts, userbot
 from . import app_tokens, db, idempotency, security
 from .owner import owner_context
 
@@ -125,6 +125,7 @@ def _dispatch_query_action(request: Request, action: str, body: dict, q):
         "storage_bootstrap": lambda: storage.bootstrap(request, body),
         "storage_sync": lambda: storage.sync(request, body),
         "storage_clear": lambda: storage.clear(request, body),
+        "kun_reminders_due": lambda: kun_reminders.due(request, body),
         "sport_get_all": lambda: sport.get_all(request, body),
         "sport_check_updates": lambda: sport.check_updates(request, body, q.get("last_sync", "")),
         "sport_delete_exercise": lambda: sport.delete_exercise(request, body),
@@ -272,6 +273,8 @@ async def api_entry(request: Request):
 
     # Auth gate: yozuv ham, o'qish ham himoyalangan (faqat PUBLIC_ACTIONS ochiq).
     if action == "finance_import_humo" and (request.headers.get("X-Userbot-Auth") or "").strip():
+        pass
+    elif action == "kun_reminders_due" and kun_reminders.is_cron_auth(request):
         pass
     elif action and action not in PUBLIC_ACTIONS:
         security.require_write_access(request)

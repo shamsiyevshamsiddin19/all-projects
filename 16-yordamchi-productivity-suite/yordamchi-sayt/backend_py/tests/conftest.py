@@ -27,6 +27,8 @@ os.environ.setdefault("AUTH_MODE", "code")
 os.environ.setdefault("DB_NAME", "yordamchi_test")
 # Log papkasi loyihadan tashqarida bo'lsin (test artefakt qoldirmasin).
 os.environ.setdefault("LOG_DIR", str(BACKEND_ROOT / ".local-logs"))
+# Boostday bot bilan server-orasi ishonch sinovi uchun (`kun_reminders_due`).
+os.environ.setdefault("BOOST_SITE_SECRET", "test-faqat-sinov-uchun-umumiy-sir-emas")
 
 import pytest
 from starlette.requests import Request

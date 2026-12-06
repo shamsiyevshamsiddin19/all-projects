@@ -55,6 +55,10 @@ class Settings:
     WEB_APP_URL: str = os.getenv("WEB_APP_URL", "")
     # Per-user Telegram Mini App manzili (bot tugmasi va menu shu yerni ochadi).
     MINIAPP_URL: str = os.getenv("MINIAPP_URL", "https://y.wstore.uz/boost/app")
+    # Yordamchi-sayt backend API — Kun hisobi eslatmalarini (`kun_reminders_due`)
+    # har daqiqa so'rash uchun. `SITE_SECRET` bilan bir xil (ikki xizmat
+    # orasidagi umumiy sir, `X-Boost-Cron-Auth` header'ida yuboriladi).
+    YORDAMCHI_API_URL: str = os.getenv("YORDAMCHI_API_URL", "")
 
     # --- Web Push (VAPID) ---
     # Telefondagi haqiqiy bildirishnoma uchun. OCHIQ kalit brauzerga

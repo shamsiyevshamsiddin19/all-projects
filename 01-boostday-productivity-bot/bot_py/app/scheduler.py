@@ -37,6 +37,7 @@ def run_all() -> None:
     run_daily_todo_posts(today, now_str)
     run_habit_reminders(n)
     run_group_reminders(n)
+    run_kun_hisobi_reminders()
     run_habits_standalone_if_needed(n)
     run_calendar_posts(today, now_str)
     run_super_todo_alerts(now_str)
@@ -295,6 +296,50 @@ def _group_start_time(raw) -> str:
     if hh > 23 or mm > 59:
         return ""
     return f"{hh:02d}:{mm:02d}"
+
+
+def run_kun_hisobi_reminders() -> None:
+    """Yordamchi saytining Kun hisobi jadvali (dars/band) uchun HAQIQIY push.
+
+    Mantiq (filtrlash, "aynan shu daqiqa" tekshiruvi, dedup) butunlay
+    yordamchi-saytning o'z backend'ida (`kun_reminders_due` action) —
+    u yerda ma'lumot (`kun_schedule_v1`/`kun_events_v1`) turadi. Bu funksiya
+    faqat har daqiqa so'rab, qaytgan har bir YANGI tetiklanish uchun
+    telefon push yuboradi — xuddi `run_habit_reminders`/`run_group_reminders`
+    kabi, lekin "nima band" savolini saytga topshiradi.
+    """
+    url = (settings.YORDAMCHI_API_URL or "").strip()
+    secret = (settings.SITE_SECRET or "").strip()
+    if not url or not secret:
+        return
+
+    import httpx
+
+    try:
+        resp = httpx.get(url, params={"action": "kun_reminders_due"},
+                         headers={"X-Boost-Cron-Auth": secret}, timeout=10.0)
+        data = resp.json()
+    except Exception:  # noqa: BLE001 — tarmoq/sayt vaqtincha o'chsa butun cron to'xtamasin
+        logger.exception("KUN_HISOBI_REMINDER: saytga ulanib bo'lmadi")
+        return
+
+    if not isinstance(data, dict) or not data.get("success"):
+        return
+    triggers = data.get("triggers")
+    if not isinstance(triggers, list):
+        return
+
+    for trig in triggers:
+        if not isinstance(trig, dict):
+            continue
+        title = str(trig.get("title") or "").strip()
+        if not title:
+            continue
+        try:
+            push.send(0, title, str(trig.get("body") or ""), url="/#/kun",
+                      tag=str(trig.get("uid") or "kun"))
+        except Exception:  # noqa: BLE001 — bittasi yiqilsa qolgani yuborilaversin
+            logger.exception("KUN_HISOBI_REMINDER xato uid=%s", trig.get("uid"))
 
 
 def run_habit_reminders(n: datetime) -> None:
