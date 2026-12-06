@@ -159,7 +159,8 @@ def start_add_channel(user: dict) -> None:
 
 
 def show_user_channels(user: dict) -> None:
-    rows = db.all_("SELECT * FROM user_channels WHERE user_id = :u ORDER BY id DESC", {"u": user["id"]})
+    from .webapp import list_channels
+    rows = list_channels(int(user["id"]))
     if not rows:
         send_message(
             user["chat_id"],
@@ -167,19 +168,22 @@ def show_user_channels(user: dict) -> None:
             keyboard_main(),
         )
         return
-    text = "<b>📢 Ulangan kanal va guruhlar:</b>\n\n"
+    text = "<b>📢 Manzil va kanallar:</b>\n\n"
     kb = {"inline_keyboard": []}
     for i, r in enumerate(rows):
-        text += f"{i + 1}. {escape_html(r['channel_name'])}\n🆔 <code>{r['channel_id']}</code>\n\n"
-        kb["inline_keyboard"].append([{
-            "text": "🗑 O‘chirish: " + str(r["channel_name"])[:30],
-            "callback_data": f"delete_channel:{r['id']}",
-        }])
-    send_message(user["chat_id"], text, kb)
+        badge = " <i>(Standart)</i>" if r.get("is_self_chat") else ""
+        text += f"{i + 1}. {escape_html(r['channel_name'])}{badge}\n🆔 <code>{r['channel_id']}</code>\n\n"
+        if not r.get("is_self_chat"):
+            kb["inline_keyboard"].append([{
+                "text": "🗑 O‘chirish: " + str(r["channel_name"])[:30],
+                "callback_data": f"delete_channel:{r['id']}",
+            }])
+    send_message(user["chat_id"], text, kb if kb["inline_keyboard"] else keyboard_main())
 
 
 def start_plan_select_channel(user: dict, mode: str) -> None:
-    channels = db.all_("SELECT * FROM user_channels WHERE user_id = :u ORDER BY id DESC", {"u": user["id"]})
+    from .webapp import list_channels
+    channels = list_channels(int(user["id"]))
     if not channels:
         send_message(
             user["chat_id"],
@@ -188,7 +192,7 @@ def start_plan_select_channel(user: dict, mode: str) -> None:
         )
         return
     user_update_step(int(user["id"]), f"select_channel_for_{mode}", {"mode": mode})
-    send_message(user["chat_id"], "Kerakli kanal yoki guruhni tanlang 👇", inline_channels(channels, f"pick_{mode}"))
+    send_message(user["chat_id"], "Qayerga yuborilishini tanlang (standart: bot chati) 👇", inline_channels(channels, f"pick_{mode}"))
 
 
 def handle_step_message(user: dict, message: dict) -> None:

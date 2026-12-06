@@ -1129,9 +1129,10 @@
           return '<option value="' + k + '">' + TYPES[k].e + ' ' + TYPES[k].n + '</option>';
         }).join('') + '</select></label>' +
         '<p class="muted" id="bn-desc" style="font-size:12.5px;margin:-6px 1px 12px"></p>' +
-        '<label class="field"><span>Kanal</span><select class="input" id="bn-ch">' +
-        chans.map(function (c) {
-          return '<option value="' + App.esc(c.channel_id) + '">' + App.esc(c.channel_name) + '</option>';
+        '<label class="field"><span>Qayerga yuborilsin</span><select class="input" id="bn-ch">' +
+        chans.map(function (c, idx) {
+          var lbl = c.channel_name + (c.is_self_chat ? ' (Standart)' : '');
+          return '<option value="' + App.esc(c.channel_id) + '"' + (idx === 0 ? ' selected' : '') + '>' + App.esc(lbl) + '</option>';
         }).join('') + '</select></label>' +
         '<label class="field"><span>Vaqt (soat:daqiqa)</span><input class="input" type="time" id="bn-time" value="07:00"></label>' +
         '<label class="field" id="bn-date-w"><span>Sana</span><input class="input" type="date" id="bn-date"></label>' +
@@ -1414,26 +1415,27 @@
     call('channels').then(function (j) {
       var chans = j.channels || [];
       var html =
-        '<p class="muted" style="font-size:12.5px;margin:0 0 12px">Bot xabarlarni shu kanal/guruhlarga yuboradi. Bot kanalda admin bo\'lishi shart. Mavzu belgilansa — o\'sha mavzudagi bo\'limdan (masalan Sport) "Yuborish" bosilganda shu kanal avtomatik ishlatiladi. Bitta kanalga bir nechta mavzu belgilash mumkin.</p>' +
+        '<p class="muted" style="font-size:12.5px;margin:0 0 12px">Standart holatda xabarlar <b>Boostday bot (Shaxsiy chat)</b> ga boradi. Xohlasangiz Telegram kanal ulab, rejalar o\'sha kanalga yuboriladigan qilishingiz ham mumkin (kanal uchun bot admin bo\'lishi kerak).</p>' +
         (chans.length
           ? chans.map(function (c) {
               var topics = topicsOf(c);
+              var selfBadge = c.is_self_chat ? ' <span style="font-size:11px;padding:1px 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:600">Standart</span>' : '';
               return '<div class="list-row" style="align-items:flex-start"><span class="li-ic" data-icon="message" data-icon-size="15"></span>' +
-                '<div class="li-main"><div class="li-title">' + App.esc(c.channel_name) + '</div>' +
-                '<div class="li-sub">' + App.esc(c.channel_id) + '</div>' +
+                '<div class="li-main"><div class="li-title">' + App.esc(c.channel_name) + selfBadge + '</div>' +
+                '<div class="li-sub">' + App.esc(c.is_self_chat ? 'Shaxsiy bot chati' : c.channel_id) + '</div>' +
                 '<div class="flex" style="gap:5px;flex-wrap:wrap;margin-top:7px">' +
                 TOPICS.map(function (t) {
                   var on = topics.indexOf(t[0]) >= 0;
                   return '<button class="chip-btn bo-chtopic' + (on ? ' active' : '') + '" data-id="' + c.id + '" data-t="' + t[0] + '">' + t[1] + '</button>';
                 }).join('') + '</div></div>' +
-                '<button class="icon-btn ghost bo-chdel" data-id="' + c.id + '" style="width:30px;height:30px">' +
-                '<span data-icon="trash" data-icon-size="14"></span></button></div>';
+                (c.is_self_chat ? '' : '<button class="icon-btn ghost bo-chdel" data-id="' + c.id + '" style="width:30px;height:30px">' +
+                '<span data-icon="trash" data-icon-size="14"></span></button>') + '</div>';
             }).join('')
           : '<p class="muted" style="font-size:13px;margin:2px 1px 10px">Kanal ulanmagan.</p>') +
-        '<label class="field" style="margin-top:12px"><span>Yangi kanal (@username yoki ID)</span>' +
+        '<label class="field" style="margin-top:12px"><span>Qo\'shimcha kanal ulash (@username yoki ID)</span>' +
         '<input class="input" id="bo-newch" placeholder="@mychannel"></label>' +
         '<button class="btn" id="bo-chadd">Ulash</button>';
-      var sh = App.sheet(html, { title: 'Kanallar' });
+      var sh = App.sheet(html, { title: 'Manzillar va kanallar' });
       App.icons(sh);
 
       sh.querySelectorAll('.bo-chdel').forEach(function (b) {
@@ -1827,6 +1829,12 @@
     /* Vazifani MA'LUM holatga keltiradi (Sport tomonidan chaqiriladi).
        Allaqachon shu holatda bo'lsa hech narsa qilmaydi — `toggle_task`
        almashtiruvchi bo'lgani uchun ikki tomon toggle qilsa holat buzilardi. */
+    listChannels: function () {
+      return call('channels').then(function (j) {
+        B.channels = j.channels || [];
+        return B.channels;
+      }).catch(function () { return B.channels || []; });
+    },
     setTaskDone: function (text, want) {
       /* MUHIM: avval ma'lumot YUKLANGANIGA ishonch hosil qilamiz.
          `findTaskByName` `B.data` ga tayanadi; ilova to'g'ridan-to'g'ri
@@ -1861,9 +1869,13 @@
       var planType = date ? 'todo' : 'daily_todo';
       return call('channels').then(function (j) {
         var chans = j.channels || [];
-        var chan = chans.find(function (c) { return topicsOf(c).indexOf(topic) >= 0; });
+        var chan = opts.channelId
+          ? chans.find(function (c) { return String(c.channel_id) === String(opts.channelId); })
+          : null;
+        if (!chan) chan = chans.find(function (c) { return topicsOf(c).indexOf(topic) >= 0; });
+        if (!chan) chan = chans.find(function (c) { return c.is_self_chat; }) || chans[0];
         if (!chan) {
-          return Promise.reject(new Error(topicLabel(topic) + ' uchun kanal tayinlanmagan. Avval Boostday > Kanallar\'da tayinlang.'));
+          return Promise.reject(new Error('Yuborish manzili topilmadi. Avval Boostday botga /start bosing.'));
         }
         return call('list').then(function (list) {
           var pool = date
@@ -1927,13 +1939,13 @@
       var mode = opts.mode === 'merge' ? 'merge' : 'replace';
       return call('channels').then(function (j) {
         var chans = j.channels || [];
-        var chan = chans.find(function (c) { return topicsOf(c).indexOf(topic) >= 0; });
-        /* Mavzu hech qaysi kanalga tayinlanmagan bo'lsa-yu, kanal BITTA
-           bo'lsa — o'shanga yozamiz. Tanlash noaniqligi yo'q, foydalanuvchini
-           faqat mavzu tayinlash uchun to'xtatib qo'yish ortiqcha. */
-        if (!chan && chans.length === 1) chan = chans[0];
+        var chan = opts.channelId
+          ? chans.find(function (c) { return String(c.channel_id) === String(opts.channelId); })
+          : null;
+        if (!chan) chan = chans.find(function (c) { return topicsOf(c).indexOf(topic) >= 0; });
+        if (!chan) chan = chans.find(function (c) { return c.is_self_chat; }) || chans[0];
         if (!chan) {
-          return Promise.reject(new Error(topicLabel(topic) + ' uchun kanal tayinlanmagan. Avval Boostday > Kanallar\'da tayinlang.'));
+          return Promise.reject(new Error('Yuborish manzili topilmadi. Avval Boostday botga /start bosing.'));
         }
         return call('list').then(function (list) {
           var existing = (list.todos || []).find(function (p) {

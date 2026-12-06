@@ -100,13 +100,77 @@ def _normalize_plan_row(row: dict) -> dict:
     }
 
 
+SELF_CHAT_LABEL = "Boostday bot (Shaxsiy chat)"
+
+
+def ensure_personal_chat_channel(owner_id: int) -> str | None:
+    """Har bir foydalanuvchi uchun o'z shaxsiy bot chatini standart manzil sifatida yaratadi."""
+    if owner_id <= 0 or not db.table_exists("user_channels") or not db.table_exists("users"):
+        return None
+    u = db.one("SELECT chat_id FROM users WHERE id = :id LIMIT 1", {"id": owner_id})
+    if not u or not u.get("chat_id"):
+        return None
+    self_cid = str(u["chat_id"]).strip()
+    if not self_cid:
+        return None
+
+    existing = db.one(
+        "SELECT id, channel_name FROM user_channels WHERE user_id = :u AND channel_id = :c LIMIT 1",
+        {"u": owner_id, "c": self_cid},
+    )
+    if existing:
+        return self_cid
+
+    # Boshqa kanallarda band bo'lmagan mavzularni standart holatda shaxsiy bot chatiga biriktiramiz
+    other_rows = db.all_("SELECT topics FROM user_channels WHERE user_id = :u", {"u": owner_id})
+    taken: set[str] = set()
+    for r in other_rows:
+        for t in str(r.get("topics") or "").split(","):
+            t = t.strip().lower()
+            if t:
+                taken.add(t)
+    free_topics = sorted(CHANNEL_TOPICS - taken)
+    from .helpers import now_str
+    db.run(
+        "INSERT INTO user_channels (user_id, channel_id, channel_name, channel_username, topics, created_at) "
+        "VALUES (:u, :c, :n, :un, :t, :ts)",
+        {
+            "u": owner_id,
+            "c": self_cid,
+            "n": SELF_CHAT_LABEL,
+            "un": "@bot",
+            "t": ",".join(free_topics),
+            "ts": now_str(),
+        },
+    )
+    return self_cid
+
+
 def list_channels(owner_id: int = 0) -> list:
     if not db.table_exists("user_channels"):
         return []
+    self_cid = ensure_personal_chat_channel(owner_id) if owner_id > 0 else None
     if owner_id > 0:
-        return db.all_("SELECT id, user_id, channel_id, channel_name, channel_username, topics FROM user_channels "
-                       "WHERE user_id = :u ORDER BY id DESC", {"u": owner_id})
-    return db.all_("SELECT id, user_id, channel_id, channel_name, channel_username, topics FROM user_channels ORDER BY id DESC")
+        rows = db.all_(
+            "SELECT id, user_id, channel_id, channel_name, channel_username, topics FROM user_channels "
+            "WHERE user_id = :u ORDER BY id DESC",
+            {"u": owner_id},
+        )
+    else:
+        rows = db.all_("SELECT id, user_id, channel_id, channel_name, channel_username, topics FROM user_channels ORDER BY id DESC")
+
+    out = []
+    for r in rows:
+        item = dict(r)
+        is_self = bool(self_cid and str(item.get("channel_id") or "") == self_cid)
+        if not is_self and str(item.get("channel_username") or "") == "@bot":
+            is_self = True
+        item["is_self_chat"] = is_self
+        out.append(item)
+
+    # Shaxsiy bot chati har doim 1-o'rinda (standart/default) turadi
+    out.sort(key=lambda x: (0 if x.get("is_self_chat") else 1, -int(x.get("id") or 0)))
+    return out
 
 
 # Sport/Til/Dasturlash bo'limidan mashq yuborilganda avtomatik tanlash uchun
@@ -311,6 +375,7 @@ def refresh_telegram_message(plan_id: int) -> None:
 def channel_belongs_to(channel_id: str, owner_id: int) -> bool:
     if owner_id <= 0 or not db.table_exists("user_channels"):
         return False
+    ensure_personal_chat_channel(owner_id)
     row = db.one("SELECT id FROM user_channels WHERE user_id = :u AND channel_id = :c LIMIT 1",
                  {"u": owner_id, "c": channel_id})
     return bool(row)
@@ -386,6 +451,13 @@ def set_channel_topics(owner_id: int, channel_row_id: int, topics: str) -> None:
 def delete_channel_for_owner(owner_id: int, channel_row_id: int) -> None:
     if owner_id <= 0 or not db.table_exists("user_channels"):
         return
+    self_cid = ensure_personal_chat_channel(owner_id)
+    row = db.one("SELECT id, channel_id FROM user_channels WHERE id = :id AND user_id = :u LIMIT 1",
+                 {"id": channel_row_id, "u": owner_id})
+    if not row:
+        return
+    if self_cid and str(row.get("channel_id") or "") == self_cid:
+        raise JsonResult(False, "Shaxsiy bot chati standart manzil hisoblanadi, uni o'chirib bo'lmaydi")
     db.run("DELETE FROM user_channels WHERE id = :id AND user_id = :u", {"id": channel_row_id, "u": owner_id})
 
 
