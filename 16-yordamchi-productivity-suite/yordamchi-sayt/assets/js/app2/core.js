@@ -688,7 +688,7 @@
     },
 
     /* ---- helpers ---- */
-    esc: function (v) { var d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML; },
+    esc: function (v) { var d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;'); },
     /* --- Ilova belgisi (icon) — bitta manba, hamma joyda bir xil ---
        `data-app-icon` atributi qo'yilgan har qanday <img>/<link> avtomatik yangilanadi:
        Apple Touch belgisi va sozlamalardagi ko‘rish oynasi. */

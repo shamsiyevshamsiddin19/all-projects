@@ -185,7 +185,7 @@
      (bir vaqtda ikki ish bo'lsa ikki marta sanalmasin). */
   function busyMins(items) {
     var iv = items.filter(function (x) { return x.start; })
-      .map(function (x) { return [toMins(x.start), Math.max(toMins(x.start), toMins(x.end || x.start))]; })
+      .map(function (x) { return [toMins(x.start), endMins(x)]; })
       .sort(function (a, b) { return a[0] - b[0]; });
     if (!iv.length) return 0;
     var merged = [iv[0].slice()];
@@ -741,7 +741,11 @@
     flush();
     return out;
   }
-  function endMins(it) { return it.end ? toMins(it.end) : toMins(it.start) + 60; }
+  function endMins(it) {
+    var s = toMins(it.start), e = it.end ? toMins(it.end) : s + 60;
+    if (e < s) e += 24 * 60;
+    return e;
+  }
 
   /* "7 soat 30 min" — kun sarlavhasidagi umumiy band vaqt */
   function busyLabel(items) {

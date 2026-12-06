@@ -2961,6 +2961,63 @@ async function ttsTests() {
 }
 
 /* =========================================================
+   KUN HISOBI — yarim tundan o'tuvchi band (masalan 23:30-00:45)
+   to'g'ri hisoblanishi (jadval ko'rinishi va band vaqt statistikasi
+   uchun). Ilgari `endMins` buni hisobga olmay, bandning tugash
+   vaqtini boshlanishidan OLDIN deb o'ylab, jadvalda cho'zilgan blok
+   o'rniga tig'iz "stub" chiqarardi va kun band vaqtini kam sanardi. */
+{
+  const src = fs.readFileSync(path.join(ROOT, 'assets/js/app2/kun.js'), 'utf8');
+  const grab = (from, to) => {
+    const a = src.indexOf(from);
+    const b = src.indexOf(to);
+    if (a < 0 || b < 0 || b <= a) throw new Error('kun.js: blok topilmadi — ' + from);
+    return src.slice(a, b);
+  };
+  const parts = [
+    grab('  function toMins(t)', '  /* ========================================================='),
+    grab('  function endMins(it) {', '  /* "7 soat 30 min"'),
+  ].join('\n');
+  const scope = {};
+  new Function('exports', parts + '\nexports.toMins = toMins; exports.endMins = endMins; exports.busyMins = busyMins;')(scope);
+  const K = scope;
+
+  eq('yarim tundan o\'tuvchi band: tugash daqiqasi +24 soat',
+    K.endMins({ start: '23:30', end: '00:45' }), 24 * 60 + 45);
+  eq('oddiy band (tun o\'tmaydi) o\'zgarmaydi',
+    K.endMins({ start: '09:00', end: '10:30' }), 630);
+  eq('tugash vaqti yo\'q bo\'lsa +60 daqiqa', K.endMins({ start: '09:00' }), 600);
+
+  eq('yarim tundan o\'tuvchi band kun bo\'yi band vaqtga to\'liq qo\'shiladi',
+    K.busyMins([{ start: '23:30', end: '00:45' }]), 75);
+  eq('ikkita yarim tundan o\'tuvchi band kesishsa birlashadi',
+    K.busyMins([{ start: '23:00', end: '01:00' }, { start: '23:30', end: '00:30' }]), 120);
+}
+
+/* =========================================================
+   App.esc — HTML atributi ichiga qo'yilganda qochirish. Ilgari faqat
+   `&`, `<`, `>` qochirilardi; qo'shtirnoq/bir tirnoq qochirilmasligi
+   `value="..."` kabi atributlarga (masalan @HUMOcardbot'dan import
+   qilingan "merchant" matni yoki qidiruv maydoni) XSS imkonini berardi. */
+{
+  const src = fs.readFileSync(path.join(ROOT, 'assets/js/app2/core.js'), 'utf8');
+  const a = src.indexOf('esc: function (v)');
+  const b = src.indexOf('\n', a);
+  if (a < 0 || b < 0) throw new Error('core.js: App.esc topilmadi');
+  const line = src.slice(a, b).replace(/^esc: /, '').replace(/,\s*$/, ';');
+  const scope = {};
+  new Function('document', 'exports', 'exports.esc = ' + line)(
+    { createElement: () => { let t = ''; return { set textContent(v) { t = String(v); }, get innerHTML() { return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); } }; } },
+    scope
+  );
+  check('App.esc: qo\'shtirnoq entity bilan almashtiriladi', scope.esc('a"b').indexOf('&quot;') >= 0 && scope.esc('a"b').indexOf('"') < 0);
+  check('App.esc: bir tirnoq entity bilan almashtiriladi', scope.esc("a'b").indexOf('&#39;') >= 0 && scope.esc("a'b").indexOf('\'') < 0);
+  check('App.esc: atributdan chiqib ketish zanjiri zararsizlanadi',
+    scope.esc('" onfocus="autofocus" onfocus="alert(1)').indexOf('"') < 0);
+  eq('App.esc: oddiy matn hali ham to\'g\'ri', scope.esc('Salom & dastlar <b>'), 'Salom &amp; dastlar &lt;b&gt;');
+}
+
+/* =========================================================
    Natija
    ========================================================= */
 Promise.all([offlineQueueTests(), talkWriteRenderTests(), audioBufferTests(), ttsTests()]).then(() => {
