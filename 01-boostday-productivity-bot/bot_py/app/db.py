@@ -299,4 +299,7 @@ def migrate() -> None:
     # week_mode ustuni eski bazada bo'lmasa qo'shamiz (PostgreSQL IF NOT EXISTS).
     if table_exists("plans") and "week_mode" not in table_columns("plans"):
         run("ALTER TABLE plans ADD COLUMN IF NOT EXISTS week_mode VARCHAR(16) NOT NULL DEFAULT 'everyday'")
+    # Widget (Bot API 10.4) xabarlari belgisi: bo'sh emas bo'lsa xabar widget.
+    if table_exists("plans") and "widget_hash" not in table_columns("plans"):
+        run("ALTER TABLE plans ADD COLUMN IF NOT EXISTS widget_hash VARCHAR(32)")
     logger.info("Bot schema tekshirildi/yaratildi")

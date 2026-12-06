@@ -188,9 +188,16 @@ def run_daily_todo_posts(today: str, now_str: str) -> None:
         from .webapp import habits_text_block
         body = build_todo_text(groups, "Har kungi rejalar") + habits_text_block(
             int(plan.get("owner_id") or 0), _parse(now_str))
-        response = send_message(plan["channel_id"], body,
-                                todo_keyboard(int(plan["id"]), groups, plan["plan_type"]))
-        message_id = (response or {}).get("result", {}).get("message_id")
+        db.run("UPDATE plans SET widget_hash = NULL WHERE id = :id", {"id": plan["id"]})
+        from . import widgets
+        habits = habits_text_block(int(plan.get("owner_id") or 0), _parse(now_str)).strip()
+        message_id = widgets.send(plan["channel_id"], plan, groups, caption=habits)
+        if message_id:
+            response = None
+        else:
+            response = send_message(plan["channel_id"], body,
+                                    todo_keyboard(int(plan["id"]), groups, plan["plan_type"]))
+            message_id = (response or {}).get("result", {}).get("message_id")
         db.run("UPDATE plans SET tasks = :t, message_id = :mid, last_run = :n, next_run_at = :nra, updated_at = :n WHERE id = :id",
                {"t": encode_task_groups(groups), "mid": message_id, "n": now_str,
                 "nra": next_daily_run_after(plan["time"], _parse(now_str)), "id": plan["id"]})
@@ -479,9 +486,13 @@ def run_calendar_posts(today: str, now_str: str) -> None:
     for plan in plans:
         groups = decode_task_groups(plan["tasks"])
         title = "Super TO-DO" if plan["plan_type"] == "super_todo" else "TO-DO"
-        response = send_message(plan["channel_id"], build_todo_text(groups, title),
-                                todo_keyboard(int(plan["id"]), groups, plan["plan_type"]))
-        message_id = (response or {}).get("result", {}).get("message_id")
+        db.run("UPDATE plans SET widget_hash = NULL WHERE id = :id", {"id": plan["id"]})
+        from . import widgets
+        message_id = widgets.send(plan["channel_id"], plan, groups)
+        if not message_id:
+            response = send_message(plan["channel_id"], build_todo_text(groups, title),
+                                    todo_keyboard(int(plan["id"]), groups, plan["plan_type"]))
+            message_id = (response or {}).get("result", {}).get("message_id")
         db.run("UPDATE plans SET message_id = :mid, last_run = :n, updated_at = :n WHERE id = :id",
                {"mid": message_id, "n": now_str, "id": plan["id"]})
         add_sent_log(int(plan["id"]), now_str, plan["plan_type"])

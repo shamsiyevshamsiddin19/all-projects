@@ -53,6 +53,10 @@ def handle_update(update: dict) -> None:
         if "callback_query" in update:
             handle_callback(update["callback_query"])
             return
+        if "widget_query" in update:
+            from . import widgets
+            widgets.handle_query(update["widget_query"])
+            return
         if "message" not in update:
             return
         message = update["message"]

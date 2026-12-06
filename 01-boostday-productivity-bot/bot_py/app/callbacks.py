@@ -352,18 +352,18 @@ def _handle_pick_minute(cb, user, temp, chat_id, message_id, data) -> None:
         return
 
 
-def _handle_todo_toggle(cb, chat_id, message_id, data) -> None:
-    parts = data.split(":")
-    plan_id, index = int(parts[1]), int(parts[2])
+def toggle_task_core(plan_id: int, index: int):
+    """Vazifa holatini almashtiradi (bot tugmasi ham, widget ham shuni ishlatadi).
+
+    (groups, answer_text, plan) qaytaradi; topilmasa (None, xabar, None).
+    """
     plan = db.one("SELECT * FROM plans WHERE id = :id AND status = 'active'", {"id": plan_id})
     if not plan:
-        answer_callback(cb["id"], "Plan topilmadi")
-        return
+        return None, "Plan topilmadi", None
     groups = decode_task_groups(plan["tasks"])
     tasks = flatten_task_groups(groups)
     if index >= len(tasks):
-        answer_callback(cb["id"], "Task topilmadi")
-        return
+        return None, "Task topilmadi", None
 
     current = int(tasks[index].get("status", 0) or 0)
     ts = now_str()
@@ -398,6 +398,16 @@ def _handle_todo_toggle(cb, chat_id, message_id, data) -> None:
         # Qayta ochildi — bugungi jurnal yozuvi ham olib tashlanadi
         unlog_task_finished(str(tasks[index].get("text", "")))
 
+    return groups, answer_text, plan
+
+
+def _handle_todo_toggle(cb, chat_id, message_id, data) -> None:
+    parts = data.split(":")
+    plan_id, index = int(parts[1]), int(parts[2])
+    groups, answer_text, plan = toggle_task_core(plan_id, index)
+    if groups is None:
+        answer_callback(cb["id"], answer_text)
+        return
     if plan["plan_type"] == "super_todo":
         title = "⏱ Super TO-DO"
     elif plan["plan_type"] == "daily_todo":

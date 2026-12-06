@@ -361,6 +361,9 @@ def refresh_telegram_message(plan_id: int) -> None:
             return                      # tugmali ro'yxat faqat shu turlarda
 
         groups = decode_task_groups(plan["tasks"])
+        from . import widgets
+        if widgets.refresh(plan, groups):
+            return                      # widget xabari — holat yangilandi
         title = {
             "super_todo": "⏱ Super TO-DO",
             "daily_todo": "Har kungi rejalar",
