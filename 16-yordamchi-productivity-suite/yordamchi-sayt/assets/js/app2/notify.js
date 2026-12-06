@@ -345,7 +345,7 @@
     }
     if ('Notification' in window && Notification.permission === 'granted') {
       try {
-        var iconUrl = localStorage.getItem('app_custom_icon_192') || 'assets/icons/sh-png/oq/icon-192.png';
+        var iconUrl = 'assets/icons/notify-icon.png?v=circle1';
         var n = new Notification(payload.title, {
           body: payload.body,
           icon: iconUrl,

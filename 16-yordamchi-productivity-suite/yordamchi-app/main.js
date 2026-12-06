@@ -208,8 +208,10 @@ ipcMain.handle('yordamchi:notify', async (_ev, payload) => {
     const title = String((payload && payload.title) || 'Yordamchi').slice(0, 120);
     const body = String((payload && payload.body) || '').slice(0, 300);
     const route = String((payload && payload.route) || 'kun');
-    const iconPath = path.join(__dirname, 'assets', 'icons', 'app-icon.png');
-    const icon = fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : undefined;
+    const notifyIconPath = path.join(__dirname, 'assets', 'icons', 'notify-icon.png');
+    const fallbackIconPath = path.join(__dirname, 'assets', 'icons', 'app-icon.png');
+    const chosenPath = fs.existsSync(notifyIconPath) ? notifyIconPath : fallbackIconPath;
+    const icon = fs.existsSync(chosenPath) ? nativeImage.createFromPath(chosenPath) : undefined;
     const notif = new Notification({
       title,
       body,
