@@ -56,17 +56,37 @@
   }
 
   /* ---------- Profildagi kichik halqa ---------- */
+  /* Halqa 100 birlikli viewBox'da chiziladi, haqiqiy o'lchamni CSS beradi.
+     Yoy ko'k gradient bilan, uchida yorug' nuqta — bajarilgan ulush qayerda
+     tugaganini bir qarashda ko'rsatadi. Gradient `id` si HAR SAFAR yangi:
+     sahifada ikkinchi halqa paydo bo'lsa, birinchisining gradienti
+     o'g'irlanib ketmasin. */
+  var GRAD_N = 0;
+
   function ringHtml(st) {
-    var size = 54, stroke = 9;                    // 100 birlikli viewBox
+    var stroke = 9;
     var r = (100 - stroke) / 2, c = 2 * Math.PI * r;
-    var on = Math.max(0, Math.min(100, st.pct)) / 100 * c;
+    var pct = Math.max(0, Math.min(100, st.pct));
+    var on = pct / 100 * c;
+    var gid = 'hbg' + (++GRAD_N);
+    var ang = (pct / 100 * 360 - 90) * Math.PI / 180;
+    var cx = 50 + Math.cos(ang) * r, cy = 50 + Math.sin(ang) * r;
+
     return '<button class="hb-ring" data-act="go" data-arg=\'' + App.arg({ v: 'habits' }) + '\'' +
       ' aria-label="Kunlik odatlar">' +
       '<span class="hb-ring-svg">' +
-      '<svg viewBox="0 0 100 100">' +
-      '<circle cx="50" cy="50" r="' + r + '" fill="none" stroke="var(--border)" stroke-width="' + stroke + '"></circle>' +
-      '<circle cx="50" cy="50" r="' + r + '" fill="none" stroke="var(--teal)" stroke-width="' + stroke +
-      '" stroke-linecap="round" stroke-dasharray="' + on.toFixed(1) + ' ' + c.toFixed(1) + '"></circle>' +
+      '<svg viewBox="0 0 100 100" style="transform:none">' +
+        '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1">' +
+          '<stop offset="0" stop-color="#8E86FF"></stop>' +
+          '<stop offset="1" stop-color="#4D49F8"></stop>' +
+        '</linearGradient></defs>' +
+        '<circle class="hb-tr" cx="50" cy="50" r="' + r + '" fill="none" stroke-width="' + stroke + '"></circle>' +
+        '<circle class="hb-on" cx="50" cy="50" r="' + r + '" fill="none" stroke="url(#' + gid + ')"' +
+          ' stroke-width="' + stroke + '" stroke-linecap="round"' +
+          ' stroke-dasharray="' + on.toFixed(1) + ' ' + c.toFixed(1) + '"' +
+          ' transform="rotate(-90 50 50)"></circle>' +
+        (pct > 0 ? '<circle class="hb-cap" cx="' + cx.toFixed(2) + '" cy="' + cy.toFixed(2) +
+          '" r="' + (stroke / 2).toFixed(1) + '"></circle>' : '') +
       '</svg>' +
       '<span class="hb-ring-mid">' + st.pct + '%</span></span>' +
       '<span class="hb-ring-lbl">Odatlar</span>' +

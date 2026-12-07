@@ -859,6 +859,14 @@
   });
   App.actions = {};
 
+  /* Sahifa ichidagi "<" tugmasi. Brauzer tarixi bo'sh bo'lsa (ilova
+     to'g'ridan-to'g'ri shu sahifada ochilgan) bosh sahifaga qaytamiz —
+     aks holda tugma hech narsa qilmasdan turardi. */
+  App.actions.goBack = function (a) {
+    if (history.length > 1 && (history.state && history.state.view)) { history.back(); return; }
+    App.go((a && a.v) || 'home');
+  };
+
   function parseCurrentUrl() {
     var view = 'home', params = {};
     var hash = location.hash || '';

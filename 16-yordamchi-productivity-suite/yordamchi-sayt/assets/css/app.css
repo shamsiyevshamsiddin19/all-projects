@@ -5278,3 +5278,221 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .nt-tools button{ border:0; border-radius:99px; padding:5px 11px; font:inherit; font-size:12px; font-weight:650;
   background:var(--card-2); color:var(--text-2); cursor:pointer; }
 .nt-tools button:active{ transform:scale(.96); }
+
+/* ============================================================
+   Profil sarlavhasi: "< Profil" va Kun vaqtlari sahifasi
+   ============================================================ */
+.prof-top{ gap:10px; }
+
+.prof-back{
+  flex:none; width:38px; height:38px; display:flex; align-items:center; justify-content:center;
+  border:1px solid var(--border-soft); border-radius:50%;
+  background:var(--card-2); color:var(--text); cursor:pointer;
+  transition:background .18s, transform .12s;
+}
+.prof-back:hover{ background:var(--border-soft); }
+.prof-back:active{ transform:scale(.94); }
+
+.prof-title{
+  flex:1; min-width:0; margin:0;
+  font-size:19px; font-weight:750; letter-spacing:-.2px;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+
+.prof-now{
+  flex:none; padding:7px 13px; border:1px solid var(--border-soft); border-radius:999px;
+  background:transparent; color:var(--text-2); cursor:pointer;
+  font-size:12.5px; font-weight:650;
+  transition:background .18s, color .18s;
+}
+.prof-now:hover{ background:var(--card-2); color:var(--text); }
+
+/* ---------- Kun vaqtlari g'ildiragi ---------- */
+.vq-sub{ margin:-8px 0 10px; font-size:12.5px; font-weight:600; color:var(--hint); }
+
+.vq-wheel{
+  position:relative;
+  height:min(46vh, 330px);
+  overflow:hidden;
+  border-radius:16px;
+  background:var(--card);
+  border:1px solid var(--border-soft);
+}
+
+/* O'rtadagi belgi QOTIB turadi — qatorlar uning ostidan suriladi. */
+.vq-mark{
+  position:absolute; z-index:2; left:0; top:50%;
+  width:3px; height:34px; margin-top:-17px;
+  border-radius:0 3px 3px 0;
+  background:var(--accent);
+  pointer-events:none;
+}
+
+.vq-scroll{
+  height:100%; overflow-y:auto; overscroll-behavior:contain;
+  scroll-snap-type:y mandatory;
+  scrollbar-width:none;
+}
+.vq-scroll::-webkit-scrollbar{ display:none; }
+
+.vq-row{
+  display:flex; align-items:center; gap:14px;
+  height:76px; padding:0 22px;
+  scroll-snap-align:center;
+  cursor:pointer;
+  will-change:transform, opacity;
+  transform-origin:left center;
+}
+.vq-t{ flex:none; font-size:20px; font-weight:700; color:var(--text-2); font-variant-numeric:tabular-nums; }
+.vq-n{ min-width:0; font-size:24px; font-weight:650; letter-spacing:-.3px;
+       overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.vq-detail{
+  margin-top:14px; padding:16px 18px;
+  border-radius:16px; background:var(--card); border:1px solid var(--border-soft);
+}
+.vq-d-name{ font-size:13px; font-weight:700; color:var(--hint); text-transform:uppercase; letter-spacing:.06em; }
+.vq-d-time{ margin-top:2px; font-size:34px; font-weight:800; letter-spacing:-1px; font-variant-numeric:tabular-nums; }
+.vq-d-note{ margin-top:2px; font-size:13px; color:var(--text-2); }
+.vq-d-left{ margin-top:8px; font-size:13.5px; font-weight:650; color:var(--accent); }
+
+@media (max-width:400px){
+  .vq-row{ height:68px; padding:0 16px; }
+  .vq-n{ font-size:21px; }
+  .vq-t{ font-size:18px; }
+}
+
+@media (prefers-reduced-motion:reduce){
+  .vq-scroll{ scroll-behavior:auto; }
+}
+.vq-method{ margin:10px 2px 0; font-size:11.5px; font-weight:600; color:var(--hint); line-height:1.5; }
+
+/* ============================================================
+   Kunlik statistika — tishli halqa va qadamli chiziq
+   ============================================================ */
+
+/* ---- Umumiy kun: tishli halqa ---- */
+.tick-ring .tr-bg{ stroke:rgb(255 255 255 / .10); stroke-width:3; }
+.tick-ring .tr-on{ stroke:#fff; stroke-width:3; stroke-linecap:round; }
+.tick-ring .tk{ stroke:rgb(255 255 255 / .13); stroke-width:1.7; }
+.tick-ring .tk.on{ stroke:#fff; }
+
+.wd-day .wd-ring-svg{ width:118px; height:118px; }
+.wd-day .wd-ring-mid{ font-size:27px; font-weight:800; letter-spacing:-1px; color:#fff; }
+.wd-day .wd-lbl{ margin-top:10px; }
+
+/* Yorug' mavzuda oq ko'rinmaydi — tishlar matn rangiga o'tadi. */
+:root[data-theme="light"] .tick-ring .tr-on,
+:root[data-theme="light"] .tick-ring .tk.on{ stroke:var(--text); }
+:root[data-theme="light"] .tick-ring .tr-bg,
+:root[data-theme="light"] .tick-ring .tk{ stroke:var(--border); }
+:root[data-theme="light"] .wd-day .wd-ring-mid{ color:var(--text); }
+
+/* ---- Bo'limlar: qadamli chiziq ---- */
+/* Qadamli chiziqlar HAR DOIM tik ustunda — kompyuterdagi `display:grid`
+   qoidasi ham shu yerda bekor qilinadi, aks holda uchta chiziq yonma-yon
+   siqilib, foiz yozuvi nom ustiga chiqib ketardi. */
+.wd-sub.steps{
+  display:flex; flex-direction:column; justify-content:flex-start;
+  gap:26px; flex-wrap:nowrap; min-width:0;
+}
+
+.st-wrap{ min-width:0; }
+.st-wrap[data-act]{ cursor:pointer; }
+
+.st-top{ display:flex; align-items:baseline; gap:8px; margin-bottom:36px; }
+.st-top b{ font-size:13px; font-weight:700; color:var(--text);
+           overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* Nisbat nom YONIDA turadi, o'ng chetda emas: 100% da foiz yozuvi ham
+   o'ng chetga chiqadi va ikkisi ustma-ust tushib qolardi. */
+.st-top span{ flex:none; font-size:11.5px; font-weight:600;
+              color:var(--hint); font-variant-numeric:tabular-nums; }
+
+.st-track{
+  position:relative; height:3px; border-radius:3px;
+  background:rgb(255 255 255 / .12);
+}
+.st-fill{
+  position:absolute; inset:0 auto 0 0; height:3px; border-radius:3px;
+  background:#fff; box-shadow:0 0 10px rgb(255 255 255 / .45);
+  transition:width .45s cubic-bezier(.22,.61,.36,1);
+}
+
+.st-node{
+  position:absolute; top:50%; width:9px; height:9px; margin:-4.5px 0 0 -4.5px;
+  border-radius:50%; background:var(--card); border:1.5px solid rgb(255 255 255 / .22);
+}
+.st-node.on{ background:#fff; border-color:#fff; box-shadow:0 0 8px rgb(255 255 255 / .5); }
+
+/* Foiz "bayroqchasi" — to'ldirilgan qismning uchida, chiziqcha bilan */
+.st-cursor{
+  position:absolute; top:-22px; width:1px; height:22px;
+  background:rgb(255 255 255 / .55);
+  transition:left .45s cubic-bezier(.22,.61,.36,1);
+}
+/* Foiz yozuvi odatda chiziqcha ustida markazda turadi; chekkalarda esa
+   `--st-sh` bilan ichkariga suriladi — aks holda 0% va 100% da yozuv
+   chiziqdan tashqariga chiqib ketardi. */
+.st-cursor b{
+  position:absolute; left:50%; bottom:100%;
+  transform:translateX(var(--st-sh,-50%));
+  padding-bottom:4px;
+  font-size:12px; font-weight:700; color:#fff; white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+
+.st-labels{
+  display:flex; justify-content:space-between; gap:6px; margin-top:12px;
+}
+.st-lb{
+  flex:1 1 0; min-width:0; text-align:center;
+  font-size:9.5px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;
+  color:var(--hint);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.st-lb.on{ color:var(--text); }
+
+:root[data-theme="light"] .st-track{ background:var(--border); }
+:root[data-theme="light"] .st-fill{ background:var(--text); box-shadow:none; }
+:root[data-theme="light"] .st-node{ border-color:var(--border); }
+:root[data-theme="light"] .st-node.on{ background:var(--text); border-color:var(--text); box-shadow:none; }
+:root[data-theme="light"] .st-cursor{ background:var(--border); }
+:root[data-theme="light"] .st-cursor b{ color:var(--text); }
+
+@media (prefers-reduced-motion:reduce){
+  .st-fill, .st-cursor{ transition:none; }
+}
+
+/* "Umumiy kun" halqasi endi kompyuterda ham ko'rinadi (ilgari u yerda
+   oddiy chiziq bo'lardi). Yuqoridagi media-query ichidagi
+   `.wd-main .wd-ring{display:none}` dan aniqroq tanlagich kerak. */
+.wd-main .wd-ring.wd-day{ display:block; }
+
+/* Kompyuterda halqa nom bilan BIR QATORDA. Telefonda esa avvalgidek
+   markazda, nomi ostida — u yerda `.hb-slot` chap yuqori burchakda
+   suzib turadi va qator ko'rinishi uning ustiga chiqib ketardi. */
+@media (min-width:980px){
+  .wd-day .wd-head{ display:flex; align-items:center; gap:16px; margin:0; }
+  .wd-day .wd-meta{ min-width:0; text-align:left; }
+  .wd-day .wd-lbl{ margin:0; max-width:none; text-align:left; font-size:14px; }
+  .wd-day .wd-val{ text-align:left; margin-top:3px; font-size:12px; }
+  .wd-day .wd-ring-svg{ margin:0; flex:none; }
+}
+
+@media (max-width:520px){
+  .wd-day .wd-ring-svg{ width:106px; height:106px; }
+  .wd-day .wd-ring-mid{ font-size:24px; }
+}
+
+/* ---- Kunlik odatlar halqasi: ko'k yoy va yorug' uch ---- */
+.hb-tr{ stroke:rgb(255 255 255 / .09); }
+.hb-on{ filter:drop-shadow(0 0 3px rgb(90 86 255 / .75)); }
+.hb-cap{ fill:#fff; filter:drop-shadow(0 0 4px rgb(120 115 255 / .95)); }
+.hb-ring-mid{ text-shadow:0 0 10px rgb(120 115 255 / .55); }
+:root[data-theme="light"] .hb-tr{ stroke:var(--border); }
+:root[data-theme="light"] .hb-ring-mid{ text-shadow:none; }
+
+/* Odatlar halqasi biroz kattaroq — ko'k yoy va uchidagi nuqta
+   44px da deyarli ko'rinmay ketardi. */
+.hb-ring-svg{ width:56px; height:56px; }
+.hb-ring-mid{ font-size:13px; font-weight:750; }

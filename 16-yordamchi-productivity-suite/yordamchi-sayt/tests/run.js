@@ -1452,9 +1452,36 @@ async function offlineQueueTests() {
    ========================================================= */
 {
   const prof = fs.readFileSync(path.join(ROOT, 'assets/js/app2/profile.js'), 'utf8');
-  check('profil: sozlamalar tugmasi har doim bor', prof.indexOf('{"v":"settings"}') >= 0 && prof.indexOf('h-settings-btn') >= 0);
+  /* Profil sarlavhasi — oddiy "< Profil". Salomlashuv, qo'ng'iroq va
+     Sozlamalar tugmasi ATAYLAB olib tashlangan (foydalanuvchi so'rovi):
+     Sozlamalarga menyudan kiriladi, bildirishnoma esa bosh sahifada. */
+  check('profil: sarlavha "< Profil"', prof.indexOf('prof-back') >= 0 && prof.indexOf('>Profil<') >= 0);
+  check('profil: sozlamalar/qo\'ng\'iroq sarlavhadan olib tashlangan',
+        prof.indexOf('h-settings-btn') < 0 && prof.indexOf('nt-bell-host') < 0);
+  check('profil: kun vaqtlari sahifasiga havola bor', prof.indexOf('"v":"vaqtlar"') >= 0);
   check('profil: ko\'p foydalanuvchi accountSectionHtml olib tashlangan', prof.indexOf('accountSectionHtml') < 0);
   check('profil: eskirgan mening_kodim_ornatish chaqirilmaydi', prof.indexOf('mening_kodim_ornatish') < 0);
+
+  /* Kunlik statistika ko'rsatkichlari: umumiy kun — tishli halqa,
+     bo'limlar — qadamli chiziq (halqa emas). */
+  check('profil: umumiy kun tishli halqa', prof.indexOf('tickRingSvg') >= 0 && prof.indexOf('tick-ring') >= 0);
+  check('profil: bo\'limlar qadamli chiziq', prof.indexOf('function stepBar') >= 0 && prof.indexOf('st-track') >= 0);
+  check('profil: eski halqa yasovchi olib tashlangan', prof.indexOf('function mkRing') < 0);
+
+  /* Kun vaqtlari: quyosh va namoz vaqtlari — hammasi lokal hisob. */
+  {
+    const vq = fs.readFileSync(path.join(ROOT, 'assets/js/app2/vaqtlar.js'), 'utf8');
+    const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    check('vaqtlar: ko\'rinish ro\'yxatdan o\'tgan', vq.indexOf("App.view('vaqtlar'") >= 0);
+    check('vaqtlar: index.html ga ulangan', idx.indexOf('app2/vaqtlar.js') >= 0);
+    check('vaqtlar: barcha vaqt tartib bilan',
+          ['Bomdod', 'Quyosh chiqishi', 'Peshin', 'Asr', 'Shom', 'Xufton']
+            .every(function (n) { return vq.indexOf("'" + n + "'") >= 0; }));
+    check('vaqtlar: tashqi API ishlatilmaydi', vq.indexOf('fetch(') < 0 && vq.indexOf('App.call') < 0);
+    check('vaqtlar: asr balandligi musbat (hanafiy)', vq.indexOf('-Math.atan(1 /') < 0);
+    const au = fs.readFileSync(path.join(ROOT, 'assets/js/app2/auth.js'), 'utf8');
+    check('vaqtlar: ruxsat xaritasida bor', au.indexOf("vaqtlar: 'profile'") >= 0);
+  }
 
   const sett = fs.readFileSync(path.join(ROOT, 'assets/js/app2/settings.js'), 'utf8');
   check('sozlamalar: manageUsers olib tashlangan', sett.indexOf('manageUsers') < 0);
@@ -2719,10 +2746,10 @@ async function ttsTests() {
     check('kun: bo‘sh holat yozuvi quyi qatorga mos', !kun.includes('Yuqoridagi + tugmasi'));
   }
 
-  /* Profil sarlavhasi TEGILMAGAN: Sozlamalar tugmasi o'z joyida. */
+  /* Profil sarlavhasi: ortga tugmasi va sarlavha, boshqa hech narsa. */
   {
     const pf = fs.readFileSync(path.join(ROOT, 'assets/js/app2/profile.js'), 'utf8');
-    check('profil: sozlamalar tugmasi joyida', pf.indexOf('h-settings-btn') >= 0);
+    check('profil: ortga tugmasi joyida', pf.indexOf('data-act="goBack"') >= 0);
   }
 
   /* Qo‘ng‘iroq paneli faqat bildirishnomalar va eslatmalarni ko‘rsatadi. */

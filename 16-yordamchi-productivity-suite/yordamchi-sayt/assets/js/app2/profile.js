@@ -12,15 +12,15 @@
     nav: 'profile',
     render: function (page) {
       page.innerHTML =
-        /* Yuqori qator: salomlashuv + o'ng burchakda bildirishnoma qo'ng'irog'i va Sozlamalar */
-        '<div class="h-top">' +
-          '<div class="h-hello" id="h-hello"></div>' +
-          '<div class="h-top-actions">' +
-            '<div id="nt-bell-host">' + (window.Notify ? Notify.bellHtml() : '') + '</div>' +
-            '<button class="h-settings-btn" data-act="go" data-arg=\'{"v":"settings"}\' title="Sozlamalar">' +
-              '<span data-icon="settings" data-icon-size="20"></span>' +
-            '</button>' +
-          '</div>' +
+        /* Yuqori qator: oddiy "< Profil" sarlavhasi. Salomlashuv, qo'ng'iroq
+           va Sozlamalar tugmasi ataylab olib tashlandi — quyosh/namoz
+           ma'lumoti endi alohida "Kun vaqtlari" sahifasida. */
+        '<div class="h-top prof-top">' +
+          '<button class="prof-back" data-act="goBack" data-arg=\'{"v":"home"}\' aria-label="Orqaga">' +
+            '<span data-icon="arrowLeft" data-icon-size="20"></span>' +
+          '</button>' +
+          '<h1 class="prof-title">Profil</h1>' +
+          '<button class="prof-now" data-act="go" data-arg=\'{"v":"vaqtlar"}\'>Kun vaqtlari</button>' +
         '</div>' +
         '<div class="rings" id="h-rings"></div>' +
         '<div id="h-lessons"></div>' +
@@ -42,7 +42,6 @@
         '<div id="h-widget"></div>';
 
       App.icons(page);
-      renderHello();
       renderLessons();
       renderHeatmap();
       renderDailyWidget();
@@ -54,140 +53,8 @@
         Goals.load().then(function () { renderRings(Goals.stats()); }).catch(function () {});
       }
     },
-    leave: function () { unbindResize(); stopHello(); }
+    leave: function () { unbindResize(); }
   });
-
-  /* =========================================================
-     QUYOSH HISOBI — chiqish/botish vaqti
-     Serverdan yoki API'dan olinmaydi, o'rnida hisoblanadi: internetsiz
-     ham ishlaydi va hech qanday joylashuv so'rovi chiqmaydi.
-     Algoritm — standart quyosh pozitsiyasi formulasi (SunCalc bilan bir xil).
-     Joylashuv: sozlanmagan bo'lsa Toshkent.
-     ========================================================= */
-  var RAD = Math.PI / 180, DAY_MS = 86400000, J1970 = 2440588, J2000 = 2451545;
-  var OBLIQ = RAD * 23.4397;
-
-  function toDays(d) { return d.valueOf() / DAY_MS - 0.5 + J1970 - J2000; }
-  function fromJulian(j) { return new Date((j + 0.5 - J1970) * DAY_MS); }
-
-  function sunTimes(date, lat, lng) {
-    var lw = RAD * -lng, phi = RAD * lat, d = toDays(date);
-    var J0 = 0.0009;
-    var n = Math.round(d - J0 - lw / (2 * Math.PI));
-    var ds = J0 + (0 + lw) / (2 * Math.PI) + n;
-    var M = RAD * (357.5291 + 0.98560028 * ds);
-    var C = RAD * (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M));
-    var L = M + C + RAD * 102.9372 + Math.PI;
-    var dec = Math.asin(Math.sin(OBLIQ) * Math.sin(L));
-    var Jnoon = J2000 + ds + 0.0053 * Math.sin(M) - 0.0069 * Math.sin(2 * L);
-
-    // -0.833° — atmosfera sinishi va quyosh diskining kattaligi hisobga olingan
-    var h0 = RAD * -0.833;
-    var cosW = (Math.sin(h0) - Math.sin(phi) * Math.sin(dec)) / (Math.cos(phi) * Math.cos(dec));
-    if (cosW > 1 || cosW < -1) return null;      // qutb kuni/tuni
-    var w = Math.acos(cosW);
-    var a = J0 + (w + lw) / (2 * Math.PI) + n;
-    var Jset = J2000 + a + 0.0053 * Math.sin(M) - 0.0069 * Math.sin(2 * L);
-    var Jrise = Jnoon - (Jset - Jnoon);
-    return { rise: fromJulian(Jrise), set: fromJulian(Jset), noon: fromJulian(Jnoon) };
-  }
-
-  function geo() {
-    var lat = parseFloat(ls('geo_lat', '')), lon = parseFloat(ls('geo_lon', ''));
-    if (isFinite(lat) && isFinite(lon)) return { lat: lat, lon: lon };
-    return { lat: 41.2995, lon: 69.2401 };       // Toshkent
-  }
-
-  function hhmm(d) {
-    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  }
-  /* "2 soat 15 daqiqa" / "40 daqiqa" */
-  function dur(ms) {
-    var m = Math.max(0, Math.round(ms / 60000));
-    var h = Math.floor(m / 60); m = m % 60;
-    if (h && m) return h + ' soat ' + m + ' daqiqa';
-    if (h) return h + ' soat';
-    return m + ' daqiqa';
-  }
-
-  /* =========================================================
-     Salomlashuv + ALMASHIB TURADIGAN quyosh ma'lumoti
-     ========================================================= */
-  var HELLO_T = null, HELLO_I = 0;
-
-  function helloLines() {
-    var now = new Date(), g = geo();
-    var t = sunTimes(now, g.lat, g.lon);
-    var lines = [];
-
-    if (t) {
-      // Ertangi chiqish — bugungisi allaqachon o'tgan bo'lsa kerak bo'ladi
-      var tomorrow = new Date(now.getTime() + DAY_MS);
-      var t2 = sunTimes(tomorrow, g.lat, g.lon);
-
-      if (now < t.rise) {
-        lines.push('Quyosh chiqishiga ' + dur(t.rise - now) + ' bor');
-      } else if (now < t.set) {
-        lines.push('Quyosh botishiga ' + dur(t.set - now) + ' bor');
-        lines.push('Quyosh ' + hhmm(t.rise) + ' da chiqqan');
-      } else {
-        lines.push('Quyosh ' + hhmm(t.set) + ' da botdi');
-        if (t2) lines.push('Quyosh chiqishiga ' + dur(t2.rise - now) + ' bor');
-      }
-      lines.push('Bugun kunduz ' + dur(t.set - t.rise));
-      lines.push('Chiqishi ' + hhmm(t.rise) + ' · botishi ' + hhmm(t.set));
-    }
-
-    lines.push(App.uzDate(now));
-    return lines;
-  }
-
-  /* Salomlashuv ham SOATGA emas, QUYOSHGA qarab tanlanadi — yozda va
-     qishda kun uzunligi ancha farq qiladi, qat'iy soat bilan "Xayrli
-     kech" quyosh hali tikka turganda ham chiqib qolardi. */
-  function greetWord() {
-    var now = new Date(), g = geo();
-    var t = sunTimes(now, g.lat, g.lon);
-    if (!t) {
-      var h = now.getHours();
-      return h < 5 ? 'Xayrli tun' : h < 12 ? 'Xayrli tong' : h < 18 ? 'Xayrli kun' : 'Xayrli kech';
-    }
-    var HOUR = 3600000;
-    if (now < t.rise - HOUR) return 'Xayrli tun';
-    if (now < t.rise + 5 * HOUR) return 'Xayrli tong';
-    if (now < t.set - 3 * HOUR) return 'Xayrli kun';
-    if (now < t.set + HOUR) return 'Xayrli kech';
-    return 'Xayrli tun';
-  }
-
-  function renderHello() {
-    stopHello();
-    var box = App.el('h-hello'); if (!box) return;
-    var name = (ls('user_name', '') || '').trim();
-
-    box.innerHTML = '<b id="h-greet"></b><span class="h-sun" id="h-sun"></span>';
-
-    function paint() {
-      var g = App.el('h-greet'), s = App.el('h-sun');
-      if (!g || !s) { stopHello(); return; }      // sahifa almashgan
-      g.textContent = greetWord() + (name ? ', ' + name : '');
-      var lines = helloLines();
-      HELLO_I = HELLO_I % lines.length;
-      s.textContent = lines[HELLO_I];
-      s.classList.remove('in');
-      void s.offsetWidth;                          // animatsiyani qayta boshlash
-      s.classList.add('in');
-    }
-
-    paint();
-    /* Har 6 soniyada keyingi xabar. Bo'limdan chiqilganda `leave` ilagi
-       to'xtatadi — aks holda taymer fonda ishlab yuraverardi. */
-    HELLO_T = setInterval(function () { HELLO_I++; paint(); }, 6000);
-  }
-
-  function stopHello() {
-    if (HELLO_T) { clearInterval(HELLO_T); HELLO_T = null; }
-  }
 
   /* ---------- Halqali ko'rsatkichlar ---------- */
   function ringSvg(pct, color) {
@@ -458,70 +325,110 @@
        xil markup telefonda katta (54px), kompyuterda ixcham (44px) halqa
        bo'lib chiqadi va nom uchun joy qoladi (ilgari o'lcham inline
        yozilgani uchun kompyuterda nom qisqarib ketardi). */
-    function mkRing(pct, color, label, valLabel, arg, items) {
-      var STROKE = 9;                        // 100 birlikdan
-      var r = (100 - STROKE) / 2;
-      var c = 2 * Math.PI * r;
-      var on = Math.max(0, Math.min(100, pct)) / 100 * c;
-
-      var detail = '';
-      if (items && items.length) {
-        var MAX = 6;
-        detail = '<div class="wd-detail">' +
-          items.slice(0, MAX).map(function (t) {
-            var txt = App.normTaskName(t.text);
-            return '<div class="wd-ditem' + (t.done ? ' done' : '') + '" title="' + App.esc(txt) + '">' +
-              (t.done ? '<span class="wd-tick" data-icon="check" data-icon-size="11"></span>'
-                      : '<i class="wd-dot" style="border-color:' + color + '"></i>') +
-              '<span class="wd-dtxt">' + App.esc(txt) + '</span></div>';
-          }).join('') +
-          (items.length > MAX ? '<div class="wd-ditem more">+' + (items.length - MAX) + ' ko\'proq</div>' : '') +
-          '</div>';
+    /* ---------- UMUMIY KUN: tishli halqa ----------
+       Tashqarisida silliq yoy (bajarilgan ulush), ichida mayda tishlar —
+       tishlarning bajarilgan qismi oq, qolgani xira. Markazda foiz.
+       Hamma narsa 100 birlikli viewBox'da chiziladi, haqiqiy o'lchamni
+       CSS beradi (telefon/kompyuterda bir xil markup). */
+    function tickRingSvg(pct, ticks) {
+      var N = ticks || 72;
+      var R = 41, LEN = 8;                      // tishning tashqi radiusi va uzunligi
+      var on = Math.max(0, Math.min(100, pct)) / 100;
+      var out = '';
+      for (var i = 0; i < N; i++) {
+        var rad = ((i / N) * 360 - 90) * Math.PI / 180;
+        var co = Math.cos(rad), si = Math.sin(rad);
+        out += '<line class="tk' + ((i + 0.5) / N <= on ? ' on' : '') + '"' +
+          ' x1="' + (50 + co * R).toFixed(2) + '" y1="' + (50 + si * R).toFixed(2) + '"' +
+          ' x2="' + (50 + co * (R - LEN)).toFixed(2) + '" y2="' + (50 + si * (R - LEN)).toFixed(2) + '"></line>';
       }
+      var r = 47, c = 2 * Math.PI * r;
+      /* `transform:none` — umumiy `.wd-ring-svg svg` qoidasi SVG ni -90°
+         buradi, bu yerda esa burchaklar allaqachon tepadan boshlanadi. */
+      return '<svg viewBox="0 0 100 100" class="tick-ring" style="transform:none">' +
+        '<circle class="tr-bg" cx="50" cy="50" r="' + r + '" fill="none"></circle>' +
+        '<circle class="tr-on" cx="50" cy="50" r="' + r + '" fill="none"' +
+        ' stroke-dasharray="' + (on * c).toFixed(2) + ' ' + c.toFixed(2) + '"' +
+        ' transform="rotate(-90 50 50)"></circle>' +
+        out + '</svg>';
+    }
 
-      /* `--wd-c` — bo'lim rangi. Kompyuterda ustunning chap chekkasidagi
-         nozik belgi shu rangda bo'ladi (halqa bilan bir xil), shu sabab
-         ustunlar orasiga alohida ajratgich chiziq kerak emas — guruhlar
-         ko'p bo'lib ikkinchi qatorga o'ralganda ham chalkashmaydi. */
-      return '<div class="wd-ring" style="--wd-c:' + color +
-        (arg ? ';cursor:pointer"' + ' data-act="go" data-arg=\'' + App.arg(arg) + '\'' : '"') + '>' +
+    function dayRing(pct, label, valLabel) {
+      return '<div class="wd-ring wd-day">' +
         '<div class="wd-head">' +
-          '<div class="wd-ring-svg">' +
-          '<svg viewBox="0 0 100 100">' +
-          '<circle cx="50" cy="50" r="' + r + '" fill="none" stroke="var(--border)" stroke-width="' + STROKE + '"></circle>' +
-          '<circle cx="50" cy="50" r="' + r + '" fill="none" stroke="' + color +
-          '" stroke-width="' + STROKE + '" stroke-linecap="round" stroke-dasharray="' + on.toFixed(1) + ' ' + c.toFixed(1) + '"></circle>' +
-          '</svg>' +
-          '<div class="wd-ring-mid">' + pct + '%</div>' +
+          '<div class="wd-ring-svg">' + tickRingSvg(pct) +
+            '<div class="wd-ring-mid">' + pct + '%</div>' +
           '</div>' +
           '<div class="wd-meta">' +
             '<div class="wd-lbl">' + App.esc(label) + '</div>' +
             '<div class="wd-val">' + App.esc(valLabel) + '</div>' +
           '</div>' +
+        '</div></div>';
+    }
+
+    /* ---------- BO'LIMLAR: qadamli chiziq ----------
+       Har bir vazifa — chiziqdagi bitta tugun. Bajarilgani yonib turadi,
+       to'ldirilgan qism oxirida foiz yozuvi "bayroqcha" bo'lib turadi.
+       Rang ATAYLAB bitta — tizimning oq rangi. */
+    function stepBar(p) {
+      var total = p.total || 0, done = p.done || 0;
+      var pct = total ? Math.round((done / total) * 100) : 0;
+      var items = (p.items && p.items.length) ? p.items : null;
+
+      /* Tugunlar soni vazifalar soniga teng. Vazifa ko'p bo'lsa
+         tugunlar qalashib ketadi — 12 tadan ko'pi chizilmaydi,
+         chiziqning o'zi va foiz yetarli ma'lumot beradi. */
+      var N = (total && total <= 12) ? total : 0;
+      var nodes = '';
+      /* Tugun o'z "bo'lagi"ning O'RTASIDA turadi: shunda to'ldirilgan
+         chiziq (done/total) bajarilgan oxirgi tugundan sal o'tib to'xtaydi
+         va ostidagi nom ham aynan tugun tagiga tushadi. */
+      for (var i = 0; i < N; i++) {
+        var left = ((i + 0.5) / N) * 100;
+        nodes += '<i class="st-node' + (i < done ? ' on' : '') +
+          '" style="left:' + left.toFixed(3) + '%"></i>';
+      }
+
+      var labels = '';
+      if (items && N && N <= 6) {
+        labels = '<div class="st-labels">' + items.slice(0, N).map(function (t, k) {
+          var txt = App.normTaskName(t.text);
+          return '<span class="st-lb' + (k < done ? ' on' : '') + '" title="' + App.esc(txt) + '">' +
+            App.esc(txt) + '</span>';
+        }).join('') + '</div>';
+      }
+
+      return '<div class="st-wrap"' +
+          (p.go ? ' data-act="go" data-arg=\'' + App.arg(p.go) + '\'' : '') + '>' +
+        '<div class="st-top">' +
+          '<b>' + App.esc(p.name) + '</b>' +
+          '<span>' + done + '/' + total + '</span>' +
         '</div>' +
-        detail +
+        '<div class="st-track">' +
+          '<i class="st-fill" style="width:' + pct + '%"></i>' +
+          nodes +
+          '<i class="st-cursor" style="left:' + pct + '%;--st-sh:' +
+            (pct < 8 ? '0' : pct > 92 ? '-100%' : '-50%') + '"><b>' + pct + '%</b></i>' +
+        '</div>' +
+        labels +
         '</div>';
     }
 
-    /* Halqalar: chapda bitta katta UMUMIY, o'ngda har bir bo'lim uchun
-       kichkinasi. Bo'limlar — botda kiritilgan GURUHLAR + Sport.
-       ("Jadval" va yagona "Boostday" halqalari olib tashlandi: ular bir
-       xil ishni ikki marta ko'rsatardi.) */
-    /* Har bo'limga O'Z rangi. Ilgari `p.color` (reja TURI rangi) ustun edi —
-       bitta rejadagi hamma guruh bir xil rang olardi, natijada uchala halqa
-       ham bir xil yashil chiqib, bo'limlarni bir-biridan ajratib bo'lmasdi. */
-    var RING_COLORS = ['var(--purple)', 'var(--success)', 'var(--coral)', 'var(--warn)', 'var(--accent)'];
+    /* Tepada bitta katta UMUMIY halqa, ostida har bir bo'lim uchun qadamli
+       chiziq. Bo'limlar — botda kiritilgan GURUHLAR.
+       ("Jadval" va yagona "Boostday" ko'rsatkichlari olib tashlangan: ular
+       bir xil ishni ikki marta ko'rsatardi.) */
 
     function paint(parts) {
       var totalTasks = 0, doneTasks = 0;
       parts.forEach(function (p) { totalTasks += p.total; doneTasks += p.done; });
       var pct = function (a, b) { return b ? Math.round((a / b) * 100) : 0; };
 
+      /* Bo'limlar endi halqa emas, QADAMLI CHIZIQ bilan ko'rsatiladi:
+         bitta vazifa — bitta qadam, shuning uchun "nechtadan nechtasi"
+         halqa yoyiga qaraganda ancha aniq o'qiladi. */
       var subs = parts.length
-        ? parts.map(function (p, i) {
-            return mkRing(pct(p.done, p.total), RING_COLORS[i % RING_COLORS.length],
-                          p.name, p.done + '/' + p.total, p.go, p.items);
-          }).join('')
+        ? parts.map(function (p) { return stepBar(p); }).join('')
         : '<p class="wd-empty">Botda reja kiritilmagan</p>';
 
       /* UMUMIY ko'rsatkich ikki ko'rinishda chiziladi, ikkalasi ham
@@ -539,17 +446,9 @@
                yonma-yon joylashadi va ustma-ust tushmaydi. Odat bo'lmasa
                bo'sh qoladi va CSS uni butunlay yashiradi (`:empty`). */
             '<div id="hb-slot" class="hb-slot"></div>' +
-            mkRing(allPct, 'var(--accent)', 'Umumiy kun', doneTasks + ' / ' + totalTasks + ' vazifa') +
-            '<div class="wd-line">' +
-              '<div class="wd-line-top">' +
-                '<b>Umumiy kun</b>' +
-                '<span>' + doneTasks + ' / ' + totalTasks + ' vazifa</span>' +
-                '<em>' + allPct + '%</em>' +
-              '</div>' +
-              '<div class="wd-bar"><i style="width:' + allPct + '%"></i></div>' +
-            '</div>' +
+            dayRing(allPct, 'Umumiy kun', doneTasks + ' / ' + totalTasks + ' vazifa') +
           '</div>' +
-          '<div class="wd-sub">' + subs + '</div>' +
+          '<div class="wd-sub steps">' + subs + '</div>' +
         '</div>';
       App.icons(box);
       paintHabitRing();
