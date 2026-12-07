@@ -188,6 +188,10 @@ class TodayWidget : AppWidgetProvider() {
                 PendingIntent.getBroadcast(context, 5, Intent(context, TodayWidget::class.java).setAction(ACTION_OPEN).putExtra("key", "").setData(android.net.Uri.parse("yordamchi://close")), flags(false))
             else openApp(context)
             rv.setOnClickPendingIntent(R.id.w_head, head)
+            // Soatning o'zi — "Kun vaqtlari" sahifasi (quyosh va namoz vaqtlari).
+            // Ro'yxat ochiq turganda sarlavha uni YOPADI, shuning uchun u holda
+            // soatning alohida bosilishi bekor qilinadi.
+            rv.setOnClickPendingIntent(R.id.w_time, if (expanded) null else openApp(context, "vaqtlar"))
             rv.setOnClickPendingIntent(R.id.w_more, openApp(context, "wheel"))
             rv.setImageViewBitmap(R.id.w_ring, ringBitmap(context, secs))
             rv.setOnClickPendingIntent(R.id.w_ring, openApp(context, "profile"))
@@ -359,7 +363,7 @@ class TodayWidget : AppWidgetProvider() {
             if (route != null) i.putExtra("route", route)
             // Har bir marshrutga alohida request code: aks holda PendingIntent
             // qayta ishlatilib, ikkala tugma ham bitta marshrutni ochadi.
-            val rc = when (route) { null -> 1; "wheel" -> 8; "profile" -> 9; else -> 10 }
+            val rc = when (route) { null -> 1; "wheel" -> 8; "profile" -> 9; "vaqtlar" -> 10; else -> 11 }
             return PendingIntent.getActivity(context, rc, i, flags(false))
         }
 
