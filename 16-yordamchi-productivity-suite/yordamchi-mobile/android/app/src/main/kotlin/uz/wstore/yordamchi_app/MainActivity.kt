@@ -120,6 +120,8 @@ class MainActivity : FlutterActivity() {
                     val full = if (mdl.lowercase().startsWith(m.lowercase())) mdl else "$m $mdl".trim()
                     result.success(if (full.isNotEmpty()) full else "Android")
                 }
+                // G'ildirak sahifasidan ortga: ilova fonga o'tadi, bosh ekran (vidjet) ko'rinadi.
+                "moveToBack" -> { moveTaskToBack(true); result.success(true) }
                 "widgetSections" -> result.success(getSharedPreferences("yordamchi_prefs", Context.MODE_PRIVATE).getString("widget_sections_v2", "[]"))
                 "widgetToggle" -> {
                     TodayWidget.toggleAsync(this, (call.argument<Number>("plan") ?: 0).toLong(), (call.argument<Number>("index") ?: 0).toInt())

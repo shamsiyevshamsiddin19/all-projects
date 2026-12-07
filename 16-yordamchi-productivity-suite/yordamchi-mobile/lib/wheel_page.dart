@@ -86,6 +86,15 @@ class _WheelPageState extends State<WheelPage> {
     Future.delayed(const Duration(milliseconds: 1500), _load);
   }
 
+  /// Vidjetdan kelingan: ortga bosilganda ilova bosh sahifasi emas,
+  /// telefonning bosh ekrani (vidjet turgan joy) ko'rinsin.
+  Future<void> _close() async {
+    try {
+      await _ch.invokeMethod('moveToBack');
+    } catch (_) {}
+    if (mounted) Navigator.of(context).pop();
+  }
+
   String _start(Map<String, dynamic> o) =>
       ((o['time'] ?? '') as String).split('-').first.trim();
 
@@ -106,212 +115,224 @@ class _WheelPageState extends State<WheelPage> {
     final tasks =
         (sec?['tasks'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
 
-    return Scaffold(
-      backgroundColor: bg,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 16, 0),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: Icon(Icons.arrow_back, color: fg),
-                    onPressed: () => Navigator.of(context).maybePop(),
-                  ),
-                  Text(
-                    'Bugungi reja',
-                    style: TextStyle(
-                      color: fg,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _close();
+      },
+      child: Scaffold(
+        backgroundColor: bg,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 16, 0),
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: Icon(Icons.arrow_back, color: fg),
+                      onPressed: _close,
                     ),
-                  ),
-                  const Spacer(),
-                  if (cur >= 0)
-                    TextButton(
-                      onPressed: () => _pc?.animateToPage(
-                        cur,
-                        duration: const Duration(milliseconds: 450),
-                        curve: Curves.easeOutCubic,
+                    Text(
+                      'Bugungi reja',
+                      style: TextStyle(
+                        color: fg,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
                       ),
-                      child: const Text('Hozir'),
                     ),
-                ],
+                    const Spacer(),
+                    if (cur >= 0)
+                      TextButton(
+                        onPressed: () => _pc?.animateToPage(
+                          cur,
+                          duration: const Duration(milliseconds: 450),
+                          curve: Curves.easeOutCubic,
+                        ),
+                        child: const Text('Hozir'),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            SizedBox(
-              height: 330,
-              child: _secs.isEmpty || _pc == null
-                  ? Center(
-                      child: Text(
-                        "Bo'limlar yo'q",
-                        style: TextStyle(color: hint),
-                      ),
-                    )
-                  : Stack(
-                      children: [
-                        ScrollConfiguration(
-                          behavior: ScrollConfiguration.of(context)
-                              .copyWith(scrollbars: false, overscroll: false),
-                          child: PageView.builder(
-                            scrollDirection: Axis.vertical,
-                            controller: _pc,
-                            itemCount: _secs.length,
-                            onPageChanged: (i) {
-                              HapticFeedback.selectionClick();
-                              setState(() => _sel = i);
-                            },
-                            itemBuilder: (ctx, i) {
-                              final o = _secs[i];
-                              return AnimatedBuilder(
-                                animation: _pc!,
-                                builder: (ctx, _) {
-                                  final page =
-                                      _pc!.hasClients &&
-                                          _pc!.position.haveDimensions
-                                      ? (_pc!.page ?? _sel.toDouble())
-                                      : _sel.toDouble();
-                                  final d = (page - i).abs().clamp(0.0, 2.0);
-                                  final scale =
-                                      1.0 -
-                                      0.5 * (d > 1 ? 1 : d) -
-                                      (d > 1 ? 0.1 * (d - 1) : 0);
-                                  final opacity = (1.0 - 0.55 * d).clamp(
-                                    0.12,
-                                    1.0,
-                                  );
-                                  return Opacity(
-                                    opacity: opacity,
-                                    child: Transform.scale(
-                                      scale: scale,
-                                      child: GestureDetector(
-                                        onTap: () => _pc!.animateToPage(
-                                          i,
-                                          duration: const Duration(
-                                            milliseconds: 350,
+              SizedBox(
+                height: 330,
+                child: _secs.isEmpty || _pc == null
+                    ? Center(
+                        child: Text(
+                          "Bo'limlar yo'q",
+                          style: TextStyle(color: hint),
+                        ),
+                      )
+                    : Stack(
+                        children: [
+                          ScrollConfiguration(
+                            behavior: ScrollConfiguration.of(context)
+                                .copyWith(scrollbars: false, overscroll: false),
+                            child: PageView.builder(
+                              scrollDirection: Axis.vertical,
+                              controller: _pc,
+                              itemCount: _secs.length,
+                              onPageChanged: (i) {
+                                HapticFeedback.selectionClick();
+                                setState(() => _sel = i);
+                              },
+                              itemBuilder: (ctx, i) {
+                                final o = _secs[i];
+                                return AnimatedBuilder(
+                                  animation: _pc!,
+                                  builder: (ctx, _) {
+                                    final page =
+                                        _pc!.hasClients &&
+                                            _pc!.position.haveDimensions
+                                        ? (_pc!.page ?? _sel.toDouble())
+                                        : _sel.toDouble();
+                                    final d = (page - i).abs().clamp(0.0, 2.0);
+                                    final scale =
+                                        1.0 -
+                                        0.5 * (d > 1 ? 1 : d) -
+                                        (d > 1 ? 0.1 * (d - 1) : 0);
+                                    final opacity = (1.0 - 0.55 * d).clamp(
+                                      0.12,
+                                      1.0,
+                                    );
+                                    return Opacity(
+                                      opacity: opacity,
+                                      child: Transform.scale(
+                                        scale: scale,
+                                        child: GestureDetector(
+                                          onTap: () => _pc!.animateToPage(
+                                            i,
+                                            duration: const Duration(
+                                              milliseconds: 350,
+                                            ),
+                                            curve: Curves.easeOutCubic,
                                           ),
-                                          curve: Curves.easeOutCubic,
-                                        ),
-                                        child: Container(
-                                          color: Colors.transparent,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 24,
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              SizedBox(width: 22, child: null),
-                                              Text(
-                                                _start(o),
-                                                style: TextStyle(
-                                                  color: hint,
-                                                  fontSize: 18,
+                                          child: Container(
+                                            color: Colors.transparent,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 24,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                SizedBox(
+                                                  width: 22,
+                                                  child: null,
                                                 ),
-                                              ),
-                                              const SizedBox(width: 12),
-                                              Expanded(
-                                                child: FittedBox(
-                                                  alignment:
-                                                      Alignment.centerLeft,
-                                                  fit: BoxFit.scaleDown,
-                                                  child: Text(
-                                                    (o['name'] ?? '') as String,
-                                                    maxLines: 1,
-                                                    style: TextStyle(
-                                                      color: fg,
-                                                      fontSize: 28,
-                                                      fontWeight:
-                                                          FontWeight.w500,
+                                                Text(
+                                                  _start(o),
+                                                  style: TextStyle(
+                                                    color: hint,
+                                                    fontSize: 18,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 12),
+                                                Expanded(
+                                                  child: FittedBox(
+                                                    alignment:
+                                                        Alignment.centerLeft,
+                                                    fit: BoxFit.scaleDown,
+                                                    child: Text(
+                                                      (o['name'] ?? '')
+                                                          as String,
+                                                      maxLines: 1,
+                                                      style: TextStyle(
+                                                        color: fg,
+                                                        fontSize: 28,
+                                                        fontWeight:
+                                                            FontWeight.w500,
+                                                      ),
                                                     ),
                                                   ),
                                                 ),
-                                              ),
-                                              Text(
-                                                _count(o),
-                                                style: const TextStyle(
-                                                  color: Color(0xFF3B82F6),
-                                                  fontSize: 18,
+                                                Text(
+                                                  _count(o),
+                                                  style: const TextStyle(
+                                                    color: Color(0xFF3B82F6),
+                                                    fontSize: 18,
+                                                  ),
                                                 ),
-                                              ),
-                                            ],
+                                              ],
+                                            ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                                  );
-                                },
-                              );
-                            },
-                          ),
-                        ),
-                        const Positioned(
-                          left: 24,
-                          top: 0,
-                          bottom: 0,
-                          child: Center(
-                            child: Icon(
-                              Icons.play_arrow,
-                              color: Color(0xFF3B82F6),
-                              size: 22,
+                                    );
+                                  },
+                                );
+                              },
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-            ),
-            Divider(height: 1, color: hint.withValues(alpha: 0.3)),
-            Expanded(
-              child: tasks.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Vazifa yo\'q',
-                        style: TextStyle(color: hint),
+                          const Positioned(
+                            left: 24,
+                            top: 0,
+                            bottom: 0,
+                            child: Center(
+                              child: Icon(
+                                Icons.play_arrow,
+                                color: Color(0xFF3B82F6),
+                                size: 22,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-                      itemCount: tasks.length,
-                      itemBuilder: (ctx, k) {
-                        final t = tasks[k];
-                        final done = t['s'] == 1;
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => _toggle(sec!, t),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 14,
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  done
-                                      ? Icons.check_circle
-                                      : Icons.radio_button_unchecked,
-                                  color: done ? const Color(0xFF22C55E) : hint,
-                                  size: 26,
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Text(
-                                    (t['t'] ?? '') as String,
-                                    style: TextStyle(
-                                      color: done ? hint : fg,
-                                      fontSize: 17,
-                                      decoration: done
-                                          ? TextDecoration.lineThrough
-                                          : null,
+              ),
+              Divider(height: 1, color: hint.withValues(alpha: 0.3)),
+              Expanded(
+                child: tasks.isEmpty
+                    ? Center(
+                        child: Text(
+                          'Vazifa yo\'q',
+                          style: TextStyle(color: hint),
+                        ),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                        itemCount: tasks.length,
+                        itemBuilder: (ctx, k) {
+                          final t = tasks[k];
+                          final done = t['s'] == 1;
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => _toggle(sec!, t),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 14,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    done
+                                        ? Icons.check_circle
+                                        : Icons.radio_button_unchecked,
+                                    color: done
+                                        ? const Color(0xFF22C55E)
+                                        : hint,
+                                    size: 26,
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Text(
+                                      (t['t'] ?? '') as String,
+                                      style: TextStyle(
+                                        color: done ? hint : fg,
+                                        fontSize: 17,
+                                        decoration: done
+                                            ? TextDecoration.lineThrough
+                                            : null,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ],
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );
