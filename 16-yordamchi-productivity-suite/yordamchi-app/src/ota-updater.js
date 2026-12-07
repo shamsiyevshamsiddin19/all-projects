@@ -8,6 +8,15 @@ const zlib = require('node:zlib');
 const { extractZipBuffer } = require('./zip-extract');
 const { detectPlatformKey } = require('./sync-engine');
 
+function compareBuild(a, b) {
+  const sa = String(a || '');
+  const sb = String(b || '');
+  if (sa === sb) return 0;
+  if (!sa) return -1;
+  if (!sb) return 1;
+  return sa < sb ? -1 : 1;
+}
+
 function compareSemver(a, b) {
   const parts = (s) => String(s || '0').split('+')[0].split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
   const pa = parts(a);
@@ -56,12 +65,35 @@ class DesktopOtaUpdater {
   }
 
   initMetadata() {
+    if (!this._bundledWebVersion && this.bundledDir) {
+      const vf = path.join(this.bundledDir, 'version.json');
+      if (fs.existsSync(vf)) {
+        try {
+          const j = JSON.parse(fs.readFileSync(vf, 'utf8'));
+          if (j && j.build) this._bundledWebVersion = String(j.build);
+        } catch (_) {}
+      }
+    }
+
     const activeVerFile = path.join(this.store.wwwActiveDir, 'version.json');
     if (fs.existsSync(activeVerFile)) {
+      let active = '';
       try {
         const j = JSON.parse(fs.readFileSync(activeVerFile, 'utf8'));
-        if (j && j.build) this.store.saveMeta({ activeWebVersion: String(j.build) });
+        if (j && j.build) active = String(j.build);
       } catch (_) {}
+
+      if (this._bundledWebVersion && compareBuild(this._bundledWebVersion, active) > 0) {
+        try { fs.rmSync(this.store.wwwActiveDir, { recursive: true, force: true }); } catch (_) {}
+        try {
+          if (fs.existsSync(this.store.wwwPrevDir)) {
+            fs.rmSync(this.store.wwwPrevDir, { recursive: true, force: true });
+          }
+        } catch (_) {}
+        this.store.saveMeta({ activeWebVersion: '', pendingOtaVersion: '', otaFailCount: 0 });
+        return;
+      }
+      if (active) this.store.saveMeta({ activeWebVersion: active });
     }
 
     if (this.store.pendingOtaVersion && this.store.otaFailCount >= 1) {

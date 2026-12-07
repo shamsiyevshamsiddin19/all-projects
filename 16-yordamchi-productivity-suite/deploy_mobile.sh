@@ -40,7 +40,8 @@ HOST="${YORDAMCHI_HOST:-opc@82.70.41.85}"
 KEY="${YORDAMCHI_KEY:-$HOME/.ssh/oracle_yangi}"
 SERVER_ROOT="/opt/yordamchi/Yordamchisayt"
 UPDATES_DIR="$SERVER_ROOT/assets/downloads"
-SSH=(ssh -i "$KEY" -o StrictHostKeyChecking=accept-new "$HOST")
+SSH_OPTS=(-i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new)
+SSH=(ssh "${SSH_OPTS[@]}" "$HOST")
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SAYT_DIR="$SCRIPT_DIR/yordamchi-sayt"
@@ -150,12 +151,6 @@ echo "── 3/5  Serverga yuklanmoqda ─────────────�
 # downloads papkasini yaratamiz
 "${SSH[@]}" "mkdir -p '$UPDATES_DIR'"
 
-# Web bundle yuklash
-info "Web bundle yuklanmoqda..."
-scp -q -i "$KEY" "$WEB_ZIP" "$HOST:$UPDATES_DIR/web-bundle-$BUILD.zip.tmp"
-"${SSH[@]}" "mv -f '$UPDATES_DIR/web-bundle-$BUILD.zip.tmp' '$UPDATES_DIR/web-bundle-$BUILD.zip'"
-ok "web-bundle-$BUILD.zip yuklandi"
-
 SHELL_VER=$(sed -n 's/^version: *\([^+]*\).*/\1/p' "$MOBILE_DIR/pubspec.yaml")
 GH_TAG="yordamchi-v$SHELL_VER"
 GH_BASE="https://github.com/$GH_REPO/releases/download/$GH_TAG"
@@ -173,10 +168,23 @@ upload_shell_file() {
     fi
     warn "GitHub'ga yuklanmadi — serverga yuklanadi: $name" >&2
   fi
-  scp -q -i "$KEY" "$f" "$HOST:$UPDATES_DIR/$name.tmp" >&2
+  scp -q "${SSH_OPTS[@]}" "$f" "$HOST:$UPDATES_DIR/$name.tmp" >&2
   "${SSH[@]}" "mv -f '$UPDATES_DIR/$name.tmp' '$UPDATES_DIR/$name'" >&2
   echo "/assets/downloads/$name"
 }
+
+# Web bundle yuklash (GitHub orqali tezkor ko'prik + serverda curl)
+info "Web bundle yuklanmoqda..."
+if $USE_GITHUB; then
+  WEB_GH_URL="$(upload_shell_file "$WEB_ZIP")"
+  if [[ "$WEB_GH_URL" == https://* ]]; then
+    "${SSH[@]}" "curl -fsSL '$WEB_GH_URL' -o '$UPDATES_DIR/web-bundle-$BUILD.zip.tmp' && echo '$WEB_SHA  $UPDATES_DIR/web-bundle-$BUILD.zip.tmp' | sha256sum -c - >/dev/null && mv -f '$UPDATES_DIR/web-bundle-$BUILD.zip.tmp' '$UPDATES_DIR/web-bundle-$BUILD.zip'"
+  fi
+else
+  scp -q "${SSH_OPTS[@]}" "$WEB_ZIP" "$HOST:$UPDATES_DIR/web-bundle-$BUILD.zip.tmp"
+  "${SSH[@]}" "mv -f '$UPDATES_DIR/web-bundle-$BUILD.zip.tmp' '$UPDATES_DIR/web-bundle-$BUILD.zip'"
+fi
+ok "web-bundle-$BUILD.zip yuklandi"
 
 # APK yuklash
 APK_URL=""
@@ -244,7 +252,7 @@ manifest = {
 }
 (directory / "app-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 PY_MANIFEST
-scp -q -i "$KEY" "$BUILD_TMP/app-manifest.json" "$HOST:$UPDATES_DIR/.app-manifest-$BUILD.tmp"
+scp -q "${SSH_OPTS[@]}" "$BUILD_TMP/app-manifest.json" "$HOST:$UPDATES_DIR/.app-manifest-$BUILD.tmp"
 
 # ---------- 5. Saytni ham deploy qilish ----------
 echo
@@ -253,10 +261,10 @@ cd "$SAYT_DIR"
 
 # Faqat ommaviy paketdagi statik resurslar saytga chiqariladi.
 unzip -Z1 "$WEB_ZIP" | awk '/^assets\// || /^manifest\.webmanifest$/ || /^favicon\.ico$/' > "$BUILD_TMP/web-files.txt"
-RSYNC_RSH="ssh -i $(printf '%q' "$KEY") -o StrictHostKeyChecking=accept-new" \
+RSYNC_RSH="ssh -i $(printf '%q' "$KEY") -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
   rsync -a --delay-updates --files-from="$BUILD_TMP/web-files.txt" ./ "$HOST:$SERVER_ROOT/"
 for f in service-worker.js index.html version.json; do
-  scp -q -i "$KEY" "$f" "$HOST:$SERVER_ROOT/$f.$BUILD.tmp"
+  scp -q "${SSH_OPTS[@]}" "$f" "$HOST:$SERVER_ROOT/$f.$BUILD.tmp"
   "${SSH[@]}" "mv -f '$SERVER_ROOT/$f.$BUILD.tmp' '$SERVER_ROOT/$f'"
   ok "$f yuklandi"
 done
