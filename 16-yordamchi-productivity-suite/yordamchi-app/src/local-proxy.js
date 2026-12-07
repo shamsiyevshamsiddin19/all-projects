@@ -1,5 +1,7 @@
 'use strict';
 
+const { Readable } = require('node:stream');
+
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -196,6 +198,38 @@ class LocalProxyServer {
     const q = Object.fromEntries(u.searchParams.entries());
     const action = q.action || '';
     const ct = String(req.headers['content-type'] || '');
+
+    if (req.method === 'GET' && action === 'media_download') {
+      const token = this.store.authToken;
+      if (!token) { res.writeHead(401).end(); return; }
+      try {
+        const target = new URL('/api', this.sync.remoteOrigin);
+        target.search = u.search;
+        const up = await fetch(target, {
+          headers: { Authorization: `Bearer ${token}`, 'Accept-Encoding': 'identity' },
+          signal: AbortSignal.timeout(300000),
+        });
+        if (!up.ok || !up.body) {
+          if (up.body) await up.body.cancel();
+          res.writeHead(up.status).end();
+          return;
+        }
+        const headers = { 'Cache-Control': 'private, no-store' };
+        for (const name of ['content-type', 'content-disposition', 'content-length']) {
+          const value = up.headers.get(name);
+          if (value) headers[name] = value;
+        }
+        res.writeHead(up.status, headers);
+        const stream = Readable.fromWeb(up.body);
+        stream.on('error', (error) => res.destroy(error));
+        res.on('close', () => stream.destroy());
+        stream.pipe(res);
+      } catch (_) {
+        if (res.headersSent) res.destroy();
+        else res.writeHead(502).end();
+      }
+      return;
+    }
 
     if (req.method === 'GET' && action === 'userbot_avatar') {
       const token = this.store.authToken;

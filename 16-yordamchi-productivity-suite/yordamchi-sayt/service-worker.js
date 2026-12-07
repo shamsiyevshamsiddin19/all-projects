@@ -1,5 +1,5 @@
 /* Yordamchi service worker — OFFLINE REJIM. */
-const VERSION = '20261207-222342';
+const VERSION = '20261207-233702';
 const SHELL_CACHE = 'yordamchi-shell-' + VERSION;
 const DATA_CACHE = 'yordamchi-data-' + VERSION;
 
@@ -172,7 +172,7 @@ function isApi(url) {
        keyin ilova `invalidate-data` yuborib, o'qish keshini bekor qiladi
        (aks holda qo'shilgan mavzu ro'yxatda eski holicha ko'rinardi).
    ============================================================ */
-const NO_SWR = new Set(['storage_bootstrap']);
+const NO_SWR = new Set(['storage_bootstrap', 'media_list']);
 
 async function notifyClients(msg) {
   const all = await self.clients.matchAll({ type: 'window' });

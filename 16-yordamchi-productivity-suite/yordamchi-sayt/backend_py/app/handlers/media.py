@@ -24,9 +24,13 @@ from ..errors import ApiError, success
 from ..owner import owner_context
 from .common import s, to_int
 
-SECTIONS = {"image", "audio", "video"}
+DOCUMENT_SECTIONS = {"documents", "records"}
+SECTIONS = {"image", "audio", "video"} | DOCUMENT_SECTIONS
+DOCUMENT_EXTENSIONS = {"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "odt", "ods", "odp", "rtf"}
 
 EXT_BY_SECTION = {
+    "documents": DOCUMENT_EXTENSIONS,
+    "records": DOCUMENT_EXTENSIONS,
     "image": {"jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "avif", "jfif"},
     "audio": {"mp3", "ogg", "wav", "m4a", "flac", "aac", "opus", "oga", "weba", "m4b"},
     "video": {"mp4", "webm", "mov", "m4v", "avi", "mkv", "3gp", "mpeg", "mpg"},
@@ -46,6 +50,7 @@ MIME_MAP = {
 
 _MIME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*$")
 _SCHEMA_MIGRATED = False
+_DOCUMENT_SCHEMA_READY = False
 
 
 def _ensure_nullable_folder_id() -> None:
@@ -66,10 +71,34 @@ def _ensure_nullable_folder_id() -> None:
         pass
 
 
+def _ensure_document_sections() -> None:
+    """Mavjud ombordagi papka cheklovini yangi bo'limlarga moslaydi."""
+    global _DOCUMENT_SCHEMA_READY
+    if _DOCUMENT_SCHEMA_READY:
+        return
+    db.execute("""
+        DO $$
+        BEGIN
+            PERFORM pg_advisory_xact_lock(hashtext('yordamchi.media.document_sections'));
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_constraint
+                WHERE conrelid = 'media_folders'::regclass
+                  AND conname = 'chk_media_folders_section'
+                  AND pg_get_constraintdef(oid) LIKE '%records%'
+            ) THEN
+                ALTER TABLE media_folders DROP CONSTRAINT IF EXISTS chk_media_folders_section;
+                ALTER TABLE media_folders ADD CONSTRAINT chk_media_folders_section
+                    CHECK (section IN ('image', 'audio', 'video', 'documents', 'records'));
+            END IF;
+        END $$;
+    """)
+    _DOCUMENT_SCHEMA_READY = True
+
+
 def _section(value) -> str:
     v = s(value).lower()
     if v not in SECTIONS:
-        raise ApiError("Bo'lim noto'g'ri: rasm, qo'shiq yoki video bo'lishi kerak.", 422)
+        raise ApiError("Media bo'limi noto'g'ri.", 422)
     return v
 
 
@@ -158,6 +187,8 @@ def add_folder(request: Request, body: dict):
     if name == "":
         raise ApiError("Papka nomini kiriting.", 422)
     ctx = owner_context(request)
+    if section in DOCUMENT_SECTIONS:
+        _ensure_document_sections()
     sort_order = int(db.fetch_value(
         "SELECT COALESCE(MAX(sort_order), 0) + 1 FROM media_folders "
         "WHERE owner_type = :ot AND owner_key = :ok AND section = :sec",
@@ -382,6 +413,8 @@ async def upload(request: Request):
         target.write_bytes(data)
 
         mime = MIME_MAP.get(ext) or (f.content_type if _MIME_RE.match(f.content_type or "") else "application/octet-stream")
+        if section in DOCUMENT_SECTIONS:
+            mime = "application/octet-stream"
         rel_path = f"uploads/media/{section}/{new_name}"
         written_paths.append(rel_path)
         sort_order += 1

@@ -212,7 +212,8 @@ class LocalServer {
     final action = req.uri.queryParameters['action'] ?? '';
     final ct = req.headers.contentType;
 
-    if (req.method == 'GET' && action == 'userbot_avatar') {
+    if (req.method == 'GET' &&
+        (action == 'userbot_avatar' || action == 'media_download')) {
       await _proxyBinaryGet(req);
       return;
     }
@@ -255,9 +256,10 @@ class LocalServer {
   }
 
   Future<void> _proxyBinaryGet(HttpRequest req) async {
+    final isMedia = req.uri.queryParameters['action'] == 'media_download';
     final token = store.authToken;
     if (token == null) {
-      req.response.statusCode = 204;
+      req.response.statusCode = isMedia ? 401 : 204;
       return;
     }
     final client = HttpClient()
@@ -277,13 +279,27 @@ class LocalServer {
         req.response.statusCode = 200;
         final ct = up.headers.value(HttpHeaders.contentTypeHeader) ?? 'image/jpeg';
         req.response.headers.set(HttpHeaders.contentTypeHeader, ct);
-        req.response.headers.set(HttpHeaders.cacheControlHeader, 'private, max-age=86400');
+        req.response.headers.set(HttpHeaders.cacheControlHeader,
+            isMedia ? 'private, no-store' : 'private, max-age=86400');
+        if (isMedia) {
+          final disposition = up.headers.value('content-disposition');
+          if (disposition != null) {
+            req.response.headers.set('content-disposition', disposition);
+          }
+          if (up.contentLength >= 0) {
+            req.response.contentLength = up.contentLength;
+          }
+        }
         await req.response.addStream(up);
         return;
       }
-      req.response.statusCode = 204;
+      req.response.statusCode = isMedia ? up.statusCode : 204;
     } catch (_) {
-      req.response.statusCode = 204;
+      try {
+        req.response.statusCode = isMedia ? 502 : 204;
+      } on StateError {
+        // Oqim boshlanganidan keyin HTTP holatini o'zgartirib bo'lmaydi.
+      }
     } finally {
       client.close(force: true);
     }

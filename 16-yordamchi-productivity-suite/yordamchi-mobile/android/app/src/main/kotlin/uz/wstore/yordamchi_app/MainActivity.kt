@@ -2,6 +2,7 @@ package uz.wstore.yordamchi_app
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.DownloadManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -10,7 +11,9 @@ import androidx.core.app.NotificationManagerCompat
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.Settings
+import android.webkit.MimeTypeMap
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -23,8 +26,10 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "uz.wstore.yordamchi/updater"
         private const val REQ_POST_NOTIFICATIONS = 4102
+        private const val REQ_UPLOAD_FILES = 4103
     }
 
+    private var pendingFilePicker: MethodChannel.Result? = null
     private var methodChannel: MethodChannel? = null
     private var pendingNotif: Triple<Int, String, String>? = null
     private var pendingNotifRoute: String = "kun"
@@ -90,6 +95,23 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    @Deprecated("Deprecated by Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_UPLOAD_FILES) return
+        val files = mutableListOf<String>()
+        if (resultCode == RESULT_OK && data != null) {
+            val selected = data.clipData
+            if (selected != null) {
+                for (i in 0 until selected.itemCount) files.add(selected.getItemAt(i).uri.toString())
+            } else {
+                data.data?.let { files.add(it.toString()) }
+            }
+        }
+        pendingFilePicker?.success(files)
+        pendingFilePicker = null
+    }
+
     // Ilovadan chiqilganda/qaytilganda bosh ekran vidjetini yangilaymiz.
     override fun onPause() { super.onPause(); try { TodayWidget.refreshAsync(this) } catch (_: Throwable) {} }
     override fun onResume() { super.onResume(); try { TodayWidget.refreshAsync(this) } catch (_: Throwable) {} }
@@ -101,6 +123,59 @@ class MainActivity : FlutterActivity() {
         methodChannel = ch
         ch.setMethodCallHandler { call, result ->
             when (call.method) {
+                "pickUploadFiles" -> {
+                    if (pendingFilePicker != null) {
+                        result.success(emptyList<String>())
+                    } else {
+                        val types = call.argument<List<String>>("mimeTypes").orEmpty()
+                            .flatMap { it.split(",") }.mapNotNull {
+                                val type = it.trim().lowercase()
+                                when {
+                                    "/" in type -> type
+                                    type.startsWith(".") -> MimeTypeMap.getSingleton()
+                                        .getMimeTypeFromExtension(type.drop(1))
+                                    else -> null
+                                }
+                            }.distinct()
+                        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = types.singleOrNull() ?: "*/*"
+                            if (types.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, call.argument<Boolean>("multiple") == true)
+                        }
+                        try {
+                            pendingFilePicker = result
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(intent, REQ_UPLOAD_FILES)
+                        } catch (e: Exception) {
+                            pendingFilePicker = null
+                            result.error("MEDIA_PICKER", e.message, null)
+                        }
+                    }
+                }
+                "downloadMedia" -> {
+                    try {
+                        val url = Uri.parse(requireNotNull(call.argument<String>("url")))
+                        require(url.scheme == "http" && url.host == "127.0.0.1" && url.path == "/api")
+                        require(url.getQueryParameter("action") == "media_download")
+                        val rawName = call.argument<String>("name").orEmpty()
+                        val name = rawName.map { c ->
+                            if (c.isISOControl() || c in "/\\:*?\"<>|") '_' else c
+                        }.joinToString("").trim().trimStart('.').ifBlank { "Media" }
+                        val request = DownloadManager.Request(url)
+                            .setTitle(name)
+                            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+                        } else {
+                            request.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, name)
+                        }
+                        getSystemService(DownloadManager::class.java).enqueue(request)
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("MEDIA_DOWNLOAD", e.message, null)
+                    }
+                }
                 "getVersion" -> {
                     try {
                         val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
