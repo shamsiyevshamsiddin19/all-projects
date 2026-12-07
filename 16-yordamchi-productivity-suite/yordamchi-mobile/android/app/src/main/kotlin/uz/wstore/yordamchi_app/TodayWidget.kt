@@ -208,6 +208,7 @@ class TodayWidget : AppWidgetProvider() {
             val c = Math.round(pos)
             val hint = context.getColor(R.color.w_hint) and 0x00FFFFFF
             val fg = context.getColor(R.color.w_fg) and 0x00FFFFFF
+            val dens = context.resources.displayMetrics.density
             for (s in -2..2) {
                 val r = s + 2
                 val idx = c + s
@@ -231,6 +232,9 @@ class TodayWidget : AppWidgetProvider() {
                 val ts = o.optJSONArray("tasks")
                 var done = 0
                 if (ts != null) for (k in 0 until ts.length()) if (ts.getJSONObject(k).optInt("s") == 1) done++
+                // Uchinchi belgi — ikki chetdan ichkariga kirish: uzoqdagi qator torayib ko'rinadi.
+                val inset = (dens * 46f * (1f - Math.pow(0.69, d.toDouble()).toFloat())).toInt()
+                rv.setViewPadding(ROWS[r], inset, 0, inset, 0)
                 rv.setFloat(NAMES[r], "setTextSize", sz)
                 rv.setFloat(TIMES[r], "setTextSize", Math.max(8f, sz * 0.72f))
                 rv.setTextColor(NAMES[r], (a shl 24) or fg)
