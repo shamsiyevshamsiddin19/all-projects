@@ -14,7 +14,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .config import settings
 from .errors import ApiError, json_response, register_exception_handlers
-from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, kun_reminders, language_topics, misc, quiz, reja, server_status, sport, storage, tts, userbot
+from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, kun_reminders, language_topics, media, misc, quiz, reja, server_status, sport, storage, tts, userbot
 from . import app_tokens, db, idempotency, security
 from .owner import owner_context
 
@@ -210,6 +210,15 @@ def _dispatch_query_action(request: Request, action: str, body: dict, q):
         "sync_meta": lambda: app_sync.sync_meta(request, body),
         "app_tokens_list": lambda: app_sync.app_tokens_list(request, body),
         "app_token_revoke": lambda: app_sync.app_token_revoke(request, body),
+
+        # Media kutubxonasi: rasmlar / qo'shiqlar / videolar
+        "media_list": lambda: media.list_all(request, body),
+        "media_add_folder": lambda: media.add_folder(request, body),
+        "media_rename_folder": lambda: media.rename_folder(request, body),
+        "media_delete_folder": lambda: media.delete_folder(request, body),
+        "media_rename_file": lambda: media.rename_file(request, body),
+        "media_move_file": lambda: media.move_file(request, body),
+        "media_delete_file": lambda: media.delete_file(request, body),
     }
 
     handler = table.get(action)
@@ -321,6 +330,8 @@ async def api_entry(request: Request):
         )
     if action == "reja_upload":
         return await reja.upload(request)
+    if action == "media_upload":
+        return await _with_idempotency_async(request, action, lambda: media.upload(request))
     if action == "reja_file":
         file_id = int(q.get("id") or 0) if str(q.get("id") or "").isdigit() else 0
         return reja.serve(request, file_id, q.get("token", ""), str(q.get("download") or "") == "1")

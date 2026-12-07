@@ -1387,7 +1387,7 @@ async function offlineQueueTests() {
 
     // Barcha guruhlarga ruxsati bor foydalanuvchi HAMMA ekranni ocha olsin.
     const HAMMA_GURUH = ['home', 'languages', 'fanlar', 'stats', 'kun', 'sport',
-      'coding', 'tools', 'manage', 'goals', 'tarix', 'boost', 'arxiv', 'qoidalar', 'profile', 'settings'];
+      'coding', 'tools', 'manage', 'goals', 'tarix', 'boost', 'arxiv', 'qoidalar', 'profile', 'settings', 'media'];
     const P = loadAuthPerms();
     P.A.user = { role: 'user', ruxsatlar: HAMMA_GURUH };
     const yopiq = [...views].filter((v) => !P.A.isAllowed(v)).sort();
@@ -1516,6 +1516,46 @@ async function offlineQueueTests() {
     check('odatlar: olib tashlangan takror o\'chiriladi',
       hb.indexOf("keep.indexOf(id) < 0") >= 0);
   }
+  }
+
+  /* Media kutubxonasi: rasmlar/qo'shiqlar/videolar — papkalar + ilova ichidagi pleer. */
+  {
+    const md = fs.readFileSync(path.join(ROOT, 'assets/js/app2/media.js'), 'utf8');
+    const css = fs.readFileSync(path.join(ROOT, 'assets/css/app.css'), 'utf8');
+    const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const au = fs.readFileSync(path.join(ROOT, 'assets/js/app2/auth.js'), 'utf8');
+    const boot = fs.readFileSync(path.join(ROOT, 'assets/js/app2/bootstrap.js'), 'utf8');
+
+    check('media: uchta ko\'rinish ro\'yxatdan o\'tgan',
+      ["App.view('media'", "App.view('media_section'", "App.view('media_folder'"]
+        .every((t) => md.indexOf(t) >= 0));
+    check('media: index.html ga ulangan', idx.indexOf('app2/media.js') >= 0);
+    check('media: navigatsiyaga qo\'shilgan', boot.indexOf("{ v: 'media', n: 'Media'") >= 0);
+    check('media: ruxsat xaritasida bor', au.indexOf("media: 'media'") >= 0);
+    check('media: uch bo\'lim bor (rasm/audio/video)',
+      ['image:', 'audio:', 'video:'].every((t) => md.indexOf(t) >= 0));
+    check('media: papka qo\'shish/o\'chirish/nomlash bor',
+      ['media_add_folder', 'media_rename_folder', 'media_delete_folder']
+        .every((t) => md.indexOf(t) >= 0));
+    check('media: fayl ko\'chirish va o\'chirish bor',
+      ['media_move_file', 'media_delete_file', 'media_rename_file']
+        .every((t) => md.indexOf(t) >= 0));
+    check('media: yuklash multipart orqali ketadi', md.indexOf("App.callForm('media_upload'") >= 0);
+    check('media: rasm ko\'ruvchida svayp va pinch-zoom bor',
+      ['onTouchStart', 'onTouchMove', 'pinch.d0', 'onDbl'].every((t) => md.indexOf(t) >= 0));
+    check('media: video pleer to\'liq ekran boshqaruvlari bilan',
+      ['mlib-vp-seek', 'mlib-vp-full', 'requestFullscreen', 'back10', 'fwd10']
+        .every((t) => md.indexOf(t) >= 0));
+    check('media: audio pleer sahifa almashganda ham davom etadi',
+      md.indexOf('document.body.appendChild(bar)') >= 0 &&
+      md.indexOf("App.go har safar faqat") >= 0);
+    check('media: audio navbat, aralash va takrorlash bor',
+      ['shuffleOn', 'repeatMode', 'mlib-ap-queue'].every((t) => md.indexOf(t) >= 0));
+    check('media: fayl o\'chirilganda ijro to\'xtatiladi',
+      md.indexOf('AudioPlayer.stopIfPlaying(a.id)') >= 0);
+    check('media: CSS uslublari qo\'shilgan',
+      ['.mlib-sec-card', '.mlib-folder-grid', '.mlib-file-grid', '.mlib-iv{', '.mlib-vp{', '.mlib-ab{']
+        .every((t) => css.indexOf(t) >= 0));
   }
 
   const sett = fs.readFileSync(path.join(ROOT, 'assets/js/app2/settings.js'), 'utf8');

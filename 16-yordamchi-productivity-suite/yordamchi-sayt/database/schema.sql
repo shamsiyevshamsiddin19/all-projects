@@ -677,3 +677,39 @@ CREATE TABLE IF NOT EXISTS app_tokens (
 CREATE INDEX IF NOT EXISTS idx_app_tokens_owner ON app_tokens (owner_email, revoked_at);
 
 
+
+-- Media kutubxonasi: rasmlar, qo'shiqlar, videolar — har biri o'z papkalarida.
+-- Fayllar diskka saqlanadi (UPLOAD_DIR/media/<section>/...), bazada faqat
+-- yo'l va meta-ma'lumot turadi — katta video/audio bazani shishirmasligi uchun.
+CREATE TABLE IF NOT EXISTS media_folders (
+    id BIGSERIAL PRIMARY KEY,
+    owner_type VARCHAR(32) NOT NULL,
+    owner_key VARCHAR(191) NOT NULL,
+    section VARCHAR(16) NOT NULL,
+    name VARCHAR(191) NOT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_media_folders_section CHECK (section IN ('image', 'audio', 'video'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_media_folders_owner ON media_folders (owner_type, owner_key, section, sort_order);
+
+CREATE TABLE IF NOT EXISTS media_files (
+    id BIGSERIAL PRIMARY KEY,
+    owner_type VARCHAR(32) NOT NULL,
+    owner_key VARCHAR(191) NOT NULL,
+    folder_id BIGINT NOT NULL,
+    section VARCHAR(16) NOT NULL,
+    original_name VARCHAR(255) NOT NULL,
+    file_path VARCHAR(500) NOT NULL,
+    mime_type VARCHAR(100) NOT NULL DEFAULT '',
+    file_ext VARCHAR(16) NOT NULL DEFAULT '',
+    file_size BIGINT NOT NULL DEFAULT 0,
+    sort_order INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_media_files_folder
+        FOREIGN KEY (folder_id) REFERENCES media_folders(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_media_files_folder ON media_files (folder_id, sort_order);
+CREATE INDEX IF NOT EXISTS idx_media_files_owner ON media_files (owner_type, owner_key, section);

@@ -5586,3 +5586,174 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .hb-rep-btn.add{ color:var(--accent); border-color:var(--accent); }
 .hb-rep-btn:active{ transform:scale(.94); }
 #hb-reps{ margin-bottom:12px; }
+
+/* ======================================================================
+   MEDIA KUTUBXONASI — bo'lim kartalari, papka/fayl gridi, pleerlar
+   ====================================================================== */
+
+.mlib-sec-grid{ display:grid; gap:12px; grid-template-columns:1fr; }
+@media (min-width:520px){ .mlib-sec-grid{ grid-template-columns:repeat(3,1fr); } }
+.mlib-sec-card{
+  display:flex; flex-direction:column; align-items:flex-start; gap:8px;
+  padding:18px 16px; border-radius:var(--radius);
+  background:var(--card); border:1px solid var(--border-soft); text-align:left;
+}
+.mlib-sec-card:active{ transform:scale(.98); }
+.mlib-sec-ic{ color:var(--accent); }
+.mlib-sec-n{ font-size:15.5px; font-weight:800; color:var(--text); }
+.mlib-sec-sub{ font-size:12px; color:var(--hint); font-weight:600; }
+
+.mlib-folder-grid{
+  display:grid; gap:12px; grid-template-columns:repeat(2,1fr);
+}
+@media (min-width:560px){ .mlib-folder-grid{ grid-template-columns:repeat(3,1fr); } }
+@media (min-width:860px){ .mlib-folder-grid{ grid-template-columns:repeat(4,1fr); } }
+.mlib-folder-card{
+  position:relative; display:flex; flex-direction:column; gap:6px;
+  padding:10px; border-radius:var(--radius);
+  background:var(--card); border:1px solid var(--border-soft); text-align:left;
+}
+.mlib-folder-cover{
+  width:100%; aspect-ratio:1.3; border-radius:var(--radius-sm);
+  background:var(--card-2) center/cover no-repeat;
+  display:flex; align-items:center; justify-content:center; color:var(--hint);
+}
+.mlib-folder-n{ font-size:13.5px; font-weight:700; color:var(--text);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0 2px; }
+.mlib-folder-sub{ font-size:11px; color:var(--hint); font-weight:600; padding:0 2px 2px; }
+.mlib-folder-menu{
+  position:absolute; top:6px; right:6px; width:26px; height:26px; border-radius:8px;
+  display:flex; align-items:center; justify-content:center;
+  background:rgb(0 0 0 / .4); color:#fff; backdrop-filter:blur(4px);
+}
+
+.mlib-file-grid{ display:grid; gap:10px; grid-template-columns:repeat(3,1fr); }
+@media (min-width:560px){ .mlib-file-grid{ grid-template-columns:repeat(4,1fr); } }
+@media (min-width:860px){ .mlib-file-grid{ grid-template-columns:repeat(6,1fr); } }
+.mlib-file-grid-audio{ grid-template-columns:1fr !important; gap:8px; }
+
+.mlib-tile{
+  position:relative; border-radius:var(--radius-sm); overflow:hidden;
+  background:var(--card-2); border:1px solid var(--border-soft);
+}
+.mlib-tile-image{ aspect-ratio:1; padding:0; }
+.mlib-tile-image img{ width:100%; height:100%; object-fit:cover; display:block; }
+
+.mlib-tile-video{ aspect-ratio:1; padding:0; display:flex; align-items:flex-end; }
+.mlib-tile-video video{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.mlib-tile-play{
+  position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+  width:34px; height:34px; border-radius:50%; background:rgb(0 0 0 / .45); color:#fff;
+  display:flex; align-items:center; justify-content:center;
+}
+.mlib-tile-video .mlib-tile-name{
+  position:relative; z-index:1; width:100%; padding:14px 6px 5px;
+  font-size:10.5px; font-weight:650; color:#fff; text-align:left;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  background:linear-gradient(0deg, rgb(0 0 0 / .65), transparent);
+}
+
+.mlib-tile-audio{
+  flex-direction:row; align-items:center; gap:10px; padding:10px 12px; text-align:left;
+}
+.mlib-tile-ic{ flex:none; color:var(--accent); }
+.mlib-tile-name{ flex:1; min-width:0; font-size:13px; font-weight:650; color:var(--text);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mlib-tile-dur{ flex:none; font-size:11.5px; color:var(--hint); font-variant-numeric:tabular-nums; }
+
+.mlib-tile-menu{
+  position:absolute; top:5px; right:5px; width:24px; height:24px; border-radius:8px;
+  display:flex; align-items:center; justify-content:center;
+  background:rgb(0 0 0 / .4); color:#fff;
+}
+.mlib-tile-audio .mlib-tile-menu{ position:static; background:none; color:var(--hint); margin-left:auto; }
+
+/* ---------- Rasm ko'ruvchi ---------- */
+.mlib-iv{
+  position:fixed; inset:0; z-index:400; background:#000;
+  display:flex; flex-direction:column;
+}
+.mlib-iv-top{
+  display:flex; align-items:center; gap:8px; padding:10px 8px;
+  color:#fff; z-index:1;
+}
+.mlib-iv-top .icon-btn{ color:#fff; }
+.mlib-iv-count{ flex:1; text-align:center; font-size:13px; font-weight:650; font-variant-numeric:tabular-nums; }
+.mlib-iv-stage{
+  flex:1; display:flex; align-items:center; justify-content:center; overflow:hidden; touch-action:none;
+}
+.mlib-iv-stage img{
+  max-width:100%; max-height:100%; object-fit:contain; will-change:transform;
+  transition:transform .08s linear;
+}
+
+/* ---------- Video pleer ---------- */
+.mlib-vp{ position:fixed; inset:0; z-index:400; background:#000; }
+.mlib-vp video{ position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000; }
+.mlib-vp-tap{ position:absolute; top:0; bottom:0; z-index:1; }
+.mlib-vp-tap-l{ left:0; width:30%; }
+.mlib-vp-tap-c{ left:30%; width:40%; }
+.mlib-vp-tap-r{ right:0; width:30%; }
+.mlib-vp-ui{
+  position:absolute; inset:0; z-index:2; display:flex; flex-direction:column; justify-content:space-between;
+  opacity:0; pointer-events:none; transition:opacity .25s ease;
+  background:linear-gradient(180deg, rgb(0 0 0 / .55), transparent 22%, transparent 70%, rgb(0 0 0 / .6));
+}
+.mlib-vp.mlib-vp-show-ui .mlib-vp-ui{ opacity:1; pointer-events:auto; }
+.mlib-vp-top{ display:flex; align-items:center; gap:8px; padding:10px 8px; color:#fff; }
+.mlib-vp-top .icon-btn{ color:#fff; margin-left:0; }
+.mlib-vp-top .icon-btn:last-child{ margin-left:auto; }
+.mlib-vp-name{ flex:1; min-width:0; text-align:center; font-size:13px; font-weight:650;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mlib-vp-center{
+  position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+  width:64px; height:64px; border-radius:50%; background:rgb(0 0 0 / .45); color:#fff;
+  display:flex; align-items:center; justify-content:center;
+}
+.mlib-vp-center-hide{ display:none; }
+.mlib-vp-bottom{ display:flex; align-items:center; gap:10px; padding:10px 14px calc(14px + env(safe-area-inset-bottom,0px)); color:#fff; }
+.mlib-vp-bottom .icon-btn{ color:#fff; }
+.mlib-vp-time{ font-size:11.5px; font-variant-numeric:tabular-nums; flex:none; }
+.mlib-vp-bottom input[type=range]{ flex:1; accent-color:#fff; }
+
+/* ---------- Audio mini-bar (sahifa almashsa ham ko'rinib turadi) ---------- */
+.mlib-ab{
+  position:fixed; left:10px; right:10px; bottom:calc(var(--nav-h, 62px) + 10px + env(safe-area-inset-bottom,0px));
+  z-index:200; border-radius:14px; background:var(--card-2); border:1px solid var(--border);
+  box-shadow:var(--shadow); overflow:hidden;
+  transform:translateY(120%); opacity:0; transition:transform .25s ease, opacity .25s ease;
+}
+.mlib-ab.show{ transform:translateY(0); opacity:1; }
+@media (min-width:980px){ .mlib-ab{ left:auto; right:24px; bottom:24px; width:340px; } }
+.mlib-ab-track{ height:2.5px; background:var(--border-soft); }
+.mlib-ab-track i{ display:block; height:100%; width:0; background:var(--accent); }
+.mlib-ab-row{ display:flex; align-items:center; gap:8px; padding:9px 10px; cursor:pointer; }
+.mlib-ab-ic{ flex:none; color:var(--accent); }
+.mlib-ab-name{ flex:1; min-width:0; font-size:12.5px; font-weight:650; color:var(--text);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* ---------- Audio — kengaytirilgan pleer (sheet ichida) ---------- */
+.mlib-ap{ padding-bottom:4px; }
+.mlib-ap-cover{
+  width:96px; height:96px; margin:4px auto 14px; border-radius:18px;
+  background:var(--card-2); display:flex; align-items:center; justify-content:center; color:var(--accent);
+}
+.mlib-ap-name{ text-align:center; font-size:14.5px; font-weight:700; color:var(--text); margin-bottom:14px;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0 8px; }
+.mlib-ap-seek-row{ display:flex; align-items:center; gap:8px; margin-bottom:14px; }
+.mlib-ap-time{ flex:none; font-size:11px; color:var(--hint); font-variant-numeric:tabular-nums; }
+.mlib-ap-seek-row input[type=range]{ flex:1; accent-color:var(--accent); }
+.mlib-ap-ctrl{ display:flex; align-items:center; justify-content:center; gap:18px; margin-bottom:18px; }
+.mlib-ap-ctrl .icon-btn.on{ color:var(--accent); }
+.mlib-ap-rep-one{ font-style:normal; font-size:9px; font-weight:800; margin-left:1px; }
+.mlib-ap-play-btn{
+  width:56px; height:56px; border-radius:50%; background:var(--accent); color:var(--accent-ink);
+  display:flex; align-items:center; justify-content:center;
+}
+.mlib-ap-queue{ max-height:260px; overflow-y:auto; border-top:1px solid var(--border-soft); padding-top:6px; }
+.mlib-ap-q-row{
+  display:flex; align-items:center; gap:10px; width:100%; padding:9px 4px; text-align:left;
+  color:var(--text-2); font-size:13px;
+}
+.mlib-ap-q-row.on{ color:var(--accent); font-weight:700; }
+.mlib-ap-q-n{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

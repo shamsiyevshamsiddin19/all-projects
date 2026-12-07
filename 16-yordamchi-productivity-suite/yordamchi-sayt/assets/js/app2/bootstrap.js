@@ -8,6 +8,7 @@
     { v: 'kun', n: 'Kun hisobi', bn: 'Kun', ic: 'calendar' },
     { v: 'finance', n: 'Hisob-kitob', bn: 'Hisob', ic: 'wallet' },
     { v: 'sport', n: 'Sport', ic: 'trophy' },
+    { v: 'media', n: 'Media', ic: 'image' },
     { v: 'profile', n: 'Profil', ic: 'user' },
     { v: 'goals', n: 'Maqsadlar', ic: 'check' },
     { v: 'stats', n: 'Statistika', ic: 'chart' },
@@ -112,7 +113,7 @@
 
   var SIDEBAR_ORDER = [
     'home', 'languages', 'fanlar',
-    'kun', 'finance', 'goals', 'boost', 'sport',
+    'kun', 'finance', 'goals', 'boost', 'sport', 'media',
     'stats', 'tarix', 'arxiv',
     'tools', 'manage', 'qoidalar', 'profile', 'settings'
   ];

@@ -128,6 +128,9 @@ class Settings:
         os.getenv("MANIFEST_FILE", str(FRONTEND_ROOT / "manifest.webmanifest"))
     )
     REJA_MAX_BYTES: int = _int("REJA_MAX_BYTES", 50 * 1024 * 1024)
+    # Media kutubxonasi: rasm/qo'shiq/video — videolar katta bo'lgani uchun
+    # yuqoriroq limit, lekin server diski cheklanganidan ehtiyot: 1 fayl <= 150 MB.
+    MEDIA_MAX_BYTES: int = _int("MEDIA_MAX_BYTES", 150 * 1024 * 1024)
     ICON_MAX_BYTES: int = _int("ICON_MAX_BYTES", 2 * 1024 * 1024)
     # Bitta app_storage yozuvining maksimal hajmi (bazani to'ldirishdan himoya).
     STORAGE_MAX_VALUE_BYTES: int = _int("STORAGE_MAX_VALUE_BYTES", 5 * 1024 * 1024)
