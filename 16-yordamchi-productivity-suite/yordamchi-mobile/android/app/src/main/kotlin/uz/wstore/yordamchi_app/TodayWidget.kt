@@ -369,12 +369,15 @@ class TodayWidgetService : RemoteViewsService() {
         private var ci = -1
         private var pos = 0f
         private var base = 0
+        private var markIdx = -1
         override fun onCreate() {}
         override fun onDataSetChanged() {
             secs = TodayWidget.load(ctx); ci = TodayWidget.currentIndex(secs)
             pos = ctx.getSharedPreferences("yordamchi_prefs", Context.MODE_PRIVATE).getFloat("widget_cpos", ci.toFloat())
             val b = ctx.getSharedPreferences("yordamchi_prefs", Context.MODE_PRIVATE).getInt("widget_cbase", -1)
             base = if (b >= 0) b else maxOf(0, Math.round(pos) - 1)
+            // ▶ doim o'rtadagi qator yonida qotib turadi (siljish paytida ham joyidan qimirlamaydi).
+            markIdx = if (b >= 0) minOf(b + 1, maxOf(0, secs.length() - 1)) else Math.round(pos)
         }
         override fun onDestroy() {}
         override fun getCount() = secs.length()
@@ -391,7 +394,8 @@ class TodayWidgetService : RemoteViewsService() {
             val ts = o.optJSONArray("tasks")
             var done = 0
             if (ts != null) for (k in 0 until ts.length()) if (ts.getJSONObject(k).optInt("s") == 1) done++
-            rv.setTextViewText(R.id.ws_mark, if (idx == ci) "▶" else "")
+            rv.setTextViewText(R.id.ws_mark, if (idx == markIdx) "▶" else "")
+            rv.setFloat(R.id.ws_mark, "setTextSize", 16f)
             rv.setTextColor(R.id.ws_mark, ctx.getColor(R.color.w_accent))
             rv.setTextViewText(R.id.ws_time, st)
             rv.setTextViewText(R.id.ws_name, o.optString("name"))

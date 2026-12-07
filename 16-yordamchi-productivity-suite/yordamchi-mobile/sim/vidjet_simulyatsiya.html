@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vidjet simulyatsiyasi</title>
+<style>
+body{margin:0;background:#b9bcc0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:24px;gap:14px}
+.w{width:360px;background:#242424;border-radius:26px;padding:14px 16px 12px;color:#fff;user-select:none}
+.h{display:flex;align-items:flex-start;justify-content:space-between;height:62px}
+.clk{font-size:36px;font-weight:500}.r{text-align:right;font-size:13px;color:#9aa0a6}.r b{font-weight:600}
+#vp{position:relative;height:210px;overflow:hidden;touch-action:none;cursor:grab}
+.row{position:absolute;left:0;right:0;height:64px;display:flex;align-items:center;gap:8px;transform-origin:left center}
+.row .m{width:18px;color:#3b82f6}.row .t{color:#9aa0a6}.row .n{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row .c{color:#3b82f6;font-weight:600}
+button{padding:8px 14px;border-radius:8px;border:0;background:#fff;cursor:pointer}
+p{margin:0;font-size:13px;color:#333;max-width:360px;text-align:center}
+</style>
+<div class="w"><div class="h"><div class="clk" id="clk">09:29</div><div class="r">7-dekabr, Dushanba<br><b style="color:#22c55e">+3 000</b> &nbsp;<b style="color:#ef4444">−64 000</b></div></div><div id="vp"></div></div>
+<button id="demo">Avtomatik surish: yoqilgan</button>
+<button id="tm">Vaqt o'tdi → keyingi bo'lim markazga o'tadi</button>
+<p>Barmoq bilan tepaga/pastga suring: bo'lim markazga kelganda kattalashadi, ketayotgani kichrayib xiralashadi.</p>
+<script>
+const S=[["07:45","Rus tili lug'at takrorlash","2/2"],["09:15","Qisqa tanaffus","0/2"],["09:30","Algoritm va masalalar","0/2"],["11:30","Tanaffus","0/2"],["12:00","Shaxsiy ilova ustida ishlash","1/3"],["13:30","Tushlik va hordiq","0/1"]];
+const H=62,vp=document.getElementById('vp');let cur=2,pos=2,target=2,drag=null;
+const rows=S.map((s,i)=>{const r=document.createElement('div');r.className='row';r.innerHTML='<span class=m></span><span class=t>'+s[0]+'</span><span class=n>'+s[1]+'</span><span class=c></span>';r.onclick=()=>{target=i};vp.appendChild(r);return r});
+function draw(){const mid=vp.clientHeight/2;rows.forEach((r,i)=>{const d=Math.min(Math.abs(pos-i),2.5);
+const sz=d<=1?25-9*d:16-4*(d-1),sc=sz/25,op=Math.max(.15,1-.5*d);
+r.style.transform='translateY('+(mid-H/2+(i-pos)*H*.85)+'px) scale('+sc+')';r.style.opacity=op;
+r.querySelector('.m').textContent=i==cur?'▶':'';r.querySelector('.c').textContent=d<.6?S[i][2]:'';r.style.fontSize='25px';r.querySelector('.t').style.fontSize='14px'})}
+function tick(){if(!drag){pos+=(target-pos)*.14;if(Math.abs(target-pos)<.002)pos=target}draw();requestAnimationFrame(tick)}tick();
+let auto=true,vel=0,lastY=0,lastT=0;
+function stopAuto(){auto=false;document.getElementById('demo').textContent='Avtomatik surish: o\'chirilgan (bosing — yoqiladi)'}
+vp.onpointerdown=e=>{stopAuto();drag={y:e.clientY,p:pos};lastY=e.clientY;lastT=performance.now();vel=0;vp.setPointerCapture(e.pointerId);vp.style.cursor='grabbing'};
+vp.onpointermove=e=>{if(!drag)return;const t=performance.now();vel=(e.clientY-lastY)/Math.max(1,t-lastT);lastY=e.clientY;lastT=t;pos=Math.max(0,Math.min(S.length-1,drag.p-(e.clientY-drag.y)/(H*.85)));target=pos};
+vp.onpointerup=()=>{if(!drag)return;let t=Math.round(pos);if(Math.abs(vel)>0.5)t=Math.round(pos-Math.sign(vel)*(Math.abs(vel)>1.5?2:1));target=Math.max(0,Math.min(S.length-1,t));drag=null;vp.style.cursor='grab'};
+vp.onwheel=e=>{e.preventDefault();stopAuto();target=Math.max(0,Math.min(S.length-1,Math.round(target)+Math.sign(e.deltaY)))};
+document.getElementById('demo').onclick=()=>{auto=!auto;document.getElementById('demo').textContent='Avtomatik surish: '+(auto?'yoqilgan':'o\'chirilgan')};
+let dir=1,k=0;setInterval(()=>{if(!auto||drag)return;let t=Math.round(target)+dir;if(t>=S.length-1)dir=-1;if(t<=0)dir=1;target=Math.max(0,Math.min(S.length-1,t))},1500);
+document.getElementById('tm').onclick=()=>{cur=Math.min(S.length-1,cur+1);target=cur;document.getElementById('clk').textContent=S[cur][0].replace(/:\d+$/,m=>':'+(+m.slice(1)+2).toString().padStart(2,'0'))};
+</script>
