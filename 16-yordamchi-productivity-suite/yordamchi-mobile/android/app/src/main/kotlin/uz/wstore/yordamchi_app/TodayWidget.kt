@@ -232,8 +232,10 @@ class TodayWidget : AppWidgetProvider() {
                 val ts = o.optJSONArray("tasks")
                 var done = 0
                 if (ts != null) for (k in 0 until ts.length()) if (ts.getJSONObject(k).optInt("s") == 1) done++
-                // Uchinchi belgi — ikki chetdan ichkariga kirish: uzoqdagi qator torayib ko'rinadi.
-                val inset = (dens * 26f * (1f - Math.pow(0.69, d.toDouble()).toFloat())).toInt()
+                // Uchinchi belgi — ikki chetdan ichkariga kirish. Faqat birinchi qadamda:
+                // undan narigilari bir xil chekinishda qoladi (d birga cheklanadi).
+                val insetD = Math.min(d, 1f).toDouble()
+                val inset = (dens * 26f * (1f - Math.pow(0.69, insetD).toFloat())).toInt()
                 rv.setViewPadding(ROWS[r], inset, 0, inset, 0)
                 rv.setFloat(NAMES[r], "setTextSize", sz)
                 rv.setFloat(TIMES[r], "setTextSize", Math.max(8f, sz * 0.72f))
