@@ -5495,3 +5495,70 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
    44px da deyarli ko'rinmay ketardi. */
 .hb-ring-svg{ width:56px; height:56px; }
 .hb-ring-mid{ font-size:13px; font-weight:750; }
+
+/* ============================================================
+   Profil tepasidagi ikki halqa: Maqsad va Ketma-ket
+   ============================================================ */
+.ring-goal, .ring-streak{ width:68px; height:68px; }
+
+/* --- Maqsad: nurlanuvchi ko'k halqa, tishlar va sektor --- */
+.gl-ring .gl-bg{ stroke:rgb(93 173 255 / .18); stroke-width:6; }
+.gl-ring .gl-on{
+  stroke:#4FC0FF; stroke-width:6; stroke-linecap:round;
+  filter:drop-shadow(0 0 3px rgb(79 192 255 / .85));
+  transition:stroke-dasharray .6s ease;
+}
+.gl-ring .gl-tk{ stroke:rgb(140 211 255 / .40); stroke-width:1.4; }
+.gl-ring .gl-pie{ fill:rgb(79 160 255 / .30); }
+.ring-goal .ring-mid{ font-size:17px; font-weight:800; color:#BFE4FF; letter-spacing:-.5px; }
+
+/* --- Ketma-ket: oddiy qalin halqa, o'rtasida KUN soni (foiz emas) --- */
+.sk-ring .sk-bg{ stroke:rgb(255 255 255 / .13); stroke-width:11; }
+.sk-ring .sk-on{ stroke:var(--text); stroke-width:11; transition:stroke-dasharray .6s ease; }
+
+.ring-days{ flex-direction:column; gap:0; line-height:1; }
+.ring-days b{ font-size:19px; font-weight:800; letter-spacing:-.6px; }
+.ring-days span{ font-size:9px; font-weight:700; color:var(--hint); letter-spacing:.04em; }
+
+:root[data-theme="light"] .sk-ring .sk-bg{ stroke:var(--border); }
+:root[data-theme="light"] .sk-ring .sk-on{ stroke:#111; }
+
+@media (prefers-reduced-motion:reduce){
+  .gl-ring .gl-on, .sk-ring .sk-on{ transition:none; }
+}
+
+/* Kartochka yozuvlari ikki ustunda tor qolgani uchun bo'linib ketmasin. */
+.ring-lb b, .ring-lb span{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+@media (max-width:420px){
+  .ring-goal, .ring-streak{ width:54px; height:54px; }
+  .ring-goal .ring-mid{ font-size:14px; }
+  .ring-days b{ font-size:15px; }
+  .ring-days span{ font-size:8px; }
+  .rings{ gap:9px; }
+  .ring-card:has(.ring-goal), .ring-card:has(.ring-streak){ padding:12px 11px; gap:9px; }
+  .ring-card:has(.ring-goal) .ring-lb b,
+  .ring-card:has(.ring-streak) .ring-lb b{ font-size:13.5px; }
+  .ring-card:has(.ring-goal) .ring-lb span,
+  .ring-card:has(.ring-streak) .ring-lb span{ font-size:10px; }
+}
+
+/* --- Kun vaqtlari: qo'shimcha bo'limlar (quyosh, shafaq, oy) --- */
+.vq-cards{ display:grid; gap:12px; margin-top:16px; }
+@media (min-width:720px){ .vq-cards{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.vq-card{
+  padding:14px 16px 6px; border-radius:var(--radius);
+  background:var(--card); border:1px solid var(--border-soft);
+}
+.vq-c-h{
+  margin:0 0 6px; font-size:12px; font-weight:800; letter-spacing:.06em;
+  text-transform:uppercase; color:var(--hint);
+}
+.vq-i{
+  display:flex; align-items:baseline; justify-content:space-between; gap:12px;
+  padding:9px 0; border-bottom:1px solid var(--border-soft);
+}
+.vq-card .vq-i:last-child{ border-bottom:0; }
+.vq-i-n{ font-size:13.5px; font-weight:600; color:var(--text-2); min-width:0; }
+.vq-i-v{ font-size:14.5px; font-weight:750; color:var(--text); text-align:right; white-space:nowrap; }
+.vq-i-v i{ display:block; font-style:normal; font-size:10.5px; font-weight:600; color:var(--hint); margin-top:1px; }

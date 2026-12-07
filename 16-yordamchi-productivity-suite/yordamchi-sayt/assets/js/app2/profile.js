@@ -56,16 +56,58 @@
     leave: function () { unbindResize(); }
   });
 
-  /* ---------- Halqali ko'rsatkichlar ---------- */
-  function ringSvg(pct, color) {
-    var r = 22, c = 2 * Math.PI * r;
+  /* ---------- Halqali ko'rsatkichlar ----------
+     MAQSAD — yorug' ko'k halqa: tashqarisida nurlanuvchi yoy, ichida mayda
+     tishlar, o'rtasida esa markazdan chiqadigan to'ldirilgan sektor.
+     KETMA-KET — oddiy qalin halqa, uchlari yumaloq; o'rtasida FOIZ EMAS,
+     nechanchi kunligi yoziladi. */
+
+  /* pct ga mos sektor (markazdan chiqadigan "tilim"). */
+  function wedgePath(pct, R) {
+    var p = Math.max(0, Math.min(100, pct));
+    if (p <= 0) return '';
+    if (p >= 100) {
+      return 'M50 ' + (50 - R) + 'A' + R + ' ' + R + ' 0 1 1 49.99 ' + (50 - R) + 'Z';
+    }
+    var a = p / 100 * 2 * Math.PI;
+    var x = 50 + R * Math.sin(a), y = 50 - R * Math.cos(a);
+    return 'M50 50L50 ' + (50 - R) + 'A' + R + ' ' + R + ' 0 ' + (p > 50 ? 1 : 0) + ' 1 ' +
+      x.toFixed(2) + ' ' + y.toFixed(2) + 'Z';
+  }
+
+  function goalRingSvg(pct) {
+    var TR = 36, TLEN = 5, N = 60;              // tishlar
+    var ticks = '';
+    for (var i = 0; i < N; i++) {
+      var rad = ((i / N) * 360 - 90) * Math.PI / 180;
+      var co = Math.cos(rad), si = Math.sin(rad);
+      ticks += '<line class="gl-tk" x1="' + (50 + co * TR).toFixed(2) + '" y1="' + (50 + si * TR).toFixed(2) +
+        '" x2="' + (50 + co * (TR - TLEN)).toFixed(2) + '" y2="' + (50 + si * (TR - TLEN)).toFixed(2) + '"></line>';
+    }
+    var r = 45, c = 2 * Math.PI * r;
     var on = Math.max(0, Math.min(100, pct)) / 100 * c;
-    return '<svg viewBox="0 0 52 52">' +
-      '<circle class="bgc" cx="26" cy="26" r="' + r + '" fill="none" stroke-width="5"></circle>' +
-      '<circle class="fgc" cx="26" cy="26" r="' + r + '" fill="none" stroke-width="5" ' +
-      'style="stroke:' + color + '" stroke-dasharray="' + on.toFixed(1) + ' ' + c.toFixed(1) + '"></circle>' +
+    var w = wedgePath(pct, 28);
+    return '<svg viewBox="0 0 100 100" class="gl-ring" style="transform:none">' +
+      (w ? '<path class="gl-pie" d="' + w + '"></path>' : '') +
+      ticks +
+      '<circle class="gl-bg" cx="50" cy="50" r="' + r + '" fill="none"></circle>' +
+      (on > 0 ? '<circle class="gl-on" cx="50" cy="50" r="' + r + '" fill="none"' +
+        ' stroke-dasharray="' + on.toFixed(2) + ' ' + c.toFixed(2) + '"' +
+        ' transform="rotate(-90 50 50)"></circle>' : '') +
       '</svg>';
   }
+
+  function streakRingSvg(pct) {
+    var r = 42, c = 2 * Math.PI * r;
+    var on = Math.max(0, Math.min(100, pct)) / 100 * c;
+    return '<svg viewBox="0 0 100 100" class="sk-ring" style="transform:none">' +
+      '<circle class="sk-bg" cx="50" cy="50" r="' + r + '" fill="none"></circle>' +
+      (on > 0 ? '<circle class="sk-on" cx="50" cy="50" r="' + r + '" fill="none" stroke-linecap="round"' +
+        ' stroke-dasharray="' + on.toFixed(2) + ' ' + c.toFixed(2) + '"' +
+        ' transform="rotate(-90 50 50)"></circle>' : '') +
+      '</svg>';
+  }
+
   function renderRings(g) {
     var box = App.el('h-rings'); if (!box) return;
     var streak = (window.Activity && Activity.streak) ? Activity.streak() : 0;
@@ -73,14 +115,15 @@
     var sPct = Math.min(100, Math.round((streak / 30) * 100));
     box.innerHTML =
       '<div class="ring-card">' +
-        '<div class="ring">' + ringSvg(g.pct, 'var(--accent)') +
+        '<div class="ring ring-goal">' + goalRingSvg(g.pct) +
           '<div class="ring-mid">' + g.pct + '%</div></div>' +
         '<div class="ring-lb"><b>' + g.done + '/' + g.total + '</b><span>Maqsad</span></div>' +
       '</div>' +
       '<div class="ring-card">' +
-        '<div class="ring">' + ringSvg(sPct, 'var(--warn)') +
-          '<div class="ring-mid">' + (streak || '·') + '</div></div>' +
-        '<div class="ring-lb"><b>' + (streak ? streak + ' kun' : 'Boshlang') + '</b><span>Ketma-ket</span></div>' +
+        '<div class="ring ring-streak">' + streakRingSvg(sPct) +
+          '<div class="ring-mid ring-days"><b>' + (streak || 0) + '</b><span>kun</span></div></div>' +
+        '<div class="ring-lb"><b>Ketma-ket</b><span>' +
+          (streak ? '30 kundan' : 'Boshlang') + '</span></div>' +
       '</div>';
   }
 
@@ -345,11 +388,13 @@
       var r = 47, c = 2 * Math.PI * r;
       /* `transform:none` — umumiy `.wd-ring-svg svg` qoidasi SVG ni -90°
          buradi, bu yerda esa burchaklar allaqachon tepadan boshlanadi. */
+      /* 0% da yoy UMUMAN chizilmaydi: `stroke-linecap:round` nol uzunlikdagi
+         chiziqni ham nuqta qilib ko'rsatardi va halqa tepasida "chang" qolardi. */
       return '<svg viewBox="0 0 100 100" class="tick-ring" style="transform:none">' +
         '<circle class="tr-bg" cx="50" cy="50" r="' + r + '" fill="none"></circle>' +
-        '<circle class="tr-on" cx="50" cy="50" r="' + r + '" fill="none"' +
-        ' stroke-dasharray="' + (on * c).toFixed(2) + ' ' + c.toFixed(2) + '"' +
-        ' transform="rotate(-90 50 50)"></circle>' +
+        (on > 0 ? '<circle class="tr-on" cx="50" cy="50" r="' + r + '" fill="none"' +
+          ' stroke-dasharray="' + (on * c).toFixed(2) + ' ' + c.toFixed(2) + '"' +
+          ' transform="rotate(-90 50 50)"></circle>' : '') +
         out + '</svg>';
     }
 

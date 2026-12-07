@@ -1481,6 +1481,16 @@ async function offlineQueueTests() {
     check('vaqtlar: asr balandligi musbat (hanafiy)', vq.indexOf('-Math.atan(1 /') < 0);
     const au = fs.readFileSync(path.join(ROOT, 'assets/js/app2/auth.js'), 'utf8');
     check('vaqtlar: ruxsat xaritasida bor', au.indexOf("vaqtlar: 'profile'") >= 0);
+    check('vaqtlar: kunduz yonida chiqish/botish vaqti ham bor',
+      vq.indexOf('dayRange') >= 0 && vq.indexOf("hhmm(sunT.rise) + ' : ' + hhmm(sunT.set)") >= 0);
+    check('vaqtlar: shafaq bosqichlari bor',
+      ['-18', '-12', '-6', 'Astronomik tong', 'Fuqarolik tongi', 'Oltin soat']
+        .every((t) => vq.indexOf(t) >= 0));
+    check('vaqtlar: oy ma\'lumotlari bor',
+      ['moonTimes', 'moonIllum', 'phaseName', 'Oy yoshi'].every((t) => vq.indexOf(t) >= 0));
+    check('vaqtlar: hozirgi holat jonli yangilanadi', vq.indexOf('paintNow') >= 0);
+    check('vaqtlar: bo\'limlar aynan beshta',
+      (vq.match(/card\('[^']+',/g) || []).length === 5);
   }
 
   const sett = fs.readFileSync(path.join(ROOT, 'assets/js/app2/settings.js'), 'utf8');
