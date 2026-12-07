@@ -212,11 +212,13 @@
     var asr = atAltitude(s, asrAltitude(s, METHOD.asrFactor));
 
     var rows = [
-      { k: 'bomdod', n: 'Bomdod', sub: 'Tong yorishishi', ic: 'moon', t: fajr.rise },
+      { k: 'bomdod', n: 'Bomdod', sub: 'Tong yorishishi', ic: 'moon', tag: 'tong yorishishi', t: fajr.rise },
       { k: 'quyosh', n: 'Quyosh chiqishi', sub: 'Bomdod vaqti tugaydi', ic: 'sunrise', t: day.rise },
-      { k: 'peshin', n: 'Peshin', sub: 'Quyosh eng baland nuqtada', ic: 'sun', t: fromJulian(s.Jnoon) },
+      { k: 'peshin', n: 'Peshin', sub: 'Quyosh eng baland nuqtada', ic: 'sun', tag: 'quyosh zenitda', t: fromJulian(s.Jnoon) },
       { k: 'asr', n: 'Asr', sub: 'Soya ' + METHOD.asrFactor + ' barobar', ic: 'sun', t: asr.set },
-      { k: 'shom', n: 'Shom', sub: 'Quyosh botishi', ic: 'sunset', t: day.set },
+      /* Shom AYNI quyosh botishi payti — g'ildirakda shu ochiq yozilsin,
+         alohida qator qo'shilsa bir xil vaqt ikki marta turardi. */
+      { k: 'shom', n: 'Shom', sub: 'Quyosh botishi', ic: 'sunset', tag: 'quyosh botishi', t: day.set },
       { k: 'xufton', n: 'Xufton', sub: 'Shafaq so\'nishi', ic: 'moon', t: isha.set }
     ];
     return rows.filter(function (r) { return r.t && isFinite(r.t.getTime()); });
@@ -416,7 +418,8 @@
             rows.map(function (r, i) {
               return '<div class="vq-row" data-act="vqPick" data-arg=\'' + App.arg({ i: i }) + '\'>' +
                 '<span class="vq-t">' + hhmm(r.t) + '</span>' +
-                '<span class="vq-n">' + App.esc(r.n) + '</span>' +
+                '<span class="vq-n">' + App.esc(r.n) +
+                  (r.tag ? '<i class="vq-x">' + App.esc(r.tag) + '</i>' : '') + '</span>' +
                 '</div>';
             }).join('') +
             '<div class="vq-pad"></div>' +
