@@ -41,10 +41,13 @@ class TodayWidget : AppWidgetProvider() {
                 val pf = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 val gi = intent.getIntExtra("idx", -1)
                 if (gi >= 0 && gi != Math.round(pf.getFloat(KEY_POS, -1f))) {
-                    // Chetdagi qator bosildi: g'ildirak shu qatorga o'tadi (ochilmaydi).
-                    pf.edit().putFloat(KEY_POS, gi.toFloat()).putLong(KEY_POS_AT, System.currentTimeMillis()).apply()
-                } else pf.edit().putString(KEY_OPEN, intent.getStringExtra("key") ?: "").apply()
-                renderAll(context)
+                    // Chetdagi qator bosildi: g'ildirak shu qatorga animatsiya bilan o'tadi (ochilmaydi).
+                    val pr = goAsync()
+                    io.execute { try { animateTo(context, gi) } finally { pr.finish() } }
+                } else {
+                    pf.edit().putString(KEY_OPEN, intent.getStringExtra("key") ?: "").apply()
+                    renderAll(context)
+                }
             }
             ACTION_TICK -> {
                 context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_RECENTER, true).apply()
@@ -78,7 +81,8 @@ class TodayWidget : AppWidgetProvider() {
         private const val KEY_WAS_OPEN = "widget_was_open"
         private const val KEY_RECENTER = "widget_recenter"
         private const val KEY_HASH = "widget_hash"
-        private const val KEY_SHOWN = "widget_cshown"
+        private const val KEY_SHOWN = "widget_cshownb"
+        private const val KEY_BASE = "widget_cbase"
         private const val KEY_POS = "widget_cpos"
         private const val KEY_POS_AT = "widget_cpos_at"
         private const val KEY_INC = "widget_inc"
@@ -155,9 +159,10 @@ class TodayWidget : AppWidgetProvider() {
             var pos = prefs.getFloat(KEY_POS, ci.toFloat())
             val idle = System.currentTimeMillis() - prefs.getLong(KEY_POS_AT, 0) > 20_000
             if (ci >= 0 && (sig != oldSig || wasExpanded || (recenter && idle) || pos < 0f || pos > secs.length() - 1f)) { pos = ci.toFloat(); prefs.edit().putFloat(KEY_POS, pos).apply() }
-            if (!expanded && Math.round(pos) != Math.round(prefs.getFloat(KEY_SHOWN, -1f))) rv.setScrollPosition(R.id.w_secs, 0)
-            prefs.edit().putFloat(KEY_SHOWN, pos).apply()
-            val hash = secs.toString().hashCode().toString() + ":" + ci + ":" + (prefs.getString(KEY_OPEN, "") ?: "") + ":" + Math.round(pos)
+            val eBase = prefs.getInt(KEY_BASE, -1).let { if (it >= 0) it else maxOf(0, Math.round(pos) - 1) }
+            if (!expanded && eBase != prefs.getInt(KEY_SHOWN, -1)) rv.setScrollPosition(R.id.w_secs, 0)
+            prefs.edit().putInt(KEY_SHOWN, eBase).apply()
+            val hash = secs.toString().hashCode().toString() + ":" + ci + ":" + (prefs.getString(KEY_OPEN, "") ?: "") + ":" + pos
             val dataChanged = hash != (prefs.getString(KEY_HASH, "") ?: "")
             prefs.edit().putString(KEY_SIG, sig).putBoolean(KEY_WAS_OPEN, expanded).putBoolean(KEY_RECENTER, false).putString(KEY_HASH, hash).apply()
 
@@ -185,6 +190,23 @@ class TodayWidget : AppWidgetProvider() {
             if (dataChanged) { mgr.notifyAppWidgetViewDataChanged(id, R.id.w_secs); mgr.notifyAppWidgetViewDataChanged(id, R.id.w_list) }
             mgr.updateAppWidget(id, rv)
             scheduleTick(context, secs)
+        }
+
+        /** Bosilgan qatorga siljish: o'lchamlar kadrma-kadr o'zgaradi (kelayotgani kattalashadi, ketayotgani kichrayadi), oxirida ro'yxat suriladi. */
+        fun animateTo(context: Context, to: Int) {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val from = prefs.getFloat(KEY_POS, 0f)
+            val base = maxOf(0, Math.round(from) - 1)
+            val frames = 8
+            for (f in 1..frames) {
+                val t = f / frames.toFloat()
+                val e = t * t * (3 - 2 * t)
+                val last = f == frames
+                prefs.edit().putInt(KEY_BASE, if (last) -1 else base).putFloat(KEY_POS, if (last) to.toFloat() else from + (to - from) * e)
+                    .putLong(KEY_POS_AT, System.currentTimeMillis()).commit()
+                renderAll(context)
+                if (!last) Thread.sleep(60)
+            }
         }
 
         /** Hozirgi bo'lim vaqt o'tishi bilan almashadi: eng yaqin chegarada (yoki 10 daqiqada) qayta chizamiz. */
@@ -346,15 +368,18 @@ class TodayWidgetService : RemoteViewsService() {
         private var secs = JSONArray()
         private var ci = -1
         private var pos = 0f
+        private var base = 0
         override fun onCreate() {}
         override fun onDataSetChanged() {
             secs = TodayWidget.load(ctx); ci = TodayWidget.currentIndex(secs)
             pos = ctx.getSharedPreferences("yordamchi_prefs", Context.MODE_PRIVATE).getFloat("widget_cpos", ci.toFloat())
+            val b = ctx.getSharedPreferences("yordamchi_prefs", Context.MODE_PRIVATE).getInt("widget_cbase", -1)
+            base = if (b >= 0) b else maxOf(0, Math.round(pos) - 1)
         }
         override fun onDestroy() {}
         override fun getCount() = secs.length()
         /** Ro'yxat markazdagi bo'limdan bitta oldin boshlanadi; surib qolganlarini ko'rasiz. */
-        private fun at(p: Int): Int { val n = secs.length(); return if (n == 0) 0 else (p + maxOf(0, Math.round(pos) - 1)) % n }
+        private fun at(p: Int): Int { val n = secs.length(); return if (n == 0) 0 else (p + base) % n }
         override fun getViewAt(p: Int): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_sec)
             val idx = at(p)
