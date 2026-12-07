@@ -1504,6 +1504,17 @@ async function offlineQueueTests() {
       hb.indexOf("App.esc(t[k].time") >= 0);
     check('odatlar: har tugun o\'z holatiga qarab yonadi',
       hb.indexOf("t[i].done ? ' on' : ''") >= 0);
+    check('odatlar: takroriy vaqt qatorlari bor',
+      hb.indexOf('hb-reps') >= 0 && hb.indexOf('slotRowHtml') >= 0 &&
+      hb.indexOf('hb-rep-time') >= 0 && hb.indexOf('hb-rep-mode') >= 0);
+    check('odatlar: "+" tugmasi kunlardan KEYIN turadi',
+      hb.indexOf('hb-rep-mode') < hb.indexOf('data-act-slot="add"'));
+    check('odatlar: eski bitta vaqt maydoni qoldirilmadi',
+      hb.indexOf("#hb-time") < 0 && hb.indexOf("#hb-mode") < 0);
+    check('odatlar: takrorlar ketma-ket saqlanadi',
+      hb.indexOf('queue.reduce') >= 0 && hb.indexOf('startIds') >= 0);
+    check('odatlar: olib tashlangan takror o\'chiriladi',
+      hb.indexOf("keep.indexOf(id) < 0") >= 0);
   }
   }
 

@@ -237,15 +237,8 @@
     return '<label class="field"><span>Nomi</span>' +
       '<input class="input" id="hb-name" placeholder="Masalan: Tishni yuvish" value="' +
       App.esc(h.name || '') + '"></label>' +
-      '<div class="flex" style="gap:10px">' +
-      '<label class="field" style="flex:1"><span>Vaqti</span>' +
-      '<input class="input" type="time" id="hb-time" value="' + App.esc(h.time || '22:00') + '"></label>' +
-      '<label class="field" style="flex:1.3"><span>Qaysi kunlar</span>' +
-      '<select class="input" id="hb-mode">' +
-      MODE_ORDER.map(function (m) {
-        return '<option value="' + m + '"' + ((h.week_mode || 'everyday') === m ? ' selected' : '') +
-          '>' + MODE_NAME[m] + '</option>';
-      }).join('') + '</select></label></div>' +
+      '<div class="hb-rep-head"><span>Vaqti</span><span>Qaysi kunlar</span></div>' +
+      '<div id="hb-reps"></div>' +
       '<label class="field"><span>Izoh (ixtiyoriy)</span>' +
       '<input class="input" id="hb-note" placeholder="Masalan: maxsus krem surtish" value="' +
       App.esc(h.note || '') + '"></label>' +
@@ -260,9 +253,71 @@
       '<button class="btn" id="hb-save">Saqlash</button>';
   }
 
+  /* Bir odat kun davomida BIR NECHA MARTA takrorlanishi mumkin.
+     Har bir takror — o'z vaqti va o'z kunlari bilan alohida yozuv:
+     shunda ro'yxatda har biri alohida belgilanadi. Formada ular bitta
+     odat sifatida ko'rinadi, "+" tugmasi yangi takror qo'shadi. */
+  function slotRowHtml(sl, i, last) {
+    return '<div class="hb-rep" data-i="' + i + '">' +
+      '<input class="input hb-rep-time" type="time" value="' + App.esc(sl.time || '22:00') + '">' +
+      '<select class="input hb-rep-mode">' +
+      MODE_ORDER.map(function (m) {
+        return '<option value="' + m + '"' + ((sl.week_mode || 'everyday') === m ? ' selected' : '') +
+          '>' + MODE_NAME[m] + '</option>';
+      }).join('') + '</select>' +
+      (last
+        ? '<button type="button" class="hb-rep-btn add" data-act-slot="add" aria-label="Yana vaqt qo\'shish">+</button>'
+        : '<button type="button" class="hb-rep-btn del" data-act-slot="del" aria-label="Olib tashlash">×</button>') +
+      '</div>';
+  }
+
+  function paintSlots(sh, slots) {
+    var box = sh.querySelector('#hb-reps');
+    if (!box) return;
+    box.innerHTML = slots.map(function (sl, i) {
+      return slotRowHtml(sl, i, i === slots.length - 1);
+    }).join('');
+
+    /* Qiymatlar DOM da emas, `slots` da saqlanadi: qator qo'shilganda
+       butun ro'yxat qayta chiziladi va kiritilgan vaqt yo'qolmasligi kerak. */
+    box.querySelectorAll('.hb-rep').forEach(function (row) {
+      var i = +row.getAttribute('data-i');
+      row.querySelector('.hb-rep-time').onchange = function () { slots[i].time = this.value; };
+      row.querySelector('.hb-rep-mode').onchange = function () { slots[i].week_mode = this.value; };
+      var btn = row.querySelector('.hb-rep-btn');
+      btn.onclick = function () {
+        if (btn.getAttribute('data-act-slot') === 'add') {
+          var prev = slots[slots.length - 1] || {};
+          slots.push({ id: 0, time: prev.time || '22:00', week_mode: prev.week_mode || 'everyday' });
+        } else {
+          slots.splice(i, 1);
+        }
+        paintSlots(sh, slots);
+      };
+    });
+  }
+
+  /* Bitta odatning barcha takrorlari — nomi bir xil bo'lgan yozuvlar. */
+  function siblings(h) {
+    if (!h || !h.name) return [];
+    var key = String(h.name).trim().toLowerCase();
+    return (H.items || []).filter(function (x) {
+      return String(x.name || '').trim().toLowerCase() === key;
+    }).sort(function (a, b) {
+      return String(a.time || '').localeCompare(String(b.time || ''));
+    });
+  }
+
   function openForm(h) {
     var sh = App.sheet(formHtml(h), { title: h && h.id ? 'Odatni tahrirlash' : 'Yangi odat' });
     App.icons(sh);
+
+    var sibs = (h && h.id) ? siblings(h) : [];
+    var slots = sibs.length
+      ? sibs.map(function (x) { return { id: x.id, time: x.time, week_mode: x.week_mode || 'everyday' }; })
+      : [{ id: (h && h.id) || 0, time: (h && h.time) || '22:00', week_mode: (h && h.week_mode) || 'everyday' }];
+    var startIds = slots.map(function (sl) { return sl.id; }).filter(Boolean);
+    paintSlots(sh, slots);
 
     sh.querySelectorAll('.hb-rm').forEach(function (b) {
       b.onclick = function () { b.classList.toggle('active'); };
@@ -273,23 +328,63 @@
       if (!name) return App.toast('Nomini kiriting');
       var remind = Array.prototype.slice.call(sh.querySelectorAll('.hb-rm.active'))
         .map(function (b) { return b.getAttribute('data-m'); }).join(',');
-      call('habits_save', {
-        id: (h && h.id) || 0, name: name,
-        time: sh.querySelector('#hb-time').value || '22:00',
-        week_mode: sh.querySelector('#hb-mode').value,
-        note: sh.querySelector('#hb-note').value.trim(),
-        remind: remind
-      }).then(function (j) {
-        H.items = j.habits || H.items;
+      var note = sh.querySelector('#hb-note').value.trim();
+
+      /* `change` hodisasi kelmay qolgan bo'lishi mumkin (masalan vaqt
+         tanlagich ochiq turganda "Saqlash" bosilsa) — qiymatlarni
+         saqlashdan oldin DOM dan qaytadan o'qiymiz. */
+      sh.querySelectorAll('.hb-rep').forEach(function (row) {
+        var i = +row.getAttribute('data-i');
+        if (!slots[i]) return;
+        slots[i].time = row.querySelector('.hb-rep-time').value || slots[i].time;
+        slots[i].week_mode = row.querySelector('.hb-rep-mode').value;
+      });
+
+      /* Har bir takror alohida saqlanadi, formadan olib tashlanganlari
+         esa o'chiriladi. Ketma-ket yuboriladi: server har safar to'liq
+         ro'yxatni qaytaradi va parallel so'rovlar bir-birini bosib
+         ketishi mumkin edi. */
+      var keep = slots.map(function (sl) { return sl.id; }).filter(Boolean);
+      var drop = startIds.filter(function (id) { return keep.indexOf(id) < 0; });
+      var queue = slots.map(function (sl) {
+        return function () {
+          return call('habits_save', {
+            id: sl.id || 0, name: name,
+            time: sl.time || '22:00',
+            week_mode: sl.week_mode || 'everyday',
+            note: note, remind: remind
+          });
+        };
+      }).concat(drop.map(function (id) {
+        return function () { return call('habits_delete', { id: id }); };
+      }));
+
+      queue.reduce(function (p, step) {
+        return p.then(function () {
+          return step().then(function (j) { if (j && j.habits) H.items = j.habits; });
+        });
+      }, Promise.resolve()).then(function () {
         App.closeSheet(); App.toast('✅ Saqlandi'); paint(true);
       }).catch(function (e) { App.toast('⚠️ ' + e.message); });
     };
 
     var del = sh.querySelector('#hb-del');
     if (del) del.onclick = function () {
-      App.confirm('"' + h.name + '" o\'chirilsinmi?', function () {
-        call('habits_delete', { id: h.id }).then(function (j) {
-          H.items = j.habits || H.items;
+      /* Odat bir necha marta takrorlansa, barcha takrorlari birga
+         o'chiriladi — formada ular bitta odat sifatida ko'rinadi. */
+      var ids = slots.map(function (sl) { return sl.id; }).filter(Boolean);
+      if (!ids.length) ids = [h.id];
+      var q = ids.length > 1
+        ? '"' + h.name + '" (' + ids.length + ' ta vaqt) o\'chirilsinmi?'
+        : '"' + h.name + '" o\'chirilsinmi?';
+      App.confirm(q, function () {
+        ids.reduce(function (p, id) {
+          return p.then(function () {
+            return call('habits_delete', { id: id }).then(function (j) {
+              if (j && j.habits) H.items = j.habits;
+            });
+          });
+        }, Promise.resolve()).then(function () {
           App.closeSheet(); App.toast('O\'chirildi'); paint(true);
         }).catch(function (e) { App.toast('⚠️ ' + e.message); });
       });
