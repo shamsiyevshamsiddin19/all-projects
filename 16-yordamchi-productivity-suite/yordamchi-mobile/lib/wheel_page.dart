@@ -92,6 +92,9 @@ class _WheelPageState extends State<WheelPage> {
     try {
       await _ch.invokeMethod('moveToBack');
     } catch (_) {}
+    // Sahifani ilova ekrandan ketgandan keyin yopamiz — aks holda ostidagi
+    // bosh sahifa bir lahza ko'rinib qoladi.
+    await Future.delayed(const Duration(milliseconds: 500));
     if (mounted) Navigator.of(context).pop();
   }
 

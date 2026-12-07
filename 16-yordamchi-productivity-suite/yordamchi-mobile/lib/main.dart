@@ -16,7 +16,16 @@ final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
 /// true bo'lsa marshrut shu yerda ishlandi (g'ildirak sahifasi).
 bool _openNative(String route) {
   if (route != 'wheel') return false;
-  _navKey.currentState?.push(MaterialPageRoute(builder: (_) => const WheelPage()));
+  // Animatsiyasiz: vidjetdan bosilganda sahifa darhol chiqadi, ortga qaytganda
+  // esa ostidagi bosh sahifa ko'rinib ketmaydi.
+  _navKey.currentState?.push(
+    PageRouteBuilder(
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+      opaque: true,
+      pageBuilder: (_, __, ___) => const WheelPage(),
+    ),
+  );
   return true;
 }
 
