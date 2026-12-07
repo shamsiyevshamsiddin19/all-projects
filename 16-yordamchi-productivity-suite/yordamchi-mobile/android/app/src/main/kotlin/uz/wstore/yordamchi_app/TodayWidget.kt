@@ -38,17 +38,17 @@ class TodayWidget : AppWidgetProvider() {
         super.onReceive(context, intent)
         when (intent.action) {
             ACTION_OPEN -> {
-                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_OPEN, intent.getStringExtra("key") ?: "").apply()
+                val pf = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val gi = intent.getIntExtra("idx", -1)
+                if (gi >= 0 && gi != Math.round(pf.getFloat(KEY_POS, -1f))) {
+                    // Chetdagi qator bosildi: g'ildirak shu qatorga o'tadi (ochilmaydi).
+                    pf.edit().putFloat(KEY_POS, gi.toFloat()).putLong(KEY_POS_AT, System.currentTimeMillis()).apply()
+                } else pf.edit().putString(KEY_OPEN, intent.getStringExtra("key") ?: "").apply()
                 renderAll(context)
             }
             ACTION_TICK -> {
                 context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_RECENTER, true).apply()
                 renderAll(context)
-            }
-            ACTION_STEP -> {
-                val d = intent.getIntExtra("d", 0)
-                val pr = goAsync()
-                io.execute { try { stepTo(context, d) } finally { pr.finish() } }
             }
             ACTION_REFRESH, Intent.ACTION_DATE_CHANGED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> {
                 val pr = goAsync()
@@ -78,8 +78,9 @@ class TodayWidget : AppWidgetProvider() {
         private const val KEY_WAS_OPEN = "widget_was_open"
         private const val KEY_RECENTER = "widget_recenter"
         private const val KEY_HASH = "widget_hash"
-        private const val KEY_POS = "widget_pos"
-        private const val KEY_POS_AT = "widget_pos_at"
+        private const val KEY_SHOWN = "widget_cshown"
+        private const val KEY_POS = "widget_cpos"
+        private const val KEY_POS_AT = "widget_cpos_at"
         private const val KEY_INC = "widget_inc"
         private const val KEY_EXP = "widget_exp"
         private const val ORIGIN = "https://y.wstore.uz"
@@ -154,12 +155,13 @@ class TodayWidget : AppWidgetProvider() {
             var pos = prefs.getFloat(KEY_POS, ci.toFloat())
             val idle = System.currentTimeMillis() - prefs.getLong(KEY_POS_AT, 0) > 20_000
             if (ci >= 0 && (sig != oldSig || wasExpanded || (recenter && idle) || pos < 0f || pos > secs.length() - 1f)) { pos = ci.toFloat(); prefs.edit().putFloat(KEY_POS, pos).apply() }
-            if (!expanded) bindRows(context, rv, secs, ci, pos)
-            val hash = secs.toString().hashCode().toString() + ":" + ci + ":" + (prefs.getString(KEY_OPEN, "") ?: "")
+            if (!expanded && Math.round(pos) != Math.round(prefs.getFloat(KEY_SHOWN, -1f))) rv.setScrollPosition(R.id.w_secs, 0)
+            prefs.edit().putFloat(KEY_SHOWN, pos).apply()
+            val hash = secs.toString().hashCode().toString() + ":" + ci + ":" + (prefs.getString(KEY_OPEN, "") ?: "") + ":" + Math.round(pos)
             val dataChanged = hash != (prefs.getString(KEY_HASH, "") ?: "")
             prefs.edit().putString(KEY_SIG, sig).putBoolean(KEY_WAS_OPEN, expanded).putBoolean(KEY_RECENTER, false).putString(KEY_HASH, hash).apply()
 
-            rv.setViewVisibility(R.id.w_rows, if (expanded) View.GONE else View.VISIBLE)
+            rv.setViewVisibility(R.id.w_secs, if (expanded) View.GONE else View.VISIBLE)
             rv.setViewVisibility(R.id.w_fin, if (expanded) View.GONE else View.VISIBLE)
             rv.setViewVisibility(R.id.w_list, if (expanded) View.VISIBLE else View.GONE)
             if (expanded) rv.setTextViewText(R.id.w_date, "‹  " + open!!.optString("name") + "  " + counts(open))
@@ -170,6 +172,8 @@ class TodayWidget : AppWidgetProvider() {
                 data = android.net.Uri.parse("yordamchi://widget/$id/$mode")
             }
             rv.setRemoteAdapter(R.id.w_list, svc("tasks", 0))
+            rv.setRemoteAdapter(R.id.w_secs, svc("secs", 1))
+            rv.setPendingIntentTemplate(R.id.w_secs, PendingIntent.getBroadcast(context, 7, Intent(context, TodayWidget::class.java).setAction(ACTION_OPEN), flags(true)))
             rv.setPendingIntentTemplate(R.id.w_list, PendingIntent.getBroadcast(context, 4, Intent(context, TodayWidget::class.java).setAction(ACTION_TOGGLE), flags(true)))
             val head = if (expanded)
                 PendingIntent.getBroadcast(context, 5, Intent(context, TodayWidget::class.java).setAction(ACTION_OPEN).putExtra("key", "").setData(android.net.Uri.parse("yordamchi://close")), flags(false))
@@ -178,71 +182,9 @@ class TodayWidget : AppWidgetProvider() {
             val oa = openApp(context)
             rv.setOnClickPendingIntent(R.id.w_income, oa)
             rv.setOnClickPendingIntent(R.id.w_expense, oa)
-            if (dataChanged) { mgr.notifyAppWidgetViewDataChanged(id, R.id.w_list) }
+            if (dataChanged) { mgr.notifyAppWidgetViewDataChanged(id, R.id.w_secs); mgr.notifyAppWidgetViewDataChanged(id, R.id.w_list) }
             mgr.updateAppWidget(id, rv)
             scheduleTick(context, secs)
-        }
-
-        private val ROWS = intArrayOf(R.id.wr0, R.id.wr1, R.id.wr2, R.id.wr3, R.id.wr4)
-        private val MARKS = intArrayOf(R.id.wr0_mark, R.id.wr1_mark, R.id.wr2_mark, R.id.wr3_mark, R.id.wr4_mark)
-        private val TIMES = intArrayOf(R.id.wr0_time, R.id.wr1_time, R.id.wr2_time, R.id.wr3_time, R.id.wr4_time)
-        private val NAMES = intArrayOf(R.id.wr0_name, R.id.wr1_name, R.id.wr2_name, R.id.wr3_name, R.id.wr4_name)
-        private val CNTS = intArrayOf(R.id.wr0_cnt, R.id.wr1_cnt, R.id.wr2_cnt, R.id.wr3_cnt, R.id.wr4_cnt)
-
-        /** 5 ta qator: o'rtadagisi (pos ga eng yaqin) katta, uzoqdagilar kichik va xira — "g'ildirak". */
-        private fun bindRows(context: Context, rv: RemoteViews, secs: JSONArray, ci: Int, pos: Float) {
-            val c = Math.round(pos)
-            val hint = context.getColor(R.color.w_hint) and 0x00FFFFFF
-            val fg = context.getColor(R.color.w_fg) and 0x00FFFFFF
-            for (s in -2..2) {
-                val r = s + 2
-                val idx = c + s
-                val o = if (idx in 0 until secs.length()) secs.getJSONObject(idx) else null
-                if (o == null) {
-                    rv.setViewVisibility(ROWS[r], View.INVISIBLE)
-                    rv.setOnClickPendingIntent(ROWS[r], null)
-                    continue
-                }
-                rv.setViewVisibility(ROWS[r], View.VISIBLE)
-                val d = Math.min(Math.abs(idx - pos), 2.5f)
-                val sz = if (d <= 1f) 18f - 5f * d else 13f - 3f * (d - 1f)
-                val a = (255 * Math.max(0.15f, 1f - 0.5f * d)).toInt()
-                val ts = o.optJSONArray("tasks")
-                var done = 0
-                if (ts != null) for (k in 0 until ts.length()) if (ts.getJSONObject(k).optInt("s") == 1) done++
-                rv.setTextViewText(MARKS[r], if (idx == ci) "▶" else "")
-                rv.setTextViewText(TIMES[r], startOf(o))
-                rv.setTextViewText(NAMES[r], o.optString("name"))
-                rv.setTextViewText(CNTS[r], if (d < 0.6f) "$done/${ts?.length() ?: 0}" else "")
-                rv.setFloat(NAMES[r], "setTextSize", sz)
-                rv.setFloat(TIMES[r], "setTextSize", Math.max(9f, sz - 5f))
-                rv.setTextColor(NAMES[r], (a shl 24) or fg)
-                rv.setTextColor(TIMES[r], (a shl 24) or hint)
-                val pi = if (s == 0)
-                    PendingIntent.getBroadcast(context, 30, Intent(context, TodayWidget::class.java).setAction(ACTION_OPEN)
-                        .setData(android.net.Uri.parse("yordamchi://open")).putExtra("key", secKey(o)), flags(false))
-                else
-                    PendingIntent.getBroadcast(context, 31 + s + 2, Intent(context, TodayWidget::class.java).setAction(ACTION_STEP)
-                        .setData(android.net.Uri.parse("yordamchi://step/$s")).putExtra("d", s), flags(false))
-                rv.setOnClickPendingIntent(ROWS[r], pi)
-            }
-        }
-
-        /** Bosilgan qatorga qadamma-qadam siljish: har kadrda o'lchamlar o'zgaradi (pastdagi kattalashadi, tepadagi kichrayadi). */
-        fun stepTo(context: Context, d: Int) {
-            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val n = load(context).length()
-            if (n == 0) return
-            val from = prefs.getFloat(KEY_POS, 0f)
-            val to = (Math.round(from) + d).coerceIn(0, n - 1).toFloat()
-            val frames = 8
-            for (f in 1..frames) {
-                val t = f / frames.toFloat()
-                val e = t * t * (3 - 2 * t)
-                prefs.edit().putFloat(KEY_POS, from + (to - from) * e).putLong(KEY_POS_AT, System.currentTimeMillis()).commit()
-                renderAll(context)
-                if (f < frames) Thread.sleep(55)
-            }
         }
 
         /** Hozirgi bo'lim vaqt o'tishi bilan almashadi: eng yaqin chegarada (yoki 10 daqiqada) qayta chizamiz. */
@@ -403,40 +345,42 @@ class TodayWidgetService : RemoteViewsService() {
     private class SecFactory(val ctx: Context) : RemoteViewsFactory {
         private var secs = JSONArray()
         private var ci = -1
+        private var pos = 0f
         override fun onCreate() {}
-        override fun onDataSetChanged() { secs = TodayWidget.load(ctx); ci = TodayWidget.currentIndex(secs) }
+        override fun onDataSetChanged() {
+            secs = TodayWidget.load(ctx); ci = TodayWidget.currentIndex(secs)
+            pos = ctx.getSharedPreferences("yordamchi_prefs", Context.MODE_PRIVATE).getFloat("widget_cpos", ci.toFloat())
+        }
         override fun onDestroy() {}
         override fun getCount() = secs.length()
-        /** Ro'yxat doim oldingi bo'limdan boshlanadi: hozirgisi o'rtada, keyingilari pastda; oldingi (o'tgan) bo'limlar oxirida. */
-        private fun at(pos: Int): Int { val n = secs.length(); return if (n == 0) 0 else (pos + maxOf(0, ci - 1)) % n }
-        override fun getViewAt(pos: Int): RemoteViews {
+        /** Ro'yxat markazdagi bo'limdan bitta oldin boshlanadi; surib qolganlarini ko'rasiz. */
+        private fun at(p: Int): Int { val n = secs.length(); return if (n == 0) 0 else (p + maxOf(0, Math.round(pos) - 1)) % n }
+        override fun getViewAt(p: Int): RemoteViews {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_sec)
-            val idx = at(pos)
+            val idx = at(p)
             val o = secs.optJSONObject(idx) ?: return rv
-            val real = idx == ci
+            val d = Math.min(Math.abs(idx - pos), 2.5f)
+            val sz = if (d <= 1f) 18f - 5f * d else 13f - 3f * (d - 1f)
+            val a = (255 * Math.max(0.2f, 1f - 0.5f * d)).toInt()
             val st = o.optString("time").substringBefore("-").trim()
             val ts = o.optJSONArray("tasks")
             var done = 0
             if (ts != null) for (k in 0 until ts.length()) if (ts.getJSONObject(k).optInt("s") == 1) done++
-            val d = minOf(Math.abs(idx - ci), 2)
-            val alpha = if (real) 0xFF else if (d == 1) 0xAA else 0x55
-            val faint = ctx.getColor(R.color.w_hint) and 0x00FFFFFF or (alpha shl 24)
-            val fsz = if (real) 18f else if (d == 1) 13f else 10f
-            rv.setTextViewText(R.id.ws_mark, if (real) "▶" else "")
+            rv.setTextViewText(R.id.ws_mark, if (idx == ci) "▶" else "")
             rv.setTextColor(R.id.ws_mark, ctx.getColor(R.color.w_accent))
             rv.setTextViewText(R.id.ws_time, st)
             rv.setTextViewText(R.id.ws_name, o.optString("name"))
-            rv.setTextViewText(R.id.ws_cnt, if (real) "$done/${ts?.length() ?: 0}" else "")
-            rv.setTextColor(R.id.ws_time, if (real) ctx.getColor(R.color.w_hint) else faint)
-            rv.setTextColor(R.id.ws_name, if (real) ctx.getColor(R.color.w_fg) else faint)
-            rv.setFloat(R.id.ws_name, "setTextSize", fsz)
-            rv.setFloat(R.id.ws_time, "setTextSize", if (real) 13f else minOf(fsz, 11f))
-            rv.setOnClickFillInIntent(R.id.ws_root, Intent().putExtra("key", "${o.optLong("p")}:${o.optInt("o")}"))
+            rv.setTextViewText(R.id.ws_cnt, if (d < 0.6f) "$done/${ts?.length() ?: 0}" else "")
+            rv.setTextColor(R.id.ws_time, (a shl 24) or (ctx.getColor(R.color.w_hint) and 0x00FFFFFF))
+            rv.setTextColor(R.id.ws_name, (a shl 24) or (ctx.getColor(R.color.w_fg) and 0x00FFFFFF))
+            rv.setFloat(R.id.ws_name, "setTextSize", sz)
+            rv.setFloat(R.id.ws_time, "setTextSize", Math.max(9f, sz - 5f))
+            rv.setOnClickFillInIntent(R.id.ws_root, Intent().putExtra("key", "${o.optLong("p")}:${o.optInt("o")}").putExtra("idx", idx))
             return rv
         }
         override fun getLoadingView(): RemoteViews? = null
         override fun getViewTypeCount() = 1
-        override fun getItemId(pos: Int) = pos.toLong()
+        override fun getItemId(p: Int) = p.toLong()
         override fun hasStableIds() = false
     }
 
