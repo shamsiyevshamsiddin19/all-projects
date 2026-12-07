@@ -23,6 +23,13 @@ def test_section_accepts_known_values():
     assert media._section("  VIDEO  ") == "video"
 
 
+def test_safe_display_name_truncates_preserving_extension():
+    long_name = "a" * 300 + ".mp4"
+    res = media._safe_display_name(long_name, 250)
+    assert len(res) == 250
+    assert res.endswith(".mp4")
+
+
 def test_add_folder_requires_name(user_request):
     with pytest.raises(ApiError) as exc:
         media.add_folder(user_request, {"section": "image", "name": ""})
@@ -58,14 +65,34 @@ def test_rename_file_requires_name(user_request):
         media.rename_file(user_request, {"id": 5, "name": ""})
 
 
+def test_rename_file_not_found(user_request):
+    with patch.object(media.db, "fetch_one", return_value=None):
+        with pytest.raises(ApiError) as exc:
+            media.rename_file(user_request, {"id": 404, "name": "yangi.mp3"})
+        assert exc.value.status == 404
+
+
 def test_move_file_rejects_cross_section(user_request):
     folder = {"id": 2, "section": "video", "name": "Konsertlar"}
-    file_row = {"id": 1, "section": "image"}
-    with patch.object(media, "_folder_row", return_value=folder):
+    file_row = {"id": 1, "section": "image", "folder_id": None}
+    with patch.object(media, "_ensure_nullable_folder_id"):
+        with patch.object(media, "_folder_row", return_value=folder):
+            with patch.object(media.db, "fetch_one", return_value=file_row):
+                with pytest.raises(ApiError) as exc:
+                    media.move_file(user_request, {"id": 1, "folder_id": 2})
+                assert "boshqa turdagi" in exc.value.message
+
+
+def test_move_file_to_section_root(user_request):
+    file_row = {"id": 7, "section": "audio", "folder_id": 3}
+    with patch.object(media, "_ensure_nullable_folder_id"):
         with patch.object(media.db, "fetch_one", return_value=file_row):
-            with pytest.raises(ApiError) as exc:
-                media.move_file(user_request, {"id": 1, "folder_id": 2})
-            assert "boshqa turdagi" in exc.value.message
+            with patch.object(media.db, "fetch_value", return_value=4):
+                with patch.object(media.db, "execute") as mock_exec:
+                    res = media.move_file(user_request, {"id": 7, "folder_id": 0})
+                    assert res.status_code == 200
+                    args = mock_exec.call_args[0]
+                    assert args[1]["fid"] is None
 
 
 def test_unlink_ignores_paths_outside_media_dir():

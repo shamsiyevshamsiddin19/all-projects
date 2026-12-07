@@ -896,12 +896,18 @@
   window.addEventListener('popstate', function (e) {
     App.closeSheet();
     var st = e.state;
-    if (st && st.view && views[st.view]) {
-      App.go(st.view, st.params || {}, { silent: true });
-    } else {
+    var targetView = (st && st.view && views[st.view]) ? st.view : null;
+    var targetParams = (st && st.params) || null;
+    if (!targetView) {
       var u = parseCurrentUrl();
-      App.go(u.view, u.params, { silent: true });
+      targetView = u.view;
+      targetParams = u.params;
     }
+    if (targetView === current &&
+        App._serializeParams(targetParams || {}) === App._serializeParams(App.state._lastParams || {})) {
+      return;
+    }
+    App.go(targetView, targetParams || {}, { silent: true });
   });
 
   App.boot = function () {

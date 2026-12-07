@@ -31,6 +31,8 @@
     'list_wrong_snapshots',
     'lms_schedule',
     'lms_status',
+    'media_download',
+    'media_list',
     'reja_file',
     'server_status',
     'sport_check_updates',
@@ -40,9 +42,7 @@
     'tts_audio',
     'tts_download',
     'userbot_avatar',
-    'userbot_overview',
-    'finance_list',
-    'finance_export_xlsx'
+    'userbot_overview'
   ];
 
   /* Veb service worker POST kalitiga tana kirmaydi. Masalan, boost_get
@@ -51,7 +51,8 @@
     'boost_channels',
     'boost_habits_list',
     'boost_list',
-    'boost_stats'
+    'boost_stats',
+    'media_list'
   ];
 
   /* Har doim yangi holat talab qiladigan yoki JSON bo'lmagan javoblar. */
@@ -64,6 +65,7 @@
     'finance_list',
     'health',
     'kirish_kodi_holati',
+    'media_download',
     'reja_file',
     'server_status',
     'sport_check_updates',
@@ -71,9 +73,7 @@
     'tts_audio',
     'tts_download',
     'userbot_avatar',
-    'userbot_overview',
-    'finance_list',
-    'finance_export_xlsx'
+    'userbot_overview'
   ];
 
   /* Ilgari qurilma keshi POST tanasini hisobga olmagan. Eski yozuvni
@@ -113,6 +113,7 @@
     'lms_connect',
     'lms_disconnect',
     'lms_sync',
+    'media_upload',
     'reja_upload',
     'save_app_icon',
     'sport_save_exercise',
@@ -124,11 +125,7 @@
     'userbot_chat_action',
     'userbot_persona_save',
     'userbot_refresh',
-    'userbot_toggle',
-    'finance_add',
-    'finance_update',
-    'finance_delete',
-    'finance_import_humo'
+    'userbot_toggle'
   ];
 
   root.READ_ACTIONS = read;

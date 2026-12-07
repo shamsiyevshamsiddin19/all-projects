@@ -1556,6 +1556,17 @@ async function offlineQueueTests() {
     check('media: CSS uslublari qo\'shilgan',
       ['.mlib-sec-card', '.mlib-folder-grid', '.mlib-file-grid', '.mlib-iv{', '.mlib-vp{', '.mlib-ab{']
         .every((t) => css.indexOf(t) >= 0));
+    check('media: bo\'lim ichida (+) ikki tanlovli menyu (fayl yoki papka qo\'shish) bor',
+      ['mediaSectionPlus', 'mediaSectionAddFile', "Rasm qo\\'shish", "Musiqa qo\\'shish", "Video qo\\'shish", "Papka qo\\'shish"]
+        .every((t) => md.indexOf(t) >= 0));
+    check('media: APK/Desktop lokal proxy uchun masofaviy uploads URL yechimi bor',
+      md.indexOf('isLocalShell') >= 0 && md.indexOf('REMOTE_ORIGIN') >= 0 && md.indexOf('mediaUrl(') >= 0);
+    const ra = fs.readFileSync(path.join(ROOT, 'assets/js/core/read-actions.js'), 'utf8');
+    const ic = fs.readFileSync(path.join(ROOT, 'assets/js/core/icons.js'), 'utf8');
+    check('media: media_list READ_ACTIONS ichida, media_upload onlineOnly ichida',
+      ra.indexOf("'media_list'") >= 0 && ra.indexOf("'media_upload'") >= 0);
+    check('media: video to\'liq ekran belgilari (size/minimize) icons.js da mavjud',
+      ic.indexOf('size:') >= 0 && ic.indexOf('minimize:') >= 0);
   }
 
   const sett = fs.readFileSync(path.join(ROOT, 'assets/js/app2/settings.js'), 'utf8');
