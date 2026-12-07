@@ -5622,10 +5622,15 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0 2px; }
 .mlib-folder-sub{ font-size:11px; color:var(--hint); font-weight:600; padding:0 2px 2px; }
 .mlib-folder-menu{
-  position:absolute; top:6px; right:6px; width:26px; height:26px; border-radius:8px;
+  position:absolute; top:6px; right:6px; z-index:2; width:28px; height:28px; border-radius:8px;
   display:flex; align-items:center; justify-content:center;
-  background:rgb(0 0 0 / .4); color:#fff; backdrop-filter:blur(4px);
+  background:rgb(0 0 0 / .45); color:#fff; backdrop-filter:blur(4px);
 }
+.mlib-subhead{
+  margin:16px 2px 8px; font-size:11.5px; font-weight:750; color:var(--hint);
+  text-transform:uppercase; letter-spacing:.04em;
+}
+.mlib-subhead:first-child{ margin-top:0; }
 
 .mlib-file-grid{ display:grid; gap:10px; grid-template-columns:repeat(3,1fr); }
 @media (min-width:560px){ .mlib-file-grid{ grid-template-columns:repeat(4,1fr); } }
@@ -5642,7 +5647,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .mlib-tile-video{ aspect-ratio:1; padding:0; display:flex; align-items:flex-end; }
 .mlib-tile-video video{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
 .mlib-tile-play{
-  position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+  position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); z-index:1;
   width:34px; height:34px; border-radius:50%; background:rgb(0 0 0 / .45); color:#fff;
   display:flex; align-items:center; justify-content:center;
 }
@@ -5654,19 +5659,21 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 }
 
 .mlib-tile-audio{
-  flex-direction:row; align-items:center; gap:10px; padding:10px 12px; text-align:left;
+  display:flex; width:100%; flex-direction:row; align-items:center; gap:10px;
+  padding:10px 12px; text-align:left;
 }
+.mlib-tile-audio.playing{ border-color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, var(--card-2)); }
 .mlib-tile-ic{ flex:none; color:var(--accent); }
 .mlib-tile-name{ flex:1; min-width:0; font-size:13px; font-weight:650; color:var(--text);
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .mlib-tile-dur{ flex:none; font-size:11.5px; color:var(--hint); font-variant-numeric:tabular-nums; }
 
 .mlib-tile-menu{
-  position:absolute; top:5px; right:5px; width:24px; height:24px; border-radius:8px;
+  position:absolute; top:5px; right:5px; z-index:2; width:26px; height:26px; border-radius:8px;
   display:flex; align-items:center; justify-content:center;
-  background:rgb(0 0 0 / .4); color:#fff;
+  background:rgb(0 0 0 / .45); color:#fff;
 }
-.mlib-tile-audio .mlib-tile-menu{ position:static; background:none; color:var(--hint); margin-left:auto; }
+.mlib-tile-audio .mlib-tile-menu{ position:static; background:none; color:var(--hint); margin-left:4px; flex:none; }
 
 /* ---------- Rasm ko'ruvchi ---------- */
 .mlib-iv{
@@ -5674,17 +5681,19 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   display:flex; flex-direction:column;
 }
 .mlib-iv-top{
-  display:flex; align-items:center; gap:8px; padding:10px 8px;
+  display:flex; align-items:center; gap:8px;
+  padding:calc(10px + env(safe-area-inset-top,0px)) 8px 10px;
   color:#fff; z-index:1;
 }
 .mlib-iv-top .icon-btn{ color:#fff; }
-.mlib-iv-count{ flex:1; text-align:center; font-size:13px; font-weight:650; font-variant-numeric:tabular-nums; }
+.mlib-iv-count{ flex:1; min-width:0; text-align:center; font-size:13px; font-weight:650;
+  font-variant-numeric:tabular-nums; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .mlib-iv-stage{
   flex:1; display:flex; align-items:center; justify-content:center; overflow:hidden; touch-action:none;
 }
 .mlib-iv-stage img{
   max-width:100%; max-height:100%; object-fit:contain; will-change:transform;
-  transition:transform .08s linear;
+  transition:transform .08s linear; user-select:none; -webkit-user-drag:none;
 }
 
 /* ---------- Video pleer ---------- */
@@ -5699,10 +5708,15 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   opacity:0; pointer-events:none; transition:opacity .25s ease;
   background:linear-gradient(180deg, rgb(0 0 0 / .55), transparent 22%, transparent 70%, rgb(0 0 0 / .6));
 }
-.mlib-vp.mlib-vp-show-ui .mlib-vp-ui{ opacity:1; pointer-events:auto; }
-.mlib-vp-top{ display:flex; align-items:center; gap:8px; padding:10px 8px; color:#fff; }
+.mlib-vp.mlib-vp-show-ui .mlib-vp-ui{ opacity:1; pointer-events:none; }
+.mlib-vp.mlib-vp-show-ui .mlib-vp-top,
+.mlib-vp.mlib-vp-show-ui .mlib-vp-center,
+.mlib-vp.mlib-vp-show-ui .mlib-vp-bottom{ pointer-events:auto; }
+.mlib-vp-top{
+  display:flex; align-items:center; gap:8px;
+  padding:calc(10px + env(safe-area-inset-top,0px)) 8px 10px; color:#fff;
+}
 .mlib-vp-top .icon-btn{ color:#fff; margin-left:0; }
-.mlib-vp-top .icon-btn:last-child{ margin-left:auto; }
 .mlib-vp-name{ flex:1; min-width:0; text-align:center; font-size:13px; font-weight:650;
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .mlib-vp-center{
@@ -5720,10 +5734,11 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .mlib-ab{
   position:fixed; left:10px; right:10px; bottom:calc(var(--nav-h, 62px) + 10px + env(safe-area-inset-bottom,0px));
   z-index:200; border-radius:14px; background:var(--card-2); border:1px solid var(--border);
-  box-shadow:var(--shadow); overflow:hidden;
+  box-shadow:var(--shadow); overflow:hidden; pointer-events:none;
   transform:translateY(120%); opacity:0; transition:transform .25s ease, opacity .25s ease;
 }
-.mlib-ab.show{ transform:translateY(0); opacity:1; }
+.mlib-ab.show{ transform:translateY(0); opacity:1; pointer-events:auto; }
+body.mlib-audio-on #page{ padding-bottom:84px; }
 @media (min-width:980px){ .mlib-ab{ left:auto; right:24px; bottom:24px; width:340px; } }
 .mlib-ab-track{ height:2.5px; background:var(--border-soft); }
 .mlib-ab-track i{ display:block; height:100%; width:0; background:var(--accent); }

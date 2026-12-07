@@ -698,7 +698,7 @@ CREATE TABLE IF NOT EXISTS media_files (
     id BIGSERIAL PRIMARY KEY,
     owner_type VARCHAR(32) NOT NULL,
     owner_key VARCHAR(191) NOT NULL,
-    folder_id BIGINT NOT NULL,
+    folder_id BIGINT NULL,
     section VARCHAR(16) NOT NULL,
     original_name VARCHAR(255) NOT NULL,
     file_path VARCHAR(500) NOT NULL,

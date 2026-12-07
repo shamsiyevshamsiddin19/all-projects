@@ -332,6 +332,9 @@ async def api_entry(request: Request):
         return await reja.upload(request)
     if action == "media_upload":
         return await _with_idempotency_async(request, action, lambda: media.upload(request))
+    if action == "media_download":
+        file_id = int(q.get("id") or 0) if str(q.get("id") or "").isdigit() else 0
+        return media.download(request, file_id)
     if action == "reja_file":
         file_id = int(q.get("id") or 0) if str(q.get("id") or "").isdigit() else 0
         return reja.serve(request, file_id, q.get("token", ""), str(q.get("download") or "") == "1")

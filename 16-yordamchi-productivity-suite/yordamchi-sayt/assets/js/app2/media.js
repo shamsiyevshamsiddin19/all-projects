@@ -1,8 +1,12 @@
 /* Media kutubxonasi — Rasmlar / Qo'shiqlar / Videolar.
  *
- * Tuzilma: har bo'lim o'z PAPKALARIGA ega (papka — faqat o'sha bo'lim
- * fayllarini saqlaydi), har papka ichida fayllar ro'yxati turadi. Fayl
- * ustiga bosilsa ILOVA ICHIDA ochiladi:
+ * Tuzilma: har bo'lim o'z PAPKALARIGA hamda to'g'ridan-to'g'ri bo'limga
+ * qo'shilgan FAYLLARIGA ega. Har bir bo'lim tepasida (+) tugmasi bor:
+ * bosilganda 2 ta tanlov chiqadi:
+ *   1) Rasm qo'shish / Musiqa qo'shish / Video qo'shish
+ *   2) Papka qo'shish
+ *
+ * Fayl ustiga bosilsa ILOVA ICHIDA ochiladi:
  *   - rasm  -> svayp/zoom qiladigan to'liq ekran ko'ruvchi;
  *   - qo'shiq -> pastda doim turuvchi mini-pleer (sahifa almashsa ham
  *     ijro davom etadi), bosilsa kattalashadi;
@@ -15,21 +19,60 @@
 (function () {
   'use strict';
 
+  var REMOTE_ORIGIN = 'https://y.wstore.uz';
+
   var SECTIONS = {
-    image: { label: 'Rasmlar', one: 'Rasm', icon: 'image', accept: '.jpg,.jpeg,.png,.gif,.webp,.bmp,.heic,image/*' },
-    audio: { label: 'Qo\'shiqlar', one: 'Qo\'shiq', icon: 'headphones', accept: '.mp3,.ogg,.wav,.m4a,.flac,.aac,.opus,audio/*' },
-    video: { label: 'Videolar', one: 'Video', icon: 'video', accept: '.mp4,.webm,.mov,.m4v,.avi,.mkv,video/*' }
+    image: {
+      label: 'Rasmlar',
+      one: 'Rasm',
+      addLabel: 'Rasm qo\'shish',
+      icon: 'image',
+      accept: '.jpg,.jpeg,.jfif,.png,.gif,.webp,.bmp,.heic,.avif,image/*'
+    },
+    audio: {
+      label: 'Qo\'shiqlar',
+      one: 'Musiqa',
+      addLabel: 'Musiqa qo\'shish',
+      icon: 'headphones',
+      accept: '.mp3,.ogg,.oga,.wav,.m4a,.m4b,.flac,.aac,.opus,.weba,audio/*'
+    },
+    video: {
+      label: 'Videolar',
+      one: 'Video',
+      addLabel: 'Video qo\'shish',
+      icon: 'video',
+      accept: '.mp4,.webm,.mov,.m4v,.avi,.mkv,.3gp,.mpeg,.mpg,video/*'
+    }
   };
   var SEC_ORDER = ['image', 'audio', 'video'];
 
   var M = { loaded: false, loading: null, folders: [], files: [] };
+  var durCache = {};
+  var durQueue = [];
+  var durActive = 0;
+
+  /* Android APK va Linux Desktop ilovalar `http://127.0.0.1:<port>` lokal
+     proxy orqali ochiladi; `/uploads/...` fayllar esa jonli serverda turadi. */
+  function isLocalShell() {
+    var h = (typeof location !== 'undefined' && location.hostname) || '';
+    return h === '127.0.0.1' || h === 'localhost' || (typeof location !== 'undefined' && location.protocol === 'file:');
+  }
+
+  function mediaUrl(relPath) {
+    var p = String(relPath || '').trim();
+    if (!p) return '';
+    if (/^(?:https?:|blob:|data:)/i.test(p)) return p;
+    var clean = p.replace(/^\/+/, '');
+    if (isLocalShell()) return REMOTE_ORIGIN + '/' + clean;
+    return clean;
+  }
 
   function load(force) {
     if (M.loaded && !force) return Promise.resolve(M);
     if (M.loading && !force) return M.loading;
     M.loading = App.call('media_list', {}).then(function (j) {
-      M.folders = j.folders || [];
-      M.files = j.files || [];
+      if (j && Array.isArray(j.folders)) M.folders = j.folders;
+      if (j && Array.isArray(j.files)) M.files = j.files;
       M.loaded = true;
       M.loading = null;
       return M;
@@ -37,18 +80,32 @@
     return M.loading;
   }
 
+  function sortFiles(arr) {
+    return arr.slice().sort(function (a, b) {
+      var sa = a.sort_order != null ? a.sort_order : a.id;
+      var sb = b.sort_order != null ? b.sort_order : b.id;
+      return sa !== sb ? sa - sb : a.id - b.id;
+    });
+  }
+
   function foldersBySection(sec) {
     return M.folders.filter(function (f) { return f.section === sec; });
   }
   function filesByFolder(fid) {
-    return M.files.filter(function (f) { return f.folder_id === fid; })
-      .sort(function (a, b) { return a.id - b.id; });
+    return sortFiles(M.files.filter(function (f) { return Number(f.folder_id || 0) === Number(fid); }));
+  }
+  function rootFilesBySection(sec) {
+    return sortFiles(M.files.filter(function (f) {
+      return f.section === sec && (!f.folder_id || Number(f.folder_id) === 0);
+    }));
   }
   function folderById(fid) {
-    return M.folders.filter(function (f) { return f.id === fid; })[0] || null;
+    fid = Number(fid) || 0;
+    return M.folders.filter(function (f) { return Number(f.id) === fid; })[0] || null;
   }
   function fileById(id) {
-    return M.files.filter(function (f) { return f.id === id; })[0] || null;
+    id = Number(id) || 0;
+    return M.files.filter(function (f) { return Number(f.id) === id; })[0] || null;
   }
 
   function fmtSize(n) {
@@ -62,6 +119,58 @@
     sec = Math.max(0, Math.floor(sec || 0));
     var m = Math.floor(sec / 60), s = sec % 60;
     return m + ':' + String(s).padStart(2, '0');
+  }
+
+  /* Audio davomiyligini navbat bilan (2 tadan) o'qiymiz — 30 ta qo'shiq
+     birdaniga 30 ta HTTP ulanish ochib tarmoqni to'sib qo'ymasligi uchun. */
+  function pumpDurQueue() {
+    while (durActive < 2 && durQueue.length) {
+      (function (item) {
+        if (durCache[item.id]) {
+          if (item.el) item.el.textContent = durCache[item.id];
+          return;
+        }
+        durActive++;
+        var probe = new Audio();
+        var done = false;
+        var finish = function (txt) {
+          if (done) return;
+          done = true;
+          durActive = Math.max(0, durActive - 1);
+          if (txt) {
+            durCache[item.id] = txt;
+            document.querySelectorAll('[data-dur="' + item.id + '"]').forEach(function (n) {
+              n.textContent = txt;
+            });
+          }
+          try { probe.removeAttribute('src'); probe.load(); } catch (e) {}
+          pumpDurQueue();
+        };
+        var t = setTimeout(function () { finish(''); }, 8000);
+        probe.preload = 'metadata';
+        probe.onloadedmetadata = function () {
+          clearTimeout(t);
+          finish(isFinite(probe.duration) && probe.duration > 0 ? fmtTime(probe.duration) : '');
+        };
+        probe.onerror = function () { clearTimeout(t); finish(''); };
+        probe.src = mediaUrl(item.path);
+      })(durQueue.shift());
+    }
+  }
+
+  function probeAudioDurations(box, files) {
+    files.forEach(function (fi) {
+      var el = box.querySelector('[data-dur="' + fi.id + '"]');
+      if (!el) return;
+      if (durCache[fi.id]) {
+        el.textContent = durCache[fi.id];
+        return;
+      }
+      if (!durQueue.some(function (q) { return q.id === fi.id; })) {
+        durQueue.push({ id: fi.id, path: fi.path, el: el });
+      }
+    });
+    pumpDurQueue();
   }
 
   /* ========================================================
@@ -78,7 +187,7 @@
         '<div id="mlib-top" class="mlib-sec-grid"></div>';
       App.icons(page);
       paintTop();
-      load(true).then(paintTop).catch(function (e) { App.toast('⚠️ ' + e.message); });
+      load(true).then(paintTop).catch(function (e) { if (!M.loaded) App.toast('⚠️ ' + e.message); });
     }
   });
 
@@ -98,7 +207,10 @@
   }
 
   /* ========================================================
-     2-DARAJA: bitta bo'limning papkalari
+     2-DARAJA: bitta bo'lim (papkalar + to'g'ridan-to'g'ri fayllar)
+     Tepadagi (+) bosilganda 2 ta tanlov beradi:
+       1) Rasm / Musiqa / Video qo'shish
+       2) Papka qo'shish
      ======================================================== */
 
   App.view('media_section', {
@@ -110,51 +222,97 @@
         '<div class="topbar" style="margin:-16px -15px 12px">' +
         '<button class="icon-btn ghost" data-act="go" data-arg=\'{"v":"media"}\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
         '<h1>' + App.esc(meta.label) + '</h1>' +
-        '<button class="icon-btn ghost" style="margin-left:auto" data-act="mediaAddFolder" data-arg=\'' + App.arg({ s: sec }) + '\' aria-label="Papka qo\'shish">' +
-        '<span data-icon="folderPlus" data-icon-size="20"></span></button></div>' +
-        '<div id="mlib-folders"></div>';
+        '<button class="icon-btn ghost" style="margin-left:auto" data-act="mediaSectionPlus" data-arg=\'' + App.arg({ s: sec }) + '\' aria-label="Qo\'shish">' +
+        '<span data-icon="plus" data-icon-size="20"></span></button>' +
+        '<input type="file" id="mlib-sec-file-input" hidden multiple accept="' + meta.accept + '">' +
+        '</div>' +
+        '<div id="mlib-section-body"></div>';
       App.icons(page);
-      paintFolders(sec);
-      load().then(function () { paintFolders(sec); }).catch(function (e) { App.toast('⚠️ ' + e.message); });
+      if (M.loaded) paintSection(sec);
+      load(true).then(function () { paintSection(sec); })
+        .catch(function (e) { if (!M.loaded) App.toast('⚠️ ' + e.message); });
     }
   });
 
-  function paintFolders(sec) {
-    var box = App.el('mlib-folders'); if (!box) return;
+  function paintSection(sec) {
+    var box = App.el('mlib-section-body'); if (!box) return;
     var meta = SECTIONS[sec];
     var folders = foldersBySection(sec);
-    if (!folders.length) {
+    var rootFiles = rootFilesBySection(sec);
+
+    if (!folders.length && !rootFiles.length) {
       box.innerHTML = App.empty({
-        icon: 'folder',
-        title: 'Papka yo\'q',
-        text: 'Yuqoridagi (+) tugmasi bilan birinchi papkani yarating.'
+        icon: meta.icon,
+        title: meta.label + ' bo\'sh',
+        text: 'Yuqoridagi (+) tugmasi orqali ' + meta.one.toLowerCase() + ' yoki yangi papka qo\'shing.'
       });
       App.icons(box);
       return;
     }
-    box.className = 'mlib-folder-grid';
-    box.innerHTML = folders.map(function (f) {
-      var files = filesByFolder(f.id);
-      var cover = sec === 'image' && files.length ? files[files.length - 1].path : '';
-      return '<button class="mlib-folder-card" data-act="go" data-arg=\'' + App.arg({ v: 'media_folder', p: { id: f.id } }) + '\'>' +
-        '<span class="mlib-folder-cover' + (cover ? '' : ' empty') + '"' +
-        (cover ? ' style="background-image:url(\'' + App.esc(cover) + '\')"' : '') + '>' +
-        (cover ? '' : '<span data-icon="' + meta.icon + '" data-icon-size="22"></span>') + '</span>' +
-        '<span class="mlib-folder-n">' + App.esc(f.name) + '</span>' +
-        '<span class="mlib-folder-sub">' + files.length + ' ta</span>' +
-        '<span class="mlib-folder-menu" data-act="mediaFolderMenu" data-arg=\'' + App.arg({ id: f.id }) + '\' aria-label="Boshqarish">' +
-        '<span data-icon="moreH" data-icon-size="16"></span></span>' +
-        '</button>';
-    }).join('');
+
+    var html = '';
+    if (folders.length) {
+      if (rootFiles.length) html += '<div class="mlib-subhead">Papkalar (' + folders.length + ')</div>';
+      html += '<div class="mlib-folder-grid">' + folders.map(function (f) {
+        var files = filesByFolder(f.id);
+        var cover = sec === 'image' && files.length ? mediaUrl(files[files.length - 1].path) : '';
+        return '<button class="mlib-folder-card" data-act="go" data-arg=\'' + App.arg({ v: 'media_folder', p: { id: f.id } }) + '\'>' +
+          '<span class="mlib-folder-cover' + (cover ? '' : ' empty') + '"' +
+          (cover ? ' style="background-image:url(\'' + App.esc(cover) + '\')"' : '') + '>' +
+          (cover ? '' : '<span data-icon="' + meta.icon + '" data-icon-size="22"></span>') + '</span>' +
+          '<span class="mlib-folder-n">' + App.esc(f.name) + '</span>' +
+          '<span class="mlib-folder-sub">' + files.length + ' ta</span>' +
+          '<span class="mlib-folder-menu" data-act="mediaFolderMenu" data-arg=\'' + App.arg({ id: f.id }) + '\' aria-label="Boshqarish">' +
+          '<span data-icon="moreH" data-icon-size="16"></span></span>' +
+          '</button>';
+      }).join('') + '</div>';
+    }
+
+    if (rootFiles.length) {
+      if (folders.length) html += '<div class="mlib-subhead">' + App.esc(meta.label) + ' (' + rootFiles.length + ')</div>';
+      html += '<div class="mlib-file-grid mlib-file-grid-' + sec + '">' +
+        rootFiles.map(function (fi, i) { return fileTileHtml(fi, i, sec, 0); }).join('') +
+        '</div>';
+    }
+
+    box.innerHTML = html;
     App.icons(box);
+    if (sec === 'audio' && rootFiles.length) probeAudioDurations(box, rootFiles);
   }
 
+  /* Bo'lim ichidagi tepadagi (+) tugmasi: 2 ta tanlov oynasi */
+  App.actions.mediaSectionPlus = function (a) {
+    var sec = SECTIONS[a && a.s] ? a.s : 'image';
+    var meta = SECTIONS[sec];
+    var html =
+      '<button class="list-row" data-act="mediaSectionAddFile" data-arg=\'' + App.arg({ s: sec }) + '\'>' +
+      '<span class="li-ic" data-icon="' + meta.icon + '" data-icon-size="16"></span>' +
+      '<div class="li-main"><div class="li-title">' + App.esc(meta.addLabel) + '</div>' +
+      '<div class="li-sub">Qurilmadan ' + App.esc(meta.one.toLowerCase()) + ' tanlab yuklash</div></div></button>' +
+      '<button class="list-row" data-act="mediaAddFolder" data-arg=\'' + App.arg({ s: sec }) + '\'>' +
+      '<span class="li-ic" data-icon="folderPlus" data-icon-size="16"></span>' +
+      '<div class="li-main"><div class="li-title">Papka qo\'shish</div>' +
+      '<div class="li-sub">' + App.esc(meta.label) + ' ichida yangi papka ochish</div></div></button>';
+    var sh = App.sheet(html, { title: meta.label + ' — qo\'shish' });
+    App.icons(sh);
+  };
+
+  App.actions.mediaSectionAddFile = function (a) {
+    var sec = SECTIONS[a && a.s] ? a.s : 'image';
+    App.closeSheet();
+    var input = App.el('mlib-sec-file-input');
+    if (!input) return;
+    triggerFileInput(input, { folder_id: 0, section: sec });
+  };
+
   App.actions.mediaAddFolder = function (a) {
-    App.prompt({ title: SECTIONS[a.s].label + ' — yangi papka', label: 'Papka nomi' }, function (name) {
-      App.call('media_add_folder', { section: a.s, name: name }).then(function () {
+    var sec = SECTIONS[a && a.s] ? a.s : 'image';
+    App.closeSheet();
+    App.prompt({ title: SECTIONS[sec].label + ' — yangi papka', label: 'Papka nomi' }, function (name) {
+      App.call('media_add_folder', { section: sec, name: name }).then(function () {
         return load(true);
       }).then(function () {
-        App.toast('✅ Qo\'shildi');
+        App.toast('✅ Papka qo\'shildi');
         App.reload();
       }).catch(function (e) { App.toast('⚠️ ' + e.message); });
     });
@@ -184,10 +342,16 @@
 
   App.actions.mediaDeleteFolder = function (a) {
     App.closeSheet();
-    var n = filesByFolder(a.id).length;
+    var folderFiles = filesByFolder(a.id);
+    var n = folderFiles.length;
     App.confirm(
       '"' + a.name + '" papkasi' + (n ? ' va undagi ' + n + ' ta fayl' : '') + ' butunlay o\'chiriladi.',
       function () {
+        folderFiles.forEach(function (fi) {
+          AudioPlayer.onFileRemoved(fi.id);
+          ImageViewer.onFileRemoved(fi.id);
+          VideoPlayer.onFileRemoved(fi.id);
+        });
         App.call('media_delete_folder', { id: a.id }).then(function () {
           return load(true);
         }).then(function () { App.toast('O\'chirildi'); App.reload(); })
@@ -209,7 +373,7 @@
       var meta = SECTIONS[sec];
       page.innerHTML =
         '<div class="topbar" style="margin:-16px -15px 12px">' +
-        '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({ v: 'media_section', p: { s: sec } }) + '\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
+        '<button class="icon-btn ghost" id="mlib-fback" data-act="go" data-arg=\'' + App.arg({ v: 'media_section', p: { s: sec } }) + '\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
         '<h1 id="mlib-fname">' + App.esc(f ? f.name : '…') + '</h1>' +
         '<button class="icon-btn ghost" style="margin-left:auto" data-act="mediaUploadPick" data-arg=\'' + App.arg({ id: fid }) + '\' aria-label="Fayl qo\'shish">' +
         '<span data-icon="plus" data-icon-size="20"></span></button>' +
@@ -217,12 +381,25 @@
         '</div>' +
         '<div id="mlib-files"></div>';
       App.icons(page);
-      paintFiles(fid);
-      load().then(function () {
+      if (M.loaded && f) paintFiles(fid);
+      load(true).then(function () {
         var ff = folderById(fid);
-        if (ff) App.el('mlib-fname').textContent = ff.name;
+        if (!ff) {
+          App.toast('⚠️ Papka topilmadi');
+          App.go('media');
+          return;
+        }
+        var fnameEl = App.el('mlib-fname');
+        if (fnameEl) fnameEl.textContent = ff.name;
+        /* Sahifa to'g'ridan-to'g'ri `#/media_folder?id=...` da yangilangan bo'lsa,
+           dastlab `f` null bo'lgani uchun orqaga tugmasi va `accept` atributini
+           haqiqiy bo'limga moslab yangilaymiz. */
+        var backEl = App.el('mlib-fback');
+        if (backEl) backEl.setAttribute('data-arg', JSON.stringify({ v: 'media_section', p: { s: ff.section } }));
+        var inpEl = App.el('mlib-file-input');
+        if (inpEl && SECTIONS[ff.section]) inpEl.setAttribute('accept', SECTIONS[ff.section].accept);
         paintFiles(fid);
-      }).catch(function (e) { App.toast('⚠️ ' + e.message); });
+      }).catch(function (e) { if (!M.loaded) App.toast('⚠️ ' + e.message); });
     }
   });
 
@@ -233,6 +410,7 @@
     var meta = SECTIONS[sec];
     var files = filesByFolder(fid);
     if (!files.length) {
+      box.className = '';
       box.innerHTML = App.empty({
         icon: meta.icon,
         title: 'Papka bo\'sh',
@@ -243,53 +421,50 @@
     }
     box.className = 'mlib-file-grid mlib-file-grid-' + sec;
     box.innerHTML = files.map(function (fi, i) {
-      return fileTileHtml(fi, i, sec);
+      return fileTileHtml(fi, i, sec, fid);
     }).join('');
     App.icons(box);
 
-    if (sec === 'audio') {
-      // Davomiylik — metama'lumot kelganda tugun ichiga yoziladi.
-      files.forEach(function (fi) {
-        var el = box.querySelector('[data-dur="' + fi.id + '"]');
-        if (!el) return;
-        var probe = new Audio();
-        probe.preload = 'metadata';
-        probe.src = fi.path;
-        probe.onloadedmetadata = function () { if (isFinite(probe.duration)) el.textContent = fmtTime(probe.duration); };
-      });
-    }
+    if (sec === 'audio') probeAudioDurations(box, files);
   }
 
-  function fileTileHtml(fi, i, sec) {
+  function fileTileHtml(fi, i, sec, fid) {
+    var src = mediaUrl(fi.path);
     var menuBtn = '<span class="mlib-tile-menu" data-act="mediaFileMenu" data-arg=\'' + App.arg({ id: fi.id }) + '\' aria-label="Boshqarish"><span data-icon="moreH" data-icon-size="14"></span></span>';
-    var openArg = App.arg({ fid: fi.folder_id, i: i });
+    var openArg = App.arg({ fid: fid || 0, s: sec, i: i });
     if (sec === 'image') {
       return '<button class="mlib-tile mlib-tile-image" data-act="mediaOpen" data-arg=\'' + openArg + '\'>' +
-        '<img src="' + App.esc(fi.path) + '" alt="" loading="lazy">' + menuBtn + '</button>';
+        '<img src="' + App.esc(src) + '" alt="' + App.esc(fi.name || '') + '" loading="lazy">' + menuBtn + '</button>';
     }
     if (sec === 'video') {
       return '<button class="mlib-tile mlib-tile-video" data-act="mediaOpen" data-arg=\'' + openArg + '\'>' +
-        '<video src="' + App.esc(fi.path) + '#t=0.1" preload="metadata" muted playsinline></video>' +
+        '<video src="' + App.esc(src) + '#t=0.1" preload="metadata" muted playsinline></video>' +
         '<span class="mlib-tile-play" data-icon="play" data-icon-size="22"></span>' +
         '<span class="mlib-tile-name">' + App.esc(fi.name) + '</span>' + menuBtn + '</button>';
     }
-    return '<button class="mlib-tile mlib-tile-audio" data-act="mediaOpen" data-arg=\'' + openArg + '\'>' +
+    var isPlaying = AudioPlayer.currentId() === fi.id;
+    var durText = durCache[fi.id] || '··';
+    return '<button class="mlib-tile mlib-tile-audio' + (isPlaying ? ' playing' : '') + '" data-audio-id="' + fi.id + '" data-act="mediaOpen" data-arg=\'' + openArg + '\'>' +
       '<span class="mlib-tile-ic" data-icon="headphones" data-icon-size="20"></span>' +
       '<span class="mlib-tile-name">' + App.esc(fi.name) + '</span>' +
-      '<span class="mlib-tile-dur" data-dur="' + fi.id + '">··</span>' + menuBtn + '</button>';
+      '<span class="mlib-tile-dur" data-dur="' + fi.id + '">' + durText + '</span>' + menuBtn + '</button>';
   }
 
-  App.actions.mediaUploadPick = function (a) {
-    var input = App.el('mlib-file-input'); if (!input) return;
+  function triggerFileInput(input, target) {
     input.value = '';
     input.onchange = function () {
       var files = input.files;
       if (!files || !files.length) return;
       var fd = new FormData();
-      fd.append('folder_id', a.id);
+      if (target.folder_id && Number(target.folder_id) > 0) {
+        fd.append('folder_id', String(target.folder_id));
+      } else {
+        fd.append('folder_id', '0');
+        fd.append('section', target.section || 'image');
+      }
       Array.prototype.forEach.call(files, function (f) { fd.append('files', f); });
       var label = files.length > 1 ? (files.length + ' ta fayl') : files[0].name;
-      App.callForm('media_upload', fd, { label: label, timeout: 180000 }).then(function (res) {
+      App.callForm('media_upload', fd, { label: label, timeout: 300000 }).then(function (res) {
         if (res.errors && res.errors.length) App.toast('⚠️ ' + res.errors.join('; '));
         else App.toast('✅ Yuklandi (' + (res.count || 0) + ')');
         return load(true);
@@ -297,20 +472,30 @@
         .catch(function (e) { App.toast('⚠️ ' + e.message); });
     };
     input.click();
+  }
+
+  App.actions.mediaUploadPick = function (a) {
+    var input = App.el('mlib-file-input'); if (!input) return;
+    triggerFileInput(input, { folder_id: a.id });
   };
 
   App.actions.mediaFileMenu = function (a) {
     var fi = fileById(a.id); if (!fi) return;
-    var others = foldersBySection(fi.section).filter(function (f) { return f.id !== fi.folder_id; });
+    var curFid = Number(fi.folder_id || 0);
+    var others = foldersBySection(fi.section).filter(function (f) { return Number(f.id) !== curFid; });
+    var canMoveToRoot = curFid > 0;
+    var canMove = others.length > 0 || canMoveToRoot;
     var html =
       '<button class="list-row" data-act="mediaRenameFile" data-arg=\'' + App.arg({ id: fi.id, name: fi.name }) + '\'>' +
       '<span class="li-ic" data-icon="edit" data-icon-size="15"></span><div class="li-main"><div class="li-title">Nomini o\'zgartirish</div></div></button>' +
-      (others.length
+      (canMove
         ? '<button class="list-row" data-act="mediaMovePick" data-arg=\'' + App.arg({ id: fi.id }) + '\'>' +
-          '<span class="li-ic" data-icon="folder" data-icon-size="15"></span><div class="li-main"><div class="li-title">Boshqa papkaga ko\'chirish</div></div></button>'
+          '<span class="li-ic" data-icon="folder" data-icon-size="15"></span><div class="li-main"><div class="li-title">' +
+          (curFid > 0 ? 'Boshqa joyga ko\'chirish' : 'Papkaga joylash') + '</div></div></button>'
         : '') +
       '<button class="list-row" data-act="mediaDownload" data-arg=\'' + App.arg({ id: fi.id }) + '\'>' +
-      '<span class="li-ic" data-icon="download" data-icon-size="15"></span><div class="li-main"><div class="li-title">Yuklab olish</div></div></button>' +
+      '<span class="li-ic" data-icon="download" data-icon-size="15"></span><div class="li-main"><div class="li-title">Yuklab olish</div>' +
+      (fi.size ? '<div class="li-sub">' + fmtSize(fi.size) + '</div>' : '') + '</div></button>' +
       '<button class="list-row" data-act="mediaDeleteFile" data-arg=\'' + App.arg({ id: fi.id, name: fi.name }) + '\' style="color:var(--danger)">' +
       '<span class="li-ic" style="background:var(--danger-soft);color:var(--danger)" data-icon="trash" data-icon-size="15"></span>' +
       '<div class="li-main"><div class="li-title" style="color:var(--danger)">O\'chirish</div></div></button>';
@@ -322,6 +507,9 @@
     App.closeSheet();
     App.prompt({ title: 'Nomini o\'zgartirish', label: 'Fayl nomi', value: a.name }, function (name) {
       App.call('media_rename_file', { id: a.id, name: name }).then(function () {
+        AudioPlayer.onFileRenamed(a.id, name);
+        ImageViewer.onFileRenamed(a.id, name);
+        VideoPlayer.onFileRenamed(a.id, name);
         return load(true);
       }).then(function () { App.toast('✅ Saqlandi'); App.reload(); })
         .catch(function (e) { App.toast('⚠️ ' + e.message); });
@@ -331,19 +519,29 @@
   App.actions.mediaMovePick = function (a) {
     var fi = fileById(a.id); if (!fi) return;
     App.closeSheet();
-    var others = foldersBySection(fi.section).filter(function (f) { return f.id !== fi.folder_id; });
-    var html = others.map(function (f) {
+    var curFid = Number(fi.folder_id || 0);
+    var others = foldersBySection(fi.section).filter(function (f) { return Number(f.id) !== curFid; });
+    var meta = SECTIONS[fi.section] || SECTIONS.image;
+    var html = '';
+    if (curFid > 0) {
+      html += '<button class="list-row" data-act="mediaMoveTo" data-arg=\'' + App.arg({ id: fi.id, folder_id: 0 }) + '\'>' +
+        '<span class="li-ic" data-icon="' + meta.icon + '" data-icon-size="15"></span>' +
+        '<div class="li-main"><div class="li-title">' + App.esc(meta.label) + ' (papkadan tashqariga)</div></div></button>';
+    }
+    html += others.map(function (f) {
       return '<button class="list-row" data-act="mediaMoveTo" data-arg=\'' + App.arg({ id: fi.id, folder_id: f.id }) + '\'>' +
         '<span class="li-ic" data-icon="folder" data-icon-size="15"></span>' +
         '<div class="li-main"><div class="li-title">' + App.esc(f.name) + '</div></div></button>';
     }).join('');
-    var sh = App.sheet(html, { title: 'Qaysi papkaga?' });
+    var sh = App.sheet(html, { title: 'Qayerga ko\'chirilsin?' });
     App.icons(sh);
   };
 
   App.actions.mediaMoveTo = function (a) {
     App.closeSheet();
-    App.call('media_move_file', { id: a.id, folder_id: a.folder_id }).then(function () {
+    App.call('media_move_file', { id: a.id, folder_id: a.folder_id || 0 }).then(function () {
+      ImageViewer.onFileRemoved(a.id);
+      VideoPlayer.onFileRemoved(a.id);
       return load(true);
     }).then(function () { App.toast('✅ Ko\'chirildi'); App.reload(); })
       .catch(function (e) { App.toast('⚠️ ' + e.message); });
@@ -352,15 +550,44 @@
   App.actions.mediaDownload = function (a) {
     App.closeSheet();
     var fi = fileById(a.id); if (!fi) return;
-    var link = document.createElement('a');
-    link.href = fi.path; link.download = fi.name;
-    document.body.appendChild(link); link.click(); link.remove();
+    var url = mediaUrl(fi.path);
+    var fileName = String(fi.name || 'media').replace(/[\\/:*?"<>|]/g, '_');
+    App.toast('Yuklab olinmoqda…');
+    fetch(url).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.blob();
+    }).then(function (blob) {
+      var bUrl = URL.createObjectURL(blob);
+      var link = document.createElement('a');
+      link.href = bUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(function () { URL.revokeObjectURL(bUrl); }, 4000);
+    }).catch(function () {
+      /* Fallback: to'g'ridan-to'g'ri server endpointi yangi oynada */
+      var direct = isLocalShell()
+        ? url
+        : (App.api + '?action=media_download&id=' + encodeURIComponent(fi.id));
+      var link = document.createElement('a');
+      link.href = direct;
+      link.download = fileName;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    });
   };
 
   App.actions.mediaDeleteFile = function (a) {
     App.closeSheet();
     App.confirm('"' + a.name + '" o\'chirilsinmi?', function () {
       AudioPlayer.stopIfPlaying(a.id);
+      AudioPlayer.onFileRemoved(a.id);
+      ImageViewer.onFileRemoved(a.id);
+      VideoPlayer.onFileRemoved(a.id);
       App.call('media_delete_file', { id: a.id }).then(function () {
         return load(true);
       }).then(function () { App.toast('O\'chirildi'); App.reload(); })
@@ -373,10 +600,18 @@
      ======================================================== */
 
   App.actions.mediaOpen = function (a) {
-    var folder = folderById(a.fid);
-    var list = filesByFolder(a.fid);
-    var sec = folder ? folder.section : (list[0] && list[0].section);
-    var i = +a.i || 0;
+    var fid = +(a && a.fid) || 0;
+    var list, sec;
+    if (fid > 0) {
+      var folder = folderById(fid);
+      list = filesByFolder(fid);
+      sec = folder ? folder.section : (list[0] && list[0].section);
+    } else {
+      sec = SECTIONS[a && a.s] ? a.s : 'image';
+      list = rootFilesBySection(sec);
+    }
+    if (!list || !list.length) return;
+    var i = +(a && a.i) || 0;
     if (sec === 'image') ImageViewer.open(list, i);
     else if (sec === 'video') VideoPlayer.open(list, i);
     else AudioPlayer.open(list, i);
@@ -391,6 +626,8 @@
     var scale = 1, panX = 0, panY = 0;
     var pinch = null; // {d0, scale0}
     var dragStart = null;
+    var mouseDrag = null;
+    var pushedHistory = false;
 
     function build() {
       root = document.createElement('div');
@@ -404,21 +641,31 @@
         '<div class="mlib-iv-stage" id="mlib-iv-stage"><img id="mlib-iv-img" alt=""></div>';
       document.body.appendChild(root);
       App.icons(root);
-      root.querySelector('#mlib-iv-close').onclick = close;
-      root.querySelector('#mlib-iv-menu').onclick = function () { App.actions.mediaFileMenu({ id: list[idx].id }); };
+      root.querySelector('#mlib-iv-close').onclick = function () { close(false); };
+      root.querySelector('#mlib-iv-menu').onclick = function () {
+        if (list[idx]) App.actions.mediaFileMenu({ id: list[idx].id });
+      };
       var stage = root.querySelector('#mlib-iv-stage');
       stage.addEventListener('touchstart', onTouchStart, { passive: false });
       stage.addEventListener('touchmove', onTouchMove, { passive: false });
       stage.addEventListener('touchend', onTouchEnd, { passive: true });
       stage.addEventListener('dblclick', onDbl);
+      stage.addEventListener('wheel', onWheel, { passive: false });
+      stage.addEventListener('mousedown', onMouseDown);
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
       document.addEventListener('keydown', onKey);
+      window.addEventListener('popstate', onPopState);
     }
 
     function paint() {
-      root.querySelector('#mlib-iv-count').textContent = (idx + 1) + ' / ' + list.length;
+      if (!root || !list.length) return;
+      idx = Math.max(0, Math.min(idx, list.length - 1));
+      var fi = list[idx];
+      root.querySelector('#mlib-iv-count').textContent = (idx + 1) + ' / ' + list.length + (fi.name ? ' · ' + fi.name : '');
       var img = root.querySelector('#mlib-iv-img');
-      img.src = list[idx].path;
-      img.alt = list[idx].name || '';
+      img.src = mediaUrl(fi.path);
+      img.alt = fi.name || '';
       resetZoom();
     }
 
@@ -433,16 +680,16 @@
 
     function dist(t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); }
 
+    var swipeX0 = null;
     function onTouchStart(e) {
       if (e.touches.length === 2) {
-        pinch = { d0: dist(e.touches), scale0: scale };
+        pinch = { d0: dist(e.touches) || 1, scale0: scale };
         dragStart = null;
       } else if (e.touches.length === 1) {
-        dragStart = { x: e.touches[0].clientX - panX, y: e.touches[0].clientY - panY, t0: e.touches[0].clientX };
+        dragStart = { x: e.touches[0].clientX - panX, y: e.touches[0].clientY - panY };
         swipeX0 = e.touches[0].clientX;
       }
     }
-    var swipeX0 = null;
     function onTouchMove(e) {
       if (pinch && e.touches.length === 2) {
         e.preventDefault();
@@ -464,31 +711,80 @@
         if (Math.abs(dx) > 60) { dx < 0 ? next() : prev(); }
       }
       pinch = null; dragStart = null; swipeX0 = null;
-      // Zoom chetga chiqib qolgan bo'lsa minimal holatga qaytaramiz.
       if (scale <= 1.02) resetZoom();
     }
+    function onWheel(e) {
+      if (!root) return;
+      e.preventDefault();
+      var delta = e.deltaY < 0 ? 1.15 : 0.87;
+      scale = Math.min(4, Math.max(1, scale * delta));
+      if (scale <= 1.02) resetZoom();
+      else applyTransform();
+    }
+    function onMouseDown(e) {
+      if (scale <= 1.02 || e.button !== 0) return;
+      e.preventDefault();
+      mouseDrag = { x: e.clientX - panX, y: e.clientY - panY };
+    }
+    function onMouseMove(e) {
+      if (!mouseDrag) return;
+      panX = e.clientX - mouseDrag.x;
+      panY = e.clientY - mouseDrag.y;
+      applyTransform();
+    }
+    function onMouseUp() { mouseDrag = null; }
     function onDbl() { scale > 1 ? resetZoom() : (scale = 2.2, applyTransform()); }
     function onKey(e) {
       if (!root) return;
-      if (e.key === 'Escape') close();
+      if (e.key === 'Escape') close(false);
       else if (e.key === 'ArrowRight') next();
       else if (e.key === 'ArrowLeft') prev();
+    }
+    function onPopState() {
+      if (root) { pushedHistory = false; close(true); }
     }
 
     function next() { if (idx < list.length - 1) { idx++; paint(); } }
     function prev() { if (idx > 0) { idx--; paint(); } }
 
-    function close() {
+    function close(fromPop) {
       if (!root) return;
       document.removeEventListener('keydown', onKey);
-      root.remove(); root = null;
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('popstate', onPopState);
+      root.remove(); root = null; mouseDrag = null;
+      if (!fromPop && pushedHistory) {
+        pushedHistory = false;
+        try { history.back(); } catch (e) {}
+      }
     }
 
     return {
       open: function (files, i) {
-        list = files; idx = Math.max(0, Math.min(i, files.length - 1));
-        if (!root) build();
+        list = files.slice();
+        idx = Math.max(0, Math.min(i, list.length - 1));
+        if (!root) {
+          build();
+          try {
+            history.pushState({ view: App.currentView(), params: App.state._lastParams || {}, mediaOverlay: 'iv' }, '');
+            pushedHistory = true;
+          } catch (e) {}
+        }
         paint();
+      },
+      onFileRemoved: function (id) {
+        if (!root) return;
+        var pos = list.findIndex(function (f) { return Number(f.id) === Number(id); });
+        if (pos < 0) return;
+        list.splice(pos, 1);
+        if (!list.length) { close(false); return; }
+        if (idx >= list.length) idx = list.length - 1;
+        paint();
+      },
+      onFileRenamed: function (id, newName) {
+        var f = list.find(function (x) { return Number(x.id) === Number(id); });
+        if (f) { f.name = newName; if (root) paint(); }
       }
     };
   })();
@@ -500,6 +796,7 @@
   var VideoPlayer = (function () {
     var root = null, list = [], idx = 0, hideT = null;
     var video = null;
+    var pushedHistory = false;
 
     function build() {
       root = document.createElement('div');
@@ -511,9 +808,10 @@
         '<div class="mlib-vp-tap mlib-vp-tap-r" id="mlib-vp-fwd10"></div>' +
         '<div class="mlib-vp-ui" id="mlib-vp-ui">' +
         '<div class="mlib-vp-top">' +
-        '<button class="icon-btn ghost" id="mlib-vp-close"><span data-icon="x" data-icon-size="20"></span></button>' +
+        '<button class="icon-btn ghost" id="mlib-vp-close" aria-label="Yopish"><span data-icon="x" data-icon-size="20"></span></button>' +
         '<span class="mlib-vp-name" id="mlib-vp-name"></span>' +
-        '<button class="icon-btn ghost" id="mlib-vp-full"><span data-icon="size" data-icon-size="18"></span></button>' +
+        '<button class="icon-btn ghost" id="mlib-vp-menu" aria-label="Boshqarish"><span data-icon="moreH" data-icon-size="18"></span></button>' +
+        '<button class="icon-btn ghost" id="mlib-vp-full" aria-label="To\'liq ekran"><span data-icon="size" data-icon-size="18"></span></button>' +
         '</div>' +
         '<button class="mlib-vp-center" id="mlib-vp-play"><span data-icon="play" data-icon-size="30"></span></button>' +
         '<div class="mlib-vp-bottom">' +
@@ -527,7 +825,11 @@
       App.icons(root);
       video = root.querySelector('#mlib-vp-video');
 
-      root.querySelector('#mlib-vp-close').onclick = close;
+      root.querySelector('#mlib-vp-close').onclick = function () { close(false); };
+      root.querySelector('#mlib-vp-menu').onclick = function (e) {
+        e.stopPropagation();
+        if (list[idx]) App.actions.mediaFileMenu({ id: list[idx].id });
+      };
       root.querySelector('#mlib-vp-toggle').onclick = toggle;
       root.querySelector('#mlib-vp-play').onclick = toggle;
       root.querySelector('#mlib-vp-back10').onclick = function () { video.currentTime = Math.max(0, video.currentTime - 10); showUi(); };
@@ -537,71 +839,136 @@
       root.querySelector('#mlib-vp-full').onclick = function (e) {
         e.stopPropagation();
         if (document.fullscreenElement) document.exitFullscreen();
-        else root.requestFullscreen && root.requestFullscreen().catch(function () {});
+        else if (root.requestFullscreen) root.requestFullscreen().catch(function () {});
+        else if (video.webkitEnterFullscreen) { try { video.webkitEnterFullscreen(); } catch (_) {} }
       };
       var seek = root.querySelector('#mlib-vp-seek');
       seek.oninput = function () {
         if (video.duration) video.currentTime = (seek.value / 1000) * video.duration;
+        showUi();
       };
       video.addEventListener('timeupdate', function () {
-        if (!video.duration) return;
+        if (!video || !video.duration) return;
         seek.value = Math.round((video.currentTime / video.duration) * 1000);
         root.querySelector('#mlib-vp-cur').textContent = fmtTime(video.currentTime);
       });
       video.addEventListener('loadedmetadata', function () {
+        if (!root || !video) return;
         root.querySelector('#mlib-vp-dur').textContent = fmtTime(video.duration);
       });
       video.addEventListener('play', function () { setPlayIcon(false); });
       video.addEventListener('pause', function () { setPlayIcon(true); });
       video.addEventListener('ended', function () { next(); });
+      document.addEventListener('fullscreenchange', syncFullIcon);
       document.addEventListener('keydown', onKey);
+      window.addEventListener('popstate', onPopState);
+    }
+
+    function syncFullIcon() {
+      if (!root) return;
+      var btn = root.querySelector('#mlib-vp-full');
+      if (!btn) return;
+      var isFull = !!document.fullscreenElement;
+      btn.innerHTML = '<span data-icon="' + (isFull ? 'minimize' : 'size') + '" data-icon-size="18"></span>';
+      App.icons(btn);
     }
 
     function setPlayIcon(paused) {
+      if (!root) return;
       var btn = root.querySelector('#mlib-vp-play');
       btn.innerHTML = '<span data-icon="' + (paused ? 'play' : 'pause') + '" data-icon-size="30"></span>';
       App.icons(btn);
       btn.classList.toggle('mlib-vp-center-hide', !paused);
     }
-    function toggle() { video.paused ? video.play().catch(function () {}) : video.pause(); showUi(); }
+    function toggle() {
+      if (!video) return;
+      video.paused ? video.play().catch(function () {}) : video.pause();
+      showUi();
+    }
     function showUi() {
+      if (!root) return;
       root.classList.add('mlib-vp-show-ui');
       clearTimeout(hideT);
       hideT = setTimeout(function () {
-        if (!video.paused) root.classList.remove('mlib-vp-show-ui');
+        if (root && video && !video.paused) root.classList.remove('mlib-vp-show-ui');
       }, 2600);
     }
     function onKey(e) {
-      if (!root) return;
-      if (e.key === 'Escape') close();
+      if (!root || !video) return;
+      if (e.key === 'Escape') close(false);
       else if (e.key === ' ') { e.preventDefault(); toggle(); }
+      else if (e.key === 'ArrowLeft') { video.currentTime = Math.max(0, video.currentTime - 5); showUi(); }
+      else if (e.key === 'ArrowRight') { video.currentTime = Math.min(video.duration || 0, video.currentTime + 5); showUi(); }
+    }
+    function onPopState() {
+      if (root) { pushedHistory = false; close(true); }
     }
 
     function paint() {
+      if (!root || !video || !list.length) return;
+      idx = Math.max(0, Math.min(idx, list.length - 1));
       var fi = list[idx];
       root.querySelector('#mlib-vp-name').textContent = fi.name || '';
-      video.src = fi.path;
+      root.querySelector('#mlib-vp-cur').textContent = '0:00';
+      root.querySelector('#mlib-vp-dur').textContent = '0:00';
+      root.querySelector('#mlib-vp-seek').value = 0;
+      video.src = mediaUrl(fi.path);
       video.play().catch(function () {});
       root.querySelector('#mlib-vp-prev').style.visibility = idx > 0 ? 'visible' : 'hidden';
       root.querySelector('#mlib-vp-next').style.visibility = idx < list.length - 1 ? 'visible' : 'hidden';
       showUi();
     }
-    function next() { if (idx < list.length - 1) { idx++; paint(); } else close(); }
+    function next() { if (idx < list.length - 1) { idx++; paint(); } else close(false); }
     function prev() { if (idx > 0) { idx--; paint(); } }
 
-    function close() {
+    function close(fromPop) {
       if (!root) return;
+      clearTimeout(hideT);
+      document.removeEventListener('fullscreenchange', syncFullIcon);
       document.removeEventListener('keydown', onKey);
-      try { video.pause(); } catch (e) {}
+      window.removeEventListener('popstate', onPopState);
+      try { video.pause(); video.removeAttribute('src'); video.load(); } catch (e) {}
       if (document.fullscreenElement) { try { document.exitFullscreen(); } catch (e) {} }
       root.remove(); root = null; video = null;
+      if (!fromPop && pushedHistory) {
+        pushedHistory = false;
+        try { history.back(); } catch (e) {}
+      }
     }
 
     return {
       open: function (files, i) {
-        list = files; idx = Math.max(0, Math.min(i, files.length - 1));
-        if (!root) build();
+        /* Video ochilganda fonda musiqa aytayotgan bo'lsa pauza qilamiz —
+           ikki ovoz bir-biriga aralashib ketmasligi uchun. */
+        AudioPlayer.pauseIfPlaying();
+        list = files.slice();
+        idx = Math.max(0, Math.min(i, list.length - 1));
+        if (!root) {
+          build();
+          try {
+            history.pushState({ view: App.currentView(), params: App.state._lastParams || {}, mediaOverlay: 'vp' }, '');
+            pushedHistory = true;
+          } catch (e) {}
+        }
         paint();
+      },
+      onFileRemoved: function (id) {
+        if (!root) return;
+        var pos = list.findIndex(function (f) { return Number(f.id) === Number(id); });
+        if (pos < 0) return;
+        list.splice(pos, 1);
+        if (!list.length) { close(false); return; }
+        if (idx >= list.length) idx = list.length - 1;
+        paint();
+      },
+      onFileRenamed: function (id, newName) {
+        var f = list.find(function (x) { return Number(x.id) === Number(id); });
+        if (f) {
+          f.name = newName;
+          if (root && list[idx] && Number(list[idx].id) === Number(id)) {
+            root.querySelector('#mlib-vp-name').textContent = newName;
+          }
+        }
       }
     };
   })();
@@ -641,9 +1008,23 @@
         var fill = App.el('mlib-ab-fill'); if (fill) fill.style.width = (audio.currentTime / audio.duration * 100) + '%';
         if (sheetEls) updateSheetTime();
       });
+      audio.addEventListener('loadedmetadata', function () {
+        var cur = currentFile();
+        if (cur && isFinite(audio.duration) && audio.duration > 0) {
+          durCache[cur.id] = fmtTime(audio.duration);
+        }
+        if (sheetEls) updateSheetTime();
+      });
       audio.addEventListener('play', function () { syncPlayIcons(false); });
       audio.addEventListener('pause', function () { syncPlayIcons(true); });
       audio.addEventListener('ended', function () { onEnded(); });
+    }
+
+    function syncActiveTiles() {
+      var curId = currentFile() ? currentFile().id : 0;
+      document.querySelectorAll('[data-audio-id]').forEach(function (el) {
+        el.classList.toggle('playing', Number(el.getAttribute('data-audio-id')) === Number(curId));
+      });
     }
 
     function syncPlayIcons(paused) {
@@ -659,11 +1040,13 @@
       if (i < 0 || i >= list.length) return;
       idx = i;
       var fi = list[idx];
-      audio.src = fi.path;
+      audio.src = mediaUrl(fi.path);
       audio.play().catch(function () {});
       ensureBar();
       bar.classList.add('show');
+      document.body.classList.add('mlib-audio-on');
       App.el('mlib-ab-name').textContent = fi.name || '';
+      syncActiveTiles();
       if (sheetEls) paintSheet();
     }
 
@@ -671,12 +1054,22 @@
 
     function nextIndex() {
       if (!list.length) return -1;
-      if (shuffleOn) return Math.floor(Math.random() * list.length);
+      if (shuffleOn) {
+        if (list.length === 1) return 0;
+        var r = idx;
+        while (r === idx) r = Math.floor(Math.random() * list.length);
+        return r;
+      }
       return idx + 1 < list.length ? idx + 1 : (repeatMode === 'all' ? 0 : -1);
     }
     function prevIndex() {
       if (!list.length) return -1;
-      if (shuffleOn) return Math.floor(Math.random() * list.length);
+      if (shuffleOn) {
+        if (list.length === 1) return 0;
+        var r = idx;
+        while (r === idx) r = Math.floor(Math.random() * list.length);
+        return r;
+      }
       return idx > 0 ? idx - 1 : -1;
     }
     function next() { var n = nextIndex(); if (n >= 0) playIndex(n); }
@@ -691,15 +1084,26 @@
     }
 
     function stop() {
-      audio.pause(); audio.src = ''; idx = -1;
+      audio.pause(); audio.removeAttribute('src'); try { audio.load(); } catch (e) {}
+      idx = -1;
       if (bar) bar.classList.remove('show');
+      document.body.classList.remove('mlib-audio-on');
+      syncActiveTiles();
       closeSheetOnly();
     }
     function stopIfPlaying(fileId) {
-      if (currentFile() && currentFile().id === fileId) stop();
+      if (currentFile() && Number(currentFile().id) === Number(fileId)) stop();
     }
 
     /* ---- Kengaytirilgan ko'rinish (App.sheet) ---- */
+    function syncRepeatBtn(btn) {
+      if (!btn) return;
+      btn.classList.toggle('on', repeatMode !== 'off');
+      btn.innerHTML = '<span data-icon="repeat" data-icon-size="18"></span>' +
+        (repeatMode === 'one' ? '<i class="mlib-ap-rep-one">1</i>' : '');
+      App.icons(btn);
+    }
+
     function openSheet() {
       var html =
         '<div class="mlib-ap">' +
@@ -729,19 +1133,13 @@
       };
       sh.querySelector('#mlib-ap-rep').onclick = function () {
         repeatMode = repeatMode === 'off' ? 'all' : (repeatMode === 'all' ? 'one' : 'off');
-        var btn = sh.querySelector('#mlib-ap-rep');
-        btn.classList.toggle('on', repeatMode !== 'off');
-        btn.innerHTML = '<span data-icon="repeat" data-icon-size="18"></span>' +
-          (repeatMode === 'one' ? '<i class="mlib-ap-rep-one">1</i>' : '');
-        App.icons(btn);
+        syncRepeatBtn(sh.querySelector('#mlib-ap-rep'));
       };
       sh.querySelector('#mlib-ap-seek').oninput = function (e) {
         if (audio.duration) audio.currentTime = (e.target.value / 1000) * audio.duration;
       };
       App.icons(sh);
       paintSheet();
-      // Yopilganda referensni tozalaymiz (foydalanuvchi "Bekor" qilib yopsa
-      // ham) — aks holda `sheetEls` o'lik DOM'ga ishora qilib qolardi.
       var watcher = setInterval(function () {
         if (!document.body.contains(sh)) { sheetEls = null; clearInterval(watcher); }
       }, 400);
@@ -755,6 +1153,8 @@
       var fi = currentFile();
       sheetEls.querySelector('#mlib-ap-name').textContent = fi ? (fi.name || '') : '';
       sheetEls.querySelector('#mlib-ap-shuf').classList.toggle('on', shuffleOn);
+      syncRepeatBtn(sheetEls.querySelector('#mlib-ap-rep'));
+      syncPlayIcons(audio.paused);
       var q = sheetEls.querySelector('#mlib-ap-queue');
       q.innerHTML = list.map(function (f, i) {
         return '<button class="mlib-ap-q-row' + (i === idx ? ' on' : '') + '" data-act="mediaQueuePlay" data-arg=\'' + App.arg({ i: i }) + '\'>' +
@@ -773,9 +1173,37 @@
     }
 
     return {
-      open: function (files, i) { list = files; playIndex(Math.max(0, Math.min(i, files.length - 1))); openSheet(); },
+      open: function (files, i) {
+        list = files.slice();
+        playIndex(Math.max(0, Math.min(i, list.length - 1)));
+        openSheet();
+      },
       playAt: function (i) { playIndex(Math.max(0, Math.min(i, list.length - 1))); },
-      stopIfPlaying: stopIfPlaying
+      currentId: function () { return currentFile() ? currentFile().id : 0; },
+      pauseIfPlaying: function () { if (!audio.paused) audio.pause(); },
+      stopIfPlaying: stopIfPlaying,
+      onFileRemoved: function (fileId) {
+        var pos = list.findIndex(function (f) { return Number(f.id) === Number(fileId); });
+        if (pos < 0) return;
+        if (pos === idx) {
+          stop();
+          list.splice(pos, 1);
+          return;
+        }
+        list.splice(pos, 1);
+        if (pos < idx) idx--;
+        if (sheetEls) paintSheet();
+      },
+      onFileRenamed: function (fileId, newName) {
+        var f = list.find(function (x) { return Number(x.id) === Number(fileId); });
+        if (!f) return;
+        f.name = newName;
+        if (currentFile() && Number(currentFile().id) === Number(fileId)) {
+          var abName = App.el('mlib-ab-name');
+          if (abName) abName.textContent = newName;
+        }
+        if (sheetEls) paintSheet();
+      }
     };
   })();
 
