@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'local_server.dart';
 import 'ota_updater.dart';
@@ -295,7 +296,22 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               try {
                 final data = jsonDecode(cmd) as Map<String, dynamic>;
                 final c = data['cmd'];
-                if (c == 'notify') {
+                if (c == 'mediaDownload') {
+                  final id = int.tryParse(data['id'].toString());
+                  if (id != null && id > 0) {
+                    unawaited(() async {
+                      try {
+                        await _platformChannel.invokeMethod<void>('downloadMedia', {
+                          'url': '${srv.origin}/api?action=media_download&id=$id',
+                          'name': (data['name'] ?? 'Media').toString(),
+                        });
+                        await _runJs('if (window.App) App.toast("Fayl yuklab olinmoqda…");');
+                      } catch (_) {
+                        await _runJs('if (window.App) App.toast("Yuklab olish boshlanmadi");');
+                      }
+                    }());
+                  }
+                } else if (c == 'notify') {
                   final p = (data['payload'] as Map?) ?? {};
                   final rawId = p['id'];
                   final notifId = rawId is num ? rawId.toInt() : null;
@@ -349,6 +365,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               return NavigationDecision.prevent;
             },
             onPageFinished: (_) async {
+              await _runJs('window.YordamchiMediaDownload = true;');
               await ota.markBootHealthy();
               await _runJs(_bridgeJs(jsonEncode(ota.statusPayload())));
               try {
@@ -374,8 +391,22 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               }
             },
           ),
-        )
-        ..loadRequest(Uri.parse(srv.origin));
+        );
+      final platform = c.platform;
+      if (platform is AndroidWebViewController) {
+        await platform.setOnShowFileSelector((params) async {
+          try {
+            final files = await _platformChannel.invokeListMethod<String>('pickUploadFiles', {
+              'multiple': params.mode == FileSelectorMode.openMultiple,
+              'mimeTypes': params.acceptTypes,
+            });
+            return files ?? const [];
+          } on PlatformException {
+            return const [];
+          }
+        });
+      }
+      await c.loadRequest(Uri.parse(srv.origin));
 
       _bgTimer?.cancel();
       _bgTimer = Timer.periodic(const Duration(seconds: 90), (_) {

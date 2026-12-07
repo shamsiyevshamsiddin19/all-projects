@@ -21,6 +21,7 @@
 
   var REMOTE_ORIGIN = 'https://y.wstore.uz';
 
+  var DOCUMENT_EXTENSIONS = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.odt,.ods,.odp,.rtf';
   var SECTIONS = {
     image: {
       label: 'Rasmlar',
@@ -42,9 +43,23 @@
       addLabel: 'Video qo\'shish',
       icon: 'video',
       accept: '.mp4,.webm,.mov,.m4v,.avi,.mkv,.3gp,.mpeg,.mpg,video/*'
+    },
+    documents: {
+      label: 'Dokumentlar',
+      one: 'Dokument',
+      addLabel: "Dokument qo'shish",
+      icon: 'fileText',
+      accept: DOCUMENT_EXTENSIONS
+    },
+    records: {
+      label: 'Hujjatlar',
+      one: 'Hujjat',
+      addLabel: "Hujjat qo'shish",
+      icon: 'folder',
+      accept: DOCUMENT_EXTENSIONS
     }
   };
-  var SEC_ORDER = ['image', 'audio', 'video'];
+  var SEC_ORDER = ['image', 'audio', 'video', 'documents', 'records'];
 
   var M = { loaded: false, loading: null, folders: [], files: [] };
   var durCache = {};
@@ -70,14 +85,22 @@
   function load(force) {
     if (M.loaded && !force) return Promise.resolve(M);
     if (M.loading && !force) return M.loading;
-    M.loading = App.call('media_list', {}).then(function (j) {
+    var pending = App.call('media_list', {}).then(function (j) {
+      if (M.loading !== pending) return M.loading || M;
+      if (!j || !Array.isArray(j.folders) || !Array.isArray(j.files)) {
+        throw new Error("Media ro'yxatini olib bo'lmadi");
+      }
       if (j && Array.isArray(j.folders)) M.folders = j.folders;
       if (j && Array.isArray(j.files)) M.files = j.files;
       M.loaded = true;
       M.loading = null;
       return M;
-    }).catch(function (e) { M.loading = null; throw e; });
-    return M.loading;
+    }).catch(function (e) {
+      if (M.loading === pending) M.loading = null;
+      throw e;
+    });
+    M.loading = pending;
+    return pending;
   }
 
   function sortFiles(arr) {
@@ -106,6 +129,54 @@
   function fileById(id) {
     id = Number(id) || 0;
     return M.files.filter(function (f) { return Number(f.id) === id; })[0] || null;
+  }
+
+  function showProgress(container, label, percent) {
+    var status = container.querySelector('.mlib-loading');
+    if (!status) {
+      status = document.createElement('div');
+      status.className = 'mlib-loading';
+      status.innerHTML = '<span role="status"></span><progress max="100"></progress>';
+      container.appendChild(status);
+    }
+    status.hidden = !label;
+    var bar = status.lastElementChild;
+    bar.hidden = label === 'Media ochilmadi';
+    status.firstElementChild.textContent = label && percent != null ? label + ' ' + percent + '%' : label;
+    bar.setAttribute('aria-label', label || 'Yuklanish');
+    if (percent == null) bar.removeAttribute('value');
+    else bar.value = percent;
+  }
+
+  /* Ovoz va videoni oqim sifatida ijro etamiz. Foiz brauzer buferidan olinadi. */
+  function trackPlayback(media, update) {
+    var waiting = false;
+    function paint() {
+      var duration = media.duration;
+      var buffered = media.buffered;
+      var total = 0;
+      for (var i = 0; i < buffered.length; i++) total += buffered.end(i) - buffered.start(i);
+      var percent = isFinite(duration) && duration > 0
+        ? Math.min(100, Math.floor(total / duration * 100)) : null;
+      if (waiting) update('Yuklanmoqda…', percent);
+    }
+    ['loadstart', 'waiting', 'seeking', 'stalled'].forEach(function (event) {
+      media.addEventListener(event, function () {
+        if (!media.getAttribute('src') || (event === 'stalled' && media.readyState >= 3)) return;
+        waiting = true;
+        paint();
+      });
+    });
+    ['progress', 'loadedmetadata', 'durationchange'].forEach(function (event) {
+      media.addEventListener(event, paint);
+    });
+    ['playing', 'canplay', 'emptied', 'error'].forEach(function (event) {
+      media.addEventListener(event, function () {
+        waiting = false;
+        update(event === 'error' ? 'Media ochilmadi' : '');
+      });
+    });
+    return function () { waiting = true; update('Yuklanmoqda…', 0); };
   }
 
   function fmtSize(n) {
@@ -229,7 +300,10 @@
         '<div id="mlib-section-body"></div>';
       App.icons(page);
       if (M.loaded) paintSection(sec);
-      load(true).then(function () { paintSection(sec); })
+      var body = App.el('mlib-section-body');
+      load(true).then(function () {
+        if (App.el('mlib-section-body') === body) paintSection(sec);
+      })
         .catch(function (e) { if (!M.loaded) App.toast('⚠️ ' + e.message); });
     }
   });
@@ -256,21 +330,20 @@
       html += '<div class="mlib-folder-grid">' + folders.map(function (f) {
         var files = filesByFolder(f.id);
         var cover = sec === 'image' && files.length ? mediaUrl(files[files.length - 1].path) : '';
-        return '<button class="mlib-folder-card" data-act="go" data-arg=\'' + App.arg({ v: 'media_folder', p: { id: f.id } }) + '\'>' +
+        return '<div class="mlib-folder-item"><button type="button" class="mlib-folder-card" data-act="go" data-arg=\'' + App.arg({ v: 'media_folder', p: { id: f.id } }) + '\'>' +
           '<span class="mlib-folder-cover' + (cover ? '' : ' empty') + '"' +
           (cover ? ' style="background-image:url(\'' + App.esc(cover) + '\')"' : '') + '>' +
           (cover ? '' : '<span data-icon="' + meta.icon + '" data-icon-size="22"></span>') + '</span>' +
           '<span class="mlib-folder-n">' + App.esc(f.name) + '</span>' +
-          '<span class="mlib-folder-sub">' + files.length + ' ta</span>' +
-          '<span class="mlib-folder-menu" data-act="mediaFolderMenu" data-arg=\'' + App.arg({ id: f.id }) + '\' aria-label="Boshqarish">' +
-          '<span data-icon="moreH" data-icon-size="16"></span></span>' +
-          '</button>';
+          '<span class="mlib-folder-sub">' + files.length + ' ta</span></button>' +
+          '<button type="button" class="mlib-folder-menu" data-act="mediaFolderMenu" data-arg=\'' + App.arg({ id: f.id }) + '\' aria-label="Boshqarish">' +
+          '<span data-icon="moreH" data-icon-size="16"></span></button></div>';
       }).join('') + '</div>';
     }
 
     if (rootFiles.length) {
       if (folders.length) html += '<div class="mlib-subhead">' + App.esc(meta.label) + ' (' + rootFiles.length + ')</div>';
-      html += '<div class="mlib-file-grid mlib-file-grid-' + sec + '">' +
+      html += '<div class="mlib-file-grid mlib-file-grid-' + (isDocumentSection(sec) ? 'audio' : sec) + '">' +
         rootFiles.map(function (fi, i) { return fileTileHtml(fi, i, sec, 0); }).join('') +
         '</div>';
     }
@@ -309,11 +382,11 @@
     var sec = SECTIONS[a && a.s] ? a.s : 'image';
     App.closeSheet();
     App.prompt({ title: SECTIONS[sec].label + ' — yangi papka', label: 'Papka nomi' }, function (name) {
-      App.call('media_add_folder', { section: sec, name: name }).then(function () {
-        return load(true);
-      }).then(function () {
-        App.toast('✅ Papka qo\'shildi');
-        App.reload();
+      App.call('media_add_folder', { section: sec, name: name }).then(function (result) {
+        var id = Number(result.id);
+        if (id > 0 && !folderById(id)) M.folders.push({ id: id, section: sec, name: name });
+        if (App.currentView() === 'media_section' && App.state._lastParams.s === sec) paintSection(sec);
+        App.toast("✅ Papka qo'shildi");
       }).catch(function (e) { App.toast('⚠️ ' + e.message); });
     });
   };
@@ -381,12 +454,15 @@
         '</div>' +
         '<div id="mlib-files"></div>';
       App.icons(page);
-      if (M.loaded && f) paintFiles(fid);
+      var body = App.el('mlib-files');
+      if (f) paintFiles(fid);
+      else showProgress(body, "Papka yuklanmoqda…");
       load(true).then(function () {
+        if (App.el('mlib-files') !== body) return;
         var ff = folderById(fid);
         if (!ff) {
-          App.toast('⚠️ Papka topilmadi');
-          App.go('media');
+          body.innerHTML = App.empty({ icon: 'folder', title: 'Papka topilmadi' });
+          App.icons(body);
           return;
         }
         var fnameEl = App.el('mlib-fname');
@@ -399,9 +475,14 @@
         var inpEl = App.el('mlib-file-input');
         if (inpEl && SECTIONS[ff.section]) inpEl.setAttribute('accept', SECTIONS[ff.section].accept);
         paintFiles(fid);
-      }).catch(function (e) { if (!M.loaded) App.toast('⚠️ ' + e.message); });
+      }).catch(function () {
+        if (App.el('mlib-files') !== body || f) return;
+        body.innerHTML = '<button type="button" class="btn sec" data-act="mediaFolderRetry">Papka yuklanmadi · Qayta urinish</button>';
+      });
     }
   });
+
+  App.actions.mediaFolderRetry = function () { App.reload(); };
 
   function paintFiles(fid) {
     var box = App.el('mlib-files'); if (!box) return;
@@ -419,13 +500,19 @@
       App.icons(box);
       return;
     }
-    box.className = 'mlib-file-grid mlib-file-grid-' + sec;
+    box.className = 'mlib-file-grid mlib-file-grid-' + (isDocumentSection(sec) ? 'audio' : sec);
     box.innerHTML = files.map(function (fi, i) {
       return fileTileHtml(fi, i, sec, fid);
     }).join('');
     App.icons(box);
 
     if (sec === 'audio') probeAudioDurations(box, files);
+  }
+
+  function isDocumentSection(sec) { return sec === 'documents' || sec === 'records'; }
+
+  function mediaDownloadUrl(fileId) {
+    return App.api + '?action=media_download&id=' + encodeURIComponent(fileId);
   }
 
   function fileTileHtml(fi, i, sec, fid) {
@@ -441,6 +528,12 @@
         '<video src="' + App.esc(src) + '#t=0.1" preload="metadata" muted playsinline></video>' +
         '<span class="mlib-tile-play" data-icon="play" data-icon-size="22"></span>' +
         '<span class="mlib-tile-name">' + App.esc(fi.name) + '</span>' + menuBtn + '</button>';
+    }
+    if (isDocumentSection(sec)) {
+      return '<button type="button" class="mlib-tile mlib-tile-audio" data-act="mediaOpen" data-arg=\'' + openArg + '\'>' +
+        '<span class="mlib-tile-ic" data-icon="fileText" data-icon-size="20"></span>' +
+        '<span class="mlib-tile-name">' + App.esc(fi.name) + '</span>' +
+        '<span class="mlib-tile-dur">' + fmtSize(fi.size) + '</span>' + menuBtn + '</button>';
     }
     var isPlaying = AudioPlayer.currentId() === fi.id;
     var durText = durCache[fi.id] || '··';
@@ -550,6 +643,19 @@
   App.actions.mediaDownload = function (a) {
     App.closeSheet();
     var fi = fileById(a.id); if (!fi) return;
+    if (window.YordamchiBridge && window.YordamchiMediaDownload) {
+      window.YordamchiBridge.postMessage(JSON.stringify({ cmd: 'mediaDownload', id: fi.id, name: fi.name }));
+      return;
+    }
+    if (isDocumentSection(fi.section)) {
+      var link = document.createElement('a');
+      link.href = mediaDownloadUrl(fi.id);
+      link.download = fi.name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      return;
+    }
     var url = mediaUrl(fi.path);
     var fileName = String(fi.name || 'media').replace(/[\\/:*?"<>|]/g, '_');
     App.toast('Yuklab olinmoqda…');
@@ -614,7 +720,8 @@
     var i = +(a && a.i) || 0;
     if (sec === 'image') ImageViewer.open(list, i);
     else if (sec === 'video') VideoPlayer.open(list, i);
-    else AudioPlayer.open(list, i);
+    else if (sec === 'audio') AudioPlayer.open(list, i);
+    else if (isDocumentSection(sec) && list[i]) App.actions.mediaDownload({ id: list[i].id });
   };
 
   /* ========================================================
@@ -658,13 +765,61 @@
       window.addEventListener('popstate', onPopState);
     }
 
+    var imageRequest = null;
+    var imageObjectUrl = '';
+
+    function clearImageRequest() {
+      if (imageRequest) imageRequest.abort();
+      imageRequest = null;
+      if (imageObjectUrl) URL.revokeObjectURL(imageObjectUrl);
+      imageObjectUrl = '';
+    }
+
     function paint() {
       if (!root || !list.length) return;
       idx = Math.max(0, Math.min(idx, list.length - 1));
       var fi = list[idx];
       root.querySelector('#mlib-iv-count').textContent = (idx + 1) + ' / ' + list.length + (fi.name ? ' · ' + fi.name : '');
       var img = root.querySelector('#mlib-iv-img');
-      img.src = mediaUrl(fi.path);
+      clearImageRequest();
+      img.removeAttribute('src');
+      var src = mediaUrl(fi.path);
+      showProgress(root, 'Yuklanmoqda…', 0);
+      img.onload = function () { if (root) showProgress(root, ''); };
+      img.onerror = function () { if (root) showProgress(root, 'Media ochilmadi'); };
+      var request = new XMLHttpRequest();
+      imageRequest = request;
+      request.open('GET', mediaDownloadUrl(fi.id));
+      request.responseType = 'blob';
+      request.timeout = 20000;
+      request.onprogress = function (event) {
+        if (imageRequest !== request || !root) return;
+        var total = event.lengthComputable ? event.total : Number(fi.size);
+        showProgress(root, 'Yuklanmoqda…', total > 0 ? Math.min(99, Math.floor(event.loaded / total * 100)) : null);
+      };
+      request.onload = function () {
+        if (imageRequest !== request || !root) return;
+        imageRequest = null;
+        if (request.status >= 200 && request.status < 300 && /^image\//.test(request.response.type)) {
+          imageObjectUrl = URL.createObjectURL(request.response);
+          img.src = imageObjectUrl;
+        } else if (isLocalShell()) {
+          showProgress(root, 'Yuklanmoqda…');
+          img.src = src;
+        } else showProgress(root, 'Media ochilmadi');
+      };
+      request.onerror = function () {
+        if (imageRequest !== request || !root) return;
+        imageRequest = null;
+        showProgress(root, 'Yuklanmoqda…');
+        img.src = src;
+      };
+      request.ontimeout = function () {
+        if (imageRequest !== request || !root) return;
+        imageRequest = null;
+        showProgress(root, 'Media ochilmadi');
+      };
+      request.send();
       img.alt = fi.name || '';
       resetZoom();
     }
@@ -749,6 +904,7 @@
 
     function close(fromPop) {
       if (!root) return;
+      clearImageRequest();
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
@@ -824,6 +980,9 @@
       document.body.appendChild(root);
       App.icons(root);
       video = root.querySelector('#mlib-vp-video');
+      startVideoProgress = trackPlayback(video, function (label, percent) {
+        if (root) showProgress(root, label, percent);
+      });
 
       root.querySelector('#mlib-vp-close').onclick = function () { close(false); };
       root.querySelector('#mlib-vp-menu').onclick = function (e) {
@@ -863,6 +1022,8 @@
       document.addEventListener('keydown', onKey);
       window.addEventListener('popstate', onPopState);
     }
+
+    var startVideoProgress;
 
     function syncFullIcon() {
       if (!root) return;
@@ -913,6 +1074,7 @@
       root.querySelector('#mlib-vp-dur').textContent = '0:00';
       root.querySelector('#mlib-vp-seek').value = 0;
       video.src = mediaUrl(fi.path);
+      startVideoProgress();
       video.play().catch(function () {});
       root.querySelector('#mlib-vp-prev').style.visibility = idx > 0 ? 'visible' : 'hidden';
       root.querySelector('#mlib-vp-next').style.visibility = idx < list.length - 1 ? 'visible' : 'hidden';
@@ -985,6 +1147,15 @@
     var list = [], idx = -1;
     var shuffleOn = false, repeatMode = 'off'; // off | all | one
     var bar = null, sheetEls = null;
+    var startAudioProgress;
+    var loadingLabel = '', loadingPercent = null;
+
+    function updateAudioProgress(label, percent) {
+      loadingLabel = label;
+      loadingPercent = percent;
+      showProgress(bar, label, percent);
+      if (sheetEls) showProgress(sheetEls.querySelector('.mlib-ap'), label, percent);
+    }
 
     function ensureBar() {
       if (bar) return;
@@ -1018,6 +1189,7 @@
       audio.addEventListener('play', function () { syncPlayIcons(false); });
       audio.addEventListener('pause', function () { syncPlayIcons(true); });
       audio.addEventListener('ended', function () { onEnded(); });
+      startAudioProgress = trackPlayback(audio, updateAudioProgress);
     }
 
     function syncActiveTiles() {
@@ -1040,9 +1212,10 @@
       if (i < 0 || i >= list.length) return;
       idx = i;
       var fi = list[idx];
-      audio.src = mediaUrl(fi.path);
-      audio.play().catch(function () {});
       ensureBar();
+      audio.src = mediaUrl(fi.path);
+      startAudioProgress();
+      audio.play().catch(function () {});
       bar.classList.add('show');
       document.body.classList.add('mlib-audio-on');
       App.el('mlib-ab-name').textContent = fi.name || '';
@@ -1124,6 +1297,7 @@
         '</div>';
       var sh = App.sheet(html, { title: 'Ijro etilmoqda', cls: 'mlib-ap-sheet' });
       sheetEls = sh;
+      showProgress(sh.querySelector('.mlib-ap'), loadingLabel, loadingPercent);
       sh.querySelector('#mlib-ap-play').onclick = toggle;
       sh.querySelector('#mlib-ap-prev').onclick = prev;
       sh.querySelector('#mlib-ap-next').onclick = next;
