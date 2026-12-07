@@ -1,0 +1,473 @@
+package uz.wstore.yordamchi_app
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.os.Build
+import android.view.View
+import android.widget.RemoteViews
+import android.widget.RemoteViewsService
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Bosh ekran vidjeti. Kun BO'LIMLARI (vaqt oralig'i + vazifalar) bo'yicha ishlaydi:
+ * oldingi / hozirgi (soatga qarab) / keyingi bo'lim. Hozirgi bo'limni bossangiz uning
+ * vazifalari ochiladi va ilovaga kirmasdan belgilanadi.
+ */
+class TodayWidget : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
+        for (id in ids) render(context, mgr, id)
+        refreshAsync(context)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        when (intent.action) {
+            ACTION_OPEN -> {
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_OPEN, intent.getStringExtra("key") ?: "").apply()
+                renderAll(context)
+            }
+            ACTION_TICK -> {
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_RECENTER, true).apply()
+                renderAll(context)
+            }
+            ACTION_STEP -> {
+                val d = intent.getIntExtra("d", 0)
+                val pr = goAsync()
+                io.execute { try { stepTo(context, d) } finally { pr.finish() } }
+            }
+            ACTION_REFRESH, Intent.ACTION_DATE_CHANGED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> {
+                val pr = goAsync()
+                refreshAsync(context) { pr.finish() }
+            }
+            ACTION_TOGGLE -> {
+                val plan = intent.getLongExtra("plan", 0L)
+                val index = intent.getIntExtra("index", -1)
+                if (plan > 0 && index >= 0) {
+                    val pr = goAsync()
+                    toggleAsync(context, plan, index) { pr.finish() }
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_REFRESH = "uz.wstore.yordamchi_app.WIDGET_REFRESH"
+        const val ACTION_OPEN = "uz.wstore.yordamchi_app.WIDGET_OPEN"
+        const val ACTION_TICK = "uz.wstore.yordamchi_app.WIDGET_TICK"
+        const val ACTION_STEP = "uz.wstore.yordamchi_app.WIDGET_STEP"
+        const val ACTION_TOGGLE = "uz.wstore.yordamchi_app.WIDGET_TOGGLE"
+        private const val PREFS = "yordamchi_prefs"
+        private const val KEY = "widget_sections_v2"
+        private const val KEY_OPEN = "widget_open_key"
+        private const val KEY_SIG = "widget_sig2"
+        private const val KEY_WAS_OPEN = "widget_was_open"
+        private const val KEY_RECENTER = "widget_recenter"
+        private const val KEY_HASH = "widget_hash"
+        private const val KEY_POS = "widget_pos"
+        private const val KEY_POS_AT = "widget_pos_at"
+        private const val KEY_INC = "widget_inc"
+        private const val KEY_EXP = "widget_exp"
+        private const val ORIGIN = "https://y.wstore.uz"
+
+        private val MONTHS = arrayOf("yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr")
+        private val DAYS = arrayOf("Yakshanba", "Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba")
+
+        private fun flags(mutable: Boolean): Int {
+            var f = PendingIntent.FLAG_UPDATE_CURRENT
+            if (Build.VERSION.SDK_INT >= 23) f = f or (if (mutable && Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE)
+            return f
+        }
+
+        private fun money(n: Long): String = Math.abs(n).toString().reversed().chunked(3).joinToString(" ").reversed()
+        private fun secKey(o: JSONObject) = "${o.optLong("p")}:${o.optInt("o")}"
+        private fun startOf(o: JSONObject): String = o.optString("time").substringBefore("-").trim()
+        private fun label(o: JSONObject): String { val t = startOf(o); return if (t.isNotEmpty()) "$t  ${o.optString("name")}" else o.optString("name") }
+        private fun counts(o: JSONObject): String {
+            val ts = o.optJSONArray("tasks") ?: return ""
+            var d = 0
+            for (k in 0 until ts.length()) if (ts.getJSONObject(k).optInt("s") == 1) d++
+            return "$d/${ts.length()}"
+        }
+
+        fun load(context: Context): JSONArray = try {
+            JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]"))
+        } catch (_: Throwable) { JSONArray() }
+
+        /** Hozirgi bo'lim: soat oralig'iga tushgan; bo'lmasa keyingisi; bo'lmasa oxirgisi. */
+        fun currentIndex(a: JSONArray): Int {
+            if (a.length() == 0) return -1
+            val cal = Calendar.getInstance()
+            val now = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i); val st = o.optInt("st", -1); val en = o.optInt("en", -1)
+                if (st >= 0 && now >= st && now < (if (en >= 0) en else st + 60)) return i
+            }
+            for (i in 0 until a.length()) if (a.getJSONObject(i).optInt("st", -1) > now) return i
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                if (o.optInt("st", -1) < 0) { val ts = o.optJSONArray("tasks"); if (ts != null) for (k in 0 until ts.length()) if (ts.getJSONObject(k).optInt("s") != 1) return i }
+            }
+            return a.length() - 1
+        }
+
+        fun openSection(context: Context, a: JSONArray): JSONObject? {
+            val key = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_OPEN, "") ?: ""
+            if (key.isEmpty()) return null
+            for (i in 0 until a.length()) if (secKey(a.getJSONObject(i)) == key) return a.getJSONObject(i)
+            return null
+        }
+
+        fun render(context: Context, mgr: AppWidgetManager, id: Int) {
+            val rv = RemoteViews(context.packageName, R.layout.widget_today)
+            val cal = Calendar.getInstance()
+            rv.setTextViewText(R.id.w_date, "${cal.get(Calendar.DAY_OF_MONTH)}-${MONTHS[cal.get(Calendar.MONTH)]}, ${DAYS[cal.get(Calendar.DAY_OF_WEEK) - 1]}")
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            rv.setTextViewText(R.id.w_income, "+" + money(prefs.getLong(KEY_INC, 0)))
+            rv.setTextViewText(R.id.w_expense, "−" + money(prefs.getLong(KEY_EXP, 0)))
+
+            val secs = load(context)
+            val ci = currentIndex(secs)
+            val cur = if (ci >= 0) secs.getJSONObject(ci) else null
+            val sig = if (cur != null) secKey(cur) else "none"
+            val oldSig = prefs.getString(KEY_SIG, "") ?: ""
+            val open = openSection(context, secs)
+            val expanded = open != null
+            // Hozirgi (real vaqtdagi) bo'lim doim o'rtada: o'zgarganda, ro'yxat yopilganda yoki har daqiqalik tikda qaytamiz.
+            val wasExpanded = prefs.getBoolean(KEY_WAS_OPEN, false)
+            val recenter = prefs.getBoolean(KEY_RECENTER, false)
+            // Ma'lumot o'zgargandagina adapterni yangilaymiz — aks holda bosganda vidjet "silkinadi".
+            var pos = prefs.getFloat(KEY_POS, ci.toFloat())
+            val idle = System.currentTimeMillis() - prefs.getLong(KEY_POS_AT, 0) > 20_000
+            if (ci >= 0 && (sig != oldSig || wasExpanded || (recenter && idle) || pos < 0f || pos > secs.length() - 1f)) { pos = ci.toFloat(); prefs.edit().putFloat(KEY_POS, pos).apply() }
+            if (!expanded) bindRows(context, rv, secs, ci, pos)
+            val hash = secs.toString().hashCode().toString() + ":" + ci + ":" + (prefs.getString(KEY_OPEN, "") ?: "")
+            val dataChanged = hash != (prefs.getString(KEY_HASH, "") ?: "")
+            prefs.edit().putString(KEY_SIG, sig).putBoolean(KEY_WAS_OPEN, expanded).putBoolean(KEY_RECENTER, false).putString(KEY_HASH, hash).apply()
+
+            rv.setViewVisibility(R.id.w_rows, if (expanded) View.GONE else View.VISIBLE)
+            rv.setViewVisibility(R.id.w_fin, if (expanded) View.GONE else View.VISIBLE)
+            rv.setViewVisibility(R.id.w_list, if (expanded) View.VISIBLE else View.GONE)
+            if (expanded) rv.setTextViewText(R.id.w_date, "‹  " + open!!.optString("name") + "  " + counts(open))
+
+            fun svc(mode: String, req: Int) = Intent(context, TodayWidgetService::class.java).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                putExtra("mode", mode)
+                data = android.net.Uri.parse("yordamchi://widget/$id/$mode")
+            }
+            rv.setRemoteAdapter(R.id.w_list, svc("tasks", 0))
+            rv.setPendingIntentTemplate(R.id.w_list, PendingIntent.getBroadcast(context, 4, Intent(context, TodayWidget::class.java).setAction(ACTION_TOGGLE), flags(true)))
+            val head = if (expanded)
+                PendingIntent.getBroadcast(context, 5, Intent(context, TodayWidget::class.java).setAction(ACTION_OPEN).putExtra("key", "").setData(android.net.Uri.parse("yordamchi://close")), flags(false))
+            else openApp(context, "wheel")
+            rv.setOnClickPendingIntent(R.id.w_head, head)
+            val oa = openApp(context)
+            rv.setOnClickPendingIntent(R.id.w_income, oa)
+            rv.setOnClickPendingIntent(R.id.w_expense, oa)
+            if (dataChanged) { mgr.notifyAppWidgetViewDataChanged(id, R.id.w_list) }
+            mgr.updateAppWidget(id, rv)
+            scheduleTick(context, secs)
+        }
+
+        private val ROWS = intArrayOf(R.id.wr0, R.id.wr1, R.id.wr2, R.id.wr3, R.id.wr4)
+        private val MARKS = intArrayOf(R.id.wr0_mark, R.id.wr1_mark, R.id.wr2_mark, R.id.wr3_mark, R.id.wr4_mark)
+        private val TIMES = intArrayOf(R.id.wr0_time, R.id.wr1_time, R.id.wr2_time, R.id.wr3_time, R.id.wr4_time)
+        private val NAMES = intArrayOf(R.id.wr0_name, R.id.wr1_name, R.id.wr2_name, R.id.wr3_name, R.id.wr4_name)
+        private val CNTS = intArrayOf(R.id.wr0_cnt, R.id.wr1_cnt, R.id.wr2_cnt, R.id.wr3_cnt, R.id.wr4_cnt)
+
+        /** 5 ta qator: o'rtadagisi (pos ga eng yaqin) katta, uzoqdagilar kichik va xira — "g'ildirak". */
+        private fun bindRows(context: Context, rv: RemoteViews, secs: JSONArray, ci: Int, pos: Float) {
+            val c = Math.round(pos)
+            val hint = context.getColor(R.color.w_hint) and 0x00FFFFFF
+            val fg = context.getColor(R.color.w_fg) and 0x00FFFFFF
+            for (s in -2..2) {
+                val r = s + 2
+                val idx = c + s
+                val o = if (idx in 0 until secs.length()) secs.getJSONObject(idx) else null
+                if (o == null) {
+                    rv.setViewVisibility(ROWS[r], View.INVISIBLE)
+                    rv.setOnClickPendingIntent(ROWS[r], null)
+                    continue
+                }
+                rv.setViewVisibility(ROWS[r], View.VISIBLE)
+                val d = Math.min(Math.abs(idx - pos), 2.5f)
+                val sz = if (d <= 1f) 18f - 5f * d else 13f - 3f * (d - 1f)
+                val a = (255 * Math.max(0.15f, 1f - 0.5f * d)).toInt()
+                val ts = o.optJSONArray("tasks")
+                var done = 0
+                if (ts != null) for (k in 0 until ts.length()) if (ts.getJSONObject(k).optInt("s") == 1) done++
+                rv.setTextViewText(MARKS[r], if (idx == ci) "▶" else "")
+                rv.setTextViewText(TIMES[r], startOf(o))
+                rv.setTextViewText(NAMES[r], o.optString("name"))
+                rv.setTextViewText(CNTS[r], if (d < 0.6f) "$done/${ts?.length() ?: 0}" else "")
+                rv.setFloat(NAMES[r], "setTextSize", sz)
+                rv.setFloat(TIMES[r], "setTextSize", Math.max(9f, sz - 5f))
+                rv.setTextColor(NAMES[r], (a shl 24) or fg)
+                rv.setTextColor(TIMES[r], (a shl 24) or hint)
+                val pi = if (s == 0)
+                    PendingIntent.getBroadcast(context, 30, Intent(context, TodayWidget::class.java).setAction(ACTION_OPEN)
+                        .setData(android.net.Uri.parse("yordamchi://open")).putExtra("key", secKey(o)), flags(false))
+                else
+                    PendingIntent.getBroadcast(context, 31 + s + 2, Intent(context, TodayWidget::class.java).setAction(ACTION_STEP)
+                        .setData(android.net.Uri.parse("yordamchi://step/$s")).putExtra("d", s), flags(false))
+                rv.setOnClickPendingIntent(ROWS[r], pi)
+            }
+        }
+
+        /** Bosilgan qatorga qadamma-qadam siljish: har kadrda o'lchamlar o'zgaradi (pastdagi kattalashadi, tepadagi kichrayadi). */
+        fun stepTo(context: Context, d: Int) {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val n = load(context).length()
+            if (n == 0) return
+            val from = prefs.getFloat(KEY_POS, 0f)
+            val to = (Math.round(from) + d).coerceIn(0, n - 1).toFloat()
+            val frames = 8
+            for (f in 1..frames) {
+                val t = f / frames.toFloat()
+                val e = t * t * (3 - 2 * t)
+                prefs.edit().putFloat(KEY_POS, from + (to - from) * e).putLong(KEY_POS_AT, System.currentTimeMillis()).commit()
+                renderAll(context)
+                if (f < frames) Thread.sleep(55)
+            }
+        }
+
+        /** Hozirgi bo'lim vaqt o'tishi bilan almashadi: eng yaqin chegarada (yoki 10 daqiqada) qayta chizamiz. */
+        private fun scheduleTick(context: Context, secs: JSONArray) {
+            try {
+                val cal = Calendar.getInstance()
+                val now = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+                var nextMin = now + 1
+                for (i in 0 until secs.length()) {
+                    val o = secs.getJSONObject(i)
+                    for (b in intArrayOf(o.optInt("st", -1), o.optInt("en", -1))) if (b > now && b < nextMin) nextMin = b
+                }
+                val at = System.currentTimeMillis() + (nextMin - now) * 60_000L - cal.get(Calendar.SECOND) * 1000L + 500
+                val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                val pi = PendingIntent.getBroadcast(context, 6, Intent(context, TodayWidget::class.java).setAction(ACTION_TICK), flags(false))
+                if (Build.VERSION.SDK_INT >= 23) am.setAndAllowWhileIdle(AlarmManager.RTC, at, pi) else am.set(AlarmManager.RTC, at, pi)
+            } catch (_: Throwable) {}
+        }
+
+        private fun openApp(context: Context, route: String? = null): PendingIntent {
+            val i = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent()
+            if (route != null) i.putExtra("route", route)
+            return PendingIntent.getActivity(context, if (route != null) 8 else 1, i, flags(false))
+        }
+
+        fun renderAll(context: Context) {
+            val mgr = AppWidgetManager.getInstance(context)
+            val ids = mgr.getAppWidgetIds(ComponentName(context, TodayWidget::class.java))
+            for (id in ids) render(context, mgr, id)
+        }
+
+        private fun token(context: Context): String? = try {
+            val f = File(context.dataDir, "app_flutter/yordamchi/auth.json")
+            if (!f.exists()) null else JSONObject(f.readText()).optString("token", "").trim().ifEmpty { null }
+        } catch (_: Throwable) { null }
+
+        private fun open(context: Context, action: String, post: String? = null): JSONObject? {
+            val tok = token(context) ?: return null
+            val c = URL("$ORIGIN/api?action=$action").openConnection() as HttpURLConnection
+            c.connectTimeout = 10_000; c.readTimeout = 15_000
+            c.setRequestProperty("Authorization", "Bearer $tok")
+            c.setRequestProperty("Cache-Control", "no-store")
+            if (post != null) {
+                c.requestMethod = "POST"; c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json")
+                c.outputStream.use { it.write(post.toByteArray()) }
+            }
+            if (c.responseCode != 200) return null
+            return JSONObject(c.inputStream.bufferedReader().readText())
+        }
+
+        private fun hm(s: String): Int {
+            val m = Regex("(\\d{1,2}):(\\d{2})").find(s) ?: return -1
+            return m.groupValues[1].toInt() * 60 + m.groupValues[2].toInt()
+        }
+
+        private fun collect(root: JSONObject): JSONArray {
+            val j = root.optJSONObject("data") ?: root
+            val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            val list = ArrayList<JSONObject>()
+            fun scan(arr: JSONArray?, onlyToday: Boolean) {
+                if (arr == null) return
+                for (k in 0 until arr.length()) {
+                    val p = arr.optJSONObject(k) ?: continue
+                    if (onlyToday && !p.optString("date").startsWith(today)) continue
+                    val groups = p.optJSONArray("task_groups")
+                    val gl = ArrayList<JSONObject>()
+                    if (groups != null && groups.length() > 0) { for (g in 0 until groups.length()) groups.optJSONObject(g)?.let { gl.add(it) } }
+                    else gl.add(JSONObject().put("tasks", p.optJSONArray("tasks") ?: JSONArray()).put("time", "").put("name", ""))
+                    var idx = 0
+                    for (g in gl) {
+                        val tasks = JSONArray()
+                        val src = g.optJSONArray("tasks") ?: JSONArray()
+                        for (t in 0 until src.length()) {
+                            val task = src.optJSONObject(t)
+                            val text = task?.optString("text", "")?.trim() ?: ""
+                            if (text.isNotEmpty()) tasks.put(JSONObject().put("i", idx).put("t", text).put("s", task!!.optInt("status")))
+                            idx++
+                        }
+                        if (tasks.length() == 0) continue
+                        val time = g.optString("time", "")
+                        val parts = time.split("-")
+                        val name = g.optString("name", "").trim().ifEmpty { tasks.getJSONObject(0).optString("t") }
+                        list.add(JSONObject().put("p", p.optLong("id")).put("name", name).put("time", time.trim())
+                            .put("st", hm(parts[0])).put("en", if (parts.size > 1) hm(parts[1]) else -1).put("tasks", tasks))
+                    }
+                }
+            }
+            scan(j.optJSONArray("daily_routines"), false)
+            scan(j.optJSONArray("todos"), true)
+            for ((n, o) in list.withIndex()) o.put("o", n)
+            list.sortBy { val st = it.optInt("st", -1); if (st < 0) 100000 + it.optInt("o") else st }
+            return JSONArray(list)
+        }
+
+        /** Barcha tarmoq ishlari bitta navbatda (ketma-ket): ikki marta tez bosish tartibni buzmaydi. */
+        private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+        private var lastTap = ""
+        private var lastTapAt = 0L
+
+        fun refreshAsync(context: Context, done: (() -> Unit)? = null) {
+            val app = context.applicationContext
+            io.execute {
+                try {
+                    val r = open(app, "boost_list") ?: return@execute
+                    app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, collect(r).toString()).apply()
+                    renderAll(app)
+                    try {
+                        val now = Date()
+                        val month = SimpleDateFormat("yyyy-MM", Locale.US).format(now)
+                        val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
+                        val arr = open(app, "finance_list&month=$month&limit=300")?.optJSONArray("items")
+                        if (arr != null) {
+                            var inc = 0L; var exp = 0L
+                            for (k in 0 until arr.length()) {
+                                val o = arr.getJSONObject(k)
+                                if (!o.optString("occurred_at").startsWith(day)) continue
+                                if (o.optString("kind") == "income") inc += o.optLong("amount") else exp += o.optLong("amount")
+                            }
+                            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_INC, inc).putLong(KEY_EXP, exp).apply()
+                            renderAll(app)
+                        }
+                    } catch (_: Throwable) {}
+                } catch (_: Throwable) {}
+                finally { try { done?.invoke() } catch (_: Throwable) {} }
+            }
+        }
+
+        fun toggleAsync(context: Context, plan: Long, index: Int, done: (() -> Unit)? = null) {
+            val app = context.applicationContext
+            val tapKey = "$plan:$index"
+            val nowMs = System.currentTimeMillis()
+            if (tapKey == lastTap && nowMs - lastTapAt < 450) { done?.invoke(); return } // ikki marta tasodifiy bosish
+            lastTap = tapKey; lastTapAt = nowMs
+            try {
+                val arr = load(app)
+                for (k in 0 until arr.length()) {
+                    val o = arr.getJSONObject(k)
+                    if (o.optLong("p") != plan) continue
+                    val ts = o.getJSONArray("tasks")
+                    for (t in 0 until ts.length()) { val tk = ts.getJSONObject(t); if (tk.optInt("i") == index) tk.put("s", if (tk.optInt("s") == 1) 0 else 1) }
+                }
+                app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()
+                renderAll(app)
+            } catch (_: Throwable) {}
+            io.execute {
+                try { open(app, "boost_toggle_task", JSONObject().put("id", plan).put("index", index).toString()) } catch (_: Throwable) {}
+                refreshAsync(app) { done?.invoke() }
+            }
+        }
+    }
+}
+
+class TodayWidgetService : RemoteViewsService() {
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
+        if (intent.getStringExtra("mode") == "secs") SecFactory(applicationContext) else TaskFactory(applicationContext)
+
+    private class SecFactory(val ctx: Context) : RemoteViewsFactory {
+        private var secs = JSONArray()
+        private var ci = -1
+        override fun onCreate() {}
+        override fun onDataSetChanged() { secs = TodayWidget.load(ctx); ci = TodayWidget.currentIndex(secs) }
+        override fun onDestroy() {}
+        override fun getCount() = secs.length()
+        /** Ro'yxat doim oldingi bo'limdan boshlanadi: hozirgisi o'rtada, keyingilari pastda; oldingi (o'tgan) bo'limlar oxirida. */
+        private fun at(pos: Int): Int { val n = secs.length(); return if (n == 0) 0 else (pos + maxOf(0, ci - 1)) % n }
+        override fun getViewAt(pos: Int): RemoteViews {
+            val rv = RemoteViews(ctx.packageName, R.layout.widget_sec)
+            val idx = at(pos)
+            val o = secs.optJSONObject(idx) ?: return rv
+            val real = idx == ci
+            val st = o.optString("time").substringBefore("-").trim()
+            val ts = o.optJSONArray("tasks")
+            var done = 0
+            if (ts != null) for (k in 0 until ts.length()) if (ts.getJSONObject(k).optInt("s") == 1) done++
+            val d = minOf(Math.abs(idx - ci), 2)
+            val alpha = if (real) 0xFF else if (d == 1) 0xAA else 0x55
+            val faint = ctx.getColor(R.color.w_hint) and 0x00FFFFFF or (alpha shl 24)
+            val fsz = if (real) 18f else if (d == 1) 13f else 10f
+            rv.setTextViewText(R.id.ws_mark, if (real) "▶" else "")
+            rv.setTextColor(R.id.ws_mark, ctx.getColor(R.color.w_accent))
+            rv.setTextViewText(R.id.ws_time, st)
+            rv.setTextViewText(R.id.ws_name, o.optString("name"))
+            rv.setTextViewText(R.id.ws_cnt, if (real) "$done/${ts?.length() ?: 0}" else "")
+            rv.setTextColor(R.id.ws_time, if (real) ctx.getColor(R.color.w_hint) else faint)
+            rv.setTextColor(R.id.ws_name, if (real) ctx.getColor(R.color.w_fg) else faint)
+            rv.setFloat(R.id.ws_name, "setTextSize", fsz)
+            rv.setFloat(R.id.ws_time, "setTextSize", if (real) 13f else minOf(fsz, 11f))
+            rv.setOnClickFillInIntent(R.id.ws_root, Intent().putExtra("key", "${o.optLong("p")}:${o.optInt("o")}"))
+            return rv
+        }
+        override fun getLoadingView(): RemoteViews? = null
+        override fun getViewTypeCount() = 1
+        override fun getItemId(pos: Int) = pos.toLong()
+        override fun hasStableIds() = false
+    }
+
+    private class TaskFactory(val ctx: Context) : RemoteViewsFactory {
+        private var items = ArrayList<JSONObject>()
+        private var plan = 0L
+        override fun onCreate() {}
+        override fun onDataSetChanged() {
+            items = ArrayList()
+            val a = TodayWidget.load(ctx)
+            val sec = TodayWidget.openSection(ctx, a) ?: return
+            plan = sec.optLong("p")
+            val ts = sec.optJSONArray("tasks") ?: return
+            for (k in 0 until ts.length()) items.add(ts.getJSONObject(k))
+        }
+        override fun onDestroy() {}
+        override fun getCount() = items.size
+        override fun getViewAt(pos: Int): RemoteViews {
+            val rv = RemoteViews(ctx.packageName, R.layout.widget_item)
+            val o = items.getOrNull(pos) ?: return rv
+            val st = o.optInt("s")
+            rv.setTextViewText(R.id.wi_text, o.optString("t"))
+            rv.setTextViewText(R.id.wi_mark, if (st == 1) "☑" else if (st == 2) "▶" else "☐")
+            rv.setTextColor(R.id.wi_mark, if (st == 1) Color.parseColor("#22C55E") else if (st == 2) Color.parseColor("#F59E0B") else ctx.getColor(R.color.w_hint))
+            rv.setTextColor(R.id.wi_text, if (st == 1) ctx.getColor(R.color.w_hint) else ctx.getColor(R.color.w_fg))
+            rv.setOnClickFillInIntent(R.id.wi_root, Intent().putExtra("plan", plan).putExtra("index", o.optInt("i")))
+            return rv
+        }
+        override fun getLoadingView(): RemoteViews? = null
+        override fun getViewTypeCount() = 1
+        override fun getItemId(pos: Int) = pos.toLong()
+        override fun hasStableIds() = false
+    }
+}

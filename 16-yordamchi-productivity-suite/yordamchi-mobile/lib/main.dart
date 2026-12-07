@@ -9,6 +9,16 @@ import 'local_server.dart';
 import 'ota_updater.dart';
 import 'store.dart';
 import 'sync_engine.dart';
+import 'wheel_page.dart';
+
+final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
+
+/// true bo'lsa marshrut shu yerda ishlandi (g'ildirak sahifasi).
+bool _openNative(String route) {
+  if (route != 'wheel') return false;
+  _navKey.currentState?.push(MaterialPageRoute(builder: (_) => const WheelPage()));
+  return true;
+}
 
 /// Yordamchi — Smart Gibrid Mobil Qobiq.
 ///
@@ -28,6 +38,7 @@ class YordamchiApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _navKey,
       title: 'Yordamchi',
       debugShowCheckedModeBanner: false,
       theme: ThemeData.light(),
@@ -64,7 +75,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _platformChannel.setMethodCallHandler((call) async {
       if (call.method == 'navigate') {
         final route = (call.arguments ?? '').toString().trim();
-        if (route.isNotEmpty) {
+        if (route.isNotEmpty && !_openNative(route)) {
           await _runJs(
             'if (window.App && App.go) App.go(${jsonEncode(route)});',
           );
@@ -330,7 +341,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 final pending = await _platformChannel.invokeMethod<String>(
                   'consumePendingRoute',
                 );
-                if (pending != null && pending.trim().isNotEmpty) {
+                if (pending != null && pending.trim().isNotEmpty && !_openNative(pending.trim())) {
                   await _runJs(
                     'if (window.App && App.go) App.go(${jsonEncode(pending.trim())});',
                   );

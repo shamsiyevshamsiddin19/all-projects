@@ -11,6 +11,7 @@ const { SyncEngine } = require('./src/sync-engine');
 const { DesktopOtaUpdater } = require('./src/ota-updater');
 const { LocalProxyServer } = require('./src/local-proxy');
 const toast = require('./src/toast');
+const widget = require('./src/widget');
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -148,6 +149,7 @@ function createTray(iconPng) {
     tray.setToolTip('Yordamchi');
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Ochish', click: () => openRoute() },
+      { label: 'Vidjetni ko‘rsatish / yashirish', click: () => { try { widget.setVisible(!widget.isVisible()); } catch (_) {} } },
       { type: 'separator' },
       { label: 'Chiqish', click: () => { quitting = true; app.quit(); } },
     ]));
@@ -304,6 +306,7 @@ async function createWindow() {
   });
 
   await mainWindow.loadURL(origin);
+  try { widget.init({ getToken: () => (store && store.authToken) || '', origin: 'https://y.wstore.uz', openApp: () => openRoute() }); } catch (_) {}
 
   let bgTicks = 0;
   bgTimer = setInterval(() => {
@@ -385,6 +388,7 @@ app.on('before-quit', async () => {
   quitting = true;
   if (bgTimer) clearInterval(bgTimer);
   if (notifTimer) clearInterval(notifTimer);
+  try { widget.stop(); } catch (_) {}
   if (store) store.flush();
   if (proxy) await proxy.stop();
 });

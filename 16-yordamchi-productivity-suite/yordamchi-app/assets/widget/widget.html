@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="uz"><head><meta charset="utf-8">
+<style>
+:root{color-scheme:light dark;--bg:rgba(255,255,255,.96);--fg:#111;--h:#6B7280;--a:#2563EB;--f:rgba(107,114,128,.6);--ln:#E5E7EB}
+@media (prefers-color-scheme:dark){:root{--bg:rgba(28,28,30,.96);--fg:#F2F2F7;--h:#9CA3AF;--a:#60A5FA;--f:rgba(156,163,175,.6);--ln:#3A3A3C}}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:transparent;font-family:system-ui,"Noto Sans",sans-serif;user-select:none;overflow:hidden}
+.card{height:100%;background:var(--bg);color:var(--fg);border-radius:22px;padding:12px 14px;display:flex;flex-direction:column;-webkit-app-region:drag}
+#root{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
+.nd{-webkit-app-region:no-drag}
+.hd{display:flex;align-items:center;cursor:pointer}
+.t{font-size:30px;font-weight:600}
+.d{flex:1;text-align:right;font-size:14px;color:var(--h)}
+.fin{display:flex;margin-top:4px;font-size:14px;font-weight:600;cursor:pointer}
+.fin div{flex:1}.inc{color:#22C55E}.exp{color:#EF4444;text-align:right}
+.row{display:flex;align-items:stretch;flex:1;min-height:0;margin-top:4px}
+.vp{flex:1;position:relative;overflow:hidden}
+.blk{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;transition:transform .42s cubic-bezier(.2,.7,.3,1),opacity .35s}
+.blk.out{transform:translateY(-45%);opacity:0}.blk.in{transform:translateY(45%);opacity:0}
+.f{font-size:12px;color:var(--f);padding-left:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:15px}
+.c{display:flex;align-items:center;font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;cursor:pointer}
+.c b{width:28px;flex:none;color:var(--a);font-size:21px;font-weight:400}
+.c i{font-style:normal;overflow:hidden;text-overflow:ellipsis}
+.pg{display:flex;align-items:center;font-size:14px;font-weight:600;color:var(--a);padding-left:8px}
+.list{flex:1;overflow-y:auto;margin-top:6px;scrollbar-width:thin}
+.it{display:flex;align-items:center;padding:7px 4px;font-size:14px;border-radius:8px;cursor:pointer}
+.it:hover{background:var(--ln)}
+.it .m{width:28px;flex:none;font-size:18px;color:var(--h)}
+.it.done{color:var(--h)}.it.done .m{color:#22C55E}.it.wip .m{color:#F59E0B}
+.it span{line-height:1.25}
+.tools{position:absolute;bottom:6px;right:10px;display:none;gap:4px}
+.card:hover .tools{display:flex}
+.tools button{background:none;border:0;color:var(--h);font-size:14px;cursor:pointer;padding:2px 5px}
+.c small{font-size:12px;color:var(--h);font-weight:500;margin-left:8px;flex:none}
+.c .tm{font-size:12px;color:var(--h);font-weight:500;margin-right:8px;flex:none}
+.back{display:flex;align-items:center;font-size:14px;font-weight:600;cursor:pointer;margin-top:6px}
+.back b{width:24px;font-size:18px;font-weight:400;color:var(--a)}
+.back small{margin-left:auto;font-size:12px;color:var(--h);font-weight:500}
+.ck{width:20px;height:20px;border-radius:6px;border:2px solid var(--h);margin-right:10px;flex:none;display:flex;align-items:center;justify-content:center;font-size:13px;color:#fff}
+.it.done .ck{background:#22C55E;border-color:#22C55E}
+.it.wip .ck{background:#F59E0B;border-color:#F59E0B}
+</style></head><body>
+<div class="card" id="card"><div id="root"></div></div>
+<script>
+const MONTHS=['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
+const DAYS=['Yakshanba','Dushanba','Seshanba','Chorshanba','Payshanba','Juma','Shanba'];
+const fmt=n=>String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+let S={sections:[],inc:0,exp:0};let openKey=null;let sig=null;
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const key=o=>o.p+':'+o.o;
+function nowMin(){const d=new Date();return d.getHours()*60+d.getMinutes()}
+function curIdx(){
+  const a=S.sections;if(!a.length)return -1;const n=nowMin();
+  for(let i=0;i<a.length;i++){const o=a[i];if(o.st>=0&&n>=o.st&&(o.en<0?n<o.st+60:n<o.en))return i}
+  for(let i=0;i<a.length;i++){if(a[i].st>n)return i}
+  for(let i=0;i<a.length;i++){if(a[i].st<0&&a[i].tasks.some(t=>t.s!==1))return i}
+  return a.length-1;
+}
+const cnt=o=>o.tasks.filter(t=>t.s===1).length+'/'+o.tasks.length;
+const st0=o=>o.time?o.time.split('-')[0].trim():'';
+function row(o,cls){return '<div class="f">'+(o?esc((st0(o)?st0(o)+'  ':'')+o.name):'')+'</div>'}
+function block(){
+  const i=curIdx();if(i<0)return '<div class="c nd"><b>✓</b><i>Bugun vazifa yo‘q</i></div>';
+  const o=S.sections[i];
+  return row(S.sections[i-1])+'<div class="c nd" data-sec="'+esc(key(o))+'"><b>▶</b><span class="tm">'+esc(st0(o))+'</span><i>'+esc(o.name)+'</i><small>'+cnt(o)+'</small></div>'+row(S.sections[i+1]);
+}
+function now(){const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
+function dateStr(){const d=new Date();return d.getDate()+'-'+MONTHS[d.getMonth()]+', '+DAYS[d.getDay()]}
+function openSec(){return openKey?S.sections.find(o=>key(o)===openKey):null}
+function frame(){
+  const sec=openSec();
+  let h='<div class="hd nd" id="hd"><div class="t" id="tm">'+now()+'</div><div class="d" id="dt">'+dateStr()+'</div></div>';
+  let H=190;
+  if(!sec){
+    openKey=null;
+    h+='<div class="fin nd" id="fin"><div class="inc">+'+fmt(S.inc)+'</div><div class="exp">−'+fmt(S.exp)+'</div></div><div class="row"><div class="vp" id="vp"></div></div>';
+  }else{
+    h+='<div class="back nd" id="back"><b>‹</b>'+esc((st0(sec)?st0(sec)+'  ':'')+sec.name)+'<small>'+cnt(sec)+'</small></div><div class="list nd">'+sec.tasks.map(t=>'<div class="it'+(t.s===1?' done':t.s===2?' wip':'')+'" data-p="'+sec.p+'" data-i="'+t.i+'"><div class="ck">'+(t.s===1?'✓':t.s===2?'▶':'')+'</div><span>'+esc(t.t)+'</span></div>').join('')+'</div>';
+    H=Math.min(125+sec.tasks.reduce((a,t)=>a+(t.t.length>34?50:34),0),480);
+  }
+  h+='<div class="tools nd"><button id="rf" title="Yangilash">⟳</button><button id="ap" title="Ilovani ochish">↗</button><button id="hdn" title="Yopish">✕</button></div>';
+  document.getElementById('root').innerHTML=h;
+  const vp=document.getElementById('vp');if(vp){const d=document.createElement('div');d.className='blk';d.innerHTML=block();vp.appendChild(d)}
+  window.widget.resize(H);bind();
+}
+function bind(){
+  document.getElementById('hd').onclick=()=>window.widget.openApp();
+  const f=document.getElementById('fin');if(f)f.onclick=()=>window.widget.openApp();
+  const bk=document.getElementById('back');if(bk)bk.onclick=()=>{openKey=null;frame()};
+  document.getElementById('rf').onclick=()=>window.widget.refresh();
+  document.getElementById('ap').onclick=()=>window.widget.openApp();
+  document.getElementById('hdn').onclick=()=>window.widget.hide();
+  document.querySelectorAll('[data-sec]').forEach(n=>n.onclick=()=>{openKey=n.dataset.sec;frame()});
+  document.querySelectorAll('.it').forEach(n=>n.onclick=()=>window.widget.toggle(+n.dataset.p,+n.dataset.i));
+}
+function slideTo(){
+  const vp=document.getElementById('vp');if(!vp)return;
+  const old=vp.querySelector('.blk');const n=document.createElement('div');n.className='blk in';n.innerHTML=block();vp.appendChild(n);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{if(old)old.classList.add('out');n.classList.remove('in')}));
+  setTimeout(()=>{if(old)old.remove()},470);
+  document.querySelectorAll('[data-sec]').forEach(x=>x.onclick=()=>{openKey=x.dataset.sec;frame()});
+}
+function recompute(animate){
+  const i=curIdx();const ns=i<0?'none':key(S.sections[i]);
+  const was=sig;sig=ns;
+  if(openKey&&!openSec())openKey=null;
+  if(openKey){frame();return}
+  if(was===null||!document.getElementById('vp')){frame();return}
+  if(was!==ns&&animate){slideTo();return}
+  const vp=document.getElementById('vp');const b=vp.querySelector('.blk');
+  if(b&&was===ns){const k=b.querySelector('small');const o=i<0?null:S.sections[i];if(k&&o)k.textContent=cnt(o)}
+  const inc=document.querySelector('.inc'),exp=document.querySelector('.exp');
+  if(inc)inc.textContent='+'+fmt(S.inc);if(exp)exp.textContent='−'+fmt(S.exp);
+}
+function apply(s){S=s;recompute(true)}
+window.widget.onState(apply);
+window.widget.get().then(apply);
+setInterval(()=>{const t=document.getElementById('tm');if(t)t.textContent=now();const d=document.getElementById('dt');if(d)d.textContent=dateStr();recompute(true)},1000*20);
+</script></body></html>

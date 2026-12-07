@@ -90,6 +90,10 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // Ilovadan chiqilganda/qaytilganda bosh ekran vidjetini yangilaymiz.
+    override fun onPause() { super.onPause(); try { TodayWidget.refreshAsync(this) } catch (_: Throwable) {} }
+    override fun onResume() { super.onResume(); try { TodayWidget.refreshAsync(this) } catch (_: Throwable) {} }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         KeepAliveService.start(this)
         super.configureFlutterEngine(flutterEngine)
@@ -116,6 +120,12 @@ class MainActivity : FlutterActivity() {
                     val full = if (mdl.lowercase().startsWith(m.lowercase())) mdl else "$m $mdl".trim()
                     result.success(if (full.isNotEmpty()) full else "Android")
                 }
+                "widgetSections" -> result.success(getSharedPreferences("yordamchi_prefs", Context.MODE_PRIVATE).getString("widget_sections_v2", "[]"))
+                "widgetToggle" -> {
+                    TodayWidget.toggleAsync(this, (call.argument<Number>("plan") ?: 0).toLong(), (call.argument<Number>("index") ?: 0).toInt())
+                    result.success(true)
+                }
+                "widgetRefresh" -> { var sent = false; TodayWidget.refreshAsync(this) { if (!sent) { sent = true; runOnUiThread { result.success(true) } } }; android.os.Handler(mainLooper).postDelayed({ if (!sent) { sent = true; result.success(false) } }, 6000) }
                 "consumePendingRoute" -> {
                     val r = pendingOpenRoute
                     pendingOpenRoute = null
