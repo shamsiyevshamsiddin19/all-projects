@@ -5442,13 +5442,12 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 }
 
 .st-labels{
-  display:flex; justify-content:space-between; gap:6px; margin-top:12px;
+  display:flex; justify-content:space-between; gap:4px; margin-top:10px;
 }
 .st-lb{
   flex:1 1 0; min-width:0; text-align:center;
-  font-size:9.5px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;
-  color:var(--hint);
-  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  font-size:10.5px; font-weight:700;
+  color:var(--hint); font-variant-numeric:tabular-nums;
 }
 .st-lb.on{ color:var(--text); }
 

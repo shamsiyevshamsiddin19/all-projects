@@ -389,13 +389,19 @@
           '" style="left:' + left.toFixed(3) + '%"></i>';
       }
 
+      /* Tugun ostida VAZIFA NOMI emas, oddiy raqam turadi: nomlar uzun
+         bo'lgani uchun qisqarib ketardi va baribir o'qib bo'lmasdi.
+         To'liq nom hover/uzoq bosishda `title` da chiqadi. */
       var labels = '';
-      if (items && N && N <= 6) {
-        labels = '<div class="st-labels">' + items.slice(0, N).map(function (t, k) {
-          var txt = App.normTaskName(t.text);
-          return '<span class="st-lb' + (k < done ? ' on' : '') + '" title="' + App.esc(txt) + '">' +
-            App.esc(txt) + '</span>';
-        }).join('') + '</div>';
+      if (N) {
+        labels = '<div class="st-labels">';
+        for (var k = 0; k < N; k++) {
+          var t = items && items[k];
+          var txt = t ? App.normTaskName(t.text) : '';
+          labels += '<span class="st-lb' + (k < done ? ' on' : '') + '"' +
+            (txt ? ' title="' + App.esc(txt) + '"' : '') + '>' + (k + 1) + '</span>';
+        }
+        labels += '</div>';
       }
 
       return '<div class="st-wrap"' +
