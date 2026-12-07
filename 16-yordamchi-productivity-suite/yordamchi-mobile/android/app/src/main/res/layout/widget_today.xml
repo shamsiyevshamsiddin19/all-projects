@@ -21,6 +21,13 @@
             android:textColor="@color/w_fg"
             android:textSize="28sp"
             android:textStyle="bold" />
+        <ImageView
+            android:id="@+id/w_ring"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="18dp"
+            android:contentDescription="@string/w_ring_desc" />
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"

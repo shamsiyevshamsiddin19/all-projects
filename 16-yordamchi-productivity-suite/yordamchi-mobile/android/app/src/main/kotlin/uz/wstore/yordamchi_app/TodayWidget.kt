@@ -7,7 +7,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
@@ -185,12 +189,60 @@ class TodayWidget : AppWidgetProvider() {
             else openApp(context)
             rv.setOnClickPendingIntent(R.id.w_head, head)
             rv.setOnClickPendingIntent(R.id.w_more, openApp(context, "wheel"))
+            rv.setImageViewBitmap(R.id.w_ring, ringBitmap(context, secs))
+            rv.setOnClickPendingIntent(R.id.w_ring, openApp(context, "profile"))
             val oa = openApp(context)
             rv.setOnClickPendingIntent(R.id.w_income, oa)
             rv.setOnClickPendingIntent(R.id.w_expense, oa)
             if (dataChanged) mgr.notifyAppWidgetViewDataChanged(id, R.id.w_list)
             mgr.updateAppWidget(id, rv)
             scheduleTick(context, secs)
+        }
+
+        /**
+         * Soat yonidagi kichkina halqa: kun bo'yicha barcha vazifalar.
+         * Ko'k — bajarilgan, qizil — vaqti o'tib bajarilmagan, qora — qolgani.
+         * Halqaning ichki va tashqi chekkasi oq chiziq bilan ajratilgan.
+         */
+        private fun ringBitmap(context: Context, secs: JSONArray): Bitmap {
+            val cal = Calendar.getInstance()
+            val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            var done = 0; var late = 0; var all = 0
+            for (i in 0 until secs.length()) {
+                val o = secs.getJSONObject(i)
+                val en = o.optInt("en", -1)
+                val past = en in 0..nowMin
+                val ts = o.optJSONArray("tasks") ?: continue
+                for (k in 0 until ts.length()) {
+                    all++
+                    if (ts.getJSONObject(k).optInt("s") == 1) done++ else if (past) late++
+                }
+            }
+            val dens = context.resources.displayMetrics.density
+            val size = Math.max(48, (30f * dens).toInt())
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val cv = Canvas(bmp)
+            val line = Math.max(1f, dens * 0.7f)
+            val stroke = size * 0.30f
+            val cr = (size - stroke) / 2f - line           // halqa markaziy radiusi
+            val box = RectF(size / 2f - cr, size / 2f - cr, size / 2f + cr, size / 2f + cr)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = stroke
+            p.color = Color.BLACK                           // qolgan joyi qop-qora
+            cv.drawArc(box, 0f, 360f, false, p)
+            if (all > 0) {
+                var start = -90f
+                val dw = 360f * done / all
+                val lw = 360f * late / all
+                if (dw > 0f) { p.color = Color.parseColor("#4D49F8"); cv.drawArc(box, start, dw, false, p); start += dw }
+                if (lw > 0f) { p.color = Color.parseColor("#EF4444"); cv.drawArc(box, start, lw, false, p) }
+            }
+            p.color = Color.WHITE                           // ichki va tashqi chekka
+            p.strokeWidth = line
+            cv.drawCircle(size / 2f, size / 2f, cr + stroke / 2f, p)
+            cv.drawCircle(size / 2f, size / 2f, cr - stroke / 2f, p)
+            return bmp
         }
 
         private val ROWS = intArrayOf(R.id.wr0_root, R.id.wr1_root, R.id.wr2_root, R.id.wr3_root, R.id.wr4_root)
@@ -305,7 +357,10 @@ class TodayWidget : AppWidgetProvider() {
         private fun openApp(context: Context, route: String? = null): PendingIntent {
             val i = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent()
             if (route != null) i.putExtra("route", route)
-            return PendingIntent.getActivity(context, if (route != null) 8 else 1, i, flags(false))
+            // Har bir marshrutga alohida request code: aks holda PendingIntent
+            // qayta ishlatilib, ikkala tugma ham bitta marshrutni ochadi.
+            val rc = when (route) { null -> 1; "wheel" -> 8; "profile" -> 9; else -> 10 }
+            return PendingIntent.getActivity(context, rc, i, flags(false))
         }
 
         fun renderAll(context: Context) {

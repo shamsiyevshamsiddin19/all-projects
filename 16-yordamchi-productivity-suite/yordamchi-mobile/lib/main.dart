@@ -13,6 +13,10 @@ import 'wheel_page.dart';
 
 final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
 
+/// Vidjetdan ochilgan veb-marshrut (masalan `#/profile`). Ortga bosilganda
+/// ilova bosh sahifasiga qaytmasdan, to'g'ridan-to'g'ri bosh ekranga chiqamiz.
+String? _widgetHash;
+
 /// true bo'lsa marshrut shu yerda ishlandi (g'ildirak sahifasi).
 bool _openNative(String route) {
   if (route != 'wheel') return false;
@@ -85,6 +89,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       if (call.method == 'navigate') {
         final route = (call.arguments ?? '').toString().trim();
         if (route.isNotEmpty && !_openNative(route)) {
+          _widgetHash = '#/$route';
           await _runJs(
             'if (window.App && App.go) App.go(${jsonEncode(route)});',
           );
@@ -351,6 +356,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   'consumePendingRoute',
                 );
                 if (pending != null && pending.trim().isNotEmpty && !_openNative(pending.trim())) {
+                  _widgetHash = '#/${pending.trim()}';
                   await _runJs(
                     'if (window.App && App.go) App.go(${jsonEncode(pending.trim())});',
                   );
@@ -517,6 +523,21 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
+        // Vidjetdan ochilgan sahifada turgan bo'lsak — bosh sahifaga o'tmasdan,
+        // bir harakatda bosh ekranga (vidjet yoniga) qaytamiz.
+        final wh = _widgetHash;
+        if (wh != null) {
+          final url = await c.currentUrl();
+          if (url != null && url.endsWith(wh)) {
+            _widgetHash = null;
+            try {
+              await _platformChannel.invokeMethod('moveToBack');
+            } catch (_) {
+              SystemNavigator.pop();
+            }
+            return;
+          }
+        }
         if (await c.canGoBack()) {
           await c.goBack();
         } else {
