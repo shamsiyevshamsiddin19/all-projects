@@ -48,6 +48,9 @@ function startStaticServer() {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({
           success: true,
+          holat: true,
+          kirganmi: true,
+          role: 'admin',
           ok: true,
           authenticated: true,
           logged_in: true,
