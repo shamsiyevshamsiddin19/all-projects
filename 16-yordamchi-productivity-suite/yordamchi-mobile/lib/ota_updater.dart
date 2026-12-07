@@ -41,6 +41,15 @@ class OtaUpdater {
   String get currentWebVersion =>
       store.activeWebVersion.isNotEmpty ? store.activeWebVersion : bundledWebVersion;
 
+  /// Build raqamlari `YYYYMMDD-HHMMSS` ko'rinishida — leksikografik
+  /// solishtirish vaqt tartibi bilan bir xil chiqadi.
+  static int compareBuild(String a, String b) {
+    if (a == b) return 0;
+    if (a.isEmpty) return -1;
+    if (b.isEmpty) return 1;
+    return a.compareTo(b);
+  }
+
   static int compareSemver(String a, String b) {
     List<int> parts(String s) {
       final clean = s.split('+').first.split('-').first;
@@ -83,16 +92,9 @@ class OtaUpdater {
       if (v != null && v.trim().isNotEmpty) shellVersion = v.trim();
     } catch (_) {}
 
-    // Agar `www_active/version.json` mavjud bo'lsa, faol versiyani shundan olamiz.
-    final activeVer = File('${store.wwwActiveDir.path}/version.json');
-    if (await activeVer.exists()) {
-      try {
-        final j = jsonDecode(await activeVer.readAsString());
-        if (j is Map && j['build'] != null) {
-          await store.saveMeta({'activeWebVersion': j['build'].toString()});
-        }
-      } catch (_) {}
-    } else if (bundledWebVersion.isEmpty) {
+    // APK ichidagi versiyani HAR DOIM o'qiymiz: quyida u saqlangan OTA
+    // paketi bilan solishtiriladi.
+    if (bundledWebVersion.isEmpty) {
       try {
         final raw = await rootBundle.loadString('assets/www/version.json');
         final j = jsonDecode(raw);
@@ -100,6 +102,41 @@ class OtaUpdater {
           bundledWebVersion = j['build'].toString();
         }
       } catch (_) {}
+    }
+
+    // Agar `www_active/version.json` mavjud bo'lsa, faol versiyani shundan olamiz.
+    final activeVer = File('${store.wwwActiveDir.path}/version.json');
+    if (await activeVer.exists()) {
+      var active = '';
+      try {
+        final j = jsonDecode(await activeVer.readAsString());
+        if (j is Map && j['build'] != null) active = j['build'].toString();
+      } catch (_) {}
+
+      // YANGI APK O'RNATILGAN HOLAT (masalan kabel orqali): APK ichidagi
+      // paket saqlangan OTA paketidan yangi bo'lsa, eskisi tashlab
+      // yuboriladi. Aks holda ilova yangi qobiq bilan ESKI sahifani
+      // ko'rsatib turaverardi — serverdan yangilanish kelmaguncha.
+      if (bundledWebVersion.isNotEmpty &&
+          compareBuild(bundledWebVersion, active) > 0) {
+        try {
+          await store.wwwActiveDir.delete(recursive: true);
+        } catch (_) {}
+        if (await store.wwwPrevDir.exists()) {
+          try {
+            await store.wwwPrevDir.delete(recursive: true);
+          } catch (_) {}
+        }
+        await store.saveMeta({
+          'activeWebVersion': '',
+          'pendingOtaVersion': '',
+          'otaFailCount': 0,
+        });
+        return;
+      }
+      if (active.isNotEmpty) {
+        await store.saveMeta({'activeWebVersion': active});
+      }
     }
 
     // Oldingi OTA ishga tushmay yiqilgan bo'lsa — avtomatik orqaga qaytaramiz.
