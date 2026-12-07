@@ -445,3 +445,84 @@
   padding: 12px 14px;
   font-size: 13px;
 }
+
+/* ===== Bosh sahifa: bildirishnoma paneli (faqat kompyuter) =====
+   Qo'ng'iroq soatning CHAP tomonida turadi. Bosilganda o'ng tomondan qora
+   panel suriladi: u soat va qo'ng'iroq turgan joyni yoy bilan aylanib o'tib,
+   o'sha joyni ochiq (kesilgan) qoldiradi — kesim `clip-path` orqali JS da
+   o'lchanadi (home-gallery.js -> mountNoticePanel). */
+/* Telefonda eski varaq (sheet) qoladi — panel faqat kompyuterda. */
+.home-notice-panel { display: none; }
+
+@media (min-width: 920px) and (hover: hover) and (pointer: fine) {
+  .home-gallery-notices {
+    display: block;
+    order: -1;
+    margin-inline-start: 0;
+  }
+
+  .home-notice-panel {
+    position: absolute;
+    /* Yuqoridagi menyu (z-index: 3) ochilganda panel uni bekitmasin. */
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 18px 18px 0;
+    background: linear-gradient(180deg, rgb(12 14 18 / .96), rgb(8 9 12 / .98));
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    color: #f8fafc;
+    transform: translateX(100%);
+    opacity: 0;
+    transition: transform .34s cubic-bezier(.22, .61, .36, 1), opacity .24s ease;
+  }
+
+  .home-notice-panel.is-open {
+    transform: translateX(0);
+    opacity: 1;
+  }
+
+  .home-notice-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex: none;
+  }
+
+  .home-notice-head h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: .01em;
+  }
+
+  .home-notice-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: 1px solid rgb(255 255 255 / .18);
+    border-radius: 999px;
+    background: rgb(255 255 255 / .06);
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .home-notice-close:hover { background: rgb(255 255 255 / .14); }
+
+  .home-notice-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-notice-panel { transition: none; }
+}
+
+.home-notice-panel[hidden] { display: none; }

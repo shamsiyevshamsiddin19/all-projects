@@ -1372,6 +1372,9 @@
   /* Boshqa modullar uchun (bosh sahifa qo'ng'iroqni shundan oladi) */
   window.Notify = {
     bellHtml: bellHtml,
+    /* Bosh sahifadagi o'ng panel ham xuddi shu lentani ko'rsatadi */
+    sheetHtml: sheetHtml,
+    repaint: repaint,
     unreadCount: unreadCount,
     prefs: loadPrefs,
     savePrefs: savePrefs,

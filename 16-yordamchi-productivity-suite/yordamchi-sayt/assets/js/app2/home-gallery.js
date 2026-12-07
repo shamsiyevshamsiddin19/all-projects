@@ -500,6 +500,148 @@
     };
   }
 
+  /* ===== Bildirishnoma paneli (faqat kompyuter) =====
+     Qo'ng'iroq soatning chap tomonida. Bosilganda o'ng tomondan qora panel
+     suriladi. Panel soat + qo'ng'iroq turgan joyni YOY bilan aylanib o'tadi:
+     o'sha joy `clip-path: path(evenodd, ...)` yordamida teshik qilib kesiladi,
+     ya'ni panel ularning ostidan ham o'tadi, lekin ularni bekitmaydi.
+     Panel eni esa yuqoridagi "Dasturlash" menyusining chap chetidan nariga
+     o'tmaydi. */
+  function mountNoticePanel(gallery) {
+    var panel = gallery.querySelector('.home-notice-panel');
+    var body = panel && panel.querySelector('.home-notice-body');
+    var controls = gallery.querySelector('.home-gallery-controls');
+    var nav = gallery.querySelector('.home-top-nav');
+    if (!panel || !body || !controls) return function () {};
+
+    var desktop = window.matchMedia('(min-width: 920px) and (hover: hover) and (pointer: fine)');
+    var open = false;
+    var raf = 0;
+
+    var MIN_W = 260, MAX_W = 460;   /* panel eni */
+    var CORNER = 22;                /* panelning chap yuqori burchagi */
+    var GAP = 10;                   /* soat atrofidagi bo'shliq */
+
+    /* Soat turgan qator panelning O'NG chetigacha butunlay ochiq qoladi:
+       kesim faqat chap uchidan yoy bilan yopiladi. */
+    function slot(x, y, w, h) {
+      var r = Math.min(h, w) / 2;
+      return 'M' + (x + w) + ' ' + y +
+        'H' + (x + r) +
+        'A' + r + ' ' + r + ' 0 0 0 ' + (x + r) + ' ' + (y + h) +
+        'H' + (x + w) + 'Z';
+    }
+
+    /* Panel o'lchami va ichidagi teshikni qayta hisoblaydi. */
+    function layout() {
+      if (!open) return;
+      var g = gallery.getBoundingClientRect();
+      var navRect = (nav && !nav.hidden) ? nav.getBoundingClientRect() : null;
+
+      /* Chap cheti: menyuning oxirgi bandi ("Dasturlash") chap chetida to'xtaydi. */
+      var last = nav && nav.lastElementChild;
+      var left = last ? last.getBoundingClientRect().left - g.left : g.width - 360;
+      left = Math.min(Math.max(left, g.width - MAX_W), g.width - MIN_W);
+      left = Math.max(left, 0);
+
+      var top = navRect ? (navRect.bottom - g.top + 14) : 24;
+      panel.style.left = left + 'px';
+      panel.style.top = top + 'px';
+      panel.style.right = '0px';
+      panel.style.bottom = '0px';
+
+      var W = Math.max(0, g.width - left);
+      var H = Math.max(0, g.height - top);
+
+      /* Soat + qo'ng'iroq turgan joy — panel ichidagi koordinatada. */
+      var c = controls.getBoundingClientRect();
+      var hx = c.left - g.left - left - GAP;
+      var hy = c.top - g.top - top - GAP;
+      var hh = c.height + GAP * 2;
+      /* Eni panelning o'ng chetidan ham sal o'tadi — o'ngda ingichka
+         qora chiziq qolib ketmasin. */
+      var hw = W - hx + 2;
+
+      var outer = 'M' + CORNER + ' 0H' + W + 'V' + H + 'H0V' + CORNER +
+        'A' + CORNER + ' ' + CORNER + ' 0 0 1 ' + CORNER + ' 0Z';
+      var shape = outer;
+      /* Teshik faqat panel ichiga tushsa chiziladi. */
+      if (hw > 0 && hh > 0 && hx + hw > 0 && hy + hh > 0 && hx < W && hy < H) {
+        shape += ' ' + slot(hx, hy, hw, hh);
+        /* Matn teshikka kirib ketmasin. */
+        body.style.paddingBottom = Math.max(0, H - hy) + 14 + 'px';
+      } else {
+        body.style.paddingBottom = '18px';
+      }
+      panel.style.clipPath = 'path(evenodd, "' + shape + '")';
+      panel.style.webkitClipPath = panel.style.clipPath;
+    }
+
+    function schedule() {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(layout);
+    }
+
+    function fill() {
+      if (!window.Notify || !window.Notify.sheetHtml) return;
+      body.innerHTML = window.Notify.sheetHtml();
+      App.icons(body);
+    }
+
+    function show() {
+      if (open || !desktop.matches) return;
+      open = true;
+      fill();
+      panel.hidden = false;
+      layout();
+      requestAnimationFrame(function () { panel.classList.add('is-open'); });
+    }
+
+    function hide() {
+      if (!open) return;
+      open = false;
+      panel.classList.remove('is-open');
+      setTimeout(function () { if (!open) panel.hidden = true; }, 340);
+    }
+
+    /* Qo'ng'iroq bosilganda kompyuterda varaq emas, shu panel ochiladi. */
+    function onBell(event) {
+      if (!desktop.matches) return;
+      var bell = event.target.closest && event.target.closest('.home-gallery-notices .nt-bell');
+      if (!bell) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (open) hide(); else show();
+    }
+
+    function onDocClick(event) {
+      if (!open) return;
+      if (panel.contains(event.target)) return;
+      if (event.target.closest && event.target.closest('.home-gallery-notices')) return;
+      hide();
+    }
+
+    function onKey(event) {
+      if (event.key === 'Escape') hide();
+    }
+
+    panel.querySelector('.home-notice-close').addEventListener('click', hide);
+    gallery.addEventListener('click', onBell, true);
+    document.addEventListener('click', onDocClick);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', schedule);
+    desktop.addEventListener('change', function () { if (!desktop.matches) hide(); });
+
+    return function () {
+      cancelAnimationFrame(raf);
+      gallery.removeEventListener('click', onBell, true);
+      document.removeEventListener('click', onDocClick);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', schedule);
+      open = false;
+    };
+  }
+
   App.view('home', {
     render: function (page) {
       page.appendChild(document.getElementById('home-gallery-template').content.cloneNode(true));
@@ -509,6 +651,7 @@
         ? mountAgeClock(gallery.querySelector('.home-age'))
         : null;
       var unmountTopNav = mountTopNav(gallery.querySelector('.home-top-nav'));
+      var unmountNotices = mountNoticePanel(gallery);
       var allSlides = Array.from(gallery.querySelectorAll('.home-gallery-slide'));
       var phoneLayout = window.matchMedia('(max-width: 919px), (hover: none) and (pointer: coarse)');
       var slides = [];
@@ -577,6 +720,7 @@
 
       stopGallery = function () {
         unmountTopNav();
+        unmountNotices();
         if (stopAgeClock) stopAgeClock();
         phoneLayout.removeEventListener('change', syncSlides);
         clearTimeout(timer);
