@@ -163,10 +163,8 @@ class TodayWidget : AppWidgetProvider() {
             var pos = prefs.getFloat(KEY_POS, ci.toFloat())
             val idle = System.currentTimeMillis() - prefs.getLong(KEY_POS_AT, 0) > 20_000
             if (ci >= 0 && (sig != oldSig || wasExpanded || (recenter && idle) || pos < 0f || pos > secs.length() - 1f)) { pos = ci.toFloat(); prefs.edit().putFloat(KEY_POS, pos).apply() }
-            val eBase = prefs.getInt(KEY_BASE, -1).let { if (it >= 0) it else maxOf(0, Math.round(pos) - 1) }
-            if (!expanded && eBase != prefs.getInt(KEY_SHOWN, -1)) rv.setScrollPosition(R.id.w_secs, 0)
-            prefs.edit().putInt(KEY_SHOWN, eBase).apply()
-            val hash = secs.toString().hashCode().toString() + ":" + ci + ":" + (prefs.getString(KEY_OPEN, "") ?: "") + ":" + pos
+            if (!expanded) bindRows(context, rv, secs, ci, pos)
+            val hash = secs.toString().hashCode().toString() + ":" + ci + ":" + (prefs.getString(KEY_OPEN, "") ?: "")
             val dataChanged = hash != (prefs.getString(KEY_HASH, "") ?: "")
             prefs.edit().putString(KEY_SIG, sig).putBoolean(KEY_WAS_OPEN, expanded).putBoolean(KEY_RECENTER, false).putString(KEY_HASH, hash).apply()
 
@@ -181,8 +179,6 @@ class TodayWidget : AppWidgetProvider() {
                 data = android.net.Uri.parse("yordamchi://widget/$id/$mode")
             }
             rv.setRemoteAdapter(R.id.w_list, svc("tasks", 0))
-            rv.setRemoteAdapter(R.id.w_secs, svc("secs", 1))
-            rv.setPendingIntentTemplate(R.id.w_secs, PendingIntent.getBroadcast(context, 7, Intent(context, TodayWidget::class.java).setAction(ACTION_OPEN), flags(true)))
             rv.setPendingIntentTemplate(R.id.w_list, PendingIntent.getBroadcast(context, 4, Intent(context, TodayWidget::class.java).setAction(ACTION_TOGGLE), flags(true)))
             val head = if (expanded)
                 PendingIntent.getBroadcast(context, 5, Intent(context, TodayWidget::class.java).setAction(ACTION_OPEN).putExtra("key", "").setData(android.net.Uri.parse("yordamchi://close")), flags(false))
@@ -192,32 +188,91 @@ class TodayWidget : AppWidgetProvider() {
             val oa = openApp(context)
             rv.setOnClickPendingIntent(R.id.w_income, oa)
             rv.setOnClickPendingIntent(R.id.w_expense, oa)
-            if (dataChanged) { mgr.notifyAppWidgetViewDataChanged(id, R.id.w_secs); mgr.notifyAppWidgetViewDataChanged(id, R.id.w_list) }
+            if (dataChanged) mgr.notifyAppWidgetViewDataChanged(id, R.id.w_list)
             mgr.updateAppWidget(id, rv)
             scheduleTick(context, secs)
         }
 
-        /** Bosilgan qatorga siljish: o'lchamlar kadrma-kadr o'zgaradi (kelayotgani kattalashadi, ketayotgani kichrayadi), oxirida ro'yxat suriladi. */
+        private val ROWS = intArrayOf(R.id.wr0_root, R.id.wr1_root, R.id.wr2_root, R.id.wr3_root, R.id.wr4_root)
+        private val MARKS = intArrayOf(R.id.wr0_mark, R.id.wr1_mark, R.id.wr2_mark, R.id.wr3_mark, R.id.wr4_mark)
+        private val TIMES = intArrayOf(R.id.wr0_time, R.id.wr1_time, R.id.wr2_time, R.id.wr3_time, R.id.wr4_time)
+        private val NAMES = intArrayOf(R.id.wr0_name, R.id.wr1_name, R.id.wr2_name, R.id.wr3_name, R.id.wr4_name)
+        private val CNTS = intArrayOf(R.id.wr0_cnt, R.id.wr1_cnt, R.id.wr2_cnt, R.id.wr3_cnt, R.id.wr4_cnt)
+
+        /**
+         * 5 ta qotirilgan qator: o'rtadagisi katta, uzoqdagilari kichik va xira.
+         * Ro'yxat emas — surilmaydi, joyidan qimirlamaydi.
+         * `sizesOnly` bo'lsa faqat o'lcham va rang yoziladi (animatsiya kadri uchun).
+         */
+        fun bindRows(context: Context, rv: RemoteViews, secs: JSONArray, ci: Int, pos: Float, sizesOnly: Boolean = false) {
+            val c = Math.round(pos)
+            val hint = context.getColor(R.color.w_hint) and 0x00FFFFFF
+            val fg = context.getColor(R.color.w_fg) and 0x00FFFFFF
+            for (s in -2..2) {
+                val r = s + 2
+                val idx = c + s
+                val o = if (idx in 0 until secs.length()) secs.optJSONObject(idx) else null
+                if (o == null) {
+                    // Kadr paytida ko'rinishga tegmaymiz (u butun daraxtni qayta o'lchaydi) — matnni bo'shatamiz.
+                    if (sizesOnly) {
+                        rv.setTextViewText(MARKS[r], ""); rv.setTextViewText(TIMES[r], "")
+                        rv.setTextViewText(NAMES[r], ""); rv.setTextViewText(CNTS[r], "")
+                    } else {
+                        rv.setViewVisibility(ROWS[r], View.INVISIBLE)
+                        rv.setOnClickPendingIntent(ROWS[r], null)
+                    }
+                    continue
+                }
+                val d = Math.min(Math.abs(idx - pos), 2.5f)
+                val sz = if (d <= 1f) 18f - 5f * d else 13f - 3f * (d - 1f)
+                val a = (255 * Math.max(0.2f, 1f - 0.45f * d)).toInt()
+                val ts = o.optJSONArray("tasks")
+                var done = 0
+                if (ts != null) for (k in 0 until ts.length()) if (ts.getJSONObject(k).optInt("s") == 1) done++
+                rv.setFloat(NAMES[r], "setTextSize", sz)
+                rv.setFloat(TIMES[r], "setTextSize", Math.max(9f, sz - 5f))
+                rv.setTextColor(NAMES[r], (a shl 24) or fg)
+                rv.setTextColor(TIMES[r], (a shl 24) or hint)
+                rv.setTextViewText(MARKS[r], if (s == 0) "▶" else "")
+                rv.setTextViewText(TIMES[r], startOf(o))
+                rv.setTextViewText(NAMES[r], o.optString("name"))
+                rv.setTextViewText(CNTS[r], if (s == 0) "$done/${ts?.length() ?: 0}" else "")
+                if (sizesOnly) continue
+                rv.setViewVisibility(ROWS[r], View.VISIBLE)
+                // O'rtadagi — vazifalarni ochadi; chetdagilar — g'ildirakni o'sha qatorga suradi.
+                val pi = if (s == 0)
+                    PendingIntent.getBroadcast(context, 20, Intent(context, TodayWidget::class.java).setAction(ACTION_OPEN)
+                        .setData(android.net.Uri.parse("yordamchi://open")).putExtra("key", secKey(o)), flags(false))
+                else
+                    PendingIntent.getBroadcast(context, 21 + r, Intent(context, TodayWidget::class.java).setAction(ACTION_OPEN)
+                        .setData(android.net.Uri.parse("yordamchi://row/$s")).putExtra("idx", idx), flags(false))
+                rv.setOnClickPendingIntent(ROWS[r], pi)
+            }
+        }
+
+        /**
+         * Bosilgan qatorga siljish: kelayotgani kattalashadi, ketayotgani kichrayadi.
+         * Har kadrda faqat 5 qatorning matni va o'lchami yangilanadi (partiallyUpdateAppWidget) —
+         * diskka yozish ham, butun vidjetni qayta qurish ham yo'q, shuning uchun qotmaydi.
+         */
         fun animateTo(context: Context, to: Int) {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val from = prefs.getFloat(KEY_POS, 0f)
+            val secs = load(context)
+            val ci = currentIndex(secs)
+            val from = prefs.getFloat(KEY_POS, ci.toFloat())
+            if (from == to.toFloat()) return
             val mgr = AppWidgetManager.getInstance(context)
             val ids = mgr.getAppWidgetIds(ComponentName(context, TodayWidget::class.java))
-            // Kadrlar faqat ro'yxatni qayta bog'laydi: diskka yozish ham, butun vidjetni qayta qurish ham yo'q — shuning uchun qotmaydi.
-            animBase = maxOf(0, Math.round(from) - 1)
-            try {
-                val frames = 6
-                for (f in 1 until frames) {
-                    val t = f / frames.toFloat()
-                    animPos = from + (to - from) * (t * t * (3 - 2 * t))
-                    for (id in ids) mgr.notifyAppWidgetViewDataChanged(id, R.id.w_secs)
-                    Thread.sleep(45)
-                }
-            } finally {
-                animPos = Float.NaN
-                animBase = -1
+            val frames = 7
+            for (f in 1 until frames) {
+                val t = f / frames.toFloat()
+                val p = from + (to - from) * (t * t * (3 - 2 * t))
+                val rv = RemoteViews(context.packageName, R.layout.widget_today)
+                bindRows(context, rv, secs, ci, p, sizesOnly = true)
+                for (id in ids) mgr.partiallyUpdateAppWidget(id, rv)
+                Thread.sleep(40)
             }
-            prefs.edit().putFloat(KEY_POS, to.toFloat()).putInt(KEY_BASE, -1).putInt(KEY_SHOWN, -1)
+            prefs.edit().putFloat(KEY_POS, to.toFloat())
                 .putLong(KEY_POS_AT, System.currentTimeMillis()).apply()
             renderAll(context)
         }

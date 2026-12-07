@@ -64,13 +64,17 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:layout_marginTop="2dp">
-        <ListView
+        <LinearLayout
             android:id="@+id/w_secs"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:divider="@null"
-            android:dividerHeight="0dp"
-            android:scrollbars="none" />
+            android:orientation="vertical">
+            <include layout="@layout/widget_sec_0" />
+            <include layout="@layout/widget_sec_1" />
+            <include layout="@layout/widget_sec_2" />
+            <include layout="@layout/widget_sec_3" />
+            <include layout="@layout/widget_sec_4" />
+        </LinearLayout>
         <TextView
             android:id="@+id/w_more"
             android:layout_width="wrap_content"
