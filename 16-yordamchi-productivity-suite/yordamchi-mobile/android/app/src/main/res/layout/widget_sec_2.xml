@@ -3,7 +3,7 @@
     android:id="@+id/wr2_root"
     android:layout_width="match_parent"
     android:layout_height="0dp"
-    android:layout_weight="1.4"
+    android:layout_weight="1.0"
     android:gravity="center_vertical"
     android:orientation="horizontal">
     <TextView
@@ -18,7 +18,7 @@
         android:layout_height="wrap_content"
         android:paddingEnd="8dp"
         android:textColor="@color/w_hint"
-        android:textSize="13sp" />
+        android:textSize="14sp" />
     <TextView
         android:id="@+id/wr2_name"
         android:layout_width="0dp"

@@ -3,7 +3,7 @@
     android:id="@+id/wr4_root"
     android:layout_width="match_parent"
     android:layout_height="0dp"
-    android:layout_weight="0.8"
+    android:layout_weight="0.476"
     android:gravity="center_vertical"
     android:orientation="horizontal">
     <TextView
@@ -18,7 +18,7 @@
         android:layout_height="wrap_content"
         android:paddingEnd="8dp"
         android:textColor="@color/w_hint"
-        android:textSize="12sp" />
+        android:textSize="8sp" />
     <TextView
         android:id="@+id/wr4_name"
         android:layout_width="0dp"
@@ -27,7 +27,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:textColor="@color/w_fg"
-        android:textSize="12sp" />
+        android:textSize="9sp" />
     <TextView
         android:id="@+id/wr4_cnt"
         android:layout_width="wrap_content"

@@ -223,14 +223,16 @@ class TodayWidget : AppWidgetProvider() {
                     }
                     continue
                 }
+                // Perspektiva: markazdan har qadam uzoqlashganda o'lcham 0.69, ko'rinish 0.40 marta kamayadi.
+                // 18 -> 12.4 -> 8.6 sp, 100% -> 40% -> 16%. Nisbat har qadamda bir xil.
                 val d = Math.min(Math.abs(idx - pos), 2.5f)
-                val sz = if (d <= 1f) 18f - 5f * d else 13f - 3f * (d - 1f)
-                val a = (255 * Math.max(0.2f, 1f - 0.45f * d)).toInt()
+                val sz = (18.0 * Math.pow(0.69, d.toDouble())).toFloat()
+                val a = (255.0 * Math.pow(0.40, d.toDouble())).toInt().coerceIn(24, 255)
                 val ts = o.optJSONArray("tasks")
                 var done = 0
                 if (ts != null) for (k in 0 until ts.length()) if (ts.getJSONObject(k).optInt("s") == 1) done++
                 rv.setFloat(NAMES[r], "setTextSize", sz)
-                rv.setFloat(TIMES[r], "setTextSize", Math.max(9f, sz - 5f))
+                rv.setFloat(TIMES[r], "setTextSize", Math.max(8f, sz * 0.72f))
                 rv.setTextColor(NAMES[r], (a shl 24) or fg)
                 rv.setTextColor(TIMES[r], (a shl 24) or hint)
                 rv.setTextViewText(MARKS[r], if (s == 0) "▶" else "")
