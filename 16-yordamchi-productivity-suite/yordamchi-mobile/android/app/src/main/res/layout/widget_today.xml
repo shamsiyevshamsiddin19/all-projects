@@ -58,15 +58,31 @@
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
-    <ListView
-        android:id="@+id/w_secs"
+    <FrameLayout
+        android:id="@+id/w_wrap"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:layout_marginTop="2dp"
-        android:divider="@null"
-        android:dividerHeight="0dp"
-        android:scrollbars="none" />
+        android:layout_marginTop="2dp">
+        <ListView
+            android:id="@+id/w_secs"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:divider="@null"
+            android:dividerHeight="0dp"
+            android:scrollbars="none" />
+        <TextView
+            android:id="@+id/w_more"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:paddingStart="14dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="2dp"
+            android:text="@string/w_more"
+            android:textColor="@color/w_hint"
+            android:textSize="10sp" />
+    </FrameLayout>
     <ListView
         android:id="@+id/w_list"
         android:layout_width="match_parent"

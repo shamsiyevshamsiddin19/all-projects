@@ -73,6 +73,10 @@ class TodayWidget : AppWidgetProvider() {
         const val ACTION_OPEN = "uz.wstore.yordamchi_app.WIDGET_OPEN"
         const val ACTION_TICK = "uz.wstore.yordamchi_app.WIDGET_TICK"
         const val ACTION_STEP = "uz.wstore.yordamchi_app.WIDGET_STEP"
+
+        /** Animatsiya holati — diskka yozilmaydi, shuning uchun kadrlar tez chiqadi. */
+        @Volatile var animPos = Float.NaN
+        @Volatile var animBase = -1
         const val ACTION_TOGGLE = "uz.wstore.yordamchi_app.WIDGET_TOGGLE"
         private const val PREFS = "yordamchi_prefs"
         private const val KEY = "widget_sections_v2"
@@ -166,7 +170,7 @@ class TodayWidget : AppWidgetProvider() {
             val dataChanged = hash != (prefs.getString(KEY_HASH, "") ?: "")
             prefs.edit().putString(KEY_SIG, sig).putBoolean(KEY_WAS_OPEN, expanded).putBoolean(KEY_RECENTER, false).putString(KEY_HASH, hash).apply()
 
-            rv.setViewVisibility(R.id.w_secs, if (expanded) View.GONE else View.VISIBLE)
+            rv.setViewVisibility(R.id.w_wrap, if (expanded) View.GONE else View.VISIBLE)
             rv.setViewVisibility(R.id.w_fin, if (expanded) View.GONE else View.VISIBLE)
             rv.setViewVisibility(R.id.w_list, if (expanded) View.VISIBLE else View.GONE)
             if (expanded) rv.setTextViewText(R.id.w_date, "‹  " + open!!.optString("name") + "  " + counts(open))
@@ -182,8 +186,9 @@ class TodayWidget : AppWidgetProvider() {
             rv.setPendingIntentTemplate(R.id.w_list, PendingIntent.getBroadcast(context, 4, Intent(context, TodayWidget::class.java).setAction(ACTION_TOGGLE), flags(true)))
             val head = if (expanded)
                 PendingIntent.getBroadcast(context, 5, Intent(context, TodayWidget::class.java).setAction(ACTION_OPEN).putExtra("key", "").setData(android.net.Uri.parse("yordamchi://close")), flags(false))
-            else openApp(context, "wheel")
+            else openApp(context)
             rv.setOnClickPendingIntent(R.id.w_head, head)
+            rv.setOnClickPendingIntent(R.id.w_more, openApp(context, "wheel"))
             val oa = openApp(context)
             rv.setOnClickPendingIntent(R.id.w_income, oa)
             rv.setOnClickPendingIntent(R.id.w_expense, oa)
@@ -196,17 +201,25 @@ class TodayWidget : AppWidgetProvider() {
         fun animateTo(context: Context, to: Int) {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val from = prefs.getFloat(KEY_POS, 0f)
-            val base = maxOf(0, Math.round(from) - 1)
-            val frames = 8
-            for (f in 1..frames) {
-                val t = f / frames.toFloat()
-                val e = t * t * (3 - 2 * t)
-                val last = f == frames
-                prefs.edit().putInt(KEY_BASE, if (last) -1 else base).putFloat(KEY_POS, if (last) to.toFloat() else from + (to - from) * e)
-                    .putLong(KEY_POS_AT, System.currentTimeMillis()).commit()
-                renderAll(context)
-                if (!last) Thread.sleep(60)
+            val mgr = AppWidgetManager.getInstance(context)
+            val ids = mgr.getAppWidgetIds(ComponentName(context, TodayWidget::class.java))
+            // Kadrlar faqat ro'yxatni qayta bog'laydi: diskka yozish ham, butun vidjetni qayta qurish ham yo'q — shuning uchun qotmaydi.
+            animBase = maxOf(0, Math.round(from) - 1)
+            try {
+                val frames = 6
+                for (f in 1 until frames) {
+                    val t = f / frames.toFloat()
+                    animPos = from + (to - from) * (t * t * (3 - 2 * t))
+                    for (id in ids) mgr.notifyAppWidgetViewDataChanged(id, R.id.w_secs)
+                    Thread.sleep(45)
+                }
+            } finally {
+                animPos = Float.NaN
+                animBase = -1
             }
+            prefs.edit().putFloat(KEY_POS, to.toFloat()).putInt(KEY_BASE, -1).putInt(KEY_SHOWN, -1)
+                .putLong(KEY_POS_AT, System.currentTimeMillis()).apply()
+            renderAll(context)
         }
 
         /** Hozirgi bo'lim vaqt o'tishi bilan almashadi: eng yaqin chegarada (yoki 10 daqiqada) qayta chizamiz. */
@@ -373,8 +386,11 @@ class TodayWidgetService : RemoteViewsService() {
         override fun onCreate() {}
         override fun onDataSetChanged() {
             secs = TodayWidget.load(ctx); ci = TodayWidget.currentIndex(secs)
-            pos = ctx.getSharedPreferences("yordamchi_prefs", Context.MODE_PRIVATE).getFloat("widget_cpos", ci.toFloat())
-            val b = ctx.getSharedPreferences("yordamchi_prefs", Context.MODE_PRIVATE).getInt("widget_cbase", -1)
+            val pf = ctx.getSharedPreferences("yordamchi_prefs", Context.MODE_PRIVATE)
+            val ap = TodayWidget.animPos
+            val ab = TodayWidget.animBase
+            pos = if (!ap.isNaN()) ap else pf.getFloat("widget_cpos", ci.toFloat())
+            val b = if (ab >= 0) ab else pf.getInt("widget_cbase", -1)
             base = if (b >= 0) b else maxOf(0, Math.round(pos) - 1)
             // ▶ doim o'rtadagi qator yonida qotib turadi (siljish paytida ham joyidan qimirlamaydi).
             markIdx = if (b >= 0) minOf(b + 1, maxOf(0, secs.length() - 1)) else Math.round(pos)
