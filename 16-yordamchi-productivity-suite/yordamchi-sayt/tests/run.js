@@ -1491,6 +1491,20 @@ async function offlineQueueTests() {
     check('vaqtlar: hozirgi holat jonli yangilanadi', vq.indexOf('paintNow') >= 0);
     check('vaqtlar: bo\'limlar aynan beshta',
       (vq.match(/card\('[^']+',/g) || []).length === 5);
+
+  /* Odatlar: eski to'ldirgich o'rniga bosqichli chiziq. */
+  {
+    const hb = fs.readFileSync(path.join(ROOT, 'assets/js/app2/habits.js'), 'utf8');
+    const css = fs.readFileSync(path.join(ROOT, 'assets/css/app.css'), 'utf8');
+    check('odatlar: eski progress bar olib tashlandi',
+      hb.indexOf('hb-bar') < 0 && hb.indexOf('hb-top-n') < 0 && css.indexOf('.hb-bar') < 0);
+    check('odatlar: bosqichli chiziq qo\'yildi',
+      hb.indexOf('st-track') >= 0 && hb.indexOf('st-node') >= 0 && hb.indexOf('st-cursor') >= 0);
+    check('odatlar: tugun ostida VAQT turadi',
+      hb.indexOf("App.esc(t[k].time") >= 0);
+    check('odatlar: har tugun o\'z holatiga qarab yonadi',
+      hb.indexOf("t[i].done ? ' on' : ''") >= 0);
+  }
   }
 
   const sett = fs.readFileSync(path.join(ROOT, 'assets/js/app2/settings.js'), 'utf8');

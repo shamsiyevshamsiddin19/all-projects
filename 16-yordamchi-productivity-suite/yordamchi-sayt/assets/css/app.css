@@ -2518,13 +2518,9 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .hb-ring-val{ font-size:10px; font-family:var(--mono); color:var(--hint); }
 
 /* Ro'yxat sahifasi */
-.hb-top{ margin:0 1px 18px; }
-.hb-top-n{ display:flex; align-items:baseline; gap:8px; margin-bottom:8px; }
-.hb-top-n b{ font-size:20px; font-family:var(--mono); color:var(--text); }
-.hb-top-n span{ font-size:12.5px; color:var(--hint); }
-.hb-bar{ height:6px; border-radius:99px; background:var(--border-soft); overflow:hidden; }
-.hb-bar i{ display:block; height:100%; border-radius:99px; background:var(--teal);
-           transition:width .45s cubic-bezier(.25,.9,.3,1); }
+/* Bugungi holat — bosqichli chiziq (`.st-*` uslublari profil bilan umumiy).
+   Foiz bayroqchasi chiziqdan TEPADA turgani uchun yuqoridan joy kerak. */
+.hb-top{ margin:10px 1px 22px; }
 
 .hb-row{ display:flex; align-items:flex-start; gap:12px; padding:11px 2px;
          border-top:1px solid var(--border-soft); }

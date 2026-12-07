@@ -119,6 +119,48 @@
     }
   });
 
+  /* Bugungi odatlar — bosqichli chiziq.
+     Oddiy to'ldirgich o'rniga: har bir odat chiziqda o'z tuguniga ega,
+     tugun ostida esa odatning VAQTI turadi. Odatlar vazifalardan farqli
+     ravishda ketma-ket bajarilmaydi, shuning uchun har bir tugun o'z
+     `done` holatiga qarab yonadi, oldingilariga emas. */
+  function stepBar(list) {
+    var t = todayItems(list).slice().sort(function (a, b) {
+      return String(a.time || '').localeCompare(String(b.time || ''));
+    });
+    var total = t.length;
+    var done = t.filter(function (x) { return x.done; }).length;
+    var pct = total ? Math.round((done / total) * 100) : 0;
+
+    /* Tugun ko'p bo'lsa chiziq qalashib ketadi — 12 tadan ko'pi
+       chizilmaydi, foiz va nisbat baribir ko'rinib turadi. */
+    var N = (total && total <= 12) ? total : 0;
+    var nodes = '', labels = '';
+    for (var i = 0; i < N; i++) {
+      var left = ((i + 0.5) / N) * 100;
+      nodes += '<i class="st-node' + (t[i].done ? ' on' : '') +
+        '" style="left:' + left.toFixed(3) + '%"></i>';
+    }
+    if (N) {
+      labels = '<div class="st-labels">';
+      for (var k = 0; k < N; k++) {
+        labels += '<span class="st-lb' + (t[k].done ? ' on' : '') + '"' +
+          ' title="' + App.esc(t[k].name || '') + '">' +
+          App.esc(t[k].time || '') + '</span>';
+      }
+      labels += '</div>';
+    }
+
+    return '<div class="st-wrap">' +
+      '<div class="st-top"><b>Bugun bajarildi</b><span>' + done + '/' + total + '</span></div>' +
+      '<div class="st-track">' +
+        '<i class="st-fill" style="width:' + pct + '%"></i>' + nodes +
+        '<i class="st-cursor" style="left:' + pct + '%;--st-sh:' +
+          (pct < 8 ? '0' : pct > 92 ? '-100%' : '-50%') + '"><b>' + pct + '%</b></i>' +
+      '</div>' + labels +
+      '</div>';
+  }
+
   function paint(force) {
     load(force).then(function (list) {
       var box = App.el('hb-body'); if (!box) return;
@@ -131,12 +173,7 @@
         return;
       }
 
-      var st = stat(list);
-      var html =
-        '<div class="hb-top">' +
-        '<div class="hb-top-n"><b>' + st.done + ' / ' + st.total + '</b><span>bugun bajarildi</span></div>' +
-        '<div class="hb-bar"><i style="width:' + st.pct + '%"></i></div>' +
-        '</div>';
+      var html = '<div class="hb-top">' + stepBar(list) + '</div>';
 
       /* Ma'lum rejimlarga TUSHMAGAN odatlar ham chiqishi kerak.
          Ilgari ro'yxat faqat beshta rejim bo'yicha aylanardi: `week_mode`
