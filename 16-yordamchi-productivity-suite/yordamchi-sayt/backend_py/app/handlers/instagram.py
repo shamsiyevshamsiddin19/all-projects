@@ -26,12 +26,12 @@ def _configured() -> bool:
 async def _graph(path: str, **params):
     url = f"https://graph.instagram.com/{settings.INSTAGRAM_API_VERSION}/{path}"
     try:
-        async with httpx.AsyncClient(timeout=2.2, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=4.4, follow_redirects=False) as client:
             response = await asyncio.wait_for(
                 client.get(url, params=params, headers={
                     "Authorization": f"Bearer {settings.INSTAGRAM_ACCESS_TOKEN}",
                 }),
-                timeout=2.3,
+                timeout=4.6,
             )
         data = response.json()
     except (httpx.HTTPError, ValueError, asyncio.TimeoutError) as error:
@@ -99,11 +99,18 @@ async def messages(request: Request, conversation_id: str):
     if not _OBJECT_ID.fullmatch(conversation_id):
         raise ApiError("Suhbat identifikatori noto‘g‘ri.", 422)
 
-    # Tanlangan suhbat aynan ulangan Instagram akkauntining inboxida bo'lishi kerak.
-    inbox = await _graph(f"{settings.INSTAGRAM_ACCOUNT_ID}/conversations", platform="instagram", fields="id", limit=25)
+    # Ikkala so‘rovni bir vaqtda yuboramiz, javobni esa faqat inbox tekshiruvidan keyin beramiz.
+    inbox, result = await asyncio.gather(
+        _graph(f"{settings.INSTAGRAM_ACCOUNT_ID}/conversations", platform="instagram", fields="id", limit=25),
+        _graph(conversation_id, fields="messages.limit(20){id,from,message,created_time}"),
+        return_exceptions=True,
+    )
+    if isinstance(inbox, Exception):
+        raise inbox
     if not any(str(row.get("id", "")) == conversation_id for row in _rows(inbox)):
         raise ApiError("Suhbat topilmadi. Ro‘yxatni yangilang.", 404)
-    result = await _graph(conversation_id, fields="messages.limit(20){id,from,message,created_time}")
+    if isinstance(result, Exception):
+        raise result
     items = []
     for row in _rows(result.get("messages")):
         sender = row.get("from")
