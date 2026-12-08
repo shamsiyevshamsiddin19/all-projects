@@ -85,3 +85,11 @@ sudo certbot --nginx -d yordamchi.example.com
 Loyiha avval PHP'da edi — endi to'liq Python/FastAPI backend + build-siz JS frontend
 (`assets/js/app2/`). Eski PHP fayllar (`api.php`, `config/database.php`, `router.php`,
 `sozlamalar.php`) va eski frontend (`index.js`, sahifa-boshiga-sahifa `.html`/`.css`) o'chirilgan.
+
+### Manage → Instagram Userbot
+
+Connect a Business or Creator account using **Instagram API with Instagram Login** in Meta for Developers. Give the app `instagram_business_basic` and `instagram_business_manage_messages`. Set `INSTAGRAM_ACCOUNT_ID`, `INSTAGRAM_API_VERSION`, and `INSTAGRAM_ACCESS_TOKEN` in the backend service's private environment and restart it. Keep the access token out of source files, logs, screenshots, and chat.
+
+The owner-only panel lists up to 25 conversations and 20 latest messages per selected conversation. Replies are editable drafts that the administrator can copy. The panel does not have a sending endpoint.
+
+[Meta's official Instagram API collection](https://www.postman.com/meta/instagram/collection/6yqw8pt/instagram-api)

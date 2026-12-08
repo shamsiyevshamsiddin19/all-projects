@@ -14,7 +14,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .config import settings
 from .errors import ApiError, json_response, register_exception_handlers
-from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, kun_reminders, language_topics, media, misc, quiz, reja, server_status, sport, storage, tts, userbot
+from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, instagram, kun_reminders, language_topics, media, misc, quiz, reja, server_status, sport, storage, tts, userbot
 from . import app_tokens, db, idempotency, security
 from .owner import owner_context
 
@@ -315,6 +315,10 @@ async def api_entry(request: Request):
         body = await _read_json_body(request)
         return finance.import_humo(request, body)
 
+    if action == "instagram_overview" and request.method == "GET":
+        return await instagram.overview(request)
+    if action == "instagram_messages" and request.method == "GET":
+        return await instagram.messages(request, q.get("id", ""))
     if action == "userbot_overview":
         return await userbot.overview(request, q.get("scope", ""))
     if action == "userbot_avatar":

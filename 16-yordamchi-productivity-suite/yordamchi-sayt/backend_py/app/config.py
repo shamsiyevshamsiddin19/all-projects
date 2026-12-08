@@ -74,6 +74,11 @@ class Settings:
     # unutish natijasi emas.
     REQUIRE_AUTH: bool = _bool("REQUIRE_AUTH", True)
 
+    # --- Instagram Login (serverdagi maxfiy sozlamalar) ---
+    INSTAGRAM_ACCESS_TOKEN: str = os.getenv("INSTAGRAM_ACCESS_TOKEN", "").strip()
+    INSTAGRAM_ACCOUNT_ID: str = os.getenv("INSTAGRAM_ACCOUNT_ID", "").strip()
+    INSTAGRAM_API_VERSION: str = os.getenv("INSTAGRAM_API_VERSION", "").strip()
+
     # --- Yagona ega kirishi (12 belgilik maxfiy kod) ------------------------
     # Google OAuth va ko'p foydalanuvchilik olib tashlangan: sayt, kompyuter
     # va mobil ilovalar faqat egasining 12 belgilik maxfiy kodi bilan ochiladi.

@@ -61,6 +61,11 @@
             '\'><span class="letter-icon letter-icon-server" aria-hidden="true">U</span>' +
             '<span class="li-main"><span class="li-title">Telegram Userbot</span><span class="li-sub">Akkauntlar, suhbatlar va AI avto-rejimlari</span></span>' +
             '<span class="li-chev" data-icon="arrowLeft" style="transform:rotate(180deg)"></span></button>' +
+          '<button class="list-row" data-act="go" data-arg=\'' +
+            App.arg({ v: 'manage/instagram-userbot' }) +
+            '\'><span class="letter-icon letter-icon-server" aria-hidden="true">IG</span>' +
+            '<span class="li-main"><span class="li-title">Instagram Userbot</span><span class="li-sub">Xabarlar va javob qoralamalari</span></span>' +
+            '<span class="li-chev" data-icon="arrowLeft" style="transform:rotate(180deg)"></span></button>' +
           '</div>';
         App.icons(page);
         return;
