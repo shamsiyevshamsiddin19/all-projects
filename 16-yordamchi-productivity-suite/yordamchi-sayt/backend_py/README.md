@@ -93,8 +93,10 @@ Loyiha avval PHP'da edi — endi to'liq Python/FastAPI backend + build-siz JS fr
 `instagrapi` yordamida Manage ichida bitta postga layk qo‘yish, profilni kuzatish, foydalanuvchi nomi bo‘yicha DM yuborish, storyni ochish va JPG yoki MP4 post joylash mumkin. Amalni akkaunt egasi sahifada tasdiqlaydi. Story va post uchun Instagram’ning to‘liq havolasidan foydalaning. Post fayli 40 MB gacha bo‘lishi mumkin.
 
 1. Backend virtual muhitida `requirements.txt` dagi paketlarni o‘rnating (`instagrapi` uchun Python 3.11 yoki yangirog‘i kerak).
-2. Servis foydalanuvchisiga tegishli, sayt papkasidan tashqaridagi `0700` huquqli katalogni tanlang. Backend papkasidan servis foydalanuvchisi sifatida `.venv/bin/python -m app.instagram_login /mutlaq/yol/instagram-session.json` buyrug‘ini bajaring. Login, parol va kerak bo‘lsa ikki bosqichli tasdiqlash kodi terminalda so‘raladi.
-3. Servis muhitida `INSTAGRAM_USERBOT_SESSION_FILE` ni shu faylga yo‘naltiring va `yordamchi-site` servisni qayta ishga tushiring. Sessiya bekor bo‘lsa, shu buyruq bilan uni yangilang. Sessiya fayli Instagram akkauntiga kirish huquqini beradi. Uni Git’ga yoki umumiy kataloglarga qo‘ymang.
+2. Sayt papkasidan tashqarida, servis foydalanuvchisiga tegishli `0700` katalog yarating. `INSTAGRAM_USERBOT_SESSION_FILE` ni shu katalogdagi sessiya faylining mutlaq yo‘liga sozlang va `yordamchi-site` servisni qayta ishga tushiring.
+3. Saytga administrator sifatida kirib, **Manage → Instagram Userbot** formasida Instagram foydalanuvchi nomi, parol va so‘ralsa tasdiqlash kodini kiriting. Sessiya bekor bo‘lsa, **Qayta ulash** tugmasidan foydalaning.
+
+SSH orqali ulash uchun backend papkasida `.venv/bin/python -m app.instagram_login /mutlaq/yol/instagram-session.json` buyrug‘i ham mavjud. Sessiya fayli Instagram akkauntiga kirish huquqini beradi. Uni Git’ga yoki umumiy kataloglarga qo‘ymang.
 
 [instagrapi sessiya hujjatlari](https://subzeroid.github.io/instagrapi/latest/usage-guide/interactions/#settings)
 

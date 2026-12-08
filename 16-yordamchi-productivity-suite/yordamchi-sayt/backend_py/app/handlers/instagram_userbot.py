@@ -21,8 +21,9 @@ from starlette.datastructures import UploadFile
 from .. import security
 from ..config import settings
 from ..errors import ApiError, error, success
+from ..instagram_login import authenticate
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("yordamchi.instagram_userbot")
 _USERNAME = re.compile(r"[A-Za-z0-9._]{1,30}")
 _SHORTCODE = re.compile(r"[A-Za-z0-9_-]{1,20}")
 _POST_PATH = re.compile(r"/(?:p|reels?|tv)/([A-Za-z0-9_-]{1,20})/?")
@@ -57,14 +58,76 @@ def _session() -> dict:
 
 def status(request: Request):
     security.require_admin(request)
-    saved = _session()
+    try:
+        saved = _session()
+        issue = ""
+    except ApiError as exc:
+        saved, issue = {}, exc.message
     response = success({
         "configured": bool(saved),
+        "login_available": bool(settings.INSTAGRAM_USERBOT_SESSION_FILE and find_spec("instagrapi")),
         "username": saved.get("manage_username", ""),
+        "issue": issue,
         "max_upload_bytes": _MAX_UPLOAD,
     })
     response.headers["Cache-Control"] = "no-store"
     return response
+
+
+def _connect(username: str, password: str, code: str):
+    from fcntl import LOCK_EX, LOCK_NB, flock
+
+    from instagrapi.exceptions import (
+        BadCredentials, BadPassword, ChallengeError, ClientThrottledError,
+        FeedbackRequired, PleaseWaitFewMinutes, TwoFactorRequired,
+    )
+
+    path = Path(settings.INSTAGRAM_USERBOT_SESSION_FILE)
+    try:
+        with path.with_suffix(".login.lock").open("a") as lock:
+            try:
+                flock(lock, LOCK_EX | LOCK_NB)
+            except BlockingIOError:
+                return error("Instagram’ga kirish allaqachon davom etmoqda.", 409)
+            try:
+                saved = _session()
+            except ApiError:
+                saved = {}
+            logger.info("Instagram login started")
+            account = authenticate(path, username, password, code, saved)
+    except TwoFactorRequired:
+        logger.info("Instagram login requires two-factor verification")
+        return success({"verification_required": True})
+    except (BadPassword, BadCredentials) as exc:
+        logger.info("Instagram login rejected: %s", type(exc).__name__)
+        return error("Instagram foydalanuvchi nomi yoki parolini tekshiring.", 422)
+    except ChallengeError as exc:
+        logger.info("Instagram login requires account confirmation: %s", type(exc).__name__)
+        return error("Instagram ilovasida kirishni tasdiqlang va bu yerda qayta urinib ko‘ring.", 422)
+    except (ClientThrottledError, FeedbackRequired, PleaseWaitFewMinutes) as exc:
+        logger.warning("Instagram login limited: %s", type(exc).__name__)
+        return error("Instagram kirishni vaqtincha chekladi. Keyinroq qayta urinib ko‘ring.", 429)
+    except Exception as exc:
+        logger.warning("Instagram login failed: %s", type(exc).__name__)
+        return error("Instagram sessiyasini ochib bo‘lmadi. Instagram ilovasidagi kirish holatini tekshiring.", 502)
+    logger.info("Instagram login completed; session saved")
+    return success({"connected": True, "username": account})
+
+
+async def connect(request: Request):
+    if not settings.INSTAGRAM_USERBOT_SESSION_FILE or find_spec("instagrapi") is None:
+        return error("Instagram akkauntini ulash serverda sozlanmagan.", 422)
+    if request.headers.get("content-type", "").split(";", 1)[0].lower() != "multipart/form-data":
+        return error("Instagram kirish formasini yuboring.", 415)
+    async with request.form(max_files=0, max_fields=3, max_part_size=1024) as form:
+        username, password, code = (form.get(key, "") for key in ("username", "password", "code"))
+    username = username.strip().removeprefix("@")
+    code = code.strip()
+    if not _USERNAME.fullmatch(username) or not 0 < len(password) <= 256:
+        return error("Instagram foydalanuvchi nomi va parolini kiriting.", 422)
+    if code and not re.fullmatch(r"[0-9]{6,8}", code):
+        return error("Tasdiqlash kodini 6–8 ta raqam bilan kiriting.", 422)
+    return await run_in_threadpool(_connect, username, password, code)
 
 
 def _link_parts(value: str, pattern: re.Pattern) -> tuple[str, ...]:

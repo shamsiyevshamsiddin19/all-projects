@@ -320,6 +320,13 @@ async def api_entry(request: Request):
         return await instagram.overview(request)
     if action == "instagram_userbot_status" and request.method == "GET":
         return await run_in_threadpool(instagram_userbot.status, request)
+    if action == "instagram_userbot_connect" and request.method == "POST":
+        security.require_admin(request)
+        if not idempotency.key_from(request):
+            raise ApiError("Instagram kirishi uchun so‘rov kaliti kerak.", 422)
+        response = await instagram_userbot.connect(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
     if action == "instagram_userbot_action" and request.method == "POST":
         security.require_admin(request)
         if not idempotency.key_from(request):

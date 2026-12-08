@@ -26,7 +26,11 @@
   }
 
   function bindUserbot(panel) {
-    var form = panel.querySelector('form');
+    var form = panel.querySelector('[data-ig-action-form]');
+    var login = panel.querySelector('[data-ig-login-form]');
+    var reconnect = panel.querySelector('[data-ig-reconnect]');
+    var loginStatus = panel.querySelector('[data-ig-login-status]');
+    var loginFields = login.querySelector('fieldset');
     var operation = form.elements.operation;
     var target = form.elements.target;
     var message = form.elements.message;
@@ -49,6 +53,60 @@
       input.disabled = !visible;
       input.required = visible && required;
     }
+
+    function closeLogin() {
+      login.reset();
+      field(login.elements.code, false, false);
+      loginStatus.textContent = '';
+      login.hidden = true;
+    }
+
+    reconnect.onclick = function () {
+      if (busy || loginFields.disabled) return;
+      if (login.hidden) {
+        login.hidden = false;
+        login.elements.username.focus();
+        reconnect.textContent = 'Bekor qilish';
+      } else {
+        closeLogin();
+        reconnect.textContent = 'Qayta ulash';
+      }
+    };
+
+    login.onsubmit = function (event) {
+      event.preventDefault();
+      if (loginFields.disabled || busy || login.hidden) return;
+      var payload = new FormData(login);
+      loginFields.disabled = true;
+      loginStatus.textContent = 'Instagram javobi kutilmoqda…';
+      var focusCode = false;
+      App.callForm('instagram_userbot_connect', payload, { label: 'Instagram’ga kirish', retries: 1 })
+        .then(function (data) {
+          if (!login.isConnected) return;
+          if (data.verification_required) {
+            field(login.elements.code, true, true);
+            login.elements.code.value = '';
+            loginStatus.textContent = 'Instagram ikki bosqichli tasdiqlash kodini so‘radi.';
+            focusCode = true;
+            return;
+          }
+          if (!data.connected) throw new Error('Instagram kirishni tasdiqlamadi.');
+          closeLogin();
+          reconnect.hidden = false;
+          reconnect.textContent = 'Qayta ulash';
+          account = '@' + data.username;
+          status.textContent = account;
+          form.hidden = false;
+        }).catch(function (error) {
+          login.elements.password.value = '';
+          login.elements.code.value = '';
+          loginStatus.textContent = error.message;
+        }).finally(function () {
+          loginFields.disabled = false;
+          if (focusCode) login.elements.code.focus();
+        });
+    };
+    field(login.elements.code, false, false);
 
     function update() {
       var kind = operation.value, current = settings[kind];
@@ -75,7 +133,7 @@
 
     form.onsubmit = function (event) {
       event.preventDefault();
-      if (busy || form.hidden) return;
+      if (busy || loginFields.disabled || form.hidden) return;
       var kind = operation.value, current = settings[kind], upload = file.files[0];
       if (upload && upload.size > maxBytes) {
         result.textContent = 'Fayl 40 MB dan katta.';
@@ -133,14 +191,16 @@
     App.call('instagram_userbot_status').then(function (data) {
       if (!panel.isConnected) return;
       if (typeof data.configured !== 'boolean') throw new Error('Shaxsiy akkaunt holatini tekshirib bo‘lmadi.');
+      maxBytes = data.max_upload_bytes;
       if (!data.configured) {
-        status.textContent = 'Shaxsiy Instagram akkauntini serverda ulang.';
+        login.hidden = !data.login_available;
+        status.textContent = data.issue || (data.login_available ? '' : 'Instagram kirishi serverda sozlanmagan.');
         return;
       }
       account = data.username ? '@' + data.username : 'Shaxsiy akkaunt';
-      maxBytes = data.max_upload_bytes;
       status.textContent = account;
       form.hidden = false;
+      reconnect.hidden = !data.login_available;
     }).catch(function (error) { status.textContent = error.message; });
   }
 
@@ -154,7 +214,14 @@
         App.arg({ v: 'manage' }) + '\'>Orqaga</button>' +
         '<section class="ig-userbot"><h2>Shaxsiy akkaunt</h2>' +
         '<p data-ig-userbot-status role="status">Sessiya tekshirilmoqda…</p>' +
-        '<form hidden><fieldset><label class="field"><span>Amal</span>' +
+        '<button type="button" class="btn sec" data-ig-reconnect hidden>Qayta ulash</button>' +
+        '<form data-ig-login-form method="post" hidden><fieldset>' +
+        '<label class="field"><span>Instagram foydalanuvchi nomi</span><input class="input" name="username" required maxlength="31" autocomplete="username" autocapitalize="none"></label>' +
+        '<label class="field"><span>Instagram paroli</span><input class="input" name="password" type="password" required maxlength="256" autocomplete="current-password"></label>' +
+        '<label class="field" hidden><span>Ikki bosqichli tasdiqlash kodi</span><input class="input" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9]{6,8}"></label>' +
+        '<button type="submit" class="btn">Instagram’ga kirish</button></fieldset>' +
+        '<p data-ig-login-status role="status"></p></form>' +
+        '<form data-ig-action-form hidden><fieldset><label class="field"><span>Amal</span>' +
         '<select name="operation" class="input"><option value="like">Layk qo‘yish</option>' +
         '<option value="follow">Kuzatish</option><option value="dm">DM yuborish</option>' +
         '<option value="story">Storyni ko‘rish</option><option value="publish">Post joylash</option></select></label>' +

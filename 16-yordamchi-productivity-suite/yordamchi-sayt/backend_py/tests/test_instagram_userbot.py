@@ -19,10 +19,13 @@ from app.handlers import instagram_userbot
 from app.main import app
 
 pytest.importorskip("instagrapi")
+from instagrapi.exceptions import BadPassword, TwoFactorRequired
+
 pytestmark = pytest.mark.anyio
 
 _STATUS = "/api?action=instagram_userbot_status"
 _ACTION = "/api?action=instagram_userbot_action"
+_CONNECT = "/api?action=instagram_userbot_connect"
 
 
 @pytest.fixture
@@ -86,7 +89,47 @@ async def test_missing_session_file_stays_unconfigured(client, monkeypatch, tmp_
     response = await client.get(_STATUS)
     assert response.status_code == 200
     assert response.json()["configured"] is False
+    assert response.json()["login_available"] is True
     assert (await _execute(client, operation="dm", target="@test", message="Salom")).status_code == 422
+
+
+async def _connect(client, **fields):
+    return await client.post(_CONNECT, headers={"X-Idempotency-Key": "test-login"},
+                             files={name: (None, value) for name, value in fields.items()})
+
+
+async def test_connect_requires_admin_and_request_key(client, monkeypatch):
+    authenticate = Mock()
+    monkeypatch.setattr(instagram_userbot, "authenticate", authenticate)
+    _login(client, "other@example.com")
+    assert (await _connect(client, username="test", password="secret")).status_code == 403
+    _login(client, "admin@example.com")
+    assert (await client.post(_CONNECT, files={"password": (None, "secret")})).status_code == 422
+    authenticate.assert_not_called()
+
+
+async def test_two_factor_then_connected(client, monkeypatch, tmp_path):
+    _login(client, "admin@example.com")
+    destination = tmp_path / "new-session.json"
+    monkeypatch.setattr(settings, "INSTAGRAM_USERBOT_SESSION_FILE", str(destination))
+    authenticate = Mock(side_effect=[TwoFactorRequired(), "test"])
+    monkeypatch.setattr(instagram_userbot, "authenticate", authenticate)
+    first = await _connect(client, username="@test", password="secret")
+    assert first.json()["verification_required"] is True
+    assert first.headers["cache-control"] == "no-store"
+    second = await _connect(client, username="@test", password="secret", code="123456")
+    assert second.json()["connected"] is True
+    authenticate.assert_called_with(destination, "test", "secret", "123456", {})
+
+
+async def test_sdk_error_details_are_never_returned_or_logged(client, monkeypatch, caplog):
+    _login(client, "admin@example.com")
+    authenticate = Mock(side_effect=BadPassword("sensitive-upstream-details"))
+    monkeypatch.setattr(instagram_userbot, "authenticate", authenticate)
+    response = await _connect(client, username="test", password="secret")
+    assert response.status_code == 422
+    assert response.headers["cache-control"] == "no-store"
+    assert "sensitive-upstream-details" not in response.text + caplog.text
 
 
 async def test_dm_is_not_repeated_when_delivery_is_uncertain(client, monkeypatch):
