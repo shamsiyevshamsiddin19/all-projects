@@ -79,7 +79,7 @@ def _connect(username: str, password: str, code: str):
     from fcntl import LOCK_EX, LOCK_NB, flock
 
     from instagrapi.exceptions import (
-        BadCredentials, BadPassword, ChallengeError, ClientThrottledError,
+        BadCredentials, BadPassword, ChallengeError, ClientNeedsUpgradeError, ClientThrottledError,
         FeedbackRequired, PleaseWaitFewMinutes, TwoFactorRequired,
     )
 
@@ -102,6 +102,9 @@ def _connect(username: str, password: str, code: str):
     except (BadPassword, BadCredentials) as exc:
         logger.info("Instagram login rejected: %s", type(exc).__name__)
         return error("Instagram foydalanuvchi nomi yoki parolini tekshiring.", 422)
+    except ClientNeedsUpgradeError:
+        logger.warning("Instagram login rejected: ClientNeedsUpgradeError")
+        return error("Instagram userbot mijozining joriy versiyasida kirishni rad etdi.", 502)
     except ChallengeError as exc:
         logger.info("Instagram login requires account confirmation: %s", type(exc).__name__)
         return error("Instagram ilovasida kirishni tasdiqlang va bu yerda qayta urinib ko‘ring.", 422)

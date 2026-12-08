@@ -19,7 +19,7 @@ from app.handlers import instagram_userbot
 from app.main import app
 
 pytest.importorskip("instagrapi")
-from instagrapi.exceptions import BadPassword, TwoFactorRequired
+from instagrapi.exceptions import BadPassword, ClientNeedsUpgradeError, TwoFactorRequired
 
 pytestmark = pytest.mark.anyio
 
@@ -130,6 +130,17 @@ async def test_sdk_error_details_are_never_returned_or_logged(client, monkeypatc
     assert response.status_code == 422
     assert response.headers["cache-control"] == "no-store"
     assert "sensitive-upstream-details" not in response.text + caplog.text
+
+
+async def test_instagram_client_version_rejection_has_specific_feedback(client, monkeypatch, caplog):
+    _login(client, "admin@example.com")
+    authenticate = Mock(side_effect=ClientNeedsUpgradeError("private-upstream-details"))
+    monkeypatch.setattr(instagram_userbot, "authenticate", authenticate)
+    response = await _connect(client, username="test", password="secret")
+    assert response.status_code == 502
+    assert "joriy versiyasida" in response.json()["error"]
+    assert "ClientNeedsUpgradeError" in caplog.text
+    assert "private-upstream-details" not in response.text + caplog.text
 
 
 async def test_dm_is_not_repeated_when_delivery_is_uncertain(client, monkeypatch):
