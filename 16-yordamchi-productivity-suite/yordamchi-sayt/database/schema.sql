@@ -694,6 +694,10 @@ CREATE TABLE IF NOT EXISTS media_folders (
 
 CREATE INDEX IF NOT EXISTS idx_media_folders_owner ON media_folders (owner_type, owner_key, section, sort_order);
 
+ALTER TABLE media_folders ADD COLUMN IF NOT EXISTS parent_id BIGINT
+    REFERENCES media_folders(id) ON DELETE RESTRICT;
+CREATE INDEX IF NOT EXISTS idx_media_folders_parent ON media_folders (parent_id);
+
 CREATE TABLE IF NOT EXISTS media_files (
     id BIGSERIAL PRIMARY KEY,
     owner_type VARCHAR(32) NOT NULL,

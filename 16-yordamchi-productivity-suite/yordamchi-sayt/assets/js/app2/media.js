@@ -114,6 +114,38 @@
   function foldersBySection(sec) {
     return M.folders.filter(function (f) { return f.section === sec; });
   }
+  function childFolders(sec, fid) {
+    return M.folders.filter(function (f) {
+      return f.section === sec && Number(f.parent_id || 0) === fid;
+    });
+  }
+
+  function folderRoute(folder, section) {
+    return folder ? { v: 'media_folder', p: { id: folder.id } }
+      : { v: 'media_section', p: { s: section } };
+  }
+
+  function folderPath(folder) {
+    var names = [];
+    while (folder) {
+      names.push(folder.name);
+      folder = folder.parent_id ? folderById(folder.parent_id) : null;
+    }
+    return names.reverse().join(' / ');
+  }
+
+  function folderListHtml(folders) {
+    return '<div class="mlib-folder-list">' + folders.map(function (folder) {
+      return '<div class="mlib-folder-item"><button type="button" class="mlib-folder-open" data-act="go" data-arg=\'' +
+        App.arg(folderRoute(folder)) + '\'>' +
+        '<span class="mlib-folder-icon" data-icon="folder" data-icon-size="25" aria-hidden="true"></span>' +
+        '<span class="mlib-folder-n">' + App.esc(folder.name) + '</span></button>' +
+        '<button type="button" class="mlib-folder-menu icon-btn ghost" data-act="mediaFolderMenu" data-arg=\'' +
+        App.arg({ id: folder.id }) + '\' aria-label="Boshqarish: ' + App.esc(folder.name) + '">' +
+        '<span data-icon="moreH" data-icon-size="16"></span></button></div>';
+    }).join('') + '</div>';
+  }
+
   function filesByFolder(fid) {
     return sortFiles(M.files.filter(function (f) { return Number(f.folder_id || 0) === Number(fid); }));
   }
@@ -311,7 +343,7 @@
   function paintSection(sec) {
     var box = App.el('mlib-section-body'); if (!box) return;
     var meta = SECTIONS[sec];
-    var folders = foldersBySection(sec);
+    var folders = childFolders(sec, 0);
     var rootFiles = rootFilesBySection(sec);
 
     if (!folders.length && !rootFiles.length) {
@@ -327,18 +359,7 @@
     var html = '';
     if (folders.length) {
       if (rootFiles.length) html += '<div class="mlib-subhead">Papkalar (' + folders.length + ')</div>';
-      html += '<div class="mlib-folder-grid">' + folders.map(function (f) {
-        var files = filesByFolder(f.id);
-        var cover = sec === 'image' && files.length ? mediaUrl(files[files.length - 1].path) : '';
-        return '<div class="mlib-folder-item"><button type="button" class="mlib-folder-card" data-act="go" data-arg=\'' + App.arg({ v: 'media_folder', p: { id: f.id } }) + '\'>' +
-          '<span class="mlib-folder-cover' + (cover ? '' : ' empty') + '"' +
-          (cover ? ' style="background-image:url(\'' + App.esc(cover) + '\')"' : '') + '>' +
-          (cover ? '' : '<span data-icon="' + meta.icon + '" data-icon-size="22"></span>') + '</span>' +
-          '<span class="mlib-folder-n">' + App.esc(f.name) + '</span>' +
-          '<span class="mlib-folder-sub">' + files.length + ' ta</span></button>' +
-          '<button type="button" class="mlib-folder-menu" data-act="mediaFolderMenu" data-arg=\'' + App.arg({ id: f.id }) + '\' aria-label="Boshqarish">' +
-          '<span data-icon="moreH" data-icon-size="16"></span></button></div>';
-      }).join('') + '</div>';
+      html += folderListHtml(folders);
     }
 
     if (rootFiles.length) {
@@ -355,36 +376,47 @@
 
   /* Bo'lim ichidagi tepadagi (+) tugmasi: 2 ta tanlov oynasi */
   App.actions.mediaSectionPlus = function (a) {
-    var sec = SECTIONS[a && a.s] ? a.s : 'image';
+    var folder = a.id ? folderById(a.id) : null;
+    if (a.id && !folder) return;
+    var sec = folder ? folder.section : a.s;
+    if (!SECTIONS[sec]) return;
     var meta = SECTIONS[sec];
     var html =
-      '<button class="list-row" data-act="mediaSectionAddFile" data-arg=\'' + App.arg({ s: sec }) + '\'>' +
+      '<button class="list-row" data-act="mediaSectionAddFile" data-arg=\'' + App.arg({ s: sec, id: a.id }) + '\'>' +
       '<span class="li-ic" data-icon="' + meta.icon + '" data-icon-size="16"></span>' +
-      '<div class="li-main"><div class="li-title">' + App.esc(meta.addLabel) + '</div>' +
+      '<div class="li-main"><div class="li-title">' + App.esc(folder ? "Fayl yuklash" : meta.addLabel) + '</div>' +
       '<div class="li-sub">Qurilmadan ' + App.esc(meta.one.toLowerCase()) + ' tanlab yuklash</div></div></button>' +
-      '<button class="list-row" data-act="mediaAddFolder" data-arg=\'' + App.arg({ s: sec }) + '\'>' +
+      '<button class="list-row" data-act="mediaAddFolder" data-arg=\'' + App.arg({ s: sec, id: a.id }) + '\'>' +
       '<span class="li-ic" data-icon="folderPlus" data-icon-size="16"></span>' +
       '<div class="li-main"><div class="li-title">Papka qo\'shish</div>' +
-      '<div class="li-sub">' + App.esc(meta.label) + ' ichida yangi papka ochish</div></div></button>';
-    var sh = App.sheet(html, { title: meta.label + ' — qo\'shish' });
+      '<div class="li-sub">' + App.esc(folder ? folder.name : meta.label) + ' ichida yangi papka ochish</div></div></button>';
+    var sh = App.sheet(html, { title: (folder ? folder.name : meta.label) + ' — qo\'shish' });
     App.icons(sh);
   };
 
   App.actions.mediaSectionAddFile = function (a) {
-    var sec = SECTIONS[a && a.s] ? a.s : 'image';
+    var folder = a.id ? folderById(a.id) : null;
+    if (a.id && !folder) return;
+    var sec = folder ? folder.section : a.s;
+    if (!SECTIONS[sec]) return;
     App.closeSheet();
-    var input = App.el('mlib-sec-file-input');
+    var input = App.el(folder ? 'mlib-file-input' : 'mlib-sec-file-input');
     if (!input) return;
-    triggerFileInput(input, { folder_id: 0, section: sec });
+    triggerFileInput(input, { folder_id: folder ? folder.id : 0, section: sec });
   };
 
   App.actions.mediaAddFolder = function (a) {
-    var sec = SECTIONS[a && a.s] ? a.s : 'image';
+    var folder = a.id ? folderById(a.id) : null;
+    if (a.id && !folder) return;
+    var sec = folder ? folder.section : a.s;
+    if (!SECTIONS[sec]) return;
     App.closeSheet();
-    App.prompt({ title: SECTIONS[sec].label + ' — yangi papka', label: 'Papka nomi' }, function (name) {
-      App.call('media_add_folder', { section: sec, name: name }).then(function (result) {
+    App.prompt({ title: (folder ? folder.name : SECTIONS[sec].label) + ' — yangi papka', label: 'Papka nomi' }, function (name) {
+      App.call('media_add_folder', { section: sec, name: name, parent_id: folder ? folder.id : null }).then(function (result) {
         var id = Number(result.id);
-        if (id > 0 && !folderById(id)) M.folders.push({ id: id, section: sec, name: name });
+        if (id > 0 && !folderById(id)) M.folders.push({ id: id, section: sec, name: name, parent_id: folder ? folder.id : null });
+        if (folder && App.currentView() === 'media_folder' &&
+            Number(App.state._lastParams.id) === Number(folder.id)) paintFiles(folder.id);
         if (App.currentView() === 'media_section' && App.state._lastParams.s === sec) paintSection(sec);
         App.toast("✅ Papka qo'shildi");
       }).catch(function (e) { App.toast('⚠️ ' + e.message); });
@@ -415,6 +447,10 @@
 
   App.actions.mediaDeleteFolder = function (a) {
     App.closeSheet();
+    if (M.folders.some(function (f) { return Number(f.parent_id) === Number(a.id); })) {
+      App.toast("Avval ichki papkalarni o'chiring.");
+      return;
+    }
     var folderFiles = filesByFolder(a.id);
     var n = folderFiles.length;
     App.confirm(
@@ -446,17 +482,17 @@
       var meta = SECTIONS[sec];
       page.innerHTML =
         '<div class="topbar" style="margin:-16px -15px 12px">' +
-        '<button class="icon-btn ghost" id="mlib-fback" data-act="go" data-arg=\'' + App.arg({ v: 'media_section', p: { s: sec } }) + '\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
+        '<button class="icon-btn ghost" id="mlib-fback" data-act="go" data-arg=\'' + App.arg(folderRoute(f && folderById(f.parent_id), sec)) + '\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
         '<h1 id="mlib-fname">' + App.esc(f ? f.name : '…') + '</h1>' +
-        '<button class="icon-btn ghost" style="margin-left:auto" data-act="mediaUploadPick" data-arg=\'' + App.arg({ id: fid }) + '\' aria-label="Fayl qo\'shish">' +
+        '<button class="icon-btn ghost" style="margin-left:auto" data-act="mediaSectionPlus" data-arg=\'' + App.arg({ id: fid }) + '\' aria-label="Qo\'shish">' +
         '<span data-icon="plus" data-icon-size="20"></span></button>' +
         '<input type="file" id="mlib-file-input" hidden multiple accept="' + meta.accept + '">' +
         '</div>' +
         '<div id="mlib-files"></div>';
       App.icons(page);
       var body = App.el('mlib-files');
-      if (f) paintFiles(fid);
-      else showProgress(body, "Papka yuklanmoqda…");
+      if (f) { paintFiles(fid); return; }
+      showProgress(body, "Papka yuklanmoqda…");
       load(true).then(function () {
         if (App.el('mlib-files') !== body) return;
         var ff = folderById(fid);
@@ -471,7 +507,7 @@
            dastlab `f` null bo'lgani uchun orqaga tugmasi va `accept` atributini
            haqiqiy bo'limga moslab yangilaymiz. */
         var backEl = App.el('mlib-fback');
-        if (backEl) backEl.setAttribute('data-arg', JSON.stringify({ v: 'media_section', p: { s: ff.section } }));
+        if (backEl) backEl.setAttribute('data-arg', JSON.stringify(folderRoute(folderById(ff.parent_id), ff.section)));
         var inpEl = App.el('mlib-file-input');
         if (inpEl && SECTIONS[ff.section]) inpEl.setAttribute('accept', SECTIONS[ff.section].accept);
         paintFiles(fid);
@@ -490,20 +526,21 @@
     var sec = f ? f.section : 'image';
     var meta = SECTIONS[sec];
     var files = filesByFolder(fid);
-    if (!files.length) {
+    var folders = childFolders(sec, Number(fid));
+    if (!files.length && !folders.length) {
       box.className = '';
       box.innerHTML = App.empty({
         icon: meta.icon,
         title: 'Papka bo\'sh',
-        text: 'Yuqoridagi (+) tugmasi bilan ' + meta.one.toLowerCase() + ' qo\'shing.'
+        text: 'Yuqoridagi (+) tugmasi bilan ' + meta.one.toLowerCase() + ' yoki yangi papka qo\'shing.'
       });
       App.icons(box);
       return;
     }
-    box.className = 'mlib-file-grid mlib-file-grid-' + (isDocumentSection(sec) ? 'audio' : sec);
-    box.innerHTML = files.map(function (fi, i) {
-      return fileTileHtml(fi, i, sec, fid);
-    }).join('');
+    box.innerHTML = (folders.length ? folderListHtml(folders) : '') + (files.length ?
+      (folders.length ? '<div class="mlib-subhead">Fayllar</div>' : '') +
+      '<div class="mlib-file-grid mlib-file-grid-' + (isDocumentSection(sec) ? 'audio' : sec) + '">' +
+      files.map(function (fi, i) { return fileTileHtml(fi, i, sec, fid); }).join('') + '</div>' : '');
     App.icons(box);
 
     if (sec === 'audio') probeAudioDurations(box, files);
@@ -567,11 +604,6 @@
     input.click();
   }
 
-  App.actions.mediaUploadPick = function (a) {
-    var input = App.el('mlib-file-input'); if (!input) return;
-    triggerFileInput(input, { folder_id: a.id });
-  };
-
   App.actions.mediaFileMenu = function (a) {
     var fi = fileById(a.id); if (!fi) return;
     var curFid = Number(fi.folder_id || 0);
@@ -624,7 +656,7 @@
     html += others.map(function (f) {
       return '<button class="list-row" data-act="mediaMoveTo" data-arg=\'' + App.arg({ id: fi.id, folder_id: f.id }) + '\'>' +
         '<span class="li-ic" data-icon="folder" data-icon-size="15"></span>' +
-        '<div class="li-main"><div class="li-title">' + App.esc(f.name) + '</div></div></button>';
+        '<div class="li-main"><div class="li-title">' + App.esc(folderPath(f)) + '</div></div></button>';
     }).join('');
     var sh = App.sheet(html, { title: 'Qayerga ko\'chirilsin?' });
     App.icons(sh);

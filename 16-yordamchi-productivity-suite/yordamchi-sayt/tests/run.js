@@ -1554,7 +1554,7 @@ async function offlineQueueTests() {
     check('media: fayl o\'chirilganda ijro to\'xtatiladi',
       md.indexOf('AudioPlayer.stopIfPlaying(a.id)') >= 0);
     check('media: CSS uslublari qo\'shilgan',
-      ['.mlib-sec-card', '.mlib-folder-grid', '.mlib-file-grid', '.mlib-iv{', '.mlib-vp{', '.mlib-ab{']
+      ['.mlib-sec-card', '.mlib-folder-list', '.mlib-file-grid', '.mlib-iv{', '.mlib-vp{', '.mlib-ab{']
         .every((t) => css.indexOf(t) >= 0));
     check('media: bo\'lim ichida (+) ikki tanlovli menyu (fayl yoki papka qo\'shish) bor',
       ['mediaSectionPlus', 'mediaSectionAddFile', "Rasm qo\\'shish", "Musiqa qo\\'shish", "Video qo\\'shish", "Papka qo\\'shish"]

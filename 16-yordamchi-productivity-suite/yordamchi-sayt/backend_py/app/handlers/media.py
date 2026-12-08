@@ -17,6 +17,7 @@ from urllib.parse import quote
 from fastapi import Request
 from fastapi.responses import FileResponse
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from .. import db
 from ..config import settings
@@ -148,7 +149,7 @@ def list_all(request: Request, body: dict):
     _ensure_nullable_folder_id()
     ctx = owner_context(request)
     folder_rows = db.fetch_all(
-        "SELECT id, section, name, sort_order FROM media_folders "
+        "SELECT id, parent_id, section, name, sort_order FROM media_folders "
         "WHERE owner_type = :ot AND owner_key = :ok ORDER BY section, sort_order, id",
         {"ot": ctx["owner_type"], "ok": ctx["owner_key"]},
     )
@@ -159,7 +160,7 @@ def list_all(request: Request, body: dict):
         {"ot": ctx["owner_type"], "ok": ctx["owner_key"]},
     )
     folders = [
-        {"id": int(r["id"]), "section": r["section"], "name": r["name"]}
+        {"id": int(r["id"]), "parent_id": r["parent_id"], "section": r["section"], "name": r["name"]}
         for r in folder_rows
     ]
     files = [
@@ -187,18 +188,29 @@ def add_folder(request: Request, body: dict):
     if name == "":
         raise ApiError("Papka nomini kiriting.", 422)
     ctx = owner_context(request)
+    parent_id = to_int(body.get("parent_id"), -1) if body.get("parent_id") is not None else 0
+    if parent_id < 0:
+        raise ApiError("Asosiy papka ID noto'g'ri.", 422)
+    if parent_id and _folder_row(ctx, parent_id)["section"] != section:
+        raise ApiError("Papka boshqa media bo'limida.", 422)
     if section in DOCUMENT_SECTIONS:
         _ensure_document_sections()
-    sort_order = int(db.fetch_value(
+    params = {"ot": ctx["owner_type"], "ok": ctx["owner_key"], "sec": section, "pid": parent_id or None}
+    sort_order = db.fetch_value(
         "SELECT COALESCE(MAX(sort_order), 0) + 1 FROM media_folders "
-        "WHERE owner_type = :ot AND owner_key = :ok AND section = :sec",
-        {"ot": ctx["owner_type"], "ok": ctx["owner_key"], "sec": section},
-    ) or 0)
-    new_id = db.execute_returning_id(
-        "INSERT INTO media_folders (owner_type, owner_key, section, name, sort_order) "
-        "VALUES (:ot, :ok, :sec, :n, :so)",
-        {"ot": ctx["owner_type"], "ok": ctx["owner_key"], "sec": section, "n": name, "so": sort_order},
+        "WHERE owner_type = :ot AND owner_key = :ok AND section = :sec "
+        "AND parent_id IS NOT DISTINCT FROM CAST(:pid AS BIGINT)", params,
     )
+    try:
+        new_id = db.execute_returning_id(
+            "INSERT INTO media_folders (owner_type, owner_key, section, name, parent_id, sort_order) "
+            "VALUES (:ot, :ok, :sec, :n, :pid, :so)",
+            {**params, "n": name, "so": sort_order},
+        )
+    except IntegrityError as error:
+        if parent_id and getattr(error.orig, "sqlstate", None) == "23503":
+            raise ApiError("Papka topilmadi.", 404) from error
+        raise
     return success({"id": new_id})
 
 
@@ -221,15 +233,17 @@ def delete_folder(request: Request, body: dict):
     if folder_id <= 0:
         raise ApiError("Papka ID kelmadi.", 422)
     ctx = owner_context(request)
-    _folder_row(ctx, folder_id)
-    rows = db.fetch_all(
-        "SELECT file_path FROM media_files WHERE folder_id = :id AND owner_type = :ot AND owner_key = :ok",
-        {"id": folder_id, "ot": ctx["owner_type"], "ok": ctx["owner_key"]},
-    )
-    db.execute(
-        "DELETE FROM media_folders WHERE id = :id AND owner_type = :ot AND owner_key = :ok",
-        {"id": folder_id, "ot": ctx["owner_type"], "ok": ctx["owner_key"]},
-    )
+    params = {"id": folder_id, "ot": ctx["owner_type"], "ok": ctx["owner_key"]}
+    scope = "id = :id AND owner_type = :ot AND owner_key = :ok"
+    with db.get_engine().begin() as conn:
+        if not conn.execute(text(f"SELECT id FROM media_folders WHERE {scope} FOR UPDATE"), params).scalar():
+            raise ApiError("Papka topilmadi.", 404)
+        if conn.execute(text("SELECT 1 FROM media_folders WHERE parent_id = :id LIMIT 1"), params).scalar():
+            raise ApiError("Avval ichki papkalarni o'chiring.", 409)
+        rows = conn.execute(text(
+            "SELECT file_path FROM media_files WHERE folder_id = :id AND owner_type = :ot AND owner_key = :ok"
+        ), params).mappings().all()
+        conn.execute(text(f"DELETE FROM media_folders WHERE {scope}"), params)
     for r in rows:
         _unlink(r["file_path"])
     return success()
