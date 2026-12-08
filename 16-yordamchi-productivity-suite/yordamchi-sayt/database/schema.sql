@@ -539,6 +539,13 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
 
 CREATE INDEX IF NOT EXISTS idx_idempotency_created ON idempotency_keys (created_at);
 
+-- Har kiruvchi Instagram xabariga ko'pi bilan bitta tasdiqlangan javob.
+CREATE TABLE IF NOT EXISTS instagram_reply_claims (
+    account_id VARCHAR(32) NOT NULL,
+    inbound_id TEXT NOT NULL,
+    PRIMARY KEY (account_id, inbound_id)
+);
+
 -- Rate-limit hisoblagichi (A-03: worker'lar va server restartlaridan mustaqil).
 -- Gunicorn worker'lari orasida xotira bo'linmagani sababli cheklov bazaga chiqarildi.
 CREATE TABLE IF NOT EXISTS rate_limit_hits (

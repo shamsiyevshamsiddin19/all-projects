@@ -319,6 +319,12 @@ async def api_entry(request: Request):
         return await instagram.overview(request)
     if action == "instagram_messages" and request.method == "GET":
         return await instagram.messages(request, q.get("id", ""))
+    if action == "instagram_reply_ticket" and request.method == "GET":
+        return instagram.reply_ticket(request, q.get("id", ""), q.get("inbound", ""))
+    if action == "instagram_reply" and request.method == "POST":
+        security.require_admin(request)
+        body = await _read_json_body(request)
+        return await _with_idempotency_async(request, action, lambda: instagram.reply(request, body))
     if action == "userbot_overview":
         return await userbot.overview(request, q.get("scope", ""))
     if action == "userbot_avatar":

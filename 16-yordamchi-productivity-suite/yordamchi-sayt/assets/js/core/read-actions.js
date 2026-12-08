@@ -109,6 +109,7 @@
     'finance_delete',
     'finance_import_humo',
     'finance_update',
+    'instagram_reply',
     'kirish_kodi_ornatish',
     'lms_connect',
     'lms_disconnect',

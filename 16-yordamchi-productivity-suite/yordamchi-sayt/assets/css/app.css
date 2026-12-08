@@ -5824,3 +5824,5 @@ body.mlib-audio-on #page{ padding-bottom:84px; }
 .ig-messages p{white-space:pre-wrap; margin:5px 0 0}
 .ig-messages small{color:var(--hint)}
 @media (max-width:680px){.ig-manage{grid-template-columns:1fr; gap:18px}}
+.ig-actions{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px}
+.ig-manage [data-ig-send-status]{font-size:13px; color:var(--hint)}

@@ -365,7 +365,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               return NavigationDecision.prevent;
             },
             onPageFinished: (_) async {
-              await _runJs('window.YordamchiMediaDownload = true;');
+              await _runJs('window.YordamchiMediaDownload = true; window.YordamchiInstagramReply = true;');
               await ota.markBootHealthy();
               await _runJs(_bridgeJs(jsonEncode(ota.statusPayload())));
               try {

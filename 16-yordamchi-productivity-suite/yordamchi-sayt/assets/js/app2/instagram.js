@@ -39,8 +39,10 @@
         '<div data-ig-status role="status"></div><div data-ig-inbox></div></section>' +
         '<section data-ig-thread hidden><h2 data-ig-person>Suhbat</h2><div data-ig-messages role="status"></div>' +
         '<div data-ig-draft-panel hidden><label class="field"><span>Javob qoralamasi</span>' +
-        '<textarea class="textarea" rows="4" data-ig-draft></textarea></label>' +
-        '<button type="button" class="btn sec" data-ig-copy>Nusxa olish</button></div></section></div>';
+        '<textarea class="textarea" rows="4" maxlength="1000" data-ig-draft></textarea></label>' +
+        '<div class="ig-actions"><button type="button" class="btn sec" data-ig-copy>Nusxa olish</button>' +
+        '<button type="button" class="btn" data-ig-send disabled>Ko‘rib chiqib yuborish</button></div>' +
+        '<p data-ig-send-status role="status"></p></div></section></div>';
 
       var status = page.querySelector('[data-ig-status]');
       var refresh = page.querySelector('[data-ig-refresh]');
@@ -49,10 +51,64 @@
       var messages = page.querySelector('[data-ig-messages]');
       var draftPanel = page.querySelector('[data-ig-draft-panel]');
       var draft = page.querySelector('[data-ig-draft]');
-      var sequence = 0;
+      var send = page.querySelector('[data-ig-send]');
+      var sendStatus = page.querySelector('[data-ig-send-status]');
+      var drafts = new Map();
+      var sequence = 0, selected = null, inbound = '', sending = false;
+
+      function updateSend() {
+        send.disabled = sending || !inbound || !draft.value.trim() ||
+          !!(window.YordamchiBridge && !window.YordamchiInstagramReply);
+      }
+
+      draft.oninput = function () {
+        if (selected) drafts.set(selected.dataset.id, draft.value);
+        updateSend();
+      };
+
+      function sendNow(button, inboundId, text) {
+        if (sending || button !== selected || inboundId !== inbound) return;
+        var selection = sequence;
+        sending = true;
+        updateSend();
+        sendStatus.textContent = 'Instagram’ga yuborilmoqda…';
+        App.call('instagram_reply_ticket', null, {
+          query: 'id=' + encodeURIComponent(button.dataset.id) + '&inbound=' + encodeURIComponent(inboundId)
+        }).then(function (result) {
+          if (!thread.isConnected || sequence !== selection) return;
+          return App.call('instagram_reply', { ticket: result.ticket, text: text }, { timeout: 14000 });
+        }).then(function (result) {
+          if (!thread.isConnected || sequence !== selection || !result) return;
+          if (!result.sent) throw new Error('Yuborish tasdiqlanmadi. Suhbatni yangilang.');
+          drafts.delete(button.dataset.id);
+          draft.value = '';
+          inbound = '';
+          sendStatus.textContent = 'Javob yuborildi.';
+          App.toast('Javob yuborildi');
+          selectConversation(button);
+        }).catch(function (error) {
+          if (thread.isConnected && sequence === selection) sendStatus.textContent = error.message;
+        }).finally(function () {
+          sending = false;
+          updateSend();
+        });
+      }
+
+      send.onclick = function () {
+        var text = draft.value.trim();
+        if (!selected || !inbound || !text || send.disabled) return;
+        var button = selected, inboundId = inbound;
+        App.confirm(button.dataset.name + ' — ' + text, function () {
+          sendNow(button, inboundId, text);
+        }, { title: 'Instagram javobini tasdiqlang', yes: 'Yuborish' });
+      };
 
       function selectConversation(button) {
         var request = ++sequence;
+        selected = button;
+        inbound = '';
+        sendStatus.textContent = '';
+        updateSend();
         Array.from(inbox.querySelectorAll('button')).forEach(function (item) {
           item.setAttribute('aria-pressed', String(item === button));
         });
@@ -66,10 +122,14 @@
             if (!thread.isConnected || request !== sequence) return;
             var rows = result.messages || [];
             displayMessages(messages, rows);
-            if (rows.length && rows[0].sender === button.dataset.name) {
-              draft.value = suggestReply(rows[0].text);
-            }
+            inbound = result.reply_to || '';
+            draft.value = drafts.has(button.dataset.id) ? drafts.get(button.dataset.id)
+              : (rows.length && rows[0].incoming ? suggestReply(rows[0].text) : '');
             draftPanel.hidden = false;
+            sendStatus.textContent = window.YordamchiBridge && !window.YordamchiInstagramReply
+              ? 'Ilovada javob yuborish uchun yangi Android versiyasi kerak.'
+              : (inbound ? '' : 'Yuborish uchun javobsiz kiruvchi xabar 24 soat ichida kelgan bo‘lishi kerak.');
+            updateSend();
             if (matchMedia('(max-width: 680px)').matches) thread.scrollIntoView({ block: 'start' });
           }).catch(function (error) {
             if (thread.isConnected && request === sequence) messages.textContent = error.message;
@@ -79,6 +139,9 @@
       function load() {
         if (refresh.disabled) return;
         sequence++;
+        selected = null;
+        inbound = '';
+        updateSend();
         refresh.disabled = true;
         thread.hidden = true;
         inbox.replaceChildren();
@@ -90,7 +153,7 @@
             return;
           }
           status.textContent = result.username ? '@' + result.username : 'Instagram ulandi';
-          if (!result.conversations.length) inbox.textContent = 'Suhbatlar topilmadi.';
+          if (!result.conversations.length) inbox.textContent = 'Meta hozircha suhbat qaytarmadi. Boshqa akkauntdan kiruvchi xabar kelgach, ro‘yxatni yangilang.';
           result.conversations.forEach(function (item) {
             var row = document.createElement('button');
             row.type = 'button';
