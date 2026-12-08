@@ -12,6 +12,7 @@ import subprocess
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from traceback import extract_tb
 from urllib.parse import urlsplit
 
 from fastapi import Request
@@ -108,7 +109,9 @@ def _connect(username: str, password: str, code: str):
         logger.warning("Instagram login limited: %s", type(exc).__name__)
         return error("Instagram kirishni vaqtincha chekladi. Keyinroq qayta urinib ko‘ring.", 429)
     except Exception as exc:
-        logger.warning("Instagram login failed: %s", type(exc).__name__)
+        origin = extract_tb(exc.__traceback__, limit=-1)[0]
+        logger.warning("Instagram login failed: %s at %s:%s (%s)", type(exc).__name__,
+                       Path(origin.filename).name, origin.lineno, origin.name)
         return error("Instagram sessiyasini ochib bo‘lmadi. Instagram ilovasidagi kirish holatini tekshiring.", 502)
     logger.info("Instagram login completed; session saved")
     return success({"connected": True, "username": account})
