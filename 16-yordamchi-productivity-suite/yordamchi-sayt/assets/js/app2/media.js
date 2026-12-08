@@ -491,8 +491,8 @@
         '<div id="mlib-files"></div>';
       App.icons(page);
       var body = App.el('mlib-files');
-      if (f) { paintFiles(fid); return; }
-      showProgress(body, "Papka yuklanmoqda…");
+      if (f) paintFiles(fid);
+      else showProgress(body, "Papka yuklanmoqda…");
       load(true).then(function () {
         if (App.el('mlib-files') !== body) return;
         var ff = folderById(fid);
@@ -1004,6 +1004,7 @@
     var scrubbing = false;
     var lastSavedSecond = -1;
     var speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
+    var usingStream = false;
 
     function positionKey() { return 'media-watch-' + list[idx].id; }
 
@@ -1145,6 +1146,15 @@
       video.addEventListener('pause', function () { setPlayIcon(true); showUi(); });
       video.addEventListener('error', function () {
         if (!root || !video || !video.getAttribute('src')) return;
+        if (usingStream && list[idx]) {
+          usingStream = false;
+          savePosition(false);
+          video.src = mediaUrl(list[idx].path);
+          video.playbackRate = rate;
+          startVideoProgress();
+          playVideo();
+          return;
+        }
         showUi();
         showProgress(root, 'Video ochilmadi · Format yoki ulanishni tekshiring');
       });
@@ -1228,7 +1238,8 @@
       lastSavedSecond = -1;
       if (fi.preview) video.poster = mediaUrl(fi.preview);
       else video.removeAttribute('poster');
-      video.src = mediaUrl(fi.path);
+      usingStream = !!fi.stream;
+      video.src = mediaUrl(fi.stream || fi.path);
       video.playbackRate = rate;
       startVideoProgress();
       playVideo();

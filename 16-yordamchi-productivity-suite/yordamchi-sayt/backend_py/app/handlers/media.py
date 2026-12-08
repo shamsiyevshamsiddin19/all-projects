@@ -16,6 +16,7 @@ from urllib.parse import quote
 
 from fastapi import Request
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -25,6 +26,7 @@ from ..config import settings
 from ..errors import ApiError, success
 from ..owner import owner_context
 from ..media_previews import build_preview, preview_path
+from ..media_streams import build_streams, stream_path
 from .common import s, to_int
 
 DOCUMENT_SECTIONS = {"documents", "records"}
@@ -144,6 +146,8 @@ def _unlink(file_path: str) -> None:
         source.unlink(missing_ok=True)
         if source.parent.name in {"audio", "video"}:
             preview_path(source).unlink(missing_ok=True)
+        if source.parent.name == "video":
+            stream_path(source).unlink(missing_ok=True)
     except OSError:
         pass
 
@@ -152,6 +156,13 @@ def _preview_url(path: str, section: str) -> str | None:
     if section not in {"audio", "video"} or not path or not path.startswith(f"uploads/media/{section}/"):
         return None
     relative = preview_path(Path(path))
+    return relative.as_posix() if (settings.FRONTEND_ROOT / relative).is_file() else None
+
+
+def _stream_url(path: str, section: str) -> str | None:
+    if section != "video" or not path or not path.startswith("uploads/media/video/"):
+        return None
+    relative = stream_path(Path(path))
     return relative.as_posix() if (settings.FRONTEND_ROOT / relative).is_file() else None
 
 
@@ -183,6 +194,7 @@ def list_all(request: Request, body: dict):
             "name": r["original_name"],
             "path": r["file_path"],
             "preview": _preview_url(r["file_path"], r["section"]),
+            "stream": _stream_url(r["file_path"], r["section"]),
             "mime": r["mime_type"],
             "ext": r["file_ext"],
             "size": int(r["file_size"] or 0),
@@ -503,4 +515,9 @@ async def upload(request: Request):
                 else:
                     preview_path(source).unlink(missing_ok=True)
 
-    return success({"saved": saved, "errors": errors, "count": len(saved)})
+    response = success({"saved": saved, "errors": errors, "count": len(saved)})
+    if section == "video" and saved:
+        response.background = BackgroundTask(
+            build_streams, [upload_dir / Path(item["path"]).name for item in saved],
+        )
+    return response
