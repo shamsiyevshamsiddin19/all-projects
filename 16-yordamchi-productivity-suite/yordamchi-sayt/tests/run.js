@@ -1557,7 +1557,7 @@ async function offlineQueueTests() {
       ['.mlib-sec-card', '.mlib-folder-list', '.mlib-file-grid', '.mlib-iv{', '.mlib-vp{', '.mlib-ab{']
         .every((t) => css.indexOf(t) >= 0));
     check('media: bo\'lim ichida (+) ikki tanlovli menyu (fayl yoki papka qo\'shish) bor',
-      ['mediaSectionPlus', 'mediaSectionAddFile', "Rasm qo\\'shish", "Musiqa qo\\'shish", "Video qo\\'shish", "Papka qo\\'shish"]
+      ['mediaSectionPlus', 'mediaSectionAddFile', "Rasm yuklash", "Qo\\'shiq yuklash", "Video yuklash", "Papka qo\\'shish"]
         .every((t) => md.indexOf(t) >= 0));
     check('media: APK/Desktop lokal proxy uchun masofaviy uploads URL yechimi bor',
       md.indexOf('isLocalShell') >= 0 && md.indexOf('REMOTE_ORIGIN') >= 0 && md.indexOf('mediaUrl(') >= 0);

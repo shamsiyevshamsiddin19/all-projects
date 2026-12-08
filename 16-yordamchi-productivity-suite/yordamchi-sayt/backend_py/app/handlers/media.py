@@ -16,6 +16,7 @@ from urllib.parse import quote
 
 from fastapi import Request
 from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
@@ -23,6 +24,7 @@ from .. import db
 from ..config import settings
 from ..errors import ApiError, success
 from ..owner import owner_context
+from ..media_previews import build_preview, preview_path
 from .common import s, to_int
 
 DOCUMENT_SECTIONS = {"documents", "records"}
@@ -138,9 +140,19 @@ def _unlink(file_path: str) -> None:
     if not file_path or ".." in file_path or not file_path.startswith("uploads/media/"):
         return
     try:
-        (settings.FRONTEND_ROOT / file_path).unlink(missing_ok=True)
+        source = settings.FRONTEND_ROOT / file_path
+        source.unlink(missing_ok=True)
+        if source.parent.name in {"audio", "video"}:
+            preview_path(source).unlink(missing_ok=True)
     except OSError:
         pass
+
+
+def _preview_url(path: str, section: str) -> str | None:
+    if section not in {"audio", "video"} or not path or not path.startswith(f"uploads/media/{section}/"):
+        return None
+    relative = preview_path(Path(path))
+    return relative.as_posix() if (settings.FRONTEND_ROOT / relative).is_file() else None
 
 
 # ---------- Ro'yxat ----------
@@ -170,6 +182,7 @@ def list_all(request: Request, body: dict):
             "section": r["section"],
             "name": r["original_name"],
             "path": r["file_path"],
+            "preview": _preview_url(r["file_path"], r["section"]),
             "mime": r["mime_type"],
             "ext": r["file_ext"],
             "size": int(r["file_size"] or 0),
@@ -360,6 +373,17 @@ def download(request: Request, file_id: int):
 
 # ---------- Yuklash ----------
 
+def _copy_upload(source, target: Path, limit: int) -> int:
+    size = 0
+    with target.open("xb") as output:
+        while chunk := source.read(1024 * 1024):
+            size += len(chunk)
+            if size > limit:
+                break
+            output.write(chunk)
+    return size
+
+
 async def upload(request: Request):
     if request.method != "POST":
         raise ApiError("Faqat POST mumkin", 405)
@@ -412,19 +436,28 @@ async def upload(request: Request):
             errors.append(f"{original}: bu turga mos emas (.{ext or 'noma`lum'})")
             continue
 
-        data = await f.read()
-        file_size = len(data)
-        if file_size <= 0:
+        file_size = f.size
+        if file_size == 0:
             errors.append(f"{original}: fayl bo'sh")
             continue
-        if file_size > settings.MEDIA_MAX_BYTES:
+        if file_size is not None and file_size > settings.MEDIA_MAX_BYTES:
             errors.append(f"{original}: {_format_bytes(settings.MEDIA_MAX_BYTES)} dan katta")
             continue
 
         safe_ext = re.sub(r"[^a-z0-9]", "", ext)
-        new_name = f"{uuid.uuid4().hex}" + (f".{safe_ext}" if safe_ext else "")
+        new_name = f"{uuid.uuid4().hex}.{safe_ext}"
         target = upload_dir / new_name
-        target.write_bytes(data)
+        try:
+            file_size = await run_in_threadpool(_copy_upload, f.file, target, settings.MEDIA_MAX_BYTES)
+        except OSError:
+            target.unlink(missing_ok=True)
+            errors.append(f"{original}: diskka yozilmadi")
+            continue
+        if not 0 < file_size <= settings.MEDIA_MAX_BYTES:
+            target.unlink(missing_ok=True)
+            problem = "fayl bo'sh" if not file_size else f"{_format_bytes(settings.MEDIA_MAX_BYTES)} dan katta"
+            errors.append(f"{original}: {problem}")
+            continue
 
         mime = MIME_MAP.get(ext) or (f.content_type if _MIME_RE.match(f.content_type or "") else "application/octet-stream")
         if section in DOCUMENT_SECTIONS:
@@ -460,5 +493,14 @@ async def upload(request: Request):
         for rel_p in written_paths:
             _unlink(rel_p)
         raise
+
+    if section in {"audio", "video"}:
+        for item in saved:
+            source = upload_dir / Path(item["path"]).name
+            if await run_in_threadpool(build_preview, source, section):
+                if source.is_file():
+                    item["preview"] = _preview_url(item["path"], section)
+                else:
+                    preview_path(source).unlink(missing_ok=True)
 
     return success({"saved": saved, "errors": errors, "count": len(saved)})

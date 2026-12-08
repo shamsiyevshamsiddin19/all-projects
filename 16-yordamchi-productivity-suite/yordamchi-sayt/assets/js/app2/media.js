@@ -26,35 +26,35 @@
     image: {
       label: 'Rasmlar',
       one: 'Rasm',
-      addLabel: 'Rasm qo\'shish',
+      addLabel: 'Rasm yuklash',
       icon: 'image',
       accept: '.jpg,.jpeg,.jfif,.png,.gif,.webp,.bmp,.heic,.avif,image/*'
     },
     audio: {
       label: 'Qo\'shiqlar',
-      one: 'Musiqa',
-      addLabel: 'Musiqa qo\'shish',
+      one: 'Qo\'shiq',
+      addLabel: 'Qo\'shiq yuklash',
       icon: 'headphones',
       accept: '.mp3,.ogg,.oga,.wav,.m4a,.m4b,.flac,.aac,.opus,.weba,audio/*'
     },
     video: {
       label: 'Videolar',
       one: 'Video',
-      addLabel: 'Video qo\'shish',
+      addLabel: 'Video yuklash',
       icon: 'video',
       accept: '.mp4,.webm,.mov,.m4v,.avi,.mkv,.3gp,.mpeg,.mpg,video/*'
     },
     documents: {
       label: 'Dokumentlar',
       one: 'Dokument',
-      addLabel: "Dokument qo'shish",
+      addLabel: "Dokument yuklash",
       icon: 'fileText',
       accept: DOCUMENT_EXTENSIONS
     },
     records: {
       label: 'Hujjatlar',
       one: 'Hujjat',
-      addLabel: "Hujjat qo'shish",
+      addLabel: "Hujjat yuklash",
       icon: 'folder',
       accept: DOCUMENT_EXTENSIONS
     }
@@ -221,7 +221,7 @@
     if (!isFinite(sec)) return '--:--';
     sec = Math.max(0, Math.floor(sec || 0));
     var m = Math.floor(sec / 60), s = sec % 60;
-    return m + ':' + String(s).padStart(2, '0');
+    return (m >= 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
   }
 
   /* Audio davomiyligini navbat bilan (2 tadan) o'qiymiz — 30 ta qo'shiq
@@ -384,7 +384,7 @@
     var html =
       '<button class="list-row" data-act="mediaSectionAddFile" data-arg=\'' + App.arg({ s: sec, id: a.id }) + '\'>' +
       '<span class="li-ic" data-icon="' + meta.icon + '" data-icon-size="16"></span>' +
-      '<div class="li-main"><div class="li-title">' + App.esc(folder ? "Fayl yuklash" : meta.addLabel) + '</div>' +
+      '<div class="li-main"><div class="li-title">' + App.esc(meta.addLabel) + '</div>' +
       '<div class="li-sub">Qurilmadan ' + App.esc(meta.one.toLowerCase()) + ' tanlab yuklash</div></div></button>' +
       '<button class="list-row" data-act="mediaAddFolder" data-arg=\'' + App.arg({ s: sec, id: a.id }) + '\'>' +
       '<span class="li-ic" data-icon="folderPlus" data-icon-size="16"></span>' +
@@ -552,19 +552,30 @@
     return App.api + '?action=media_download&id=' + encodeURIComponent(fileId);
   }
 
+  function artworkHtml(file, icon, size) {
+    return '<span data-icon="' + icon + '" data-icon-size="' + size + '" aria-hidden="true"></span>' +
+      (file && file.preview ? '<img src="' + App.esc(mediaUrl(file.preview)) +
+        '" loading="lazy" decoding="async" alt="">' : '');
+  }
+
   function fileTileHtml(fi, i, sec, fid) {
     var src = mediaUrl(fi.path);
-    var menuBtn = '<span class="mlib-tile-menu" data-act="mediaFileMenu" data-arg=\'' + App.arg({ id: fi.id }) + '\' aria-label="Boshqarish"><span data-icon="moreH" data-icon-size="14"></span></span>';
+    var menuTag = sec === 'video' ? 'button' : 'span';
+    var menuBtn = '<' + menuTag + (menuTag === 'button' ? ' type="button"' : '') +
+      ' class="mlib-tile-menu" data-act="mediaFileMenu" data-arg=\'' + App.arg({ id: fi.id }) +
+      '\' aria-label="Boshqarish"><span data-icon="moreH" data-icon-size="14"></span></' + menuTag + '>';
     var openArg = App.arg({ fid: fid || 0, s: sec, i: i });
     if (sec === 'image') {
       return '<button class="mlib-tile mlib-tile-image" data-act="mediaOpen" data-arg=\'' + openArg + '\'>' +
         '<img src="' + App.esc(src) + '" alt="' + App.esc(fi.name || '') + '" loading="lazy">' + menuBtn + '</button>';
     }
     if (sec === 'video') {
-      return '<button class="mlib-tile mlib-tile-video" data-act="mediaOpen" data-arg=\'' + openArg + '\'>' +
-        '<video src="' + App.esc(src) + '#t=0.1" preload="metadata" muted playsinline></video>' +
-        '<span class="mlib-tile-play" data-icon="play" data-icon-size="22"></span>' +
-        '<span class="mlib-tile-name">' + App.esc(fi.name) + '</span>' + menuBtn + '</button>';
+      return '<div class="mlib-video-entry"><button type="button" class="mlib-tile mlib-tile-video" data-act="mediaOpen" data-arg=\'' + openArg + '\'>' +
+        '<span class="mlib-video-preview">' + artworkHtml(fi, 'video', 32) +
+        '<span class="mlib-tile-play" data-icon="play" data-icon-size="18"></span></span>' +
+        '<span class="mlib-tile-name">' + App.esc(fi.name) + '</span>' +
+        '<span class="mlib-video-meta">' + App.esc((fi.ext || '').toUpperCase()) + ' · ' + fmtSize(fi.size) + '</span>' +
+        '</button>' + menuBtn + '</div>';
     }
     if (isDocumentSection(sec)) {
       return '<button type="button" class="mlib-tile mlib-tile-audio" data-act="mediaOpen" data-arg=\'' + openArg + '\'>' +
@@ -575,7 +586,7 @@
     var isPlaying = AudioPlayer.currentId() === fi.id;
     var durText = durCache[fi.id] || '··';
     return '<button class="mlib-tile mlib-tile-audio' + (isPlaying ? ' playing' : '') + '" data-audio-id="' + fi.id + '" data-act="mediaOpen" data-arg=\'' + openArg + '\'>' +
-      '<span class="mlib-tile-ic" data-icon="headphones" data-icon-size="20"></span>' +
+      '<span class="mlib-audio-art">' + artworkHtml(fi, 'headphones', 19) + '</span>' +
       '<span class="mlib-tile-name">' + App.esc(fi.name) + '</span>' +
       '<span class="mlib-tile-dur" data-dur="' + fi.id + '">' + durText + '</span>' + menuBtn + '</button>';
   }
@@ -782,7 +793,11 @@
       App.icons(root);
       root.querySelector('#mlib-iv-close').onclick = function () { close(false); };
       root.querySelector('#mlib-iv-menu').onclick = function () {
-        if (list[idx]) App.actions.mediaFileMenu({ id: list[idx].id });
+        if (!list[idx]) return;
+        var fileId = list[idx].id;
+        if (document.fullscreenElement === root) {
+          document.exitFullscreen().then(function () { App.actions.mediaFileMenu({ id: fileId }); });
+        } else App.actions.mediaFileMenu({ id: fileId });
       };
       var stage = root.querySelector('#mlib-iv-stage');
       stage.addEventListener('touchstart', onTouchStart, { passive: false });
@@ -985,12 +1000,66 @@
     var root = null, list = [], idx = 0, hideT = null;
     var video = null;
     var pushedHistory = false;
+    var rate = 1;
+    var scrubbing = false;
+    var lastSavedSecond = -1;
+    var speeds = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+    function positionKey() { return 'media-watch-' + list[idx].id; }
+
+    function readPosition() {
+      var storage = window.RemoteStorageBridge;
+      return Number(storage ? storage.localGet(positionKey()) : localStorage.getItem(positionKey()));
+    }
+
+    function savePosition(finished) {
+      if (!video || !list[idx] || !Number.isFinite(video.duration)) return;
+      var position = Math.floor(video.currentTime);
+      if (!finished && position === lastSavedSecond) return;
+      lastSavedSecond = position;
+      try {
+        var value = finished || position >= video.duration - 2 || position < 3 ? null : String(position);
+        var storage = window.RemoteStorageBridge;
+        if (storage) storage.localSet(positionKey(), value);
+        else if (value === null) localStorage.removeItem(positionKey());
+        else localStorage.setItem(positionKey(), value);
+      } catch (_) {}
+    }
+
+    function playVideo() {
+      video.play().catch(function (error) {
+        if (error.name === 'NotAllowedError') showUi();
+      });
+    }
+
+    function seekBy(offset) {
+      if (!video || !Number.isFinite(video.duration)) return;
+      video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + offset));
+      showUi();
+    }
+
+    function updateTimeline() {
+      if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+      var seek = root.querySelector('#mlib-vp-seek');
+      if (!scrubbing) seek.value = Math.round(video.currentTime / video.duration * 1000);
+      var bufferedEnd = video.currentTime;
+      for (var i = 0; i < video.buffered.length; i++) {
+        if (video.buffered.start(i) <= video.currentTime && video.currentTime <= video.buffered.end(i)) {
+          bufferedEnd = video.buffered.end(i);
+          break;
+        }
+      }
+      seek.style.setProperty('--played', (seek.value / 10) + '%');
+      seek.style.setProperty('--buffered', (bufferedEnd / video.duration * 100) + '%');
+      root.querySelector('#mlib-vp-cur').textContent = fmtTime(scrubbing ? seek.value / 1000 * video.duration : video.currentTime);
+    }
+
 
     function build() {
       root = document.createElement('div');
       root.className = 'mlib-vp';
       root.innerHTML =
-        '<video id="mlib-vp-video" playsinline></video>' +
+        '<video id="mlib-vp-video" playsinline preload="metadata"></video>' +
         '<div class="mlib-vp-tap mlib-vp-tap-l" id="mlib-vp-back10"></div>' +
         '<div class="mlib-vp-tap mlib-vp-tap-c" id="mlib-vp-toggle"></div>' +
         '<div class="mlib-vp-tap mlib-vp-tap-r" id="mlib-vp-fwd10"></div>' +
@@ -1001,14 +1070,20 @@
         '<button class="icon-btn ghost" id="mlib-vp-menu" aria-label="Boshqarish"><span data-icon="moreH" data-icon-size="18"></span></button>' +
         '<button class="icon-btn ghost" id="mlib-vp-full" aria-label="To\'liq ekran"><span data-icon="size" data-icon-size="18"></span></button>' +
         '</div>' +
-        '<button class="mlib-vp-center" id="mlib-vp-play"><span data-icon="play" data-icon-size="30"></span></button>' +
+        '<div class="mlib-vp-center">' +
+        '<button class="mlib-vp-jump" id="mlib-vp-rewind" aria-label="10 soniya orqaga">−10</button>' +
+        '<button id="mlib-vp-play" aria-label="Ijro"><span data-icon="play" data-icon-size="30"></span></button>' +
+        '<button class="mlib-vp-jump" id="mlib-vp-forward" aria-label="10 soniya oldinga">+10</button></div>' +
         '<div class="mlib-vp-bottom">' +
-        '<span class="mlib-vp-time" id="mlib-vp-cur">0:00</span>' +
-        '<input type="range" id="mlib-vp-seek" min="0" max="1000" value="0">' +
-        '<span class="mlib-vp-time" id="mlib-vp-dur">0:00</span>' +
-        '<button class="icon-btn ghost" id="mlib-vp-prev"><span data-icon="skipBack" data-icon-size="18"></span></button>' +
-        '<button class="icon-btn ghost" id="mlib-vp-next"><span data-icon="skipFwd" data-icon-size="18"></span></button>' +
-        '</div></div>';
+        '<input type="range" id="mlib-vp-seek" aria-label="Video vaqti" min="0" max="1000" value="0" disabled>' +
+        '<div class="mlib-vp-toolbar"><span class="mlib-vp-time" id="mlib-vp-cur">0:00</span>' +
+        '<span aria-hidden="true">/</span><span class="mlib-vp-time" id="mlib-vp-dur">0:00</span>' +
+        '<span class="mlib-vp-spacer"></span>' +
+        '<button class="icon-btn ghost" id="mlib-vp-prev" aria-label="Oldingi video"><span data-icon="skipBack" data-icon-size="18"></span></button>' +
+        '<button class="icon-btn ghost" id="mlib-vp-next" aria-label="Keyingi video"><span data-icon="skipFwd" data-icon-size="18"></span></button>' +
+        '<select id="mlib-vp-rate" aria-label="Ijro tezligi">' +
+        speeds.map(function (speed) { return '<option value="' + speed + '">' + speed + '×</option>'; }).join('') +
+        '</select></div></div></div>';
       document.body.appendChild(root);
       App.icons(root);
       video = root.querySelector('#mlib-vp-video');
@@ -1021,41 +1096,74 @@
         e.stopPropagation();
         if (list[idx]) App.actions.mediaFileMenu({ id: list[idx].id });
       };
-      root.querySelector('#mlib-vp-toggle').onclick = toggle;
+      root.querySelector('#mlib-vp-toggle').onclick = revealOrToggle;
       root.querySelector('#mlib-vp-play').onclick = toggle;
-      root.querySelector('#mlib-vp-back10').onclick = function () { video.currentTime = Math.max(0, video.currentTime - 10); showUi(); };
-      root.querySelector('#mlib-vp-fwd10').onclick = function () { video.currentTime = Math.min(video.duration || 0, video.currentTime + 10); showUi(); };
-      root.querySelector('#mlib-vp-prev').onclick = function (e) { e.stopPropagation(); prev(); };
-      root.querySelector('#mlib-vp-next').onclick = function (e) { e.stopPropagation(); next(); };
-      root.querySelector('#mlib-vp-full').onclick = function (e) {
-        e.stopPropagation();
-        if (document.fullscreenElement) document.exitFullscreen();
-        else if (root.requestFullscreen) root.requestFullscreen().catch(function () {});
-        else if (video.webkitEnterFullscreen) { try { video.webkitEnterFullscreen(); } catch (_) {} }
-      };
-      var seek = root.querySelector('#mlib-vp-seek');
-      seek.oninput = function () {
-        if (video.duration) video.currentTime = (seek.value / 1000) * video.duration;
+      root.querySelector('#mlib-vp-rewind').onclick = function () { seekBy(-10); };
+      root.querySelector('#mlib-vp-forward').onclick = function () { seekBy(10); };
+      root.querySelector('#mlib-vp-back10').onclick = showUi;
+      root.querySelector('#mlib-vp-fwd10').onclick = showUi;
+      root.querySelector('#mlib-vp-back10').ondblclick = function () { seekBy(-10); };
+      root.querySelector('#mlib-vp-fwd10').ondblclick = function () { seekBy(10); };
+      root.querySelector('#mlib-vp-prev').onclick = prev;
+      root.querySelector('#mlib-vp-next').onclick = next;
+      root.querySelector('#mlib-vp-rate').value = rate;
+      root.querySelector('#mlib-vp-rate').onchange = function (event) {
+        rate = Number(event.target.value);
+        video.playbackRate = rate;
         showUi();
       };
+      root.querySelector('#mlib-vp-full').onclick = function () {
+        if (document.fullscreenElement === root) { document.exitFullscreen(); return; }
+        if (root.requestFullscreen) root.requestFullscreen().catch(nativeFullscreen);
+        else nativeFullscreen();
+      };
+      var seek = root.querySelector('#mlib-vp-seek');
+      seek.oninput = function () { scrubbing = true; updateTimeline(); showUi(); };
+      seek.onchange = function () {
+        if (Number.isFinite(video.duration)) video.currentTime = seek.value / 1000 * video.duration;
+        scrubbing = false;
+        updateTimeline();
+      };
+      seek.onpointercancel = function () { scrubbing = false; updateTimeline(); };
       video.addEventListener('timeupdate', function () {
-        if (!video || !video.duration) return;
-        seek.value = Math.round((video.currentTime / video.duration) * 1000);
-        root.querySelector('#mlib-vp-cur').textContent = fmtTime(video.currentTime);
+        if (!root || !video) return;
+        updateTimeline();
+        if (!video.paused && Math.floor(video.currentTime) % 5 === 0) savePosition(false);
       });
+      video.addEventListener('progress', updateTimeline);
       video.addEventListener('loadedmetadata', function () {
         if (!root || !video) return;
         root.querySelector('#mlib-vp-dur').textContent = fmtTime(video.duration);
+        seek.disabled = !Number.isFinite(video.duration) || video.duration <= 0;
+        try {
+          var position = readPosition();
+          if (position > 0 && position < video.duration - 2) video.currentTime = position;
+        } catch (_) {}
+        updateTimeline();
       });
-      video.addEventListener('play', function () { setPlayIcon(false); });
-      video.addEventListener('pause', function () { setPlayIcon(true); });
-      video.addEventListener('ended', function () { next(); });
+      video.addEventListener('play', function () { setPlayIcon(false); showUi(); });
+      video.addEventListener('pause', function () { setPlayIcon(true); showUi(); });
+      video.addEventListener('error', function () {
+        if (!root || !video || !video.getAttribute('src')) return;
+        showUi();
+        showProgress(root, 'Video ochilmadi · Format yoki ulanishni tekshiring');
+      });
+      video.addEventListener('ended', function () {
+        savePosition(true);
+        next();
+      });
       document.addEventListener('fullscreenchange', syncFullIcon);
       document.addEventListener('keydown', onKey);
       window.addEventListener('popstate', onPopState);
     }
 
     var startVideoProgress;
+
+    function nativeFullscreen() {
+      if (video && video.webkitEnterFullscreen) {
+        try { video.webkitEnterFullscreen(); } catch (_) {}
+      }
+    }
 
     function syncFullIcon() {
       if (!root) return;
@@ -1071,27 +1179,34 @@
       var btn = root.querySelector('#mlib-vp-play');
       btn.innerHTML = '<span data-icon="' + (paused ? 'play' : 'pause') + '" data-icon-size="30"></span>';
       App.icons(btn);
-      btn.classList.toggle('mlib-vp-center-hide', !paused);
+      btn.setAttribute('aria-label', paused ? 'Ijro etish' : 'Pauza');
     }
     function toggle() {
       if (!video) return;
-      video.paused ? video.play().catch(function () {}) : video.pause();
+      if (video.error) { paint(); return; }
+      if (video.paused) playVideo(); else video.pause();
       showUi();
     }
+    function revealOrToggle() {
+      if (root.classList.contains('mlib-vp-show-ui')) toggle();
+      else showUi();
+    }
+
     function showUi() {
       if (!root) return;
       root.classList.add('mlib-vp-show-ui');
       clearTimeout(hideT);
       hideT = setTimeout(function () {
-        if (root && video && !video.paused) root.classList.remove('mlib-vp-show-ui');
+        if (root && video && !video.paused && !scrubbing && document.activeElement.tagName !== 'SELECT') root.classList.remove('mlib-vp-show-ui');
       }, 2600);
     }
     function onKey(e) {
       if (!root || !video) return;
       if (e.key === 'Escape') close(false);
+      else if (e.target.matches && e.target.matches('input, button, select, textarea, [contenteditable]')) return;
       else if (e.key === ' ') { e.preventDefault(); toggle(); }
-      else if (e.key === 'ArrowLeft') { video.currentTime = Math.max(0, video.currentTime - 5); showUi(); }
-      else if (e.key === 'ArrowRight') { video.currentTime = Math.min(video.duration || 0, video.currentTime + 5); showUi(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); seekBy(-5); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); seekBy(5); }
     }
     function onPopState() {
       if (root) { pushedHistory = false; close(true); }
@@ -1104,25 +1219,35 @@
       root.querySelector('#mlib-vp-name').textContent = fi.name || '';
       root.querySelector('#mlib-vp-cur').textContent = '0:00';
       root.querySelector('#mlib-vp-dur').textContent = '0:00';
-      root.querySelector('#mlib-vp-seek').value = 0;
+      var seek = root.querySelector('#mlib-vp-seek');
+      seek.value = 0;
+      seek.disabled = true;
+      seek.style.setProperty('--played', '0%');
+      seek.style.setProperty('--buffered', '0%');
+      scrubbing = false;
+      lastSavedSecond = -1;
+      if (fi.preview) video.poster = mediaUrl(fi.preview);
+      else video.removeAttribute('poster');
       video.src = mediaUrl(fi.path);
+      video.playbackRate = rate;
       startVideoProgress();
-      video.play().catch(function () {});
-      root.querySelector('#mlib-vp-prev').style.visibility = idx > 0 ? 'visible' : 'hidden';
-      root.querySelector('#mlib-vp-next').style.visibility = idx < list.length - 1 ? 'visible' : 'hidden';
+      playVideo();
+      root.querySelector('#mlib-vp-prev').disabled = idx === 0;
+      root.querySelector('#mlib-vp-next').disabled = idx === list.length - 1;
       showUi();
     }
-    function next() { if (idx < list.length - 1) { idx++; paint(); } else close(false); }
-    function prev() { if (idx > 0) { idx--; paint(); } }
+    function next() { if (idx < list.length - 1) { savePosition(video.ended); idx++; paint(); } }
+    function prev() { if (idx > 0) { savePosition(video.ended); idx--; paint(); } }
 
     function close(fromPop) {
       if (!root) return;
+      savePosition(video.ended);
       clearTimeout(hideT);
       document.removeEventListener('fullscreenchange', syncFullIcon);
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('popstate', onPopState);
       try { video.pause(); video.removeAttribute('src'); video.load(); } catch (e) {}
-      if (document.fullscreenElement) { try { document.exitFullscreen(); } catch (e) {} }
+      if (document.fullscreenElement === root) document.exitFullscreen().catch(function () {});
       root.remove(); root = null; video = null;
       if (!fromPop && pushedHistory) {
         pushedHistory = false;
@@ -1152,7 +1277,13 @@
         if (pos < 0) return;
         list.splice(pos, 1);
         if (!list.length) { close(false); return; }
-        if (idx >= list.length) idx = list.length - 1;
+        if (pos !== idx) {
+          if (pos < idx) idx--;
+          root.querySelector('#mlib-vp-prev').disabled = idx === 0;
+          root.querySelector('#mlib-vp-next').disabled = idx === list.length - 1;
+          return;
+        }
+        idx = Math.min(idx, list.length - 1);
         paint();
       },
       onFileRenamed: function (id, newName) {
@@ -1186,7 +1317,7 @@
       loadingLabel = label;
       loadingPercent = percent;
       showProgress(bar, label, percent);
-      if (sheetEls) showProgress(sheetEls.querySelector('.mlib-ap'), label, percent);
+      if (sheetEls && sheetEls.classList.contains('show')) showProgress(sheetEls.querySelector('.mlib-ap'), label, percent);
     }
 
     function ensureBar() {
@@ -1196,7 +1327,7 @@
       bar.innerHTML =
         '<div class="mlib-ab-track"><i id="mlib-ab-fill"></i></div>' +
         '<div class="mlib-ab-row">' +
-        '<span class="mlib-ab-ic" data-icon="headphones" data-icon-size="17"></span>' +
+        '<span class="mlib-ab-ic mlib-audio-art"></span>' +
         '<span class="mlib-ab-name" id="mlib-ab-name"></span>' +
         '<button class="icon-btn ghost" id="mlib-ab-play" aria-label="Pleer"><span data-icon="pause" data-icon-size="17"></span></button>' +
         '<button class="icon-btn ghost" id="mlib-ab-close" aria-label="Yopish"><span data-icon="x" data-icon-size="16"></span></button>' +
@@ -1251,8 +1382,28 @@
       bar.classList.add('show');
       document.body.classList.add('mlib-audio-on');
       App.el('mlib-ab-name').textContent = fi.name || '';
+      App.el('mlib-ab-fill').style.width = '0%';
+      var art = bar.querySelector('.mlib-ab-ic');
+      art.innerHTML = artworkHtml(fi, 'headphones', 19);
+      App.icons(art);
+      syncMediaSession(fi);
       syncActiveTiles();
       if (sheetEls) paintSheet();
+    }
+
+    function syncMediaSession(file) {
+      if (!navigator.mediaSession || typeof MediaMetadata !== 'function') return;
+      navigator.mediaSession.metadata = file ? new MediaMetadata({
+        title: file.name,
+        artwork: file.preview ? [{ src: new URL(mediaUrl(file.preview), location.href).href, type: 'image/jpeg' }] : []
+      }) : null;
+      var controls = {
+        play: function () { audio.play().catch(function () {}); }, pause: function () { audio.pause(); },
+        previoustrack: prev, nexttrack: next, stop: stop
+      };
+      Object.keys(controls).forEach(function (action) {
+        try { navigator.mediaSession.setActionHandler(action, file ? controls[action] : null); } catch (_) {}
+      });
     }
 
     function toggle() { audio.paused ? audio.play().catch(function () {}) : audio.pause(); }
@@ -1291,6 +1442,7 @@
     function stop() {
       audio.pause(); audio.removeAttribute('src'); try { audio.load(); } catch (e) {}
       idx = -1;
+      syncMediaSession(null);
       if (bar) bar.classList.remove('show');
       document.body.classList.remove('mlib-audio-on');
       syncActiveTiles();
@@ -1312,11 +1464,11 @@
     function openSheet() {
       var html =
         '<div class="mlib-ap">' +
-        '<div class="mlib-ap-cover"><span data-icon="headphones" data-icon-size="40"></span></div>' +
+        '<div class="mlib-ap-cover mlib-audio-art"></div>' +
         '<div class="mlib-ap-name" id="mlib-ap-name"></div>' +
         '<div class="mlib-ap-seek-row">' +
         '<span class="mlib-ap-time" id="mlib-ap-cur">0:00</span>' +
-        '<input type="range" id="mlib-ap-seek" min="0" max="1000" value="0">' +
+        '<input type="range" aria-label="Ijro vaqti" id="mlib-ap-seek" min="0" max="1000" value="0">' +
         '<span class="mlib-ap-time" id="mlib-ap-dur">0:00</span></div>' +
         '<div class="mlib-ap-ctrl">' +
         '<button class="icon-btn ghost" id="mlib-ap-shuf" aria-label="Aralash"><span data-icon="shuffle" data-icon-size="18"></span></button>' +
@@ -1347,16 +1499,19 @@
       App.icons(sh);
       paintSheet();
       var watcher = setInterval(function () {
-        if (!document.body.contains(sh)) { sheetEls = null; clearInterval(watcher); }
+        if (!sh.isConnected) { if (sheetEls === sh) sheetEls = null; clearInterval(watcher); }
       }, 400);
     }
     function closeSheetOnly() {
-      if (sheetEls && document.body.contains(sheetEls)) App.closeSheet();
+      if (sheetEls && sheetEls.classList.contains('show')) App.closeSheet();
       sheetEls = null;
     }
     function paintSheet() {
-      if (!sheetEls) return;
+      if (!sheetEls || !sheetEls.classList.contains('show')) return;
       var fi = currentFile();
+      var cover = sheetEls.querySelector('.mlib-ap-cover');
+      cover.innerHTML = artworkHtml(fi, 'headphones', 48);
+      App.icons(cover);
       sheetEls.querySelector('#mlib-ap-name').textContent = fi ? (fi.name || '') : '';
       sheetEls.querySelector('#mlib-ap-shuf').classList.toggle('on', shuffleOn);
       syncRepeatBtn(sheetEls.querySelector('#mlib-ap-rep'));
@@ -1371,7 +1526,7 @@
       updateSheetTime();
     }
     function updateSheetTime() {
-      if (!sheetEls) return;
+      if (!sheetEls || !sheetEls.classList.contains('show')) return;
       var seek = sheetEls.querySelector('#mlib-ap-seek');
       if (audio.duration) seek.value = Math.round((audio.currentTime / audio.duration) * 1000);
       var cur = sheetEls.querySelector('#mlib-ap-cur'); if (cur) cur.textContent = fmtTime(audio.currentTime);
@@ -1407,6 +1562,7 @@
         if (currentFile() && Number(currentFile().id) === Number(fileId)) {
           var abName = App.el('mlib-ab-name');
           if (abName) abName.textContent = newName;
+          syncMediaSession(f);
         }
         if (sheetEls) paintSheet();
       }

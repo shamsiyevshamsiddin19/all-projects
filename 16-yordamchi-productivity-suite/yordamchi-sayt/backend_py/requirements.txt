@@ -8,6 +8,7 @@ bcrypt>=4.1
 itsdangerous>=2.1
 python-multipart>=0.0.9
 Pillow>=10.2
+imageio-ffmpeg==0.6.0
 python-dotenv>=1.0
 # `/boost/*` lokal proxy uchun (BOOST_PROXY_URL o'rnatilganda; production'da nginx yo'naltiradi)
 httpx>=0.27
