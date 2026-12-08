@@ -88,6 +88,18 @@ Loyiha avval PHP'da edi — endi to'liq Python/FastAPI backend + build-siz JS fr
 
 ### Manage → Instagram Userbot
 
+#### Shaxsiy akkaunt
+
+`instagrapi` yordamida Manage ichida bitta postga layk qo‘yish, profilni kuzatish, foydalanuvchi nomi bo‘yicha DM yuborish, storyni ochish va JPG yoki MP4 post joylash mumkin. Amalni akkaunt egasi sahifada tasdiqlaydi. Story va post uchun Instagram’ning to‘liq havolasidan foydalaning. Post fayli 40 MB gacha bo‘lishi mumkin.
+
+1. Backend virtual muhitida `requirements.txt` dagi paketlarni o‘rnating (`instagrapi` uchun Python 3.11 yoki yangirog‘i kerak).
+2. Servis foydalanuvchisiga tegishli, sayt papkasidan tashqaridagi `0700` huquqli katalogni tanlang. Backend papkasidan servis foydalanuvchisi sifatida `.venv/bin/python -m app.instagram_login /mutlaq/yol/instagram-session.json` buyrug‘ini bajaring. Login, parol va kerak bo‘lsa ikki bosqichli tasdiqlash kodi terminalda so‘raladi.
+3. Servis muhitida `INSTAGRAM_USERBOT_SESSION_FILE` ni shu faylga yo‘naltiring va `yordamchi-site` servisni qayta ishga tushiring. Sessiya bekor bo‘lsa, shu buyruq bilan uni yangilang. Sessiya fayli Instagram akkauntiga kirish huquqini beradi. Uni Git’ga yoki umumiy kataloglarga qo‘ymang.
+
+[instagrapi sessiya hujjatlari](https://subzeroid.github.io/instagrapi/latest/usage-guide/interactions/#settings)
+
+#### Meta xabarlari
+
 Connect a Business or Creator account using **Instagram API with Instagram Login** in Meta for Developers. Give the app `instagram_business_basic` and `instagram_business_manage_messages`. Set `INSTAGRAM_ACCOUNT_ID`, `INSTAGRAM_API_VERSION`, and `INSTAGRAM_ACCESS_TOKEN` in the backend service's private environment and restart it. Keep the access token out of source files, logs, screenshots, and chat.
 
 The owner-only panel lists up to 25 conversations and 20 latest messages per selected conversation. The administrator can edit, copy, or explicitly confirm a reply. A reply is allowed only to a new inbound message within 24 hours. Duplicate or uncertain sends are blocked, and the panel never sends to a new recipient. Android sending requires shell 2.0.21 or newer.

@@ -78,6 +78,7 @@ class Settings:
     INSTAGRAM_ACCESS_TOKEN: str = os.getenv("INSTAGRAM_ACCESS_TOKEN", "").strip()
     INSTAGRAM_ACCOUNT_ID: str = os.getenv("INSTAGRAM_ACCOUNT_ID", "").strip()
     INSTAGRAM_API_VERSION: str = os.getenv("INSTAGRAM_API_VERSION", "").strip()
+    INSTAGRAM_USERBOT_SESSION_FILE: str = os.getenv("INSTAGRAM_USERBOT_SESSION_FILE", "").strip()
 
     # --- Yagona ega kirishi (12 belgilik maxfiy kod) ------------------------
     # Google OAuth va ko'p foydalanuvchilik olib tashlangan: sayt, kompyuter

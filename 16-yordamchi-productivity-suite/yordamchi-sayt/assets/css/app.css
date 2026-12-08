@@ -5826,3 +5826,9 @@ body.mlib-audio-on #page{ padding-bottom:84px; }
 @media (max-width:680px){.ig-manage{grid-template-columns:1fr; gap:18px}}
 .ig-actions{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px}
 .ig-manage [data-ig-send-status]{font-size:13px; color:var(--hint)}
+.ig-userbot{max-width:580px; margin-top:20px; padding-bottom:15px; border-bottom:1px solid var(--border-soft)}
+.ig-userbot h2{font-size:17px; margin-bottom:6px}
+.ig-userbot fieldset{border:0; padding:0; margin:0; min-width:0}
+.ig-userbot [hidden]{display:none}
+.ig-userbot [role=status]{color:var(--hint); margin:8px 0}
+.ig-userbot [data-ig-userbot-preview] :is(video,img){display:block; max-width:100%; max-height:65vh; border-radius:12px}

@@ -15,6 +15,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from .config import settings
 from .errors import ApiError, json_response, register_exception_handlers
 from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, instagram, kun_reminders, language_topics, media, misc, quiz, reja, server_status, sport, storage, tts, userbot
+from .handlers import instagram_userbot
 from . import app_tokens, db, idempotency, security
 from .owner import owner_context
 
@@ -317,6 +318,17 @@ async def api_entry(request: Request):
 
     if action == "instagram_overview" and request.method == "GET":
         return await instagram.overview(request)
+    if action == "instagram_userbot_status" and request.method == "GET":
+        return await run_in_threadpool(instagram_userbot.status, request)
+    if action == "instagram_userbot_action" and request.method == "POST":
+        security.require_admin(request)
+        if not idempotency.key_from(request):
+            raise ApiError("Instagram amali uchun so‘rov kaliti kerak.", 422)
+        response = await _with_idempotency_async(
+            request, action, lambda: instagram_userbot.execute(request),
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return response
     if action == "instagram_messages" and request.method == "GET":
         return await instagram.messages(request, q.get("id", ""))
     if action == "instagram_reply_ticket" and request.method == "GET":
