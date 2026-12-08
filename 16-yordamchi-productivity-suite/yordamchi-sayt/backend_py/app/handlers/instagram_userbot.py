@@ -49,6 +49,8 @@ def _session() -> dict:
         if not auth.get("sessionid") and not cookies.get("sessionid"):
             raise ValueError("Missing session")
         return saved
+    except FileNotFoundError:
+        return {}
     except (OSError, ValueError, AttributeError):
         raise ApiError("Instagram sessiya fayli yaroqsiz yoki uni o‘qib bo‘lmadi.", 422) from None
 

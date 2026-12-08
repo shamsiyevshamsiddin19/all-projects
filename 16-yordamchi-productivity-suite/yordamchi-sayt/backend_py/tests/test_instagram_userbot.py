@@ -80,6 +80,15 @@ async def test_status_and_actions_require_admin(client, monkeypatch):
     upstream.assert_not_called()
 
 
+async def test_missing_session_file_stays_unconfigured(client, monkeypatch, tmp_path):
+    _login(client, "admin@example.com")
+    monkeypatch.setattr(settings, "INSTAGRAM_USERBOT_SESSION_FILE", str(tmp_path / "not-connected.json"))
+    response = await client.get(_STATUS)
+    assert response.status_code == 200
+    assert response.json()["configured"] is False
+    assert (await _execute(client, operation="dm", target="@test", message="Salom")).status_code == 422
+
+
 async def test_dm_is_not_repeated_when_delivery_is_uncertain(client, monkeypatch):
     _login(client, "admin@example.com")
     upstream = Mock()
