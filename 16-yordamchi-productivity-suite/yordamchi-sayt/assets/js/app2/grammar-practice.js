@@ -140,6 +140,7 @@
         clearInterval(interval);
         interval = null;
         document.removeEventListener('keydown', pauseOnSpace);
+        window.removeEventListener('resize', fitWords);
       }
       dispose = stop;
       backButton.onclick = function (event) {
@@ -196,7 +197,8 @@
 
       function play() {
         backButton.setAttribute('aria-label', 'Mashq sozlamalariga qaytish');
-        box.innerHTML = '<div class="ru-practice-stage"><span id="ru-round" class="ru-practice-round"></span>' +
+        box.innerHTML = '<div class="ru-practice-stage"><header class="ru-practice-question-head">' +
+          '<span id="ru-round" class="ru-practice-round"></span><h2>Jinsga moslang</h2></header>' +
           '<div id="ru-prompt"></div><div id="ru-answer" class="ru-practice-answer" lang="ru" aria-live="polite" hidden></div>' +
           '<div class="ru-practice-countdown"><div class="ru-practice-dial"><div class="ru-practice-dial-center">' +
           '<span id="ru-timer" role="timer" aria-describedby="ru-timer-phase" aria-keyshortcuts="Space"></span>' +
@@ -211,6 +213,21 @@
         nextQuestion();
         interval = setInterval(tick, 100);
         document.addEventListener('keydown', pauseOnSpace);
+        window.addEventListener('resize', fitWords);
+      }
+
+      function fitWords() {
+        if (phase !== 'question') return;
+        var row = prompt.firstElementChild;
+        row.style.fontSize = '';
+        if (row.scrollWidth <= row.clientWidth) return;
+        var style = getComputedStyle(row);
+        var gap = parseFloat(style.columnGap) * (row.children.length - 1);
+        var wordWidth = Array.from(row.children).reduce(function (sum, word) {
+          return sum + word.getBoundingClientRect().width;
+        }, 0);
+        var available = row.clientWidth - gap - 1;
+        row.style.fontSize = Math.max(14, parseFloat(style.fontSize) * available / wordWidth) + 'px';
       }
 
       function pauseOnSpace(event) {
@@ -240,10 +257,10 @@
         var q = question;
         var words = {noun: q.item.word, adj: q.adj, number: q.number};
         var order = ORDERS[settings.mode].includes(orders[settings.mode]) ? orders[settings.mode] : ORDERS[settings.mode][0];
-        prompt.innerHTML = '<h2>Jinsga moslang</h2>' +
-          '<div class="ru-practice-words" lang="ru">' + order.split(' ').map(function (key) {
+        prompt.innerHTML = '<div class="ru-practice-words" lang="ru">' + order.split(' ').map(function (key) {
             return '<span class="ru-word-' + key + '">' + App.esc(words[key]) + '</span>';
           }).join('') + '</div>';
+        fitWords();
         tick();
       }
 
