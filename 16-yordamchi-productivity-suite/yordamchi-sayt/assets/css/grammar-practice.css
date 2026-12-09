@@ -1,0 +1,86 @@
+.ru-practice { max-width: 640px; margin: 24px auto 0; }
+.ru-practice-launch { color: var(--accent); }
+.ru-practice-setup,
+.ru-practice-card {
+  display: grid;
+  gap: 18px;
+  padding: clamp(14px, 4vw, 24px);
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  background: var(--card);
+}
+.ru-practice-setup fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.ru-practice-setup legend { margin-bottom: 10px; padding: 0; font-size: 13px; font-weight: 650; }
+.ru-practice-modes { display: flex; flex-wrap: wrap; gap: 8px; }
+.ru-practice-modes label {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  cursor: pointer;
+}
+.ru-practice-modes label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.ru-practice-modes input { accent-color: var(--accent); }
+.ru-practice-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ru-practice-times label {
+  display: grid;
+  align-content: space-between;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.ru-practice-times input { min-width: 0; width: 100%; }
+.ru-practice-setup > button { justify-self: start; }
+.ru-practice-status, .ru-practice-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ru-practice-status { justify-content: space-between; color: var(--hint); font-size: 13px; }
+#ru-timer {
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--card-2);
+  color: var(--text);
+  font: 700 13px/1.35 var(--mono);
+}
+.ru-practice-card h2 { margin: 0; font-size: 20px; }
+.ru-practice-card h2 small { margin-inline-start: 5px; color: var(--hint); font-size: 12px; }
+.ru-practice-cue { margin: 5px 0 14px; color: var(--text-2); font-size: 14px; }
+.ru-practice-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+.ru-practice-words > div {
+  flex: 1 1 100px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 9px;
+  background: var(--card-2);
+}
+.ru-practice-words dt { margin-bottom: 3px; color: var(--hint); font-size: 11px; font-weight: 650; }
+.ru-practice-words dd { margin: 0; font-size: clamp(18px, 5vw, 23px); font-weight: 700; overflow-wrap: anywhere; }
+.ru-practice-answer {
+  display: grid;
+  gap: 5px;
+  padding: 14px;
+  border-left: 3px solid var(--success);
+  border-radius: 8px;
+  background: var(--success-soft);
+  color: var(--text);
+}
+.ru-practice-answer[hidden] { display: none; }
+.ru-practice-answer small { color: var(--success); font-size: 12px; font-weight: 650; }
+.ru-practice-answer strong { font-size: 21px; overflow-wrap: anywhere; }
+.ru-practice-actions button { min-height: 44px; }
+@media (max-width: 420px) {
+  .ru-practice-card h2 small { display: block; margin: 3px 0 0; }
+}

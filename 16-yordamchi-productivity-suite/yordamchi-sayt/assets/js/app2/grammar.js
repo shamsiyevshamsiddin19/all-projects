@@ -424,15 +424,17 @@
     render: function (page, params) {
       var lang = normLang(params.lang);
       var id = params.id;
-      var menuBtn = '<button class="icon-btn ghost" id="topic-menu-btn" style="margin-left:auto"><span data-icon="edit" data-icon-size="18"></span></button>';
+      var menuBtn = '<div style="margin-left:auto;display:flex;align-items:center;gap:4px">' +
+        '<span id="topic-practice"></span><button class="icon-btn ghost" id="topic-menu-btn" aria-label="Mavzu menyusi"><span data-icon="edit" data-icon-size="18"></span></button></div>';
       page.innerHTML = topbar('Mavzu', 'grammar', { lang: lang }, menuBtn) +
         '<div id="topic-body"><div class="load-wrap"><div class="spinner"></div></div></div>' +
         '<input type="file" id="topic-file" hidden accept=".md,text/markdown,text/plain">';
       App.icons(page);
+      var topicBody = page.querySelector('#topic-body');
       App.call('get_topic', null, { query: 'id=' + encodeURIComponent(id) }).then(function (j) {
-        renderTopicBody(page, j, lang, id);
+        if (topicBody.isConnected) renderTopicBody(page, j, lang, id);
       }).catch(function (e) {
-        var box = App.el('topic-body'); if (box) box.innerHTML = App.empty({ icon: 'alert', title: 'Xatolik', text: e.message });
+        if (topicBody.isConnected) topicBody.innerHTML = App.empty({ icon: 'alert', title: 'Xatolik', text: e.message });
       });
     }
   });
@@ -449,6 +451,11 @@
     var folder = (topic.folder || '').trim();
     var titleEl = page.querySelector('.topbar h1');
     if (titleEl) titleEl.textContent = topic.name;
+    var practice = page.querySelector('#topic-practice');
+    if (practice && App.russianPhrasePracticeButton) {
+      practice.innerHTML = App.russianPhrasePracticeButton(topic, id);
+      App.icons(practice);
+    }
     // "Ortga" tugmasi mavzu turgan papkaga qaytsin (ildizdagi bo'lsa — ro'yxatga)
     var backBtn = page.querySelector('.topbar .icon-btn');
     if (backBtn) {
