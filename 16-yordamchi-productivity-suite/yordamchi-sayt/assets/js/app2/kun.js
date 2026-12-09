@@ -334,6 +334,7 @@
      ========================================================= */
   var SEL_DATE = null;          // 'YYYY-MM-DD'
   var OPEN_PLAN = null;         // vaqt chizig'ida ochiq turgan Boostday reja id
+  var dayClockTimer = null, dayClockStamp = '';
   /* Bosh sahifadagi "Kunlik statistika" halqasidan kelinganda ochilishi
      kerak bo'lgan BO'LIM NOMI (`?open=...`). Nom bo'yicha ishlaymiz, chunki
      `BoostDay.dayGroups()` guruhlarni nom bo'yicha yig'adi va planId bermaydi. */
@@ -408,8 +409,22 @@
       if (window.BoostDay) BoostDay.ensureLoaded().then(renderBody).catch(function () {});
       if (window.SportBridge) SportBridge.ensureLoaded().then(renderBody).catch(function () {});
       bindGridResize();
+      clearInterval(dayClockTimer);
+      if (mode === 'list') {
+        dayClockStamp = todayKey() + ' ' + nowMins();
+        dayClockTimer = setInterval(function () {
+          var stamp = todayKey() + ' ' + nowMins();
+          if (stamp === dayClockStamp) return;
+          var wasToday = SEL_DATE === dayClockStamp.split(' ')[0];
+          dayClockStamp = stamp;
+          if (wasToday || SEL_DATE === todayKey()) renderDay(true);
+        }, 5000);
+      }
     },
-    leave: function () { unbindGridResize(); }
+    leave: function () {
+      unbindGridResize();
+      clearInterval(dayClockTimer);
+    }
   });
 
   App.actions.kunMode = function (a) {
@@ -479,22 +494,28 @@
     App.go('kun', { date: dkey(addDays(d, parseInt(a.n, 10))) });
   };
   /* ---------- Kun xulosasi ---------- */
-  function renderSummary(items, isToday) {
+  function renderSummary(items, isToday, n) {
     var box = App.el('kun-sum'); if (!box) return;
     var timed = items.filter(function (x) { return x.start; });
     if (!timed.length) { box.innerHTML = ''; return; }
 
-    var first = Math.min.apply(null, timed.map(function (x) { return toMins(x.start); }));
-    var last = Math.max.apply(null, timed.map(function (x) { return toMins(x.end || x.start); }));
-    var span = Math.max(0, last - first);
-
-    // Kun qay darajada o'tgani (faqat bugun uchun)
-    var passed = isToday ? Math.max(0, Math.min(100, Math.round((nowMins() - first) * 100 / (span || 1)))) : 0;
+    var points = new Set();
+    timed.forEach(function (item) {
+      points.add(toMins(item.start));
+      if (item.end) points.add(toMins(item.end));
+    });
+    var times = Array.from(points).sort(function (a, b) { return a - b; });
+    var steps = times.length - 1;
+    var passed = 0;
+    if (isToday && n >= times[steps]) passed = 100;
+    else if (isToday && n > times[0]) {
+      var next = times.findIndex(function (time) { return time > n; });
+      passed = (next - 1 + (n - times[next - 1]) / (times[next] - times[next - 1])) * 100 / steps;
+    }
 
     // Eng yaqin bo'sh vaqtni hisoblash
     var nextFreeHtml = '';
     if (isToday) {
-      var n = nowMins();
       var evs = [];
       timed.forEach(function (x) {
         var s = toMins(x.start), e = toMins(x.end || x.start);
@@ -527,22 +548,34 @@
           if (nf.s === n) tText = 'Hozir ' + fmtHM(nf.e) + ' gacha bo\'shsiz (' + dText + ')';
           else tText = 'Eng yaqin bo\'sh vaqt: ' + fmtHM(nf.s) + ' - ' + fmtHM(nf.e) + ' (' + dText + ')';
         }
-        nextFreeHtml = '<div style="font-size:12.5px;text-align:center;color:var(--success);font-weight:600;margin:-8px 0 12px;letter-spacing:0.2px;opacity:0.9">✨ ' + tText + '</div>';
+        nextFreeHtml = '<p class="kun-free">' + tText + '</p>';
       }
     }
 
-    box.innerHTML =
-      nextFreeHtml +
-      '<div class="kun-band"><span>' + fmtHM(first) + '</span>' +
-      '<div class="kun-track">' + (isToday ? '<i style="width:' + passed + '%"></i>' : '') + '</div>' +
-      '<span>' + fmtHM(last) + '</span></div>';
+    var oldRail = box.querySelector('.kun-scale-scroll');
+    var scrollLeft = oldRail ? oldRail.scrollLeft : 0;
+    var railFocused = oldRail && oldRail === document.activeElement;
+    box.innerHTML = '<div class="kun-summary">' + nextFreeHtml +
+      '<div class="kun-scale-scroll" tabindex="0" role="region" aria-label="Kun jadvali vaqtlari">' +
+      '<div class="kun-scale" style="min-width:' + times.length * 44 + 'px">' +
+      '<div class="kun-scale-track">' +
+      (isToday ? '<span class="kun-scale-fill" style="width:' + passed + '%"></span>' : '') +
+      times.map(function (time, index) {
+        var position = steps ? index * 100 / steps : 50;
+        return '<span class="kun-milestone' + (isToday && time <= n ? ' reached' : '') +
+          '" style="left:' + position + '%"><time>' + fmtHM(time) + '</time></span>';
+      }).join('') + '</div></div></div></div>';
+    var rail = box.querySelector('.kun-scale-scroll');
+    rail.scrollLeft = scrollLeft;
+    if (railFocused) rail.focus({ preventScroll: true });
   }
   function fmtHM(m) { return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); }
 
   /* ---------- Kun vaqt chizig'i ---------- */
-  function renderDay() {
+  function renderDay(clockUpdate) {
     var box = App.el('kun-list'); if (!box) return;
     var isToday = SEL_DATE === todayKey();
+    var n = nowMins();
     var d = parseKey(SEL_DATE);
     var items = sortItems(localItems(SEL_DATE).concat(boostItems(SEL_DATE)));
 
@@ -558,12 +591,10 @@
       if (wanted) OPEN_PLAN = wanted.planId + '|' + wanted.groupName;
       WANT_OPEN = '';
     }
-    var head = '<div class="between" style="margin:2px 0 10px">' +
-      '<h2 style="font-size:16px;font-weight:700;margin:0">' + DAY_FULL[d.getDay()] +
-      '<span class="muted" style="font-weight:600;font-size:12.5px"> · ' + shortDate(d) + '</span></h2>' +
-      (isToday ? '<span class="kun-nowchip">hozir ' + fmtHM(nowMins()) + '</span>' : '') + '</div>';
+    var head = '<div class="kun-day-head"><h2>' + DAY_FULL[d.getDay()] +
+      '</h2><span>' + shortDate(d) + '</span></div>';
 
-    renderSummary(items, isToday);
+    renderSummary(items, isToday, n);
 
     var timed = items.filter(function (x) { return x.start; });
     var untimed = items.filter(function (x) { return !x.start; });
@@ -579,11 +610,11 @@
     }
 
     // Vaqt chizig'i: "hozir" markeri va oraliqdagi bo'sh vaqt qatorlari bilan
-    var nowShown = !isToday, n = nowMins(), prevEnd = null;
+    var nowShown = !isToday || !timed.length, prevEnd = null;
     timed.forEach(function (it) {
       var s = toMins(it.start);
-      if (!nowShown && n < s) { html += nowRowHtml(n); nowShown = true; }
       if (prevEnd !== null && s - prevEnd >= 30) html += gapRowHtml(prevEnd, s);
+      if (!nowShown && n < s) { html += nowRowHtml(n); nowShown = true; }
       html += rowHtml(it, statusOf(it, isToday));
       prevEnd = Math.max(prevEnd === null ? 0 : prevEnd, toMins(it.end || it.start));
     });
@@ -593,19 +624,26 @@
        Ilgari `untimed` hisoblanardi-yu, HECH QAYERGA chizilmasdi — ular
        kun ro'yxatidan butunlay tushib qolardi. */
     if (untimed.length) {
-      html += '<div class="list-label" style="margin-top:16px">Vaqti belgilanmagan</div>' +
+      html += '<h3 class="kun-untimed">Vaqti belgilanmagan</h3>' +
         untimed.map(function (it) { return rowHtml(it, ''); }).join('');
     }
 
+    var focused = box.contains(document.activeElement) && document.activeElement;
     box.innerHTML = html;
     App.icons(box);
+    if (focused) {
+      var match = Array.from(box.querySelectorAll('button[data-act]')).find(function (button) {
+        return button.dataset.act === focused.dataset.act && button.dataset.arg === focused.dataset.arg;
+      });
+      if (match) match.focus({ preventScroll: true });
+    }
 
     /* Ochiq bo'lim ekrandan tashqarida qolishi mumkin (kun uzun bo'lsa) —
        uni yumshoq surib ko'rsatamiz. */
-    if (OPEN_PLAN) {
+    if (!clockUpdate && OPEN_PLAN) {
       var openEl = box.querySelector('.kun-tasks');
-      if (openEl && openEl.previousElementSibling) {
-        try { openEl.previousElementSibling.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+      if (openEl) {
+        try { openEl.parentElement.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {}
       }
     }
   }
@@ -937,7 +975,8 @@
   };
 
   function nowRowHtml(n) {
-    return '<div class="kun-now"><span>' + fmtHM(n) + '</span><i></i></div>';
+    return '<div class="kun-live-rule"><time aria-label="Hozir ' + fmtHM(n) + '">' +
+      fmtHM(n) + '</time><span aria-hidden="true">&gt;</span></div>';
   }
   function gapRowHtml(from, to) {
     return '<div class="kun-gap"><span>' + durLabel(to - from) + ' bo\'sh</span></div>';
@@ -945,8 +984,9 @@
 
   function rowHtml(it, st) {
     var timeCol = it.start
-      ? App.esc(it.start) + '<br><span class="kun-end-time">' + App.esc(it.end || '') + '</span>'
-      : '<span style="opacity:.55">—</span>';
+      ? '<time>' + App.esc(it.start) + '</time>' +
+        (it.end ? '<time class="kun-entry-end">' + App.esc(it.end) + '</time>' : '')
+      : '—';
 
     var isBoost = it.src === 'boost' || it.src === 'boost_group';
 
@@ -955,7 +995,6 @@
     else if (it.room) sub.push(it.room);
     if (isBoost && it.total) sub.push(it.doneCount + '/' + it.total + ' vazifa');
     if (it.repeatNote) sub.push(it.repeatNote);
-    if (st === 'live') sub.push('hozir');
 
     /* Bo'lim satrining o'ziga xos kaliti — bitta rejada bir nechta bo'lim
        bo'lishi mumkin, shuning uchun faqat planId yetmaydi. */
@@ -965,34 +1004,38 @@
     if (isBoost) { act = 'kunOpenPlan'; arg = App.arg({ key: openKey }); }
     else if (it.src === 'event') { act = 'kunEditEvent'; arg = App.arg({ date: it.date, i: it.idx }); }
     else { act = 'kunEdit'; arg = App.arg({ d: it.day, i: it.idx }); }
+    var expanded = isBoost && OPEN_PLAN === openKey && (it.tasks || []).length > 0;
+    var done = it.done || (isBoost && it.total > 0 && it.doneCount === it.total);
 
     var tickBtn = '';
     if (it.src === 'event') {
-      tickBtn = '<button class="kun-tick' + (it.done ? ' on' : '') + '" data-act="kunToggleEvent" data-arg=\'' +
-        App.arg({ date: it.date, i: it.idx }) + '\' aria-label="Bajarildi">✓</button>';
+      tickBtn = '<button type="button" class="kun-tick' + (it.done ? ' on' : '') + '" data-act="kunToggleEvent" data-arg=\'' +
+        App.arg({ date: it.date, i: it.idx }) + '\' aria-label="Bajarildi" aria-pressed="' + Boolean(it.done) + '">✓</button>';
     }
 
     var body =
-      '<div class="les' + (st === 'live' ? ' now' : '') + (st === 'past' ? ' past' : '') +
-      (it.done ? ' done' : '') + '" data-act="' + act + '" data-arg=\'' + arg + '\' role="button" tabindex="0">' +
-      '<div class="les-t">' + timeCol + '</div>' +
-      '<div class="les-bar" style="background:' + (it.color || 'var(--accent)') + '"></div>' +
-      '<div class="les-m"><b>' + App.esc((it.emoji ? it.emoji + ' ' : '') + it.title) + '</b>' +
-      '<span>' + App.esc(sub.join(' · ')) + '</span></div>' +
-      tickBtn +
-      '</div>';
+      '<div class="kun-entry' + (st ? ' is-' + st : '') + (done ? ' is-done' : '') +
+      (expanded ? ' is-open' : '') + '"><div class="kun-entry-row">' +
+      '<button type="button" class="kun-entry-open" data-act="' + act + '" data-arg=\'' + arg + '\'' +
+      (isBoost ? ' aria-expanded="' + expanded + '"' : '') + '>' +
+      '<span class="kun-entry-time">' + timeCol + '</span>' +
+      '<span class="kun-entry-icon" aria-hidden="true">' + App.esc(it.emoji || '•') + '</span>' +
+      '<span class="kun-entry-copy"><b>' + App.esc(it.title) + '</b>' +
+      (sub.length ? '<small>' + App.esc(sub.join(' · ')) + '</small>' : '') + '</span>' +
+      (st === 'live' ? '<span class="kun-entry-live">Hozir</span>' : '') +
+      '<span class="kun-entry-chevron" aria-hidden="true">›</span></button>' + tickBtn + '</div>';
 
     // Boostday bo'limi/rejasi ochilgan bo'lsa — vazifalari shu yerda belgilanadi
-    if (isBoost && OPEN_PLAN === openKey && (it.tasks || []).length) {
+    if (expanded) {
       body += '<div class="kun-tasks">' + it.tasks.map(function (t) {
-        return '<button class="kun-task' + (t.status === 1 ? ' on' : '') + '" data-act="kunToggleTask" data-arg=\'' +
-          App.arg({ id: it.planId, index: t.index }) + '\'>' +
-          '<i>' + (t.status === 1 ? '✓' : '') + '</i><span>' + App.esc(t.text) + '</span></button>';
+        return '<button type="button" class="kun-task' + (t.status === 1 ? ' on' : '') + '" data-act="kunToggleTask" data-arg=\'' +
+          App.arg({ id: it.planId, index: t.index }) + '\' aria-pressed="' + (t.status === 1) + '">' +
+          '<i aria-hidden="true">' + (t.status === 1 ? '✓' : '') + '</i><span>' + App.esc(t.text) + '</span></button>';
       }).join('') +
-      '<button class="lnk" style="margin:6px 0 2px" data-act="go" data-arg=\'' +
+      '<button type="button" class="kun-edit-plan" data-act="go" data-arg=\'' +
       App.arg({ v: 'boost_plan', p: { id: it.planId } }) + '\'>Rejani tahrirlash →</button></div>';
     }
-    return body;
+    return body + '</div>';
   }
 
   /* ---------- Vaqt chizig'idagi amallar ---------- */
