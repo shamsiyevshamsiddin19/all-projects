@@ -2,8 +2,6 @@
 (function () {
   'use strict';
 
-  var GENDERS = {m: 'Erkak jins', f: 'Ayol jins', n: 'O‘rta jins'};
-
   function noun(gender, word, adjectives) {
     return { gender: gender, word: word, adjectives: adjectives.split(' ') };
   }
@@ -124,7 +122,7 @@
       var back = params.id
         ? {v: 'grammar_topic', p: {lang: 'russian', id: params.id}}
         : {v: 'grammar', p: {lang: 'russian'}};
-      page.innerHTML = '<div class="topbar" style="margin:-16px -15px 12px">' +
+      page.innerHTML = '<div class="topbar ru-practice-topbar" style="margin:-16px -15px 12px">' +
         '<button type="button" class="icon-btn ghost" id="ru-practice-back" data-act="go" data-arg=\'' + App.arg(back) +
         '\' aria-label="Orqaga"><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
         '<h1>Ot, sifat, son</h1></div><section class="ru-practice"></section>';
@@ -199,7 +197,7 @@
       function play() {
         backButton.setAttribute('aria-label', 'Mashq sozlamalariga qaytish');
         box.innerHTML = '<div class="ru-practice-stage"><span id="ru-round" class="ru-practice-round"></span>' +
-          '<div id="ru-prompt"></div><div id="ru-answer" class="ru-practice-answer" aria-live="polite" hidden></div>' +
+          '<div id="ru-prompt"></div><div id="ru-answer" class="ru-practice-answer" lang="ru" aria-live="polite" hidden></div>' +
           '<div class="ru-practice-countdown"><div class="ru-practice-dial"><div class="ru-practice-dial-center">' +
           '<span id="ru-timer" role="timer" aria-describedby="ru-timer-phase" aria-keyshortcuts="Space"></span>' +
           '</div></div><span id="ru-timer-phase"></span></div></div>';
@@ -254,9 +252,7 @@
         deadline = Date.now() + settings.wait * 1000;
         remainder = 0;
         stage.classList.add('is-answer');
-        var q = question;
-        answer.innerHTML = '<small>' + GENDERS[q.item.gender] + '</small><strong lang="ru">' +
-          App.esc(solve(q)) + '</strong>';
+        answer.textContent = solve(question);
         answer.hidden = false;
         tick();
       }

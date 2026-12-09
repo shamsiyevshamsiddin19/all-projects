@@ -105,7 +105,8 @@
   min-height: min(500px, calc(100svh - 145px));
   text-align: center;
 }
-.ru-practice-stage.is-answer { --ru-dial-accent: var(--success); }
+.ru-practice-topbar:has(+ .ru-practice .is-answer) { visibility: hidden; }
+.ru-practice-stage.is-answer > :not(.ru-practice-answer) { display: none; }
 .ru-practice-stage.is-paused { --ru-dial-accent: var(--hint); }
 .ru-practice-round { color: var(--hint); font-size: 12px; font-weight: 650; }
 .ru-practice-countdown { display: grid; justify-items: center; gap: 4px; }
@@ -132,7 +133,6 @@
 #ru-timer-phase { color: var(--hint); font-size: 11px; }
 #ru-prompt { width: 100%; min-width: 0; }
 #ru-prompt h2 { margin: 0 0 12px; font-size: clamp(16px, 4vw, 20px); }
-#ru-prompt h2 small { margin-inline-start: 5px; color: var(--hint); font-size: 12px; font-weight: 500; }
 .ru-practice-words {
   display: flex;
   width: 100%;
@@ -156,16 +156,10 @@
 .ru-word-adj { color: var(--purple); }
 .ru-word-number { color: var(--warn); }
 .ru-practice-answer {
-  display: grid;
-  gap: 5px;
   width: min(100%, 540px);
-  padding: 10px 0 0;
-  border-top: 1px solid var(--border);
   color: var(--text);
+  font-size: clamp(22px, 6vw, 36px);
+  font-weight: 750;
+  overflow-wrap: anywhere;
 }
 .ru-practice-answer[hidden] { display: none; }
-.ru-practice-answer small { color: var(--success); font-size: 12px; font-weight: 650; }
-.ru-practice-answer strong { font-size: clamp(17px, 5vw, 26px); overflow-wrap: anywhere; }
-@media (max-width: 480px) {
-  #ru-prompt h2 small { display: block; margin: 3px 0 0; }
-}
