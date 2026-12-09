@@ -257,15 +257,21 @@
      jadvali faqat shu yerda. */
   window.TechIcon = { find: findIcon, html: iconHtml, color: hashColor };
 
-  var FEATURED_COURSES = [
+  var LEARN_COURSES = [
     { name: 'Python', icon: 'python-original.svg', match: /^python(?:\b|3)/i,
       route: { lang: 'coding', folder: '02. Python Asoslari & Muhit' } },
     { name: 'Django', icon: 'django-original.svg', match: /^django\b/i,
       whiteBadge: true, route: { lang: 'lang_1785561197511' } },
+    { name: 'Linux', icon: 'linux-original.svg', match: /^linux\b/i, inProgramming: true,
+      route: { lang: 'lang_1785566000100' } },
+    { name: 'FastAPI', icon: 'fastapi-original.svg', match: /^fast\s*api\b/i, inProgramming: true,
+      route: { lang: 'lang_1785561208734' } },
+    { name: 'PostgreSQL', icon: 'postgresql-original.svg', match: /^(?:postgres(?:ql)?|psql)\b/i, inProgramming: true,
+      route: { lang: 'lang_1785560743374' } },
+    { name: 'Git && GitHub', icon: 'git-original.svg', match: /^git(?:\b|hub\b)/i, inProgramming: true, customId: 'lang_1785565699312',
+      route: { lang: 'coding', folder: '03. Versiyalar Nazorati (Git)' } },
     { name: 'Docker', icon: 'docker-original.svg', match: /^docker\b/i, inProgramming: true,
-      route: { lang: 'lang_1785562058041' } },
-    { name: 'Git && Github', icon: 'git-original.svg', match: /^git(?:\b|hub\b)/i, inProgramming: true, customId: 'lang_1785565699312',
-      route: { lang: 'coding', folder: '03. Versiyalar Nazorati (Git)' } }
+      route: { lang: 'lang_1785562058041' } }
   ];
 
   function learnCourses() {
@@ -279,41 +285,31 @@
       }
     } catch (e) {}
 
-    var selected = new Set();
-    var featured = FEATURED_COURSES.map(function (entry) {
+    return LEARN_COURSES.map(function (entry) {
       var found = courses.find(function (course) { return course.id === (entry.customId || entry.route.lang); }) ||
         courses.find(function (course) { return entry.match.test(course.name.trim()); });
-      if (found) selected.add(found.id);
-      return { name: entry.name, icon: entry.icon, whiteBadge: entry.whiteBadge, inProgramming: entry.inProgramming, route: found ? { lang: found.id } : entry.route };
+      return Object.assign({}, entry, { route: found ? { lang: found.id } : entry.route });
     });
+  }
 
-    return {
-      featured: featured,
-      other: courses.filter(function (course) { return !selected.has(course.id); })
-    };
+  function programmingCourses() {
+    return learnCourses().filter(function (course) { return course.inProgramming; });
   }
 
   window.LearnCourses = {
-    featured: function () { return learnCourses().featured; },
+    programming: programmingCourses,
     skills: function (lang) { return LANGUAGE_SKILLS[lang]; },
     inProgramming: function (lang) {
-      return learnCourses().featured.some(function (course) {
-        return course.inProgramming && course.route.lang === lang && !course.route.folder;
+      return programmingCourses().some(function (course) {
+        return course.route.lang === lang && !course.route.folder;
       });
     },
     programmingCards: function () {
-      var courses = learnCourses();
-      var featured = courses.featured.filter(function (course) { return course.inProgramming; });
-      var other = courses.other.filter(function (course) {
-        return !['judo', 'aiogram'].includes(course.name.trim().toLowerCase());
-      });
-      return '<div class="chat-list">' + featured.map(featuredCard).join('') + '</div>' +
-        (other.length ? '<div class="list-label">Boshqa darsliklar</div><div class="chat-list">' +
-          other.map(customLangCard).join('') + '</div>' : '');
+      return '<div class="chat-list">' + programmingCourses().map(featuredCard).join('') + '</div>';
     },
     programmingFolders: function () {
-      return learnCourses().featured.filter(function (course) {
-        return course.inProgramming && course.route.lang === 'coding' && course.route.folder;
+      return programmingCourses().filter(function (course) {
+        return course.route.lang === 'coding' && course.route.folder;
       }).map(function (course) { return course.route.folder; });
     }
   };
@@ -326,7 +322,7 @@
       var programming = canManage
         ? langCard('grammar', 'assets/icons/tech/vscode-original.svg', 'Dasturlash',
           'Mavzular va boshqa darsliklar', { lang: 'coding' }) +
-          learnCourses().featured.filter(function (course) { return !course.inProgramming; }).map(featuredCard).join('')
+          learnCourses().filter(function (course) { return !course.inProgramming; }).map(featuredCard).join('')
         : '';
 
       page.innerHTML =
@@ -359,20 +355,6 @@
       '<span class="chat-main">' +
         '<span class="chat-title">' + App.esc(n) + '</span>' +
         '<span class="chat-sub">' + App.esc(s) + '</span>' +
-      '</span>' +
-      '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span></button>';
-  }
-
-  /* Custom til — xuddi shu chat uslubi, lekin yonida boshqarish tugmasi bor.
-     Tugma qatorning ICHIDA bo'lolmaydi (button ichida button), shuning uchun
-     ikkalasi `.chat-item` o'ramida yonma-yon turadi. */
-  /* Custom til — xuddi asosiy tillar kabi yagona chat uslubida (`.chat-row` + `.chat-arrow`) */
-  function customLangCard(l) {
-    return '<button class="chat-row" data-act="go" data-arg=\'' + App.arg({ v: 'grammar', p: { lang: l.id } }) + '\'>' +
-      '<span class="chat-av">' + iconHtml(l.name) + '</span>' +
-      '<span class="chat-main">' +
-        '<span class="chat-title">' + App.esc(l.name) + '</span>' +
-        '<span class="chat-sub">Mavzular, testlar va o\'yinlar</span>' +
       '</span>' +
       '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span></button>';
   }

@@ -459,7 +459,7 @@
     }
 
     if (window.Auth && Auth.isAllowed('coding')) {
-      var courses = LearnCourses.featured().map(function (course) {
+      var courses = LearnCourses.programming().map(function (course) {
         return section(course.name, 'grammar', course.route);
       });
       nav.append(renderItem(row('Dasturlash', 'grammar', { lang: 'coding' }, function () { return courses; }), 0));
