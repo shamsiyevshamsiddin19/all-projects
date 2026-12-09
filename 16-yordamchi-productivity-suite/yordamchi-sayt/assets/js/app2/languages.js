@@ -261,10 +261,10 @@
     { name: 'Python', icon: 'python-original.svg', match: /^python(?:\b|3)/i,
       route: { lang: 'coding', folder: '02. Python Asoslari & Muhit' } },
     { name: 'Django', icon: 'django-original.svg', match: /^django\b/i,
-      route: { lang: 'lang_1785561197511' } },
+      whiteBadge: true, route: { lang: 'lang_1785561197511' } },
     { name: 'Docker', icon: 'docker-original.svg', match: /^docker\b/i, inProgramming: true,
       route: { lang: 'lang_1785562058041' } },
-    { name: 'Git && Github', icon: 'git-original.svg', match: /^git(?:\b|hub\b)/i, inProgramming: true,
+    { name: 'Git && Github', icon: 'git-original.svg', match: /^git(?:\b|hub\b)/i, inProgramming: true, customId: 'lang_1785565699312',
       route: { lang: 'coding', folder: '03. Versiyalar Nazorati (Git)' } }
   ];
 
@@ -281,10 +281,10 @@
 
     var selected = new Set();
     var featured = FEATURED_COURSES.map(function (entry) {
-      var found = courses.find(function (course) { return course.id === entry.route.lang; }) ||
+      var found = courses.find(function (course) { return course.id === (entry.customId || entry.route.lang); }) ||
         courses.find(function (course) { return entry.match.test(course.name.trim()); });
       if (found) selected.add(found.id);
-      return { name: entry.name, icon: entry.icon, inProgramming: entry.inProgramming, route: found ? { lang: found.id } : entry.route };
+      return { name: entry.name, icon: entry.icon, whiteBadge: entry.whiteBadge, inProgramming: entry.inProgramming, route: found ? { lang: found.id } : entry.route };
     });
 
     return {
@@ -338,13 +338,13 @@
   });
 
   function featuredCard(course) {
-    return langCard('grammar', DEVICON + course.icon, course.name, 'Darslikni ochish', course.route);
+    return langCard('grammar', DEVICON + course.icon, course.name, 'Darslikni ochish', course.route, course.whiteBadge);
   }
 
   /* Built-in tillar uchun karta (data-icon yoki URL rasm bilan) */
   /* Learn hub kartalari ham ko'nikma ro'yxati bilan BIR XIL Telegram-chat
      uslubida (`.chat-*`) — chapda dumaloq rasm, o'ngda nom + izoh. */
-  function langCard(v, ic, n, s, params) {
+  function langCard(v, ic, n, s, params, whiteBadge) {
     // Rasmmi yoki chiziqli ikonami — KENGAYTMA bo'yicha aniqlanadi.
     // Ilgari 'http' bilan boshlanishiga qaralardi; logolar serverga
     // ko'chirilgach ular lokal yo'lga aylandi va bu tekshiruv buzilardi.
@@ -353,7 +353,7 @@
       : '<span class="chat-av-ic" data-icon="' + ic + '" data-icon-size="22"></span>';
 
     return '<button class="chat-row" data-act="go" data-arg=\'' + App.arg({ v: v, p: params || {} }) + '\'>' +
-      '<span class="chat-av">' + iconHtml + '</span>' +
+      '<span class="chat-av"' + (whiteBadge ? ' style="background:#fff"' : '') + '>' + iconHtml + '</span>' +
       '<span class="chat-main">' +
         '<span class="chat-title">' + App.esc(n) + '</span>' +
         '<span class="chat-sub">' + App.esc(s) + '</span>' +
