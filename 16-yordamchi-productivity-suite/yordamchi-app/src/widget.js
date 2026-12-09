@@ -8,12 +8,15 @@ const { BrowserWindow, ipcMain, screen, app } = require('electron');
 
 const W = 360;
 const H_COMPACT = 190;
+const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast?latitude=41.3111&longitude=69.2797&current=temperature_2m,weather_code,is_day';
 let win = null;
 let getToken = () => '';
 let origin = 'https://y.wstore.uz';
 let openApp = () => {};
 let timer = null;
-let state = { sections: [], inc: 0, exp: 0, ok: false };
+let state = { sections: [], inc: 0, exp: 0, ok: false, balance: null, weather: null };
+let balanceOwner = '';
+let weatherCheckedAt = 0;
 let cfg = { visible: true, x: null, y: null, hgt: 0 };
 let cfgFile = '';
 
@@ -30,13 +33,13 @@ function today() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-async function api(action, body) {
-  const tok = getToken();
+async function api(action, body, tok = getToken()) {
   if (!tok) return null;
   const res = await fetch(`${origin}/api?action=${action}`, {
     method: body ? 'POST' : 'GET',
     headers: { Authorization: `Bearer ${tok}`, 'Cache-Control': 'no-store', ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) return null;
   return res.json();
@@ -79,29 +82,66 @@ function collect(root) {
   return out;
 }
 
-async function refresh() {
-  try {
-    const r = await api('boost_list');
-    if (r) state.sections = collect(r);
-    const m = new Date();
-    const month = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`;
-    const f = await api(`finance_list&month=${month}&limit=300`);
-    if (f && Array.isArray(f.items)) {
-      const day = today();
-      let inc = 0; let exp = 0;
-      for (const it of f.items) {
-        if (!String(it.occurred_at || '').startsWith(day)) continue;
-        if (it.kind === 'income') inc += Number(it.amount) || 0; else exp += Number(it.amount) || 0;
-      }
-      state.inc = inc; state.exp = exp;
+async function refreshWeather() {
+  const now = Date.now();
+  if (now >= weatherCheckedAt && now - weatherCheckedAt < 900_000) return;
+  weatherCheckedAt = now;
+  const res = await fetch(WEATHER_URL, { signal: AbortSignal.timeout(5_000) });
+  if (!res.ok) return;
+  const { current } = await res.json();
+  if (!Number.isFinite(current?.temperature_2m)) return;
+  const code = current.weather_code;
+  const isDay = current.is_day !== 0;
+  let icon = '🌡️';
+  if (code === 0) icon = isDay ? '☀️' : '🌙';
+  else if (code === 1 || code === 2) icon = isDay ? '🌤️' : '☁️';
+  else if (code === 3) icon = '☁️';
+  else if (code === 45 || code === 48) icon = '🌫️';
+  else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) icon = '🌧️';
+  else if ((code >= 71 && code <= 77) || code === 85 || code === 86) icon = '❄️';
+  else if (code >= 95 && code <= 99) icon = '⛈️';
+  state.weather = `${icon} ${Math.round(current.temperature_2m)}°C`;
+}
+
+async function refreshFinance(tok) {
+  const day = today();
+  const f = await api(`finance_list&month=${day.slice(0, 7)}&limit=300`, undefined, tok);
+  if (!f || tok !== getToken()) return;
+  const { card_balance: card, cash_balance: cash, total_balance: total } = f.summary || {};
+  if ([card, cash, total].every(Number.isFinite)) {
+    state.balance = { card, cash, total };
+    balanceOwner = tok;
+  }
+  if (Array.isArray(f.items)) {
+    let inc = 0; let exp = 0;
+    for (const it of f.items) {
+      if (!String(it.occurred_at || '').startsWith(day)) continue;
+      if (it.kind === 'income') inc += Number(it.amount) || 0; else exp += Number(it.amount) || 0;
     }
-    state.ok = !!r;
-  } catch (_) { state.ok = false; }
+    state.inc = inc; state.exp = exp;
+  }
+}
+
+async function refresh() {
+  const tok = getToken();
+  const [boost] = await Promise.allSettled([
+    api('boost_list', undefined, tok).then(r => r && collect(r)),
+    refreshFinance(tok),
+    refreshWeather(),
+  ]);
+  if (tok === getToken()) {
+    state.ok = boost.status === 'fulfilled' && !!boost.value;
+    if (state.ok) state.sections = boost.value;
+  }
   push();
 }
 
+function snapshot() {
+  return { ...state, balance: getToken() === balanceOwner ? state.balance : null };
+}
+
 function push() {
-  if (win && !win.isDestroyed()) win.webContents.send('widget:state', { ...state });
+  if (win && !win.isDestroyed()) win.webContents.send('widget:state', snapshot());
 }
 
 function applySize() {
@@ -141,7 +181,7 @@ function init(opts) {
   getToken = opts.getToken; origin = opts.origin || origin; openApp = opts.openApp || openApp;
   cfgFile = path.join(app.getPath('userData'), 'widget.json');
   loadCfg(); cfg.hgt = 0;
-  ipcMain.handle('widget:get', () => ({ ...state }));
+  ipcMain.handle('widget:get', snapshot);
   ipcMain.on('widget:resize', (_e, h) => { cfg.hgt = Math.max(150, Math.min(Math.round(Number(h) || H_COMPACT), 480)); applySize(); });
   ipcMain.on('widget:open-app', () => openApp());
   ipcMain.on('widget:refresh', () => refresh());

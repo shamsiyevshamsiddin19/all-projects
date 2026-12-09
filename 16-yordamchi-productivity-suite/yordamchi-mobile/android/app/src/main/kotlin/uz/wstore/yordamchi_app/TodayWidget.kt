@@ -21,10 +21,12 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * Bosh ekran vidjeti. Kun BO'LIMLARI (vaqt oralig'i + vazifalar) bo'yicha ishlaydi:
@@ -95,6 +97,11 @@ class TodayWidget : AppWidgetProvider() {
         private const val KEY_POS_AT = "widget_cpos_at"
         private const val KEY_INC = "widget_inc"
         private const val KEY_EXP = "widget_exp"
+        private const val KEY_BALANCE = "widget_balance"
+        private const val KEY_BALANCE_OWNER = "widget_balance_owner"
+        private const val KEY_WEATHER = "widget_tashkent_weather"
+        private const val KEY_WEATHER_CHECKED_AT = "widget_weather_checked_at"
+        private const val WEATHER_URL = "https://api.open-meteo.com/v1/forecast?latitude=41.3111&longitude=69.2797&current=temperature_2m,weather_code,is_day"
         private const val ORIGIN = "https://y.wstore.uz"
 
         private val MONTHS = arrayOf("yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr")
@@ -107,6 +114,9 @@ class TodayWidget : AppWidgetProvider() {
         }
 
         private fun money(n: Long): String = Math.abs(n).toString().reversed().chunked(3).joinToString(" ").reversed()
+        private fun balanceMoney(n: Long): String = (if (n < 0) "−" else "") + money(n).replace(' ', '\u00A0')
+        private fun balanceOwner(token: String): String =
+            android.util.Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(token.toByteArray()), android.util.Base64.NO_WRAP)
         private fun secKey(o: JSONObject) = "${o.optLong("p")}:${o.optInt("o")}"
         private fun startOf(o: JSONObject): String = o.optString("time").substringBefore("-").trim()
         private fun label(o: JSONObject): String { val t = startOf(o); return if (t.isNotEmpty()) "$t  ${o.optString("name")}" else o.optString("name") }
@@ -152,6 +162,14 @@ class TodayWidget : AppWidgetProvider() {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             rv.setTextViewText(R.id.w_income, "+" + money(prefs.getLong(KEY_INC, 0)))
             rv.setTextViewText(R.id.w_expense, "−" + money(prefs.getLong(KEY_EXP, 0)))
+            val owner = token(context)?.let(::balanceOwner)
+            val balance = if (owner != null && owner == prefs.getString(KEY_BALANCE_OWNER, null)) {
+                prefs.getString(KEY_BALANCE, null)
+            } else null
+            val weather = prefs.getString(KEY_WEATHER, "🌡️ —")
+            rv.setTextViewText(R.id.w_balance, balance ?: "Karta — + Naqd — = Jami —")
+            rv.setTextViewText(R.id.w_weather, weather)
+            rv.setContentDescription(R.id.w_weather, "Toshkent ob-havosi, $weather")
 
             val secs = load(context)
             val ci = currentIndex(secs)
@@ -198,6 +216,7 @@ class TodayWidget : AppWidgetProvider() {
             val oa = openApp(context)
             rv.setOnClickPendingIntent(R.id.w_income, oa)
             rv.setOnClickPendingIntent(R.id.w_expense, oa)
+            rv.setOnClickPendingIntent(R.id.w_balance, oa)
             if (dataChanged) mgr.notifyAppWidgetViewDataChanged(id, R.id.w_list)
             mgr.updateAppWidget(id, rv)
             scheduleTick(context, secs)
@@ -378,19 +397,49 @@ class TodayWidget : AppWidgetProvider() {
             if (!f.exists()) null else JSONObject(f.readText()).optString("token", "").trim().ifEmpty { null }
         } catch (_: Throwable) { null }
 
-        private fun open(context: Context, action: String, post: String? = null): JSONObject? {
-            val tok = token(context) ?: return null
+        private fun open(context: Context, action: String, post: String? = null, tok: String? = token(context)): JSONObject? {
+            if (tok == null) return null
             val c = URL("$ORIGIN/api?action=$action").openConnection() as HttpURLConnection
             c.connectTimeout = 10_000; c.readTimeout = 15_000
             c.setRequestProperty("Authorization", "Bearer $tok")
             c.setRequestProperty("Cache-Control", "no-store")
-            if (post != null) {
-                c.requestMethod = "POST"; c.doOutput = true
-                c.setRequestProperty("Content-Type", "application/json")
-                c.outputStream.use { it.write(post.toByteArray()) }
+            try {
+                if (post != null) {
+                    c.requestMethod = "POST"; c.doOutput = true
+                    c.setRequestProperty("Content-Type", "application/json")
+                    c.outputStream.use { it.write(post.toByteArray()) }
+                }
+                if (c.responseCode != 200) return null
+                return JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+            } finally {
+                c.disconnect()
             }
-            if (c.responseCode != 200) return null
-            return JSONObject(c.inputStream.bufferedReader().readText())
+        }
+
+        private fun fetchWeather(): String? {
+            val c = URL(WEATHER_URL).openConnection() as HttpURLConnection
+            c.connectTimeout = 3_000
+            c.readTimeout = 3_000
+            try {
+                if (c.responseCode != 200) return null
+                val current = JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optJSONObject("current") ?: return null
+                val temp = current.optDouble("temperature_2m")
+                if (!temp.isFinite()) return null
+                val isDay = current.optInt("is_day", 1) == 1
+                val icon = when (current.optInt("weather_code", -1)) {
+                    0 -> if (isDay) "☀️" else "🌙"
+                    1, 2 -> if (isDay) "🌤️" else "☁️"
+                    3 -> "☁️"
+                    45, 48 -> "🌫️"
+                    in 51..67, in 80..82 -> "🌧️"
+                    in 71..77, 85, 86 -> "❄️"
+                    in 95..99 -> "⛈️"
+                    else -> "🌡️"
+                }
+                return "$icon ${temp.roundToInt()}°C"
+            } finally {
+                c.disconnect()
+            }
         }
 
         private fun hm(s: String): Int {
@@ -446,14 +495,31 @@ class TodayWidget : AppWidgetProvider() {
             val app = context.applicationContext
             io.execute {
                 try {
-                    val r = open(app, "boost_list") ?: return@execute
-                    app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, collect(r).toString()).apply()
-                    renderAll(app)
+                    val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    val editor = prefs.edit()
+                    val tok = token(app)
+                    val nowMs = System.currentTimeMillis()
+                    if (nowMs - prefs.getLong(KEY_WEATHER_CHECKED_AT, 0) !in 0 until 900_000L) {
+                        editor.putLong(KEY_WEATHER_CHECKED_AT, nowMs)
+                        runCatching { fetchWeather() }.getOrNull()?.let { editor.putString(KEY_WEATHER, it) }
+                    }
+                    runCatching {
+                        open(app, "boost_list", tok = tok)?.let { editor.putString(KEY, collect(it).toString()) }
+                    }
                     try {
                         val now = Date()
                         val month = SimpleDateFormat("yyyy-MM", Locale.US).format(now)
                         val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
-                        val arr = open(app, "finance_list&month=$month&limit=300")?.optJSONArray("items")
+                        val finance = open(app, "finance_list&month=$month&limit=300", tok = tok)
+                        val summary = finance?.optJSONObject("summary")
+                        if (tok != null && summary != null && listOf("card_balance", "cash_balance", "total_balance").all { !summary.isNull(it) }) {
+                            val card = balanceMoney(summary.getLong("card_balance"))
+                            val cash = balanceMoney(summary.getLong("cash_balance"))
+                            val total = balanceMoney(summary.getLong("total_balance"))
+                            editor.putString(KEY_BALANCE, "Karta $card + Naqd $cash = Jami $total")
+                                .putString(KEY_BALANCE_OWNER, balanceOwner(tok))
+                        }
+                        val arr = finance?.optJSONArray("items")
                         if (arr != null) {
                             var inc = 0L; var exp = 0L
                             for (k in 0 until arr.length()) {
@@ -461,10 +527,11 @@ class TodayWidget : AppWidgetProvider() {
                                 if (!o.optString("occurred_at").startsWith(day)) continue
                                 if (o.optString("kind") == "income") inc += o.optLong("amount") else exp += o.optLong("amount")
                             }
-                            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_INC, inc).putLong(KEY_EXP, exp).apply()
-                            renderAll(app)
+                            editor.putLong(KEY_INC, inc).putLong(KEY_EXP, exp)
                         }
                     } catch (_: Throwable) {}
+                    editor.apply()
+                    renderAll(app)
                 } catch (_: Throwable) {}
                 finally { try { done?.invoke() } catch (_: Throwable) {} }
             }

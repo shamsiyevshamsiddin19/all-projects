@@ -9,10 +9,12 @@ html,body{height:100%;background:transparent;font-family:system-ui,"Noto Sans",s
 #root{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .nd{-webkit-app-region:no-drag}
 .hd{display:flex;align-items:center;cursor:pointer}
+.weather{font-size:13px;white-space:nowrap;margin-right:8px}
 .t{font-size:30px;font-weight:600}
 .d{flex:1;text-align:right;font-size:14px;color:var(--h)}
 .fin{display:flex;margin-top:4px;font-size:14px;font-weight:600;cursor:pointer}
 .fin div{flex:1}.inc{color:#22C55E}.exp{color:#EF4444;text-align:right}
+.balance{font-size:12px;font-weight:600;line-height:1.35;margin-top:3px;cursor:pointer}
 .row{display:flex;align-items:stretch;flex:1;min-height:0;margin-top:4px}
 .vp{flex:1;position:relative;overflow:hidden}
 .blk{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;transition:transform .42s cubic-bezier(.2,.7,.3,1),opacity .35s}
@@ -45,6 +47,8 @@ html,body{height:100%;background:transparent;font-family:system-ui,"Noto Sans",s
 const MONTHS=['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
 const DAYS=['Yakshanba','Dushanba','Seshanba','Chorshanba','Payshanba','Juma','Shanba'];
 const fmt=n=>String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+const balanceMoney=n=>Number.isFinite(n)?(n<0?'−':'')+fmt(n).replace(/ /g,'\u00a0'):'—';
+const balanceText=()=>`Karta ${balanceMoney(S.balance?.card)} + Naqd ${balanceMoney(S.balance?.cash)} = Jami ${balanceMoney(S.balance?.total)}`;
 let S={sections:[],inc:0,exp:0};let openKey=null;let sig=null;
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const key=o=>o.p+':'+o.o;
@@ -69,7 +73,7 @@ function dateStr(){const d=new Date();return d.getDate()+'-'+MONTHS[d.getMonth()
 function openSec(){return openKey?S.sections.find(o=>key(o)===openKey):null}
 function frame(){
   const sec=openSec();
-  let h='<div class="hd nd" id="hd"><div class="t" id="tm">'+now()+'</div><div class="d" id="dt">'+dateStr()+'</div></div>';
+  let h='<div class="hd nd" id="hd"><div class="weather" id="weather" title="Toshkent ob-havosi">'+esc(S.weather||'🌡️ —')+'</div><div class="t" id="tm">'+now()+'</div><div class="d" id="dt">'+dateStr()+'</div></div><div class="balance nd" id="balance">'+balanceText()+'</div>';
   let H=190;
   if(!sec){
     openKey=null;
@@ -85,6 +89,7 @@ function frame(){
 }
 function bind(){
   document.getElementById('hd').onclick=()=>window.widget.openApp();
+  document.getElementById('balance').onclick=()=>window.widget.openApp();
   const f=document.getElementById('fin');if(f)f.onclick=()=>window.widget.openApp();
   const bk=document.getElementById('back');if(bk)bk.onclick=()=>{openKey=null;frame()};
   document.getElementById('rf').onclick=()=>window.widget.refresh();
@@ -106,11 +111,13 @@ function recompute(animate){
   if(openKey&&!openSec())openKey=null;
   if(openKey){frame();return}
   if(was===null||!document.getElementById('vp')){frame();return}
-  if(was!==ns&&animate){slideTo();return}
+  document.getElementById('weather').textContent=S.weather||'🌡️ —';
+  document.getElementById('balance').textContent=balanceText();
   const vp=document.getElementById('vp');const b=vp.querySelector('.blk');
   if(b&&was===ns){const k=b.querySelector('small');const o=i<0?null:S.sections[i];if(k&&o)k.textContent=cnt(o)}
   const inc=document.querySelector('.inc'),exp=document.querySelector('.exp');
   if(inc)inc.textContent='+'+fmt(S.inc);if(exp)exp.textContent='−'+fmt(S.exp);
+  if(was!==ns&&animate)slideTo();
 }
 function apply(s){S=s;recompute(true)}
 window.widget.onState(apply);

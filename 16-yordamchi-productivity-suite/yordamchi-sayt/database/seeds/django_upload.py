@@ -6,7 +6,6 @@ Maqsad: lang = lang_1785561197511 (Learn ro'yxatidagi "Django")
 
 Tuzilma — manbadagi kabi IKKI BO'LIM (papka):
   01-bob. Django asosiy kursi        (01-17 dars)
-  02-bob. Aiogram + PostgreSQL bot   (18-27 dars)
 
 Mavzu nomlari mundarija jadvalidan olinadi ("№ | Mavzu | Fayl"), shuning
 uchun ro'yxatda fayl nomi emas, odam o'qiydigan sarlavha turadi. Nom
@@ -24,7 +23,6 @@ TOC = os.path.join(SRC, "00-django-darslik-mundarija.md")
 
 FOLDERS = [
     ("01-bob-django-asosiy-kurs", "01-bob. Django asosiy kursi"),
-    ("02-bob-aiogram-postgresql-bot", "02-bob. Aiogram + PostgreSQL bot"),
 ]
 
 

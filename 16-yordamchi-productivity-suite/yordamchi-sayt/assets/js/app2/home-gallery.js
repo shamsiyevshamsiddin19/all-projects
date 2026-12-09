@@ -306,7 +306,7 @@
 
       if (view === 'grammar') return row(label, view, params, async function () {
         var source = data || await loadTopics(lang);
-        var list = App.grammarSections(source, folder);
+        var list = App.grammarSections(source, folder, lang);
         return list.folders.map(function (item) {
           return section(item.name, view, { lang: lang, folder: item.path }, source);
         }).concat(list.root.map(function (item) {
