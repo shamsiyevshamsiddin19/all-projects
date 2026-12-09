@@ -15,7 +15,7 @@ html,body{height:100%;background:transparent;font-family:system-ui,"Noto Sans",s
 .d{flex:1;text-align:right;font-size:14px;color:var(--h)}
 .fin{display:flex;margin-top:4px;font-size:14px;font-weight:600;cursor:pointer}
 .fin div{flex:1}.inc{color:#22C55E}.exp{color:#EF4444;text-align:right}
-.balance{font-size:5px;color:#888;line-height:1.35;margin:2px 4px 0 0;text-align:right;cursor:pointer}
+.balance{font-size:7.5px;color:#888;line-height:1.35;margin:2px 4px 0 0;text-align:right;cursor:pointer}
 @media (prefers-color-scheme:dark){.balance{color:#767676}}
 .row{display:flex;align-items:stretch;flex:1;min-height:0;margin-top:4px}
 .vp{flex:1;position:relative;overflow:hidden}
@@ -49,10 +49,13 @@ html,body{height:100%;background:transparent;font-family:system-ui,"Noto Sans",s
 const MONTHS=['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
 const DAYS=['Yakshanba','Dushanba','Seshanba','Chorshanba','Payshanba','Juma','Shanba'];
 const fmt=n=>String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
-const balanceMoney=n=>Number.isFinite(n)
-  ? (n/1000).toFixed(3).replace(/\.?0+$/,'').replace('.',',').replace('-','−')
-  : '—';
-const balanceText=()=>`${balanceMoney(S.balance?.card)}+${balanceMoney(S.balance?.cash)}=${balanceMoney(S.balance?.total)}`;
+function balanceMoney(amount, whole = false) {
+  if (!Number.isFinite(amount)) return '—';
+  const thousands = amount / 1000;
+  const value = whole ? String(Math.trunc(thousands)) : thousands.toFixed(3).replace(/\.?0+$/, '');
+  return value.replace('.', ',').replace('-', '−');
+}
+const balanceText=()=>`${balanceMoney(S.balance?.card, true)}+${balanceMoney(S.balance?.cash, true)}=${balanceMoney(S.balance?.total)}`;
 let S={sections:[],inc:0,exp:0};let openKey=null;let sig=null;
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const key=o=>o.p+':'+o.o;

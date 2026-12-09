@@ -92,7 +92,7 @@
         android:gravity="end"
         android:maxLines="2"
         android:textColor="@color/w_balance_hint"
-        android:textSize="5sp" />
+        android:textSize="7.5sp" />
     <FrameLayout
         android:id="@+id/w_wrap"
         android:layout_width="match_parent"

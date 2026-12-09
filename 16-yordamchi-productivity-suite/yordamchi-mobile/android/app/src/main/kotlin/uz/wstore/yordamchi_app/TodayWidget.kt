@@ -19,6 +19,7 @@ import android.widget.RemoteViewsService
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.math.RoundingMode
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -115,10 +116,12 @@ class TodayWidget : AppWidgetProvider() {
 
         private fun money(n: Long): String = Math.abs(n).toString().reversed().chunked(3).joinToString(" ").reversed()
         private fun balanceMoney(n: Long): String = (if (n < 0) "−" else "") + money(n).replace(' ', '\u00A0')
-        private fun balanceThousands(amount: String): String =
-            amount.replace("\u00A0", "").replace('−', '-').toBigDecimalOrNull()
-                ?.movePointLeft(3)?.stripTrailingZeros()?.toPlainString()
-                ?.replace('.', ',')?.replace('-', '−') ?: "—"
+        private fun balanceThousands(amount: String, whole: Boolean = false): String {
+            val value = amount.replace("\u00A0", "").replace('−', '-').toBigDecimalOrNull()
+                ?.movePointLeft(3) ?: return "—"
+            val formatted = if (whole) value.setScale(0, RoundingMode.DOWN) else value.stripTrailingZeros()
+            return formatted.toPlainString().replace('.', ',').replace('-', '−')
+        }
         private fun balanceOwner(token: String): String =
             android.util.Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(token.toByteArray()), android.util.Base64.NO_WRAP)
         private fun secKey(o: JSONObject) = "${o.optLong("p")}:${o.optInt("o")}"
@@ -176,8 +179,8 @@ class TodayWidget : AppWidgetProvider() {
             val weather = prefs.getString(KEY_WEATHER, "🌡️ —")
             val amounts = balance?.split('+', '=')
             val compactBalance = if (amounts?.size == 3) {
-                val (card, cash, total) = amounts.map(::balanceThousands)
-                "$card+$cash=$total"
+                val (card, cash, total) = amounts
+                "${balanceThousands(card, whole = true)}+${balanceThousands(cash, whole = true)}=${balanceThousands(total)}"
             } else "—+—=—"
             rv.setTextViewText(R.id.w_balance, compactBalance)
             rv.setContentDescription(R.id.w_balance, "Karta + naqd = jami, ${balance ?: "—"}")
