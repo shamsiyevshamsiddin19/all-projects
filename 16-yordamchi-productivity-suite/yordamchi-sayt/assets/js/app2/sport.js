@@ -71,7 +71,7 @@
     var fallback = categoryPhoto(cat);
     var media = (exercise.media || []).find(function (item) {
       return typeof item === 'string' && /\.(?:webp|jpe?g|png|gif|avif)(?:[?#]|$)/i.test(item);
-    });
+    }) || exercise.illustration;
     if (!media) return roundPhoto(fallback);
 
     var bundled = media.match(/^\/?assets\/img\/sport\/ex\/([a-z0-9-]+)\.jpg$/i);
@@ -356,7 +356,11 @@
       }
       return '<video class="ex-media" src="' + App.esc(src) + '" controls preload="metadata"></video>';
     }).join('');
-    var equipmentPhoto = !media && catInfo(cat).group === 'equipment'
+    var techniquePhoto = typeof e.illustration === 'string' && /^\/assets\/img\/sport\/ex\/[a-z0-9-]+\.webp$/.test(e.illustration)
+      ? '<div class="list-label">Bajarish ko‘rinishi</div><img class="ex-media" style="max-width:460px;height:auto" width="640" height="640" src="' +
+        App.esc(e.illustration) + '" alt="' + App.esc(e.name + ' — bajarish holati') + '" loading="lazy" decoding="async">'
+      : '';
+    var equipmentPhoto = !techniquePhoto && !media && catInfo(cat).group === 'equipment'
       ? '<div class="list-label">Anjom</div><div class="ex-media-grid"><img class="ex-media" src="' +
         App.esc(categoryPhoto(cat)) + '" alt="' + App.esc(catInfo(cat).n) + '" loading="lazy"></div>'
       : '';
@@ -398,6 +402,7 @@
 
       // Tavsif Markdown sifatida render qilinadi (App.md — arxiv/grammar
       // bilan bir xil): sarlavha, ro'yxat, qalin matn, jadval va h.k.
+      techniquePhoto +
       (e.desc ? '<div class="list-label">Tavsif</div><div class="md-content">' + App.md(e.desc) + '</div>' : '') +
       (media ? '<div class="list-label">Media</div><div class="ex-media-grid">' + media + '</div>' : equipmentPhoto) +
       mineToggleButton(e.id) +

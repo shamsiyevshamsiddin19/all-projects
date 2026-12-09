@@ -18,6 +18,7 @@ from ..errors import ApiError, success
 from ..owner import owner_context
 from .common import s, to_float, to_int
 from .sport_equipment import EXERCISES as EQUIPMENT_EXERCISES
+from .sport_equipment import ILLUSTRATIONS as EQUIPMENT_ILLUSTRATIONS
 from .sport_equipment import LEGACY_GRIP_NAMES
 
 # Mashqda nima o'sadi: og'irlik (shtanga), takror (turnik/brus), vaqt (planka),
@@ -117,9 +118,10 @@ def _build_data(ctx: dict) -> dict[str, list]:
         if category not in data:
             continue
         rid = int(r["id"])
-        data[category].append({
+        name = str(r["name"])
+        exercise = {
             "id": rid,
-            "name": str(r["name"]),
+            "name": name,
             "desc": str(r["description"] or ""),
             "weight": float(r["weight"]),
             "increase": float(r["increase_amount"]),
@@ -132,7 +134,11 @@ def _build_data(ctx: dict) -> dict[str, list]:
             "end_time": str(r["end_time"]) if r["end_time"] else "",
             "media": media_map.get(rid, []),
             "updated_at": str(r["updated_at"]),
-        })
+        }
+        illustration = EQUIPMENT_ILLUSTRATIONS.get((category, name))
+        if illustration:
+            exercise["illustration"] = f"/assets/img/sport/ex/{illustration}.webp"
+        data[category].append(exercise)
     return data
 
 

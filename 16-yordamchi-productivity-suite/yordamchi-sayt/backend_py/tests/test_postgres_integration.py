@@ -103,6 +103,13 @@ def test_equipment_exercises_are_seeded_once_for_sport_owner(postgres_schema, mo
         result = get_sport()
         data = result["data"]
         assert [len(data[category]) for category in ("press-rolik", "rezinka", "r-espander")] == [1, 4, 3]
+        illustrations = {
+            exercise["illustration"]
+            for category in ("press-rolik", "rezinka", "r-espander")
+            for exercise in data[category]
+        }
+        assert len(illustrations) == 8
+        assert all(path.startswith("/assets/img/sport/ex/equipment-") for path in illustrations)
         roller = data["press-rolik"][0]
         assert roller["progress_type"] == "reps"
         assert roller["progress_mode"] == "manual"

@@ -43,3 +43,14 @@ LEGACY_GRIP_NAMES = {
     "Panja espanderini bir qo‘lda siqish": "Espanderni ko‘krak oldida siqish",
     "Panja espanderini siqib ushlab turish": "Espanderni siqib ushlab turish",
 }
+
+ILLUSTRATIONS = {
+    ("press-rolik", "Tizzada press roligini oldinga yumalatish"): "equipment-rollout",
+    ("rezinka", "Rezinka bilan o‘tirib-turish"): "equipment-band-squat",
+    ("rezinka", "Rezinkani qovurg‘alar yoniga tortish"): "equipment-band-row",
+    ("rezinka", "Rezinka bilan bitseps bukish"): "equipment-band-curl",
+    ("rezinka", "Halqa rezinka bilan yon qadamlar"): "equipment-band-side-step",
+    ("r-espander", "Panja espanderini bir qo‘lda siqish"): "equipment-grip-squeeze",
+    ("r-espander", "Panja espanderini siqib ushlab turish"): "equipment-grip-hold",
+    ("r-espander", "Panja espanderini sekin bo‘shatish"): "equipment-grip-release",
+}

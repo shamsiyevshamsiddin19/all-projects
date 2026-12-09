@@ -12,3 +12,7 @@ Ikkala rasm kvadrat shaklida qirqilib, WebP formatiga o‘tkazilgan.
 Anjomlar, press roligi, rezinka va panja espanderi rasmlari ImageGen’da
 yaratilgan. So‘rovda har bir anjom och kulrang fonda, kvadrat kadr
 markazida, matn va logotiplarsiz ko‘rsatilishi so‘ralgan.
+
+Anjomlar mashqlarining bajarish suratlari ham ImageGen’da yaratilgan.
+So‘rovda rolik, rezinka yoki panja espanderini ushlash va harakat holatini
+och kulrang studiya fonida aniq ko‘rsatish so‘ralgan.
