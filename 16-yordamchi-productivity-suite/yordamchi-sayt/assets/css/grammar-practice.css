@@ -190,7 +190,10 @@
 .ru-word-number { color: var(--warn); }
 .ru-practice-answer {
   width: min(100%, 960px);
-  color: var(--text);
+  color: #3b82f6;
   overflow-wrap: anywhere;
 }
+.ru-practice-answer .ru-word-noun,
+.ru-practice-answer .ru-word-adj,
+.ru-practice-answer .ru-word-number { color: #3b82f6; }
 .ru-practice-answer[hidden] { display: none; }
