@@ -1,161 +1,81 @@
-/* Rus tili: ot, sifat va miqdor sonlarni kelishikda biriktirish. */
+/* Rus tili: birlikdagi otga sifat va tartib sonni jins bo‘yicha moslash. */
 (function () {
   'use strict';
 
-  // Forms are ordered as nominative, genitive, dative, accusative, instrumental, prepositional.
-  var NOM = 0, GEN = 1, ACC = 3;
-  var CASES = ['Bosh', 'Qaratqich', 'Jo‘nalish', 'Tushum', 'Vosita', 'Predlogli'];
+  var GENDERS = {m: 'Erkak jins', f: 'Ayol jins', n: 'O‘rta jins'};
 
-  function noun(gender, animate, adjectives, singular, plural) {
-    return { gender: gender, animate: animate, adjectives: adjectives.split(' '),
-      singular: singular ? singular.split(' ') : null, plural: plural.split(' ') };
+  function noun(gender, word, adjectives) {
+    return { gender: gender, word: word, adjectives: adjectives.split(' ') };
   }
 
   var NOUNS = [
-    noun('m', false, 'большой удобный деревянный круглый', 'стол стола столу стол столом столе', 'столы столов столам столы столами столах'),
-    noun('m', false, 'новый старый большой красивый', 'дом дома дому дом домом доме', 'дома домов домам дома домами домах'),
-    noun('m', false, 'новый старый русский красивый', 'город города городу город городом городе', 'города городов городам города городами городах'),
-    noun('m', false, 'новый старый дорогой удобный', 'телефон телефона телефону телефон телефоном телефоне', 'телефоны телефонов телефонам телефоны телефонами телефонах'),
-    noun('m', false, 'долгий короткий хороший тёплый', 'день дня дню день днём дне', 'дни дней дням дни днями днях'),
-    noun('m', false, 'долгий короткий свободный', 'час часа часу час часом часе', 'часы часов часам часы часами часах'),
-    noun('m', true, 'хороший старый новый близкий', 'друг друга другу друга другом друге', 'друзья друзей друзьям друзей друзьями друзьях'),
-    noun('m', true, 'старший младший родной', 'брат брата брату брата братом брате', 'братья братьев братьям братьев братьями братьях'),
-    noun('m', true, 'маленький весёлый старший младший', 'ребёнок ребёнка ребёнку ребёнка ребёнком ребёнке', 'дети детей детям детей детьми детях'),
-    noun('m', true, 'новый хороший молодой русский', 'учитель учителя учителю учителя учителем учителе', 'учителя учителей учителям учителей учителями учителях'),
-    noun('m', true, 'маленький красивый белый рыжий', 'кот кота коту кота котом коте', 'коты котов котам котов котами котах'),
-    noun('f', false, 'новый старый русский интересный', 'книга книги книге книгу книгой книге', 'книги книг книгам книги книгами книгах'),
-    noun('f', false, 'новый старый синий дорогой', 'машина машины машине машину машиной машине', 'машины машин машинам машины машинами машинах'),
-    noun('f', false, 'новый большой светлый удобный', 'комната комнаты комнате комнату комнатой комнате', 'комнаты комнат комнатам комнаты комнатами комнатах'),
-    noun('f', false, 'долгий тёплый тихий холодный', 'ночь ночи ночи ночь ночью ночи', 'ночи ночей ночам ночи ночами ночах'),
-    noun('f', false, 'долгий короткий свободный тёплый', 'неделя недели неделе неделю неделей неделе', 'недели недель неделям недели неделями неделях'),
-    noun('f', true, 'старший младший родной', 'сестра сестры сестре сестру сестрой сестре', 'сёстры сестёр сёстрам сестёр сёстрами сёстрах'),
-    noun('f', true, 'новый хороший близкий весёлый', 'подруга подруги подруге подругу подругой подруге', 'подруги подруг подругам подруг подругами подругах'),
-    noun('f', true, 'большой маленький белый рыжий', 'собака собаки собаке собаку собакой собаке', 'собаки собак собакам собак собаками собаках'),
-    noun('n', false, 'большой маленький круглый новый', 'окно окна окну окно окном окне', 'окна окон окнам окна окнами окнах'),
-    noun('n', false, 'свободный удобный хороший тихий', 'место места месту место местом месте', 'места мест местам места местами местах'),
-    noun('n', false, 'новый длинный русский красивый', 'имя имени имени имя именем имени', 'имена имён именам имена именами именах'),
-    noun('n', false, 'холодный тёплый синий тихий', 'море моря морю море морем море', 'моря морей морям моря морями морях'),
-    noun('n', false, 'спелый маленький красный зелёный', 'яблоко яблока яблоку яблоко яблоком яблоке', 'яблоки яблок яблокам яблоки яблоками яблоках'),
-    noun('n', false, 'новый зимний тёплый дорогой', 'пальто пальто пальто пальто пальто пальто', 'пальто пальто пальто пальто пальто пальто'),
-    noun('n', false, 'новый дорогой удобный большой', 'такси такси такси такси такси такси', 'такси такси такси такси такси такси'),
-    noun('p', false, 'новый удобный синий дорогой', null, 'брюки брюк брюкам брюки брюками брюках'),
-    noun('p', false, 'новый большой маленький удобный', null, 'ножницы ножниц ножницам ножницы ножницами ножницах'),
-    noun('p', false, 'новый дорогой красивый удобный', null, 'очки очков очкам очки очками очках'),
-    noun('p', false, 'долгий короткий тёплый холодный', null, 'сутки суток суткам сутки сутками сутках')
+    noun('m', 'стол', 'большой удобный деревянный круглый'),
+    noun('m', 'дом', 'новый старый большой красивый'),
+    noun('m', 'город', 'новый старый русский красивый'),
+    noun('m', 'телефон', 'новый старый дорогой удобный'),
+    noun('m', 'день', 'долгий короткий хороший тёплый'),
+    noun('m', 'час', 'долгий короткий свободный'),
+    noun('m', 'друг', 'хороший старый новый близкий'),
+    noun('m', 'брат', 'старший младший родной'),
+    noun('m', 'ребёнок', 'маленький весёлый старший младший'),
+    noun('m', 'учитель', 'новый хороший молодой русский'),
+    noun('m', 'кот', 'маленький красивый белый рыжий'),
+    noun('f', 'книга', 'новый старый русский интересный'),
+    noun('f', 'машина', 'новый старый синий дорогой'),
+    noun('f', 'комната', 'новый большой светлый удобный'),
+    noun('f', 'ночь', 'долгий тёплый тихий холодный'),
+    noun('f', 'неделя', 'долгий короткий свободный тёплый'),
+    noun('f', 'сестра', 'старший младший родной'),
+    noun('f', 'подруга', 'новый хороший близкий весёлый'),
+    noun('f', 'собака', 'большой маленький белый рыжий'),
+    noun('n', 'окно', 'большой маленький круглый новый'),
+    noun('n', 'место', 'свободный удобный хороший тихий'),
+    noun('n', 'имя', 'новый длинный русский красивый'),
+    noun('n', 'море', 'холодный тёплый синий тихий'),
+    noun('n', 'яблоко', 'спелый маленький красный зелёный'),
+    noun('n', 'пальто', 'новый зимний тёплый дорогой'),
+    noun('n', 'такси', 'новый дорогой удобный большой'),
+    noun('m', 'дедушка', 'родной весёлый старый'),
+    noun('f', 'дверь', 'новый старый деревянный синий'),
+    noun('f', 'тетрадь', 'новый синий красный зелёный'),
+    noun('n', 'кафе', 'новый хороший тихий удобный')
   ];
 
-  var ADJECTIVES = {
-    большой: 'velar', удобный: 'hard', деревянный: 'hard', круглый: 'hard', новый: 'hard',
-    старый: 'hard', красивый: 'hard', русский: 'velar', дорогой: 'velar', долгий: 'velar',
-    короткий: 'velar', хороший: 'sibilant', тёплый: 'hard', свободный: 'hard', близкий: 'velar',
-    старший: 'sibilant', младший: 'sibilant', родной: 'hard', маленький: 'velar', весёлый: 'hard',
-    молодой: 'hard', белый: 'hard', рыжий: 'sibilant', интересный: 'hard', синий: 'soft',
-    светлый: 'hard', тихий: 'velar', холодный: 'hard', длинный: 'hard', спелый: 'hard',
-    красный: 'hard', зелёный: 'hard', зимний: 'soft'
-  };
-  var ENDINGS = {
-    hard: {
-      m: 'ый ого ому _ ым ом', f: 'ая ой ой ую ой ой', n: 'ое ого ому _ ым ом', p: 'ые ых ым _ ыми ых'
-    },
-    soft: {
-      m: 'ий его ему _ им ем', f: 'яя ей ей юю ей ей', n: 'ее его ему _ им ем', p: 'ие их им _ ими их'
-    },
-    velar: {
-      m: 'ий ого ому _ им ом', f: 'ая ой ой ую ой ой', n: 'ое ого ому _ им ом', p: 'ие их им _ ими их'
-    },
-    sibilant: {
-      m: 'ий его ему _ им ем', f: 'ая ей ей ую ей ей', n: 'ее его ему _ им ем', p: 'ие их им _ ими их'
-    }
-  };
+  var SOFT_ADJECTIVES = new Set(['синий', 'зимний']);
+  var SIBILANT_ADJECTIVES = new Set(['хороший', 'рыжий', 'старший', 'младший']);
+  var ORDINALS = [
+    'первый', 'второй', 'третий', 'четвёртый', 'пятый', 'шестой', 'седьмой',
+    'восьмой', 'девятый', 'десятый', 'одиннадцатый', 'двенадцатый',
+    'двадцатый', 'двадцать первый', 'двадцать третий', 'двадцать пятый'
+  ];
 
-  function adjective(lemma, gender, grammaticalCase, animate) {
-    var index = grammaticalCase;
-    if (index === ACC && gender !== 'f') index = animate && gender !== 'n' ? GEN : NOM;
-    if (gender === 'm' && index === NOM) return lemma;
-    return lemma.slice(0, -2) + ENDINGS[ADJECTIVES[lemma]][gender].split(' ')[index];
+  function agree(lemma, gender) {
+    if (gender === 'm') return lemma;
+    var lastSpace = lemma.lastIndexOf(' ');
+    var word = lemma.slice(lastSpace + 1);
+    var prefix = lemma.slice(0, lastSpace + 1);
+    if (word === 'третий') return prefix + (gender === 'f' ? 'третья' : 'третье');
+    var ending = gender === 'f' ? 'ая' : 'ое';
+    if (SOFT_ADJECTIVES.has(word)) ending = gender === 'f' ? 'яя' : 'ее';
+    else if (gender === 'n' && SIBILANT_ADJECTIVES.has(word)) ending = 'ее';
+    return prefix + word.slice(0, -2) + ending;
   }
 
-  var ONE = {
-    m: 'один одного одному _ одним одном', f: 'одна одной одной одну одной одной',
-    n: 'одно одного одному _ одним одном', p: 'одни одних одним _ одними одних'
-  };
-  var CARDINAL = {
-    2: 'два двух двум _ двумя двух', 3: 'три трёх трём _ тремя трёх', 4: 'четыре четырёх четырём _ четырьмя четырёх',
-    5: 'пять пяти пяти пять пятью пяти', 7: 'семь семи семи семь семью семи',
-    8: 'восемь восьми восьми восемь восемью восьми', 10: 'десять десяти десяти десять десятью десяти',
-    11: 'одиннадцать одиннадцати одиннадцати одиннадцать одиннадцатью одиннадцати',
-    12: 'двенадцать двенадцати двенадцати двенадцать двенадцатью двенадцати',
-    14: 'четырнадцать четырнадцати четырнадцати четырнадцать четырнадцатью четырнадцати',
-    20: 'двадцать двадцати двадцати двадцать двадцатью двадцати',
-    40: 'сорок сорока сорока сорок сорока сорока', 90: 'девяносто девяноста девяноста девяносто девяноста девяноста',
-    100: 'сто ста ста сто ста ста'
-  };
-  var COLLECTIVE = {2: 'двое', 3: 'трое', 4: 'четверо'};
-  var NUMBERS = [1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 14, 21, 22, 25, 40, 90, 100];
-
-  function numberClass(number) {
-    var last = number % 10;
-    if (number % 100 >= 11 && number % 100 <= 14) return 'many';
-    return last === 1 ? 'one' : last >= 2 && last <= 4 ? 'few' : 'many';
-  }
-
-  function cardinal(number, gender, grammaticalCase, animate) {
-    if (!CARDINAL[number] && number > 20) {
-      return cardinal(20, gender, grammaticalCase, false) + ' ' +
-        cardinal(number - 20, gender, grammaticalCase, animate);
-    }
-    if (number === 1) {
-      var oneCase = grammaticalCase === ACC && gender !== 'f' ? (animate ? GEN : NOM) : grammaticalCase;
-      return ONE[gender].split(' ')[oneCase];
-    }
-    var index = grammaticalCase;
-    if (number <= 4 && index === ACC) index = animate ? GEN : NOM;
-    if (number === 2 && index === NOM && gender === 'f') return 'две';
-    return CARDINAL[number].split(' ')[index];
-  }
-
-  // In the direct cases, short numerals govern a noun form; in oblique cases
-  // the noun and adjective take the plural form of the requested case.
-  function solve(item, adj, number, grammaticalCase, plural) {
-    var forms = plural || !item.singular ? item.plural : item.singular;
-    var gender = forms === item.plural ? 'p' : item.gender;
-    if (number === null) return [adjective(adj, gender, grammaticalCase, item.animate) + ' ' + forms[grammaticalCase]];
-
-    var kind = numberClass(number);
-    var word = cardinal(number, item.gender, grammaticalCase, item.animate);
-    if (kind === 'one') {
-      forms = item.singular || item.plural;
-      return [[word, adj && adjective(adj, item.gender, grammaticalCase, item.animate), forms[grammaticalCase]].filter(Boolean).join(' ')];
-    }
-
-    var direct = grammaticalCase === NOM || grammaticalCase === ACC;
-    var smallAnimateAccusative = kind === 'few' && grammaticalCase === ACC && item.animate;
-    var singularAfterFew = kind === 'few' && direct && !smallAnimateAccusative && item.singular;
-    var nounForm = singularAfterFew ? item.singular[GEN] : item.plural[direct ? GEN : grammaticalCase];
-    if (kind === 'few' && !item.singular && direct) word = COLLECTIVE[number];
-    var adjForm = adj && adjective(adj, 'p', direct ? GEN : grammaticalCase, item.animate);
-    var answers = [[word, adjForm, nounForm].filter(Boolean).join(' ')];
-    if (adj && singularAfterFew && item.gender === 'f') {
-      answers.unshift([word, adjective(adj, 'p', NOM, false), nounForm].join(' '));
-    }
-    return answers;
+  function solve(question) {
+    var item = question.item;
+    return [question.number, question.adj].filter(Boolean).map(function (word) {
+      return agree(word, item.gender);
+    }).concat(item.word).join(' ');
   }
 
   function buildDeck(mode) {
     var deck = [];
     NOUNS.forEach(function (item) {
       var adjectives = mode === 'number' ? [null] : item.adjectives;
-      var numbers = mode === 'adjective' ? [null] : NUMBERS;
+      var numbers = mode === 'adjective' ? [null] : ORDINALS;
       adjectives.forEach(function (adj) {
         numbers.forEach(function (number) {
-          CASES.forEach(function (_, grammaticalCase) {
-            if (number === 22 && (!item.singular || (grammaticalCase === ACC && item.animate))) return;
-            if (number === 21 && !item.singular) return;
-            var plurals = number === null && item.singular ? [false, true] : [!item.singular];
-            plurals.forEach(function (plural) {
-              deck.push({ item: item, adj: adj, number: number, grammaticalCase: grammaticalCase, plural: plural });
-            });
-          });
+          deck.push({ item: item, adj: adj, number: number });
         });
       });
     });
@@ -169,9 +89,9 @@
   var STORAGE = 'russian_phrase_practice_v1';
   var DEFAULTS = {mode: 'adjective', seconds: 12, wait: 4};
   var MODES = [
-    ['adjective', 'Ot + sifat'], ['number', 'Ot + son'], ['both', 'Ot + sifat + son']
+    ['adjective', 'Ot + sifat'], ['number', 'Ot + tartib son'], ['both', 'Ot + sifat + tartib son']
   ];
-  var WORD_LABELS = {noun: 'Ot', adj: 'Sifat', number: 'Son'};
+  var WORD_LABELS = {noun: 'Ot', adj: 'Sifat', number: 'Tartib son'};
   var ORDERS = {
     adjective: ['noun adj', 'adj noun'],
     number: ['noun number', 'number noun'],
@@ -320,12 +240,9 @@
         answer.textContent = '';
         stage.classList.remove('is-answer', 'is-paused');
         var q = question;
-        var grammaticalCase = CASES[q.grammaticalCase];
-        var words = {noun: (q.item.singular || q.item.plural)[NOM], adj: q.adj,
-          number: q.number === null ? null : cardinal(q.number, 'm', NOM, false)};
+        var words = {noun: q.item.word, adj: q.adj, number: q.number};
         var order = ORDERS[settings.mode].includes(orders[settings.mode]) ? orders[settings.mode] : ORDERS[settings.mode][0];
-        prompt.innerHTML = '<h2>' + grammaticalCase + ' kelishigi' +
-          (q.number === null ? ' <small>' + (q.plural ? 'Ko‘plik' : 'Birlik') + '</small>' : '') + '</h2>' +
+        prompt.innerHTML = '<h2>Jinsga moslang</h2>' +
           '<div class="ru-practice-words" lang="ru">' + order.split(' ').map(function (key) {
             return '<span class="ru-word-' + key + '">' + App.esc(words[key]) + '</span>';
           }).join('') + '</div>';
@@ -338,9 +255,8 @@
         remainder = 0;
         stage.classList.add('is-answer');
         var q = question;
-        var solutions = solve(q.item, q.adj, q.number, q.grammaticalCase, q.plural);
-        answer.innerHTML = '<small>To‘g‘ri javob</small><strong lang="ru">' + App.esc(solutions[0]) + '</strong>' +
-          (solutions[1] ? '<small>Yana bir to‘g‘ri shakl</small><span lang="ru">' + App.esc(solutions[1]) + '</span>' : '');
+        answer.innerHTML = '<small>' + GENDERS[q.item.gender] + '</small><strong lang="ru">' +
+          App.esc(solve(q)) + '</strong>';
         answer.hidden = false;
         tick();
       }
