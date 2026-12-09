@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 
+from sqlalchemy import text
+
 from . import db
 from .helpers import (
-    build_todo_text,
     decode_task_groups,
     encode_task_groups,
     escape_html,
@@ -18,12 +19,12 @@ from .helpers import (
     now_str,
     reset_user_flow,
     starts_with,
-    todo_keyboard,
     user_get_or_create,
     user_temp,
     user_update_step,
 )
 from .handlers import save_calendar_plan, save_media_plan
+from .todo_messages import TASK_PLAN_TYPES, edit_task_message
 from .tg import (
     answer_callback,
     build_inline_day_picker,
@@ -352,45 +353,53 @@ def _handle_pick_minute(cb, user, temp, chat_id, message_id, data) -> None:
         return
 
 
-def toggle_task_core(plan_id: int, index: int):
+def toggle_task_core(plan_id: int, index: int, *, owner_id: int = 0, message_target=None):
     """Vazifa holatini almashtiradi (bot tugmasi ham, widget ham shuni ishlatadi).
 
     (groups, answer_text, plan) qaytaradi; topilmasa (None, xabar, None).
     """
-    plan = db.one("SELECT * FROM plans WHERE id = :id AND status = 'active'", {"id": plan_id})
-    if not plan:
-        return None, "Plan topilmadi", None
-    groups = decode_task_groups(plan["tasks"])
-    tasks = flatten_task_groups(groups)
-    if index >= len(tasks):
-        return None, "Task topilmadi", None
+    with db.get_engine().begin() as conn:
+        row = conn.execute(text(
+            "SELECT * FROM plans WHERE id = :id AND status = 'active' FOR UPDATE"
+        ), {"id": plan_id}).mappings().first()
+        if not row or row["plan_type"] not in TASK_PLAN_TYPES:
+            return None, "Plan topilmadi", None
+        plan = dict(row)
+        if owner_id > 0 and owner_id != int(plan.get("owner_id") or 0):
+            return None, "Bu reja sizga tegishli emas", None
+        if message_target and message_target != (str(plan["channel_id"]), int(plan.get("message_id") or 0)):
+            return None, "Bu xabar endi faol emas", None
+        groups = decode_task_groups(plan["tasks"])
+        tasks = flatten_task_groups(groups)
+        if not 0 <= index < len(tasks):
+            return None, "Task topilmadi", None
 
-    current = int(tasks[index].get("status", 0) or 0)
-    ts = now_str()
-    just_finished = False
+        current = int(tasks[index].get("status", 0) or 0)
+        ts = now_str()
+        just_finished = False
 
-    if plan["plan_type"] == "super_todo":
-        if current == 0:
-            tasks[index].update({"status": 2, "started_at": ts, "finished_at": None, "alerts": []})
-            answer_text = "Boshlandi"
-        elif current == 2:
-            tasks[index]["status"] = 1
-            if not tasks[index].get("started_at"):
-                tasks[index]["started_at"] = ts
-            tasks[index]["finished_at"] = ts
-            answer_text = "Bajarildi"
-            just_finished = True
+        if plan["plan_type"] == "super_todo":
+            if current == 0:
+                tasks[index].update({"status": 2, "started_at": ts, "finished_at": None, "alerts": []})
+                answer_text = "Boshlandi"
+            elif current == 2:
+                tasks[index]["status"] = 1
+                if not tasks[index].get("started_at"):
+                    tasks[index]["started_at"] = ts
+                tasks[index]["finished_at"] = ts
+                answer_text = "Bajarildi"
+                just_finished = True
+            else:
+                tasks[index].update({"status": 0, "started_at": None, "finished_at": None, "alerts": []})
+                answer_text = "Qayta ochildi"
         else:
-            tasks[index].update({"status": 0, "started_at": None, "finished_at": None, "alerts": []})
-            answer_text = "Qayta ochildi"
-    else:
-        new = 0 if current == 1 else 1
-        tasks[index]["status"] = new
-        answer_text = "Bajarildi" if new == 1 else "Qayta ochildi"
-        just_finished = new == 1
+            new = 0 if current == 1 else 1
+            tasks[index]["status"] = new
+            answer_text = "Bajarildi" if new == 1 else "Qayta ochildi"
+            just_finished = new == 1
 
-    db.run("UPDATE plans SET tasks = :t, updated_at = :n WHERE id = :id",
-           {"t": encode_task_groups(groups), "n": ts, "id": plan_id})
+        conn.execute(text("UPDATE plans SET tasks = :t, updated_at = :n WHERE id = :id"),
+                     {"t": encode_task_groups(groups), "n": ts, "id": plan_id})
 
     if just_finished:
         log_task_finished(plan, str(tasks[index].get("text", "")), group_name_for_index(groups, index))
@@ -402,18 +411,22 @@ def toggle_task_core(plan_id: int, index: int):
 
 
 def _handle_todo_toggle(cb, chat_id, message_id, data) -> None:
-    parts = data.split(":")
-    plan_id, index = int(parts[1]), int(parts[2])
-    groups, answer_text, plan = toggle_task_core(plan_id, index)
+    try:
+        _, plan_id, index = data.split(":")
+        plan_id, index = int(plan_id), int(index)
+    except ValueError:
+        answer_callback(cb["id"], "Vazifa topilmadi")
+        return
+    groups, answer_text, plan = toggle_task_core(
+        plan_id, index, message_target=(str(chat_id), int(message_id or 0))
+    )
     if groups is None:
         answer_callback(cb["id"], answer_text)
         return
-    if plan["plan_type"] == "super_todo":
-        title = "⏱ Super TO-DO"
-    elif plan["plan_type"] == "daily_todo":
-        title = "Har kungi rejalar"
-    else:
-        title = "🗓 TO-DO"
-
-    edit_message(chat_id, message_id, build_todo_text(groups, title), todo_keyboard(plan_id, groups, plan["plan_type"]))
     answer_callback(cb["id"], answer_text)
+    extra = ""
+    if plan["plan_type"] == "daily_todo":
+        from .helpers import now
+        from .webapp import habits_text_block
+        extra = habits_text_block(int(plan.get("owner_id") or 0), now())
+    edit_task_message(plan, groups, extra, focus_index=index)

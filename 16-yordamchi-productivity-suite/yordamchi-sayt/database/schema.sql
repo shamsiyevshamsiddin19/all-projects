@@ -350,6 +350,7 @@ CREATE TABLE IF NOT EXISTS plans (
     report_sent SMALLINT NOT NULL DEFAULT 0,
     tasks TEXT DEFAULT NULL,
     week_mode VARCHAR(16) NOT NULL DEFAULT 'everyday',
+    message_format VARCHAR(16) NOT NULL DEFAULT 'legacy',
     status VARCHAR(32) NOT NULL DEFAULT 'active',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -360,6 +361,8 @@ CREATE INDEX IF NOT EXISTS idx_boostday_plans_owner ON plans (owner_id, status, 
 CREATE INDEX IF NOT EXISTS idx_boostday_plans_next_run ON plans (status, plan_type, next_run_at);
 
 CREATE INDEX IF NOT EXISTS idx_boostday_plans_channel ON plans (channel_id);
+
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS message_format VARCHAR(16) NOT NULL DEFAULT 'legacy';
 
 CREATE TABLE IF NOT EXISTS history (
     id BIGSERIAL PRIMARY KEY,

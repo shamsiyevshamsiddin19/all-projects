@@ -322,6 +322,21 @@ def encode_task_groups(groups: list) -> str:
     return json.dumps(flatten_task_groups(groups), ensure_ascii=False)
 
 
+def todo_task_label(task: dict) -> str:
+    label = str(task.get("text") or "")
+    duration = task.get("duration")
+    if duration:
+        label += f" ({duration} daq)"
+    if int(task.get("status", 0) or 0) == 2 and task.get("started_at") and duration:
+        try:
+            started = datetime.strptime(task["started_at"], DT_FMT).replace(tzinfo=settings.tz)
+            left_sec = (started + timedelta(minutes=int(duration)) - now()).total_seconds()
+            label += f" | qoldi: {max(1, int((left_sec + 59) // 60))} daq" if left_sec > 0 else " | vaqt tugadi"
+        except (ValueError, TypeError):
+            pass
+    return label
+
+
 def build_todo_text(groups: list, title: str = "🗓 TO-DO") -> str:
     flat = flatten_task_groups(groups)
     total = len(flat)
@@ -354,20 +369,7 @@ def build_todo_text(groups: list, title: str = "🗓 TO-DO") -> str:
             counter += 1
             status = int(task.get("status", 0) or 0)
             mark = "✅" if status == 1 else ("⏱" if status == 2 else "▫️")
-            duration = f" ({task['duration']} daq)" if task.get("duration") else ""
-            timer = ""
-            if status == 2 and task.get("started_at") and task.get("duration"):
-                try:
-                    started = datetime.strptime(task["started_at"], DT_FMT).replace(tzinfo=settings.tz)
-                    end_ts = started + timedelta(minutes=int(task["duration"]))
-                    left_sec = (end_ts - now()).total_seconds()
-                    if left_sec > 0:
-                        timer = f" | qoldi: {max(1, int((left_sec + 59) // 60))} daq"
-                    else:
-                        timer = " | vaqt tugadi"
-                except (ValueError, TypeError):
-                    timer = ""
-            lines.append(f"{counter}. {mark} {escape_html(task.get('text', ''))}{duration}{timer}")
+            lines.append(f"{counter}. {mark} {escape_html(todo_task_label(task))}")
         if show_headers:
             lines.append("")
 

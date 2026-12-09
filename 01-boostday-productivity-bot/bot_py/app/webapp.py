@@ -11,7 +11,8 @@ from datetime import datetime, timedelta
 from . import db, tg
 from . import push as push_mod
 from .config import settings
-from .helpers import decode_task_groups, encode_task_groups, flatten_task_groups, now
+from .helpers import decode_task_groups, encode_task_groups, escape_html, flatten_task_groups, now
+from .todo_messages import FORMATS, TASK_PLAN_TYPES, edit_task_message, message_format
 
 logger = logging.getLogger("boostday")
 
@@ -93,6 +94,7 @@ def _normalize_plan_row(row: dict) -> dict:
         "end_date": str(row.get("end_date") or ""),
         "status": str(row.get("status") or "active"),
         "week_mode": str(week_mode) if week_mode not in (None, "") else "everyday",
+        "message_format": message_format(row.get("message_format")),
         "next_run_at": str(row.get("next_run_at") or ""),
         "last_run": str(row.get("last_run") or ""),
         "message_id": int(row.get("message_id") or 0),
@@ -313,6 +315,8 @@ def save_plan(payload: dict) -> int:
         "updated_at": ts,
         "created_at": ts,
     }
+    if payload["plan_type"] in TASK_PLAN_TYPES and payload.get("message_format"):
+        data["message_format"] = message_format(payload["message_format"])
     filtered = {k: v for k, v in data.items() if k in columns}
 
     if payload["id"] > 0:
@@ -336,7 +340,7 @@ def save_plan(payload: dict) -> int:
     return db.run_returning_id(sql, filtered)
 
 
-def refresh_telegram_message(plan_id: int) -> None:
+def refresh_telegram_message(plan_id: int, focus_index: int | None = None) -> None:
     """Saytdan o'zgartirilgan rejaning Telegramdagi xabarini yangilaydi.
 
     Bot vazifa ro'yxatini kanalga tugmalar bilan yuboradi va `message_id` ni
@@ -347,9 +351,6 @@ def refresh_telegram_message(plan_id: int) -> None:
     Xato bo'lsa (xabar o'chirilgan, juda eski, bot chiqarilgan) — jim o'tamiz:
     saqlashning o'zi muvaffaqiyatli bo'lgan, uni bekor qilish noto'g'ri bo'lardi.
     """
-    from .helpers import build_todo_text, decode_task_groups, todo_keyboard
-    from .tg import edit_message
-
     try:
         plan = db.one("SELECT * FROM plans WHERE id = :id", {"id": int(plan_id)})
         if not plan:
@@ -357,20 +358,15 @@ def refresh_telegram_message(plan_id: int) -> None:
         message_id = int(plan.get("message_id") or 0)
         if message_id <= 0:
             return                      # hali yuborilmagan — yangilanadigan xabar yo'q
-        if plan.get("plan_type") not in ("todo", "super_todo", "daily_todo"):
+        if plan.get("plan_type") not in TASK_PLAN_TYPES:
             return                      # tugmali ro'yxat faqat shu turlarda
 
         groups = decode_task_groups(plan["tasks"])
         from . import widgets
         if widgets.refresh(plan, groups):
             return                      # widget xabari — holat yangilandi
-        title = {
-            "super_todo": "⏱ Super TO-DO",
-            "daily_todo": "Har kungi rejalar",
-        }.get(plan["plan_type"], "🗓 TO-DO")
-        edit_message(plan["channel_id"], message_id,
-                     build_todo_text(groups, title),
-                     todo_keyboard(int(plan["id"]), groups, plan["plan_type"]))
+        extra = habits_text_block(int(plan.get("owner_id") or 0), now()) if plan["plan_type"] == "daily_todo" else ""
+        edit_task_message(plan, groups, extra, focus_index=focus_index)
     except Exception:  # noqa: BLE001
         logger.exception("Telegram xabarini yangilab bo'lmadi (plan_id=%s)", plan_id)
 
@@ -742,7 +738,7 @@ def habits_text_block(owner_id: int, for_date) -> str:
     lines = ["", "🔁 <b>Kunlik odatlar</b>"]
     for h in items:
         mark = "✅" if h.get("done") else "▫️"
-        lines.append(f"{mark} {h['time']} — {h['name']}")
+        lines.append(f"{mark} {escape_html(h['time'])} — {escape_html(h['name'])}")
     return "\n".join(lines)
 
 
@@ -889,10 +885,13 @@ def handle_action(action: str, params: dict) -> dict:
             "id": i("id"), "plan_type": s("plan_type"), "channel_id": s("channel_id"),
             "channel_name": s("channel_name"), "time": s("time"), "date": s("date"),
             "start_date": s("start_date"), "end_date": s("end_date"), "week_mode": s("week_mode"),
+            "message_format": s("message_format"),
             "items": items if isinstance(items, list) else [],
             "tasks": decode_task_groups(params.get("tasks")),
             "owner_id": owner_id,
         }
+        if payload["message_format"] and payload["message_format"] not in FORMATS:
+            raise JsonResult(False, "Telegram xabari ko‘rinishi noto‘g‘ri")
         validate_payload(payload)
         # Xavfsizlik: kanal shu owner'ga tegishli bo'lishi shart (boshqaning kanaliga yozib bo'lmaydi).
         if owner_id > 0 and not channel_belongs_to(payload["channel_id"], owner_id):
@@ -908,53 +907,13 @@ def handle_action(action: str, params: dict) -> dict:
         pid, index = i("id"), i("index")
         if pid <= 0 or index < 0:
             raise JsonResult(False, "Vazifa topilmadi")
-        plan = db.one("SELECT * FROM plans WHERE id = :id AND status = 'active'", {"id": pid})
-        if not plan:
-            raise JsonResult(False, "Reja topilmadi")
-        if owner_id > 0 and int(plan.get("owner_id") or 0) != owner_id:
-            raise JsonResult(False, "Bu reja sizga tegishli emas")
+        from .callbacks import toggle_task_core
 
-        groups = decode_task_groups(plan["tasks"])
-        tasks = flatten_task_groups(groups)
-        if index >= len(tasks):
-            raise JsonResult(False, "Vazifa topilmadi")
-
-        current = int(tasks[index].get("status", 0) or 0)
-        ts = now().strftime(DT_FMT)
-        # super_todo — 3 holat (Telegram callback bilan bir xil mantiq: 0 kutmoqda ->
-        # 2 boshlandi -> 1 tugadi); qolganlari — oddiy belgilash/bekor qilish.
-        if plan["plan_type"] == "super_todo":
-            if current == 0:
-                tasks[index].update({"status": 2, "started_at": ts, "finished_at": None, "alerts": []})
-                just_finished = False
-            elif current == 2:
-                tasks[index]["status"] = 1
-                if not tasks[index].get("started_at"):
-                    tasks[index]["started_at"] = ts
-                tasks[index]["finished_at"] = ts
-                just_finished = True
-            else:
-                tasks[index].update({"status": 0, "started_at": None, "finished_at": None, "alerts": []})
-                just_finished = False
-        else:
-            new = 0 if current == 1 else 1
-            tasks[index]["status"] = new
-            just_finished = new == 1
-
-        db.run("UPDATE plans SET tasks = :t, updated_at = :n WHERE id = :id",
-               {"t": encode_task_groups(groups), "n": ts, "id": pid})
-
-        if just_finished:
-            from .helpers import log_task_finished, group_name_for_index
-            log_task_finished(plan, str(tasks[index].get("text", "")), group_name_for_index(groups, index))
-        elif int(tasks[index].get("status", 0)) == 0:
-            # Qayta ochildi — bugungi jurnal yozuvi ham olib tashlanadi, aks
-            # holda Sport bo'limi mashqni "bajarilgan" deb ko'rsataverardi.
-            from .helpers import unlog_task_finished
-            unlog_task_finished(str(tasks[index].get("text", "")))
-
-        refresh_telegram_message(pid)
-        return {"ok": True, "message": "Yangilandi", "status": int(tasks[index].get("status", 0))}
+        groups, error, _ = toggle_task_core(pid, index, owner_id=owner_id)
+        if groups is None:
+            raise JsonResult(False, error)
+        refresh_telegram_message(pid, focus_index=index)
+        return {"ok": True, "message": "Yangilandi", "status": int(flatten_task_groups(groups)[index]["status"])}
 
     if action == "delete":
         pid = i("id")

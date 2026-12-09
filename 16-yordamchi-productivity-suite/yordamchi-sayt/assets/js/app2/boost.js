@@ -698,8 +698,22 @@
     });
   }
 
+  function messageFormatOptions(value) {
+    var options = [
+      ['checkbox', 'Chapda katakchalar'],
+      ['compact', 'Ixcham raqamlangan ro‘yxat'],
+      ['sections', 'Ochilib-yopiladigan bo‘limlar']
+    ];
+    if (value === 'legacy') options.unshift(['legacy', 'Hozirgi ko‘rinish']);
+    return options.map(function (option) {
+      return '<option value="' + option[0] + '"' + (value === option[0] ? ' selected' : '') + '>' +
+        App.esc(option[1]) + '</option>';
+    }).join('');
+  }
+
   function renderPlan(page, p) {
     var ti = tinfo(p.plan_type);
+    var isTasks = ['todo', 'super_todo', 'daily_todo'].includes(p.plan_type);
     var groups = (p.task_groups && p.task_groups.length) ? p.task_groups : (Array.isArray(p.tasks) ? [{name:'', tasks: p.tasks}] : [{name:'', tasks:[]}]);
     var total = planCount(p), done = planDone(p);
     var pct = total ? Math.round(done * 100 / total) : 0;
@@ -741,6 +755,9 @@
       (p.start_date !== undefined && p.plan_type === 'challenge' ? '<div class="list-row"><span class="li-ic" data-icon="calendar" data-icon-size="15"></span>' +
         '<div class="li-main"><div class="li-title">Muddat</div><div class="li-sub" style="display:flex;gap:6px;margin-top:4px"><input type="date" class="input bo-field" data-f="start_date" value="' + App.esc(p.start_date) + '" style="padding:4px 8px;font-size:13px;flex:1"><input type="date" class="input bo-field" data-f="end_date" value="' + App.esc(p.end_date || '') + '" style="padding:4px 8px;font-size:13px;flex:1"></div></div></div>' : '') +
 
+      (isTasks ? '<label class="field"><span>Telegram xabari ko‘rinishi</span>' +
+        '<select class="input bo-field" data-f="message_format">' + messageFormatOptions(p.message_format || 'legacy') +
+        '</select></label>' : '') +
       '<div class="between list-label"><span>Vazifalar</span>' +
       '<span style="display:flex;gap:12px">' +
       '<button data-act="boostPickPlan" style="background:none;border:none;color:var(--accent);font-size:12px;font-weight:700;text-transform:none;letter-spacing:0">Bo\'limdan</button>' +
@@ -759,7 +776,6 @@
     page._groups = groups.length ? JSON.parse(JSON.stringify(groups)) : [{ name: '', tasks: [] }];
 
     // Kontent (text/media) — faqat daily_plan, challenge, reminder uchun
-    var isTasks = ['todo', 'super_todo', 'daily_todo'].indexOf(p.plan_type) >= 0;
     if (!isTasks && p.items && p.items.length) {
       var contentBox = App.el('bo-content');
       var textItems = p.items.filter(function (it) { return it.type === 'text'; });
@@ -1101,6 +1117,7 @@
       id: p.id, plan_type: p.plan_type, channel_id: p.channel_id, channel_name: p.channel_name,
       time: p.time || '', date: p.date || '', start_date: p.start_date || '', end_date: p.end_date || '',
       week_mode: p.week_mode || 'everyday',
+      message_format: p.message_format || '',
       items: JSON.stringify(p.items || []),
       tasks: tasksPayload
     }).then(function () {
@@ -1153,6 +1170,8 @@
 
         /* Vazifalar (todo turlari uchun) */
         '<div id="bn-tasks-w" style="display:none">' +
+        '<label class="field"><span>Telegram xabari ko‘rinishi</span><select class="input" id="bn-message-format">' +
+        messageFormatOptions('compact') + '</select></label>' +
         '<div id="bn-flat-w"><label class="field"><span>Vazifalar (har qatorda bitta)</span>' +
         '<textarea class="input" id="bn-tasks" placeholder="Kitob o\'qish\nSport mashqlari\nDars takrorlash" rows="5"></textarea></label>' +
         '<p class="muted" id="bn-super-hint" style="font-size:11.5px;margin:-6px 1px 8px;display:none">Super TO-DO formati: <b>Vazifa | daqiqa</b> (masalan: Kitob o\'qish | 25)</p></div>' +
@@ -1278,6 +1297,7 @@
           start: sh.querySelector('#bn-start').value,
           end: sh.querySelector('#bn-end').value,
           week: sh.querySelector('#bn-week').value,
+          messageFormat: sh.querySelector('#bn-message-format').value,
           groups: NEW_GROUPS
         };
         pkOpen(function (picked) {
@@ -1337,6 +1357,7 @@
         sh.querySelector('#bn-start').value = st.start;
         sh.querySelector('#bn-end').value = st.end;
         sh.querySelector('#bn-week').value = st.week;
+        sh.querySelector('#bn-message-format').value = st.messageFormat;
       }
       sync();
 
@@ -1353,6 +1374,7 @@
           start_date: sh.querySelector('#bn-start').value || '',
           end_date: sh.querySelector('#bn-end').value || '',
           week_mode: sh.querySelector('#bn-week').value || 'everyday',
+          message_format: isTasks ? sh.querySelector('#bn-message-format').value : '',
           items: '[]',
           tasks: JSON.stringify([{ name: '', tasks: [] }])
         };
