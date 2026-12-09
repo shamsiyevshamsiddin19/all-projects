@@ -1,5 +1,7 @@
 """Boostday vazifalarini Telegram xabari sifatida yuborish va yangilash."""
 
+from __future__ import annotations
+
 import json
 from html import escape
 
