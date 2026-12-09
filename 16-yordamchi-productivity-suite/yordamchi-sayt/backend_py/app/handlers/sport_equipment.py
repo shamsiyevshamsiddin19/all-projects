@@ -24,12 +24,22 @@ Boshlash uchun devorga qarab qisqa masofada mashq qiling. Devor rolikning uzoqqa
 1. Halqa rezinkani tizzadan yuqoriroqqa taqing va tizzalarni biroz buking.
 2. Gavdani barqaror tutib, yonga qadam tashlang. Ikkinchi oyoqni nazorat bilan yaqinlashtiring.
 3. Belgilangan takrorni har tomonga bajaring."""),
-    ("r-espander", "Espanderni ko‘krak oldida siqish", 2, 8, """## Bajarish
-1. Model yo‘riqnomasida ko‘rsatilgan eng yengil qarshilikdan boshlang.
-2. Tutqichlarni ikkala qo‘l bilan mahkam ushlang va moslamani ko‘krak oldida, yuzdan uzoqda tuting.
-3. Tutqichlarni modelda ko‘rsatilgan yo‘nalishda yaqinlashtiring va sekin oching. Prujinani birdan bo‘shatmang."""),
-    ("r-espander", "Espanderni siqib ushlab turish", 2, 6, """## Bajarish
-1. Ko‘krak oldida ikki qo‘l bilan siqish holatidan boshlang va eng yengil sozlamani tanlang.
-2. Agar model yo‘riqnomasi ushlab turishga ruxsat bersa, tutqichlarni qisqa masofaga yaqinlashtirib, ikki soniya ushlang.
-3. Nafasni ushlamang. Tutqichlarni sekin boshlang‘ich holatga qaytaring."""),
+    ("r-espander", "Panja espanderini bir qo‘lda siqish", 2, 8, """## Bajarish
+1. Sozlagichni eng yengil qarshilikka qo‘ying. Bir tutqichni kaftga, ikkinchisini bukilgan barmoqlar ostiga joylang.
+2. Tirsakni tana yonida, bilakni tabiiy tekis holatda tuting. Barmoqlar bilan tutqichlarni yaqinlashtiring.
+3. Panjani sekin oching. Takrorlarni har bir qo‘lda alohida bajaring."""),
+    ("r-espander", "Panja espanderini siqib ushlab turish", 2, 6, """## Bajarish
+1. Espanderni bir qo‘lda tuting va yengil qarshilikni tanlang.
+2. Tutqichlarni og‘riqsiz masofaga yaqinlashtirib, 2 soniya ushlang. Bilakni bukmang va nafasni ushlab qolmang.
+3. Tutqichlarni sekin oching. Har bir qo‘lda takrorlang."""),
+    ("r-espander", "Panja espanderini sekin bo‘shatish", 2, 6, """## Bajarish
+1. Yengil qarshilikda tutqichlarni bir qo‘l bilan ravon siqing.
+2. 3 soniya sanab, prujina kuchiga qarshi tutqichlarni asta oching.
+3. Bilakni tekis tutib, har bir qo‘lda bir xil takror bajaring."""),
 )
+
+
+LEGACY_GRIP_NAMES = {
+    "Panja espanderini bir qo‘lda siqish": "Espanderni ko‘krak oldida siqish",
+    "Panja espanderini siqib ushlab turish": "Espanderni siqib ushlab turish",
+}

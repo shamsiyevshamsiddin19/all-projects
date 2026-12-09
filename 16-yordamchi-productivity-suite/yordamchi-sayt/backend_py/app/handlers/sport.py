@@ -18,6 +18,7 @@ from ..errors import ApiError, success
 from ..owner import owner_context
 from .common import s, to_float, to_int
 from .sport_equipment import EXERCISES as EQUIPMENT_EXERCISES
+from .sport_equipment import LEGACY_GRIP_NAMES
 
 # Mashqda nima o'sadi: og'irlik (shtanga), takror (turnik/brus), vaqt (planka),
 # daqiqa va masofa (o'yin sportlari — basketbol/futbol mashqlari)
@@ -180,7 +181,7 @@ def _today_boost_done(ctx: dict) -> list[str]:
 
 
 def _ensure_equipment_exercises(ctx: dict) -> None:
-    params = {"ot": ctx["owner_type"], "ok": ctx["owner_key"], "key": "equipment_exercises_v1"}
+    params = {"ot": ctx["owner_type"], "ok": ctx["owner_key"], "key": "equipment_exercises_v2"}
     if db.fetch_value(
         "SELECT 1 FROM sport_sync_meta WHERE owner_type = :ot AND owner_key = :ok AND meta_key = :key",
         params,
@@ -196,6 +197,13 @@ def _ensure_equipment_exercises(ctx: dict) -> None:
         if claimed is None:
             return
 
+        conn.execute(text(
+            "UPDATE sport_exercises SET name = :name, description = :description, updated_at = CURRENT_TIMESTAMP "
+            "WHERE owner_type = :ot AND owner_key = :ok AND category = :category AND name = :legacy_name"
+        ), [
+            {**params, "category": category, "name": name, "description": desc, "legacy_name": LEGACY_GRIP_NAMES[name]}
+            for category, name, _, _, desc in EQUIPMENT_EXERCISES if name in LEGACY_GRIP_NAMES
+        ])
         conn.execute(text(
             "INSERT INTO sport_exercises (owner_type, owner_key, category, name, description, "
             "set_count, rep_count, progress_type, progress_mode) "

@@ -473,7 +473,7 @@
 
       page.innerHTML =
         '<div class="topbar" style="margin:-16px -15px 12px">' +
-        '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({ v: 'workout' }) + '\'>' +
+        '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({ v: params.from === 'mine' ? 'sport_mine' : 'workout' }) + '\'>' +
         '<span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
         '<h1>' + App.esc(s.n) + '</h1></div>' +
 
@@ -501,6 +501,7 @@
 
         '<div class="list-label">Texnika</div>' +
         '<div class="md-content">' + App.md(s.md) + '</div>' +
+        SportBridge.workoutMineButton(s.id) +
 
         '<button class="btn' + (d ? ' sec' : '') + '" style="margin-top:18px" data-act="wkToggle" ' +
         'data-arg=\'' + App.arg({ id: s.id }) + '\'>' +
@@ -522,6 +523,8 @@
 
   /* Sport bo'limidagi "Workout" plitkasi shu yerdan holatini oladi. */
   window.Workout = {
+    items: SKILLS,
+    isDone: isDone,
     progress: function () {
       var d = doneList().filter(function (id) { return !!skill(id); });
       return { done: d.length, total: SKILLS.length };

@@ -102,7 +102,7 @@ def test_equipment_exercises_are_seeded_once_for_sport_owner(postgres_schema, mo
 
         result = get_sport()
         data = result["data"]
-        assert [len(data[category]) for category in ("press-rolik", "rezinka", "r-espander")] == [1, 4, 2]
+        assert [len(data[category]) for category in ("press-rolik", "rezinka", "r-espander")] == [1, 4, 3]
         roller = data["press-rolik"][0]
         assert roller["progress_type"] == "reps"
         assert roller["progress_mode"] == "manual"
@@ -111,6 +111,22 @@ def test_equipment_exercises_are_seeded_once_for_sport_owner(postgres_schema, mo
         delete = client.post("/api?action=sport_delete_exercise", json={"id": roller["id"]})
         assert delete.status_code == 200
         assert get_sport()["data"]["press-rolik"] == []
+
+
+def test_legacy_expander_keeps_saved_exercise_id_and_settings(postgres_schema, monkeypatch):
+    with TestClient(app, base_url="https://testserver") as client:
+        email = login(client, monkeypatch)
+        exercise_id = db.execute_returning_id(
+            "INSERT INTO sport_exercises (owner_type, owner_key, category, name, rep_count) "
+            "VALUES ('user', :email, 'r-espander', 'Espanderni ko‘krak oldida siqish', 14)",
+            {"email": email},
+        )
+        response = client.get("/api?action=sport_get_all")
+        assert response.status_code == 200
+        exercises = response.json()["data"]["r-espander"]
+        assert len(exercises) == 3
+        migrated = next(e for e in exercises if e["id"] == exercise_id)
+        assert (migrated["name"], migrated["reps"]) == ("Panja espanderini bir qo‘lda siqish", 14)
 
 
 def test_existing_rows_survive_repeated_schema_upgrade(postgres_schema):

@@ -21,7 +21,7 @@
     { id: 'press', n: 'Press / Qorin', c: 'var(--purple)', ic: 'spPress' },
     { id: 'press-rolik', n: 'Press roligi', c: 'var(--purple)', ic: 'spPress', photo: 'press', group: 'equipment' },
     { id: 'rezinka', n: 'Rezinka', c: 'var(--teal)', ic: 'spBody', photo: 'full', group: 'equipment' },
-    { id: 'r-espander', n: 'Sozlanadigan prujinali espander (R-shaklli)', c: 'var(--warn)', ic: 'spArm', photo: 'armwresling', group: 'equipment' },
+    { id: 'r-espander', n: 'Sozlanadigan panja espanderi', c: 'var(--warn)', ic: 'spArm', photo: 'armwresling', group: 'equipment' },
     { id: 'kardio', n: 'Kardio', c: 'var(--coral)', ic: 'spCardio' },
     { id: 'armwresling', n: 'Armrestling', c: 'var(--warn)', ic: 'spArm' },
     { id: 'futbol', n: 'Futbol', c: 'var(--success)', ic: 'spFutbol' },
@@ -151,7 +151,9 @@
         return;
       }
       if (!Object.keys(SPORT_GROUPS).includes(group)) {
-        page.innerHTML = topbar('Sport') + '<div class="sport-hub">' + Object.keys(SPORT_GROUPS).map(function (group) {
+        page.innerHTML = topbar('Sport') + '<div class="sport-hub">' +
+          sportLink('Mening mashqlarim', 'sport_mine', {}, SPORT_PHOTO + 'ex/turnik-5.webp') +
+          Object.keys(SPORT_GROUPS).map(function (group) {
           return sportLink(SPORT_GROUPS[group], 'sport', { group: group }, SPORT_PHOTO + GROUP_PHOTOS[group] + '.webp');
         }).join('') + '</div>';
         App.icons(page);
@@ -159,24 +161,12 @@
       }
       var title = SPORT_GROUPS[group];
       page.innerHTML = topbar(title, 'sport') +
-        '<div id="sport-mine-entry"></div>' +
         '<div id="sport-cats"><div class="load-wrap"><div class="spinner"></div></div></div>' +
         (group === 'combat' ? '<p class="sport-credits"><a href="assets/img/sport-photo-credits.txt">Rasm manbalari</a></p>' : '');
       App.icons(page);
       var box = page.querySelector('#sport-cats');
-      var me = page.querySelector('#sport-mine-entry');
       loadAll().then(function (data) {
         if (!box.isConnected) return;
-        /* "Mening mashqlarim" — eng tepada, kundalik ishlatiladigan qisqa ro'yxat */
-        if (group === 'training') {
-          var mine = mineList();
-          var doneN = mine.filter(function (x) { return loggedToday(x.id); }).length;
-          me.innerHTML = sportLink('Mening mashqlarim', 'sport_mine', {}, SPORT_PHOTO + 'ex/turnik-5.webp', mine.length
-            ? doneN + ' / ' + mine.length + ' bugun bajarildi'
-            : 'Bajaradigan mashqlaringizni tanlang');
-          App.icons(me);
-        }
-
         /* FAOL kategoriyalar tepada, to'xtatilganlari eng pastda.
            O'zaro tartib o'zgarmaydi (barqaror saralash) — ya'ni faollar
            ham, to'xtatilganlar ham `CATS` dagi asl ketma-ketligini
@@ -407,6 +397,7 @@
       // bilan bir xil): sarlavha, ro'yxat, qalin matn, jadval va h.k.
       (e.desc ? '<div class="list-label">Tavsif</div><div class="md-content">' + App.md(e.desc) + '</div>' : '') +
       (media ? '<div class="list-label">Media</div><div class="ex-media-grid">' + media + '</div>' : '') +
+      mineToggleButton(e.id) +
 
       '<button class="btn" id="exv-done" style="margin-top:20px;background:' + (done ? 'var(--card)' : 'var(--success)') +
       ';color:' + (done ? 'var(--text)' : '#fff') + (done ? ';border:1px solid var(--border)' : '') + '">' +
@@ -811,6 +802,32 @@
     try { localStorage.setItem(MINE_KEY, JSON.stringify(ids.map(String))); } catch (e) {}
   }
 
+  function workoutItems() {
+    return window.Workout ? window.Workout.items : [];
+  }
+
+  function workoutMineKey(id) { return 'workout:' + id; }
+
+  function mineToggleButton(id) {
+    var saved = mineIds().includes(String(id));
+    return '<button type="button" class="btn sec" style="margin-top:12px" data-act="mineToggle" data-arg=\'' +
+      App.arg({ id: id }) + '\'><span data-icon="' + (saved ? 'check' : 'plus') + '" data-icon-size="16"></span>' +
+      (saved ? 'Mening mashqlarimdan olib tashlash' : 'Mening mashqlarimga qo‘shish') + '</button>';
+  }
+
+  App.actions.mineToggle = function (arg) {
+    var id = String(arg.id);
+    var ids = mineIds();
+    var saved = ids.includes(id);
+    setMine(saved ? ids.filter(function (value) { return value !== id; }) : ids.concat(id));
+    App.reload();
+  };
+
+  function mineSkills() {
+    var ids = mineIds();
+    return workoutItems().filter(function (item) { return ids.includes(workoutMineKey(item.id)); });
+  }
+
   /* Tanlangan mashqlar — TO'LIQ mashq obyekti bilan (o'chirilganlari tushadi).
      `ex` — bazadagi asl yozuv: rasm, og'irlik/set/takror, vaqt va h.k.
      Shu tufayli bu yerda kategoriya sahifasidagi AYNAN o'sha kartochkani
@@ -831,7 +848,7 @@
   App.view('sport_mine', {
     nav: 'sport',
     render: function (page) {
-      page.innerHTML = topbar('Mening mashqlarim', 'sport', { group: 'training' },
+      page.innerHTML = topbar('Mening mashqlarim', 'sport', {},
         '<button class="icon-btn ghost" data-act="mineDownload" style="margin-left:auto" aria-label=".md yuklab olish">' +
         '<span data-icon="download" data-icon-size="18"></span></button>' +
         '<button class="icon-btn ghost" data-act="mineEdit" aria-label="Tanlash">' +
@@ -848,6 +865,7 @@
      qadami/rejimi, vaqt oynasi, bugun bajarilgan-bajarilmagani, tavsifi. */
   function mineToMd() {
     var list = mineList();
+    var skills = mineSkills();
     var byCat = {};
     list.forEach(function (x) { (byCat[x.cat] = byCat[x.cat] || []).push(x); });
 
@@ -855,7 +873,7 @@
     var lines = [
       '# Mening mashqlarim',
       '',
-      '_' + dstr(new Date()) + ' · ' + list.length + ' ta mashq · bugun bajarildi: ' +
+      '_' + dstr(new Date()) + ' · ' + (list.length + skills.length) + ' ta mashq · bugun bajarildi: ' +
         done + '/' + list.length + '_',
       ''
     ];
@@ -891,11 +909,18 @@
         lines.push('');
       });
     });
+    if (skills.length) {
+      lines.push('## Ko‘nikmalar', '');
+      skills.forEach(function (s) {
+        lines.push('### ' + s.n, '- **Maqsad:** ' + s.goal,
+          '- **Holat:** ' + (window.Workout.isDone(s.id) ? 'O‘zlashtirilgan' : 'Mashq qilinmoqda'), '', s.md, '');
+      });
+    }
     return lines.join('\n');
   }
   App.actions.mineDownload = function () {
     loadAll().then(function () {
-      if (!mineList().length) { App.toast('⚠️ Hali mashq tanlanmagan'); return; }
+      if (!mineList().length && !mineSkills().length) { App.toast('⚠️ Hali mashq tanlanmagan'); return; }
       App.download('Mening mashqlarim.md', mineToMd());
     });
   };
@@ -903,8 +928,9 @@
   function paintMine() {
     var box = App.el('mine-body'); if (!box) return;
     var list = mineList();
+    var skills = mineSkills();
 
-    if (!list.length) {
+    if (!list.length && !skills.length) {
       box.innerHTML = App.empty({
         icon: 'activity', title: 'Hali mashq tanlanmagan',
         text: 'Barcha bo\'limlardagi mashqlardan o\'zingiz bajaradiganlarini tanlang — shu yerda qisqa ro\'yxat bo\'lib turadi.'
@@ -921,9 +947,9 @@
        Bosilganda mashqning to'liq sahifasi (bajarish tartibi, media)
        ochiladi — ya'ni hamma narsa shu yerning o'zida. */
     box.innerHTML =
-      '<div class="mine-head"><b>' + done + ' / ' + list.length + '</b>' +
+      (list.length ? '<div class="mine-head"><b>' + done + ' / ' + list.length + '</b>' +
       '<span>bugun bajarildi</span></div>' +
-      '<div class="mine-bar"><i style="width:' + Math.round((done / list.length) * 100) + '%"></i></div>' +
+      '<div class="mine-bar"><i style="width:' + Math.round((done / list.length) * 100) + '%"></i></div>' : '') +
       '<button class="btn sec" data-act="restTimer" style="margin-bottom:14px">' +
       '<span data-icon="clock" data-icon-size="16"></span>Dam olish taymeri</button>' +
       list.map(function (x) {
@@ -944,6 +970,16 @@
           '<span data-icon="check" data-icon-size="17"></span></button>' +
           '</div>';
       }).join('') +
+      (skills.length ? '<div class="list-label">Ko‘nikmalar</div>' + skills.map(function (s) {
+        var learned = window.Workout.isDone(s.id);
+        return '<div class="list-row">' + window.SportBridge.workoutPhoto(s.yt, s.photoFocus) +
+          '<button type="button" class="li-main" style="background:none;border:none;text-align:left;padding:0" data-act="go" data-arg=\'' +
+          App.arg({ v: 'workout_skill', p: { id: s.id, from: 'mine' } }) + '\'>' +
+          '<div class="li-title">' + App.esc(s.n) + '</div><div class="li-sub">' + App.esc(s.goal) + '</div></button>' +
+          '<button type="button" class="icon-btn ghost sp-log' + (learned ? ' done' : '') + '" data-act="wkToggle" data-arg=\'' +
+          App.arg({ id: s.id }) + '\' title="O‘zlashtirdim" aria-pressed="' + learned + '">' +
+          '<span data-icon="check" data-icon-size="17"></span></button></div>';
+      }).join('') : '') +
       '<button class="btn sec" data-act="mineEdit" style="margin-top:16px">' +
       '<span data-icon="edit" data-icon-size="16"></span>Ro\'yxatni o\'zgartirish</button>';
     App.icons(box);
@@ -959,6 +995,12 @@
        hujjatda bir xil id'li IKKI element bo'ladi va `App.el` o'layotganini
        qaytarib, chizilgan ro'yxat ko'rinmay qolardi. */
     var SHEET = null;
+    function pickRow(id, name) {
+      var on = !!sel[id];
+      return '<button type="button" class="pk-row' + (on ? ' on' : '') + '" data-mine="' + App.esc(id) + '" aria-pressed="' + on + '">' +
+        '<span class="pk-box">' + (on ? '✓' : '') + '</span>' +
+        '<span class="pk-main"><b>' + App.esc(name) + '</b></span></button>';
+    }
     function draw() {
       var body = SHEET && SHEET.querySelector('#mine-pick'); if (!body) return;
       var html = '';
@@ -967,12 +1009,15 @@
         if (!items.length) return;
         html += '<div class="list-label">' + App.esc(c.n) + '</div>' +
           items.map(function (e) {
-            var on = !!sel[String(e.id)];
-            return '<button class="pk-row' + (on ? ' on' : '') + '" data-mine="' + e.id + '">' +
-              '<span class="pk-box">' + (on ? '✓' : '') + '</span>' +
-              '<span class="pk-main"><b>' + App.esc(e.name) + '</b></span></button>';
+            return pickRow(String(e.id), e.name);
           }).join('');
       });
+      var skills = workoutItems();
+      if (skills.length) {
+        html += '<div class="list-label">Ko‘nikmalar</div>' + skills.map(function (s) {
+          return pickRow(workoutMineKey(s.id), s.n);
+        }).join('');
+      }
       if (!html) html = App.empty({ icon: 'activity', title: 'Mashq yo\'q', text: 'Avval kategoriyalarga mashq qo\'shing.' });
       var n = Object.keys(sel).length;
       html += '<div class="pk-bar"><button class="btn" id="mine-save">' +
@@ -1042,6 +1087,7 @@
   }
 
   window.SportBridge = {
+    workoutMineButton: function (id) { return mineToggleButton(workoutMineKey(id)); },
     workoutPhoto: function (video, focus) {
       return roundPhoto('https://i.ytimg.com/vi/' + encodeURIComponent(video) + '/mqdefault.jpg',
         SPORT_PHOTO + 'workout.webp', focus);
