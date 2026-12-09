@@ -191,6 +191,15 @@ APK_URL=""
 if $BUILD_APK && [ -f "$APK_DEST" ]; then
   info "APK yuklanmoqda..."
   APK_URL="$(upload_shell_file "$APK_DEST")"
+  if [[ "$APK_URL" == https://* ]]; then
+    APK_NAME="$(basename "$APK_DEST")"
+    if ! "${SSH[@]}" "curl -fsSL --retry 2 --connect-timeout 10 '$APK_URL' -o '$UPDATES_DIR/$APK_NAME.tmp' && echo '$APK_SHA  $UPDATES_DIR/$APK_NAME.tmp' | sha256sum -c - >/dev/null && mv -f '$UPDATES_DIR/$APK_NAME.tmp' '$UPDATES_DIR/$APK_NAME'"; then
+      warn "GitHub'dan serverga yuklanmadi, APK bevosita serverga yuboriladi"
+      scp -q "${SSH_OPTS[@]}" "$APK_DEST" "$HOST:$UPDATES_DIR/$APK_NAME.tmp"
+      "${SSH[@]}" "echo '$APK_SHA  $UPDATES_DIR/$APK_NAME.tmp' | sha256sum -c - >/dev/null && mv -f '$UPDATES_DIR/$APK_NAME.tmp' '$UPDATES_DIR/$APK_NAME'"
+    fi
+    APK_URL="/assets/downloads/$APK_NAME"
+  fi
   ok "APK yuklandi: $APK_URL"
 fi
 
