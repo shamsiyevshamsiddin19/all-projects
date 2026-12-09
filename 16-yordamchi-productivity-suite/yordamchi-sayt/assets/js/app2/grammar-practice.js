@@ -61,9 +61,10 @@
 
   function solve(question) {
     var item = question.item;
-    return [question.number, question.adj].filter(Boolean).map(function (word) {
-      return agree(word, item.gender);
-    }).concat(item.word).join(' ');
+    var parts = [['number', question.number], ['adj', question.adj]].filter(function (part) { return part[1]; });
+    return parts.map(function (part) {
+      return [part[0], agree(part[1], item.gender)];
+    }).concat([['noun', item.word]]);
   }
 
   function buildDeck(mode) {
@@ -85,7 +86,8 @@
   }
 
   var STORAGE = 'russian_phrase_practice_v1';
-  var DEFAULTS = {mode: 'adjective', seconds: 12, wait: 4};
+  var DEFAULTS = {mode: 'adjective', seconds: 12, wait: 4, speak: false};
+  var SILENT_AUDIO = 'data:audio/wav;base64,UklGRjIAAABXQVZFZm10IBIAAAABAAEAQB8AAEAfAAABAAgAAABmYWN0BAAAAAAAAABkYXRhAAAAAA==';
   var MODES = [
     ['adjective', 'Ot + sifat'], ['number', 'Ot + tartib son'], ['both', 'Ot + sifat + tartib son']
   ];
@@ -136,12 +138,28 @@
       var timer = null, next = null, answer = null, prompt = null;
       var timerRing = null, timerPhase = null, stage = null;
       var orders = Object.assign({}, settings.orders);
+      var voiceAudio = null, speech = null;
+
+      function stopSpeech() {
+        var active = speech;
+        speech = null;
+        if (active && active.engine === 'system') {
+          window.TTS.cancel();
+          if (active.pausedAt) window.speechSynthesis.resume();
+        }
+        if (voiceAudio) {
+          voiceAudio.onended = voiceAudio.onerror = null;
+          voiceAudio.pause();
+        }
+      }
 
       function stop() {
         clearInterval(interval);
         interval = null;
         document.removeEventListener('keydown', pauseOnSpace);
         window.removeEventListener('resize', fitWords);
+        stopSpeech();
+        voiceAudio = null;
       }
       dispose = stop;
       backButton.onclick = function (event) {
@@ -164,11 +182,13 @@
           '<fieldset class="ru-practice-time-settings"><legend>Vaqt sozlamalari</legend><div class="ru-practice-times">' +
           '<label>Javob uchun vaqt, soniya<input class="input" type="number" name="seconds" min="1" max="300" step="1" required></label>' +
           '<label>Javobdan keyin kutish, soniya<input class="input" type="number" name="wait" min="1" max="300" step="1" required></label></div></fieldset>' +
+          '<label class="ru-practice-speech"><input type="checkbox" role="switch" name="speak">Javobni ovoz chiqarib aytish</label>' +
           '<button class="btn" type="submit"><span data-icon="play" data-icon-size="17"></span>Mashqni boshlash</button></form>';
         App.icons(box);
         var form = box.querySelector('form');
         form.elements.seconds.value = settings.seconds;
         form.elements.wait.value = settings.wait;
+        form.elements.speak.checked = settings.speak === true;
         if (!form.querySelector(':checked')) form.elements.mode[0].checked = true;
         var orderSelect = form.elements.order;
         function updateOrders() {
@@ -191,8 +211,13 @@
           var mode = form.elements.mode.value;
           orders[mode] = orderSelect.value;
           settings = { mode: mode, seconds: form.elements.seconds.valueAsNumber,
-            wait: form.elements.wait.valueAsNumber, orders: orders };
+            wait: form.elements.wait.valueAsNumber, orders: orders, speak: form.elements.speak.checked };
           try { localStorage.setItem(STORAGE, JSON.stringify(settings)); } catch (_) {}
+          if (settings.speak) {
+            if (window.TTS) window.TTS.prime();
+            voiceAudio = new Audio(SILENT_AUDIO);
+            voiceAudio.play().catch(function () {});
+          }
           deck = []; lastItem = null; round = 0;
           play();
         };
@@ -244,6 +269,7 @@
       }
 
       function nextQuestion() {
+        if (speech) stopSpeech();
         if (!deck.length) deck = buildDeck(settings.mode);
         var index = deck.length - 1;
         if (deck[index].item === lastItem && index > 0) {
@@ -275,9 +301,41 @@
         deadline = Date.now() + settings.wait * 1000;
         remainder = 0;
         stage.classList.add('is-answer');
-        answer.textContent = solve(question);
+        var parts = solve(question);
+        answer.innerHTML = parts.map(function (part) {
+          return '<span class="ru-word-' + part[0] + '">' + App.esc(part[1]) + '</span>';
+        }).join(' ');
         answer.hidden = false;
+        if (settings.speak) speakAnswer(parts.map(function (part) { return part[1]; }).join(' '));
         tick();
+      }
+
+      function playAudio(job) {
+        voiceAudio.play().catch(function () {
+          if (speech === job && deadline) speech = null;
+        });
+      }
+
+      function speakAnswer(text) {
+        var job = { expires: Date.now() + 8000, engine: 'system', pausedAt: 0 };
+        speech = job;
+        function fallback() {
+          if (speech !== job) return;
+          if (job.pausedAt && window.speechSynthesis) window.speechSynthesis.resume();
+          job.engine = 'audio';
+          voiceAudio.onended = voiceAudio.onerror = function () {
+            if (speech === job) speech = null;
+          };
+          voiceAudio.src = '/api?action=tts_audio&lang=ru&text=' + encodeURIComponent(text);
+          if (deadline) playAudio(job);
+        }
+        var tts = window.TTS;
+        if (!tts || !tts.ok() || !tts.voicesFor('ru-RU').length) { fallback(); return; }
+        tts.speak(text, {lang: 'ru-RU', rate: 0.9}, function (error) {
+          if (speech !== job) return;
+          if (error) fallback();
+          else speech = null;
+        });
       }
 
       function togglePause() {
@@ -290,6 +348,18 @@
           deadline = 0;
         }
         stage.classList.toggle('is-paused', !deadline);
+        if (speech) {
+          if (!deadline) {
+            speech.pausedAt = Date.now();
+            if (speech.engine === 'audio') voiceAudio.pause();
+            else window.speechSynthesis.pause();
+          } else {
+            if (speech.pausedAt) speech.expires += Date.now() - speech.pausedAt;
+            speech.pausedAt = 0;
+            if (speech.engine === 'audio') playAudio(speech);
+            else window.speechSynthesis.resume();
+          }
+        }
         tick();
       }
 
@@ -297,7 +367,7 @@
         var left = deadline ? deadline - Date.now() : remainder;
         if (deadline && left <= 0) {
           if (phase === 'question') reveal();
-          else nextQuestion();
+          else if (!speech || Date.now() >= speech.expires) nextQuestion();
           return;
         }
         var text = String(Math.ceil(left / 1000));
