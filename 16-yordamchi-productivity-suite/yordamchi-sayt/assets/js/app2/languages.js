@@ -304,7 +304,9 @@
     programmingCards: function () {
       var courses = learnCourses();
       var featured = courses.featured.filter(function (course) { return course.inProgramming; });
-      var other = courses.other.filter(function (course) { return course.name.trim().toLowerCase() !== 'judo'; });
+      var other = courses.other.filter(function (course) {
+        return !['judo', 'aiogram'].includes(course.name.trim().toLowerCase());
+      });
       return '<div class="chat-list">' + featured.map(featuredCard).join('') + '</div>' +
         (other.length ? '<div class="list-label">Boshqa darsliklar</div><div class="chat-list">' +
           other.map(customLangCard).join('') + '</div>' : '');

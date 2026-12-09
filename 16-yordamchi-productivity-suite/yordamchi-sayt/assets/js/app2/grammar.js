@@ -296,7 +296,7 @@
           var featuredFolders = otherCourses ? LearnCourses.programmingFolders() : [];
           g.folders = g.folders.filter(function (f) {
             var title = splitNum(f.name, 1).title.toLowerCase();
-            return title !== 'judo' && title !== 'fayl formatlari (katta darslik)' && !featuredFolders.includes(f.path);
+            return !['judo', 'aiogram', 'fayl formatlari (katta darslik)'].includes(title) && !featuredFolders.includes(f.path);
           });
         }
 
