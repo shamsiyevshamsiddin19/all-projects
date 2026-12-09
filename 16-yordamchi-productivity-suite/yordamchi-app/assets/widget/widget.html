@@ -15,7 +15,8 @@ html,body{height:100%;background:transparent;font-family:system-ui,"Noto Sans",s
 .d{flex:1;text-align:right;font-size:14px;color:var(--h)}
 .fin{display:flex;margin-top:4px;font-size:14px;font-weight:600;cursor:pointer}
 .fin div{flex:1}.inc{color:#22C55E}.exp{color:#EF4444;text-align:right}
-.balance{font-size:10px;color:var(--h);line-height:1.35;margin:2px 4px 0 0;text-align:right;cursor:pointer}
+.balance{font-size:5px;color:#888;line-height:1.35;margin:2px 4px 0 0;text-align:right;cursor:pointer}
+@media (prefers-color-scheme:dark){.balance{color:#767676}}
 .row{display:flex;align-items:stretch;flex:1;min-height:0;margin-top:4px}
 .vp{flex:1;position:relative;overflow:hidden}
 .blk{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;transition:transform .42s cubic-bezier(.2,.7,.3,1),opacity .35s}
@@ -48,7 +49,9 @@ html,body{height:100%;background:transparent;font-family:system-ui,"Noto Sans",s
 const MONTHS=['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
 const DAYS=['Yakshanba','Dushanba','Seshanba','Chorshanba','Payshanba','Juma','Shanba'];
 const fmt=n=>String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
-const balanceMoney=n=>Number.isFinite(n)?(n<0?'−':'')+fmt(n).replace(/ /g,'\u00a0'):'—';
+const balanceMoney=n=>Number.isFinite(n)
+  ? (n/1000).toFixed(3).replace(/\.?0+$/,'').replace('.',',').replace('-','−')
+  : '—';
 const balanceText=()=>`${balanceMoney(S.balance?.card)}+${balanceMoney(S.balance?.cash)}=${balanceMoney(S.balance?.total)}`;
 let S={sections:[],inc:0,exp:0};let openKey=null;let sig=null;
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
@@ -78,7 +81,7 @@ function frame(){
   let H=190;
   if(!sec){
     openKey=null;
-    h+='<div class="fin nd" id="fin"><div class="inc">+'+fmt(S.inc)+'</div><div class="exp">−'+fmt(S.exp)+'</div></div><div class="balance nd" id="balance" title="Karta + naqd = jami">'+balanceText()+'</div><div class="row"><div class="vp" id="vp"></div></div>';
+    h+='<div class="fin nd" id="fin"><div class="inc">+'+fmt(S.inc)+'</div><div class="exp">−'+fmt(S.exp)+'</div></div><div class="balance nd" id="balance" title="Karta + naqd = jami (ming so‘m)">'+balanceText()+'</div><div class="row"><div class="vp" id="vp"></div></div>';
   }else{
     h+='<div class="back nd" id="back"><b>‹</b>'+esc((st0(sec)?st0(sec)+'  ':'')+sec.name)+'<small>'+cnt(sec)+'</small></div><div class="list nd">'+sec.tasks.map(t=>'<div class="it'+(t.s===1?' done':t.s===2?' wip':'')+'" data-p="'+sec.p+'" data-i="'+t.i+'"><div class="ck">'+(t.s===1?'✓':t.s===2?'▶':'')+'</div><span>'+esc(t.t)+'</span></div>').join('')+'</div>';
     H=Math.min(125+sec.tasks.reduce((a,t)=>a+(t.t.length>34?50:34),0),480);

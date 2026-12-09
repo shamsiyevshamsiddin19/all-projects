@@ -5,6 +5,7 @@
     <color name="w_bg">#F2FFFFFF</color>
     <color name="w_fg">#111111</color>
     <color name="w_hint">#6B7280</color>
+    <color name="w_balance_hint">#888888</color>
     <color name="w_line">#E5E7EB</color>
     <color name="w_accent">#2563EB</color>
 </resources>

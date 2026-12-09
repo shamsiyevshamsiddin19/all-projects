@@ -115,6 +115,10 @@ class TodayWidget : AppWidgetProvider() {
 
         private fun money(n: Long): String = Math.abs(n).toString().reversed().chunked(3).joinToString(" ").reversed()
         private fun balanceMoney(n: Long): String = (if (n < 0) "−" else "") + money(n).replace(' ', '\u00A0')
+        private fun balanceThousands(amount: String): String =
+            amount.replace("\u00A0", "").replace('−', '-').toBigDecimalOrNull()
+                ?.movePointLeft(3)?.stripTrailingZeros()?.toPlainString()
+                ?.replace('.', ',')?.replace('-', '−') ?: "—"
         private fun balanceOwner(token: String): String =
             android.util.Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(token.toByteArray()), android.util.Base64.NO_WRAP)
         private fun secKey(o: JSONObject) = "${o.optLong("p")}:${o.optInt("o")}"
@@ -170,7 +174,12 @@ class TodayWidget : AppWidgetProvider() {
                     ?.replace(" + ", "+")?.replace(" = ", "=")
             } else null
             val weather = prefs.getString(KEY_WEATHER, "🌡️ —")
-            rv.setTextViewText(R.id.w_balance, balance ?: "—+—=—")
+            val amounts = balance?.split('+', '=')
+            val compactBalance = if (amounts?.size == 3) {
+                val (card, cash, total) = amounts.map(::balanceThousands)
+                "$card+$cash=$total"
+            } else "—+—=—"
+            rv.setTextViewText(R.id.w_balance, compactBalance)
             rv.setContentDescription(R.id.w_balance, "Karta + naqd = jami, ${balance ?: "—"}")
             rv.setTextViewText(R.id.w_weather, weather)
             rv.setContentDescription(R.id.w_weather, "Toshkent ob-havosi, $weather")
