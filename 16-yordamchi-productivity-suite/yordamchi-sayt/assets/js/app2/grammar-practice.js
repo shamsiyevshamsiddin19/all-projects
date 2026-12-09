@@ -2,49 +2,59 @@
 (function () {
   'use strict';
 
-  function noun(gender, word, adjectives) {
-    return { gender: gender, word: word, adjectives: adjectives.split(' ') };
-  }
-
-  var NOUNS = [
-    noun('m', 'стол', 'большой удобный деревянный круглый'),
-    noun('m', 'дом', 'новый старый большой красивый'),
-    noun('m', 'город', 'новый старый русский красивый'),
-    noun('m', 'телефон', 'новый старый дорогой удобный'),
-    noun('m', 'день', 'долгий короткий хороший тёплый'),
-    noun('m', 'час', 'долгий короткий свободный'),
-    noun('m', 'друг', 'хороший старый новый близкий'),
-    noun('m', 'брат', 'старший младший родной'),
-    noun('m', 'ребёнок', 'маленький весёлый старший младший'),
-    noun('m', 'учитель', 'новый хороший молодой русский'),
-    noun('m', 'кот', 'маленький красивый белый рыжий'),
-    noun('f', 'книга', 'новый старый русский интересный'),
-    noun('f', 'машина', 'новый старый синий дорогой'),
-    noun('f', 'комната', 'новый большой светлый удобный'),
-    noun('f', 'ночь', 'долгий тёплый тихий холодный'),
-    noun('f', 'неделя', 'долгий короткий свободный тёплый'),
-    noun('f', 'сестра', 'старший младший родной'),
-    noun('f', 'подруга', 'новый хороший близкий весёлый'),
-    noun('f', 'собака', 'большой маленький белый рыжий'),
-    noun('n', 'окно', 'большой маленький круглый новый'),
-    noun('n', 'место', 'свободный удобный хороший тихий'),
-    noun('n', 'имя', 'новый длинный русский красивый'),
-    noun('n', 'море', 'холодный тёплый синий тихий'),
-    noun('n', 'яблоко', 'спелый маленький красный зелёный'),
-    noun('n', 'пальто', 'новый зимний тёплый дорогой'),
-    noun('n', 'такси', 'новый дорогой удобный большой'),
-    noun('m', 'дедушка', 'родной весёлый старый'),
-    noun('f', 'дверь', 'новый старый деревянный синий'),
-    noun('f', 'тетрадь', 'новый синий красный зелёный'),
-    noun('n', 'кафе', 'новый хороший тихий удобный')
+  // «Словарь 5000»: first 100 singular nouns and first 100 adjectives in source order.
+  // Nouns are grouped by gender. The plural-only «деньги» is skipped.
+  var NOUNS_BY_GENDER = {
+    m: [
+      'год', 'человек', 'день', 'раз', 'друг', 'глаз', 'вопрос', 'дом',
+      'мир', 'случай', 'ребёнок', 'конец', 'вид', 'город', 'отец', 'час',
+      'образ', 'закон', 'бог', 'голос', 'результат', 'стол', 'народ', 'процесс',
+      'суд', 'свет', 'путь', 'уровень', 'вечер', 'месяц', 'язык', 'взгляд',
+      'век', 'портной', 'порядок', 'момент', 'театр'
+    ],
+    f: [
+      'жизнь', 'рука', 'работа', 'сторона', 'страна', 'голова', 'сила', 'система',
+      'часть', 'женщина', 'земля', 'машина', 'вода', 'проблема', 'нога', 'дверь',
+      'история', 'власть', 'война', 'тысяча', 'книга', 'возможность', 'ночь', 'область',
+      'статья', 'компания', 'жена', 'группа', 'пора', 'душа', 'форма', 'связь',
+      'минута', 'улица', 'мысль', 'дорога', 'мать', 'любовь', 'мама', 'школа',
+      'цель', 'деятельность', 'организация', 'комната'
+    ],
+    n: [
+      'время', 'дело', 'слово', 'место', 'лицо', 'отношение', 'право', 'решение',
+      'имя', 'число', 'развитие', 'условие', 'средство', 'начало', 'качество', 'действие',
+      'государство', 'общество', 'письмо'
+    ]
+  };
+  var NOUNS = Object.keys(NOUNS_BY_GENDER).reduce(function (nouns, gender) {
+    return nouns.concat(NOUNS_BY_GENDER[gender].map(function (word) {
+      return {gender: gender, word: word};
+    }));
+  }, []);
+  var ADJECTIVES = [
+    'новый', 'хороший', 'должный', 'последний', 'российский', 'высокий', 'русский',
+    'общий', 'главный', 'государственный', 'маленький', 'любой', 'полный', 'молодой',
+    'советский', 'разный', 'настоящий', 'всякий', 'военный', 'иной', 'нужный',
+    'далёкий', 'основной', 'важный', 'собственный', 'политический', 'многий', 'ранний',
+    'близкий', 'великий', 'простой', 'равный', 'живой', 'известный', 'следующий',
+    'крупный', 'связанный', 'экономический', 'огромный', 'московский', 'скорый', 'готовый',
+    'социальный', 'подобный', 'современный', 'данный', 'сильный', 'серьёзный', 'федеральный',
+    'особый', 'внутренний', 'рабочий', 'различный', 'единственный', 'целый', 'лёгкий',
+    'международный', 'необходимый', 'местный', 'похожий', 'человеческий', 'американский', 'небольшой',
+    'знакомый', 'общественный', 'правый', 'широкий', 'бывший', 'дорогой', 'определённый',
+    'интересный', 'отдельный', 'национальный', 'тяжёлый', 'мировой', 'единый', 'короткий',
+    'возможный', 'добрый', 'средний', 'сложный', 'прошлый', 'красивый', 'длинный',
+    'страшный', 'реальный', 'научный', 'остальной', 'низкий', 'поздний', 'старший',
+    'чистый', 'больной', 'специальный', 'финансовый', 'чужой', 'детский', 'прочий',
+    'гражданский', 'странный'
   ];
-
-  var SOFT_ADJECTIVES = new Set(['синий', 'зимний']);
-  var SIBILANT_ADJECTIVES = new Set(['хороший', 'рыжий', 'старший', 'младший']);
+  var SOFT_ADJECTIVES = new Set(['последний', 'ранний', 'внутренний', 'средний', 'поздний']);
   var ORDINALS = [
     'первый', 'второй', 'третий', 'четвёртый', 'пятый', 'шестой', 'седьмой',
-    'восьмой', 'девятый', 'десятый', 'одиннадцатый', 'двенадцатый',
-    'двадцатый', 'двадцать первый', 'двадцать третий', 'двадцать пятый'
+    'восьмой', 'девятый', 'десятый', 'одиннадцатый', 'двенадцатый', 'тринадцатый',
+    'четырнадцатый', 'пятнадцатый', 'шестнадцатый', 'семнадцатый', 'восемнадцатый',
+    'девятнадцатый', 'двадцатый', 'двадцать первый', 'двадцать второй',
+    'двадцать третий', 'двадцать пятый', 'тридцатый'
   ];
 
   function agree(lemma, gender) {
@@ -55,7 +65,7 @@
     if (word === 'третий') return prefix + (gender === 'f' ? 'третья' : 'третье');
     var ending = gender === 'f' ? 'ая' : 'ое';
     if (SOFT_ADJECTIVES.has(word)) ending = gender === 'f' ? 'яя' : 'ее';
-    else if (gender === 'n' && SIBILANT_ADJECTIVES.has(word)) ending = 'ее';
+    else if (gender === 'n' && /[жшчщ]ий$/.test(word)) ending = 'ее';
     return prefix + word.slice(0, -2) + ending;
   }
 
@@ -67,22 +77,34 @@
     }).concat([['noun', item.word]]);
   }
 
-  function buildDeck(mode) {
-    var deck = [];
-    NOUNS.forEach(function (item) {
-      var adjectives = mode === 'number' ? [null] : item.adjectives;
-      var numbers = mode === 'adjective' ? [null] : ORDINALS;
-      adjectives.forEach(function (adj) {
-        numbers.forEach(function (number) {
-          deck.push({ item: item, adj: adj, number: number });
-        });
-      });
-    });
-    for (var i = deck.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var swap = deck[i]; deck[i] = deck[j]; deck[j] = swap;
-    }
-    return deck;
+  function shuffledDraw(values) {
+    var remaining = [], previous;
+    return function () {
+      if (!remaining.length) {
+        remaining = values.slice();
+        for (var i = remaining.length - 1; i > 0; i--) {
+          var j = Math.floor(Math.random() * (i + 1));
+          var swap = remaining[i]; remaining[i] = remaining[j]; remaining[j] = swap;
+        }
+        var end = remaining.length - 1;
+        if (remaining[end] === previous) {
+          var other = Math.floor(Math.random() * end);
+          remaining[end] = remaining[other];
+          remaining[other] = previous;
+        }
+      }
+      previous = remaining.pop();
+      return previous;
+    };
+  }
+
+  function questionGenerator(mode) {
+    var nextNoun = shuffledDraw(NOUNS);
+    var nextAdjective = mode === 'number' ? null : shuffledDraw(ADJECTIVES);
+    var nextOrdinal = mode === 'adjective' ? null : shuffledDraw(ORDINALS);
+    return function () {
+      return {item: nextNoun(), adj: nextAdjective && nextAdjective(), number: nextOrdinal && nextOrdinal()};
+    };
   }
 
   var STORAGE = 'russian_phrase_practice_v1';
@@ -133,7 +155,7 @@
       var topbar = page.querySelector('.ru-practice-topbar');
       var backButton = page.querySelector('#ru-practice-back');
       var settings = readSettings();
-      var interval = null, deck = [], lastItem = null;
+      var interval = null, drawQuestion = null;
       var question = null, round = 0, phase = '', deadline = 0, remainder = 0;
       var timer = null, next = null, answer = null, prompt = null;
       var timerRing = null, timerPhase = null, stage = null;
@@ -193,9 +215,9 @@
         var orderSelect = form.elements.order;
         function updateOrders() {
           var mode = form.elements.mode.value;
-          var choices = ORDERS[mode];
+          var choices = ORDERS[mode].concat('random');
           orderSelect.innerHTML = choices.map(function (value) {
-            var label = value.split(' ').map(function (word) { return WORD_LABELS[word]; }).join(' → ');
+            var label = value === 'random' ? 'Tasodifiy tartib' : value.split(' ').map(function (word) { return WORD_LABELS[word]; }).join(' → ');
             return '<option value="' + value + '">' + label + '</option>';
           }).join('');
           orderSelect.value = choices.includes(orders[mode]) ? orders[mode] : choices[0];
@@ -218,7 +240,8 @@
             voiceAudio = new Audio(SILENT_AUDIO);
             voiceAudio.play().catch(function () {});
           }
-          deck = []; lastItem = null; round = 0;
+          drawQuestion = questionGenerator(mode);
+          round = 0;
           play();
         };
       }
@@ -258,7 +281,7 @@
         }, 0);
         var available = row.clientWidth - gap - 1;
         stage.style.setProperty('--ru-fitted-font',
-          Math.max(14, parseFloat(style.fontSize) * available / wordWidth) + 'px');
+          Math.max(12, parseFloat(style.fontSize) * available / wordWidth) + 'px');
       }
 
       function pauseOnSpace(event) {
@@ -270,14 +293,7 @@
 
       function nextQuestion() {
         if (speech) stopSpeech();
-        if (!deck.length) deck = buildDeck(settings.mode);
-        var index = deck.length - 1;
-        if (deck[index].item === lastItem && index > 0) {
-          var alternate = deck.findIndex(function (q) { return q.item !== lastItem; });
-          if (alternate >= 0) index = alternate;
-        }
-        question = deck.splice(index, 1)[0];
-        lastItem = question.item;
+        question = drawQuestion();
         round++;
         phase = 'question';
         deadline = Date.now() + settings.seconds * 1000;
@@ -288,7 +304,10 @@
         stage.classList.remove('is-answer', 'is-paused');
         var q = question;
         var words = {noun: q.item.word, adj: q.adj, number: q.number};
-        var order = ORDERS[settings.mode].includes(orders[settings.mode]) ? orders[settings.mode] : ORDERS[settings.mode][0];
+        var choices = ORDERS[settings.mode];
+        var selected = orders[settings.mode];
+        var order = selected === 'random' ? choices[Math.floor(Math.random() * choices.length)] :
+          (choices.includes(selected) ? selected : choices[0]);
         prompt.innerHTML = '<div class="ru-practice-words" lang="ru">' + order.split(' ').map(function (key) {
             return '<span class="ru-word-' + key + '">' + App.esc(words[key]) + '</span>';
           }).join('') + '</div>';
