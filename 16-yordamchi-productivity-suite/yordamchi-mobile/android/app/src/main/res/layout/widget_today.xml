@@ -12,23 +12,32 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
-        <TextView
-            android:id="@+id/w_weather"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
-            android:maxLines="1"
-            android:textColor="@color/w_fg"
-            android:textSize="12sp" />
-        <TextClock
-            android:id="@+id/w_time"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:format24Hour="HH:mm"
-            android:format12Hour="HH:mm"
-            android:textColor="@color/w_fg"
-            android:textSize="28sp"
-            android:textStyle="bold" />
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+            <TextClock
+                android:id="@+id/w_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:format24Hour="HH:mm"
+                android:format12Hour="HH:mm"
+                android:textColor="@color/w_fg"
+                android:textSize="28sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/w_weather"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top"
+                android:layout_marginStart="3dp"
+                android:layout_marginTop="2dp"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/w_fg"
+                android:textSize="10sp" />
+        </LinearLayout>
         <ImageView
             android:id="@+id/w_ring"
             android:layout_width="30dp"
@@ -75,13 +84,15 @@
     </LinearLayout>
     <TextView
         android:id="@+id/w_balance"
-        android:layout_width="match_parent"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_gravity="end"
+        android:layout_marginEnd="4dp"
         android:layout_marginTop="2dp"
+        android:gravity="end"
         android:maxLines="2"
-        android:textColor="@color/w_fg"
-        android:textSize="12sp"
-        android:textStyle="bold" />
+        android:textColor="@color/w_hint"
+        android:textSize="10sp" />
     <FrameLayout
         android:id="@+id/w_wrap"
         android:layout_width="match_parent"

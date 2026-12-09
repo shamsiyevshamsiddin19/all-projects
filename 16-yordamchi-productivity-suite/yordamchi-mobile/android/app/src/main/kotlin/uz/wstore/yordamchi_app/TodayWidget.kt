@@ -165,9 +165,13 @@ class TodayWidget : AppWidgetProvider() {
             val owner = token(context)?.let(::balanceOwner)
             val balance = if (owner != null && owner == prefs.getString(KEY_BALANCE_OWNER, null)) {
                 prefs.getString(KEY_BALANCE, null)
+                    // Old launcher snapshots stored the labels along with the amounts.
+                    ?.replace("Karta ", "")?.replace("Naqd ", "")?.replace("Jami ", "")
+                    ?.replace(" + ", "+")?.replace(" = ", "=")
             } else null
             val weather = prefs.getString(KEY_WEATHER, "🌡️ —")
-            rv.setTextViewText(R.id.w_balance, balance ?: "Karta — + Naqd — = Jami —")
+            rv.setTextViewText(R.id.w_balance, balance ?: "—+—=—")
+            rv.setContentDescription(R.id.w_balance, "Karta + naqd = jami, ${balance ?: "—"}")
             rv.setTextViewText(R.id.w_weather, weather)
             rv.setContentDescription(R.id.w_weather, "Toshkent ob-havosi, $weather")
 
@@ -192,6 +196,7 @@ class TodayWidget : AppWidgetProvider() {
 
             rv.setViewVisibility(R.id.w_wrap, if (expanded) View.GONE else View.VISIBLE)
             rv.setViewVisibility(R.id.w_fin, if (expanded) View.GONE else View.VISIBLE)
+            rv.setViewVisibility(R.id.w_balance, if (expanded) View.GONE else View.VISIBLE)
             rv.setViewVisibility(R.id.w_list, if (expanded) View.VISIBLE else View.GONE)
             if (expanded) rv.setTextViewText(R.id.w_date, "‹  " + open!!.optString("name") + "  " + counts(open))
 
@@ -516,7 +521,7 @@ class TodayWidget : AppWidgetProvider() {
                             val card = balanceMoney(summary.getLong("card_balance"))
                             val cash = balanceMoney(summary.getLong("cash_balance"))
                             val total = balanceMoney(summary.getLong("total_balance"))
-                            editor.putString(KEY_BALANCE, "Karta $card + Naqd $cash = Jami $total")
+                            editor.putString(KEY_BALANCE, "$card+$cash=$total")
                                 .putString(KEY_BALANCE_OWNER, balanceOwner(tok))
                         }
                         val arr = finance?.optJSONArray("items")
