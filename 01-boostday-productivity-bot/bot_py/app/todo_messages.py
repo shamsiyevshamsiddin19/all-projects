@@ -43,13 +43,13 @@ def rich_html(plan: dict, groups: list, extra_html: str = "", focus_index: int |
             status = int(task.get("status") or 0)
             mark = "✅" if status == 1 else "⏱" if status == 2 else "☐"
             label = escape(todo_task_label(task))
-            button = f'<tg-button type="callback_data" style="link" data="todo_toggle:{int(plan["id"])}:{index}">'
+            action = f'type="callback_data" data="todo_toggle:{int(plan["id"])}:{index}"'
             if layout == "checkbox":
-                rows.append(f"{button}{mark}</tg-button> {label}")
+                rows.append(f'<tg-button-row align="left"><tg-button {action}>{mark} {label}</tg-button></tg-button-row>')
             else:
-                rows.append(f"{button}{index + 1}. {mark} {label}</tg-button>")
+                rows.append(f'<tg-button {action} style="link">{index + 1}. {mark} {label}</tg-button>')
             index += 1
-        body = "<p>" + "<br>".join(rows) + "</p>"
+        body = "".join(rows) if layout == "checkbox" else "<p>" + "<br>".join(rows) + "</p>"
         if layout == "sections":
             opened = " open" if start <= focus_index < index else ""
             parts.append(f"<details{opened}><summary>{caption}</summary>{body}</details>")
