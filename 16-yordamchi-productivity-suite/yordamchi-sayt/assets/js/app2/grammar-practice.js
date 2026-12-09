@@ -178,6 +178,13 @@
   var MODES = [
     ['adjective', 'Ot + sifat'], ['number', 'Ot + son'], ['both', 'Ot + sifat + son']
   ];
+  var WORD_LABELS = {noun: 'Ot', adj: 'Sifat', number: 'Son'};
+  var ORDERS = {
+    adjective: ['noun adj', 'adj noun'],
+    number: ['noun number', 'number noun'],
+    both: ['noun adj number', 'noun number adj', 'adj noun number',
+      'adj number noun', 'number noun adj', 'number adj noun']
+  };
 
   function readSettings() {
     try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(STORAGE))); }
@@ -214,9 +221,14 @@
       var interval = null, deck = [], lastItem = null;
       var question = null, round = 0, phase = '', deadline = 0, remainder = 0;
       var timer = null, next = null, answer = null, prompt = null;
-      var revealBtn = null, pauseBtn = null;
+      var revealBtn = null, pauseBtn = null, timerRing = null, timerPhase = null, stage = null;
+      var orders = Object.assign({}, settings.orders);
 
-      function stop() { clearInterval(interval); interval = null; }
+      function stop() {
+        clearInterval(interval);
+        interval = null;
+        document.removeEventListener('keydown', pauseOnSpace);
+      }
       dispose = stop;
 
       function setup() {
@@ -226,18 +238,38 @@
             return '<label><input type="radio" name="mode" value="' + mode[0] + '"' +
               (settings.mode === mode[0] ? ' checked' : '') + '><span>' + mode[1] + '</span></label>';
           }).join('') + '</div></fieldset>' +
-          '<div class="ru-practice-times">' +
+          '<label class="ru-practice-order">So‘zlar ketma-ketligi<select class="input" name="order"></select></label>' +
+          '<fieldset class="ru-practice-time-settings"><legend>Vaqt sozlamalari</legend><div class="ru-practice-times">' +
           '<label>Javob uchun vaqt, soniya<input class="input" type="number" name="seconds" min="1" max="300" step="1" required></label>' +
-          '<label>Javobdan keyin kutish, soniya<input class="input" type="number" name="wait" min="1" max="300" step="1" required></label></div>' +
-          '<button class="btn" type="submit">Mashqni boshlash</button></form>';
+          '<label>Javobdan keyin kutish, soniya<input class="input" type="number" name="wait" min="1" max="300" step="1" required></label></div></fieldset>' +
+          '<button class="btn" type="submit"><span data-icon="play" data-icon-size="17"></span>Mashqni boshlash</button></form>';
+        App.icons(box);
         var form = box.querySelector('form');
         form.elements.seconds.value = settings.seconds;
         form.elements.wait.value = settings.wait;
         if (!form.querySelector(':checked')) form.elements.mode[0].checked = true;
+        var orderSelect = form.elements.order;
+        function updateOrders() {
+          var mode = form.elements.mode.value;
+          var choices = ORDERS[mode];
+          orderSelect.innerHTML = choices.map(function (value) {
+            var label = value.split(' ').map(function (word) { return WORD_LABELS[word]; }).join(' → ');
+            return '<option value="' + value + '">' + label + '</option>';
+          }).join('');
+          orderSelect.value = choices.includes(orders[mode]) ? orders[mode] : choices[0];
+        }
+        updateOrders();
+        form.addEventListener('change', function (event) {
+          if (event.target.name === 'mode') updateOrders();
+          if (event.target === orderSelect) orders[form.elements.mode.value] = orderSelect.value;
+        });
         form.onsubmit = function (event) {
           event.preventDefault();
           if (!form.reportValidity()) return;
-          settings = { mode: form.elements.mode.value, seconds: form.elements.seconds.valueAsNumber, wait: form.elements.wait.valueAsNumber };
+          var mode = form.elements.mode.value;
+          orders[mode] = orderSelect.value;
+          settings = { mode: mode, seconds: form.elements.seconds.valueAsNumber,
+            wait: form.elements.wait.valueAsNumber, orders: orders };
           try { localStorage.setItem(STORAGE, JSON.stringify(settings)); } catch (_) {}
           deck = []; lastItem = null; round = 0;
           play();
@@ -245,14 +277,19 @@
       }
 
       function play() {
-        box.innerHTML = '<div class="ru-practice-card"><header class="ru-practice-status">' +
-          '<span id="ru-round"></span><span id="ru-timer" role="timer"></span></header>' +
+        box.innerHTML = '<div class="ru-practice-stage"><span id="ru-round" class="ru-practice-round"></span>' +
+          '<div class="ru-practice-dial"><div class="ru-practice-dial-center">' +
+          '<span id="ru-timer" role="timer" aria-describedby="ru-timer-phase"></span>' +
+          '<span id="ru-timer-phase"></span></div></div>' +
           '<div id="ru-prompt"></div><div id="ru-answer" class="ru-practice-answer" aria-live="polite" hidden></div>' +
           '<div class="ru-practice-actions">' +
           '<button type="button" class="btn sec" id="ru-reveal">Javobni ko‘rsatish</button>' +
-          '<button type="button" class="btn sec" id="ru-pause">Pauza</button>' +
+          '<button type="button" class="btn sec" id="ru-pause" aria-keyshortcuts="Space"><span>Pauza</span><kbd>Space</kbd></button>' +
           '<button type="button" class="btn sec" id="ru-setup">Sozlamalar</button></div></div>';
+        stage = box.querySelector('.ru-practice-stage');
         timer = box.querySelector('#ru-timer');
+        timerRing = box.querySelector('.ru-practice-dial');
+        timerPhase = box.querySelector('#ru-timer-phase');
         next = box.querySelector('#ru-round');
         answer = box.querySelector('#ru-answer');
         prompt = box.querySelector('#ru-prompt');
@@ -263,6 +300,20 @@
         box.querySelector('#ru-setup').onclick = setup;
         nextQuestion();
         interval = setInterval(tick, 100);
+        document.addEventListener('keydown', pauseOnSpace);
+      }
+
+      function pauseOnSpace(event) {
+        if (event.defaultPrevented || (event.code !== 'Space' && event.key !== ' ') ||
+            event.ctrlKey || event.altKey || event.metaKey || App._sheet) return;
+        event.preventDefault();
+        if (!event.repeat) togglePause();
+      }
+
+      function showPaused(paused) {
+        stage.classList.toggle('is-paused', paused);
+        pauseBtn.querySelector('span').textContent = paused ? 'Davom etish' : 'Pauza';
+        pauseBtn.setAttribute('aria-pressed', String(paused));
       }
 
       function nextQuestion() {
@@ -282,17 +333,20 @@
         answer.hidden = true;
         answer.textContent = '';
         revealBtn.disabled = false;
-        pauseBtn.textContent = 'Pauza';
+        stage.classList.remove('is-answer');
+        showPaused(false);
         var q = question;
         var grammaticalCase = CASES[q.grammaticalCase];
-        var words = [['Ot', (q.item.singular || q.item.plural)[NOM]]];
-        if (q.adj) words.push(['Sifat', q.adj]);
-        if (q.number !== null) words.push(['Son · ' + q.number, cardinal(q.number, 'm', NOM, false)]);
+        var words = {noun: (q.item.singular || q.item.plural)[NOM], adj: q.adj,
+          number: q.number === null ? null : cardinal(q.number, 'm', NOM, false)};
+        var order = ORDERS[settings.mode].includes(orders[settings.mode]) ? orders[settings.mode] : ORDERS[settings.mode][0];
         prompt.innerHTML = '<h2>' + grammaticalCase[0] + ' <small>' + grammaticalCase[1] + ' kelishik</small></h2>' +
           '<p class="ru-practice-cue" lang="ru">' + grammaticalCase[2] +
           (q.number === null ? ' <span lang="uz">· ' + (q.plural ? 'Ko‘plik' : 'Birlik') + '</span>' : '') + '</p>' +
-          '<dl class="ru-practice-words">' + words.map(function (entry) {
-            return '<div><dt>' + App.esc(entry[0]) + '</dt><dd lang="ru">' + App.esc(entry[1]) + '</dd></div>';
+          '<dl class="ru-practice-words">' + order.split(' ').map(function (key) {
+            return '<div class="ru-word-' + key + '"><dt>' + WORD_LABELS[key] +
+              (key === 'number' ? ' · ' + q.number : '') +
+              '</dt><dd lang="ru">' + App.esc(words[key]) + '</dd></div>';
           }).join('') + '</dl>';
         tick();
       }
@@ -301,7 +355,8 @@
         phase = 'answer';
         deadline = Date.now() + settings.wait * 1000;
         remainder = 0;
-        pauseBtn.textContent = 'Pauza';
+        stage.classList.add('is-answer');
+        showPaused(false);
         var q = question;
         var solutions = solve(q.item, q.adj, q.number, q.grammaticalCase, q.plural);
         answer.innerHTML = '<small>To‘g‘ri javob</small><strong lang="ru">' + App.esc(solutions[0]) + '</strong>' +
@@ -312,15 +367,15 @@
       }
 
       function togglePause() {
+        if (deadline && deadline <= Date.now()) tick();
         if (!deadline) {
           deadline = Date.now() + remainder;
           remainder = 0;
-          pauseBtn.textContent = 'Pauza';
         } else {
           remainder = Math.max(1, deadline - Date.now());
           deadline = 0;
-          pauseBtn.textContent = 'Davom etish';
         }
+        showPaused(!deadline);
         tick();
       }
 
@@ -331,8 +386,12 @@
           else nextQuestion();
           return;
         }
-        var text = (phase === 'answer' ? 'Keyingi savol · ' : '') + Math.ceil(left / 1000) + ' s';
+        var text = String(Math.ceil(left / 1000));
+        var label = !deadline ? 'Pauza' : phase === 'answer' ? 'Keyingi savol' : 'Soniya';
+        var duration = phase === 'answer' ? settings.wait : settings.seconds;
+        timerRing.style.setProperty('--ru-remaining', Math.min(100, 100 * left / (duration * 1000)) + '%');
         if (timer.textContent !== text) timer.textContent = text;
+        if (timerPhase.textContent !== label) timerPhase.textContent = label;
       }
 
       setup();
