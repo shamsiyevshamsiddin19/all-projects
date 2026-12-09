@@ -19,9 +19,9 @@
     { id: 'yelka', n: 'Yelka', c: 'var(--purple)', ic: 'spShoulder' },
     { id: 'oyoq', n: 'Oyoq', c: 'var(--teal)', ic: 'spLegs' },
     { id: 'press', n: 'Press / Qorin', c: 'var(--purple)', ic: 'spPress' },
-    { id: 'press-rolik', n: 'Press roligi', c: 'var(--purple)', ic: 'spPress', photo: 'press', group: 'equipment' },
-    { id: 'rezinka', n: 'Rezinka', c: 'var(--teal)', ic: 'spBody', photo: 'full', group: 'equipment' },
-    { id: 'r-espander', n: 'Sozlanadigan panja espanderi', c: 'var(--warn)', ic: 'spArm', photo: 'armwresling', group: 'equipment' },
+    { id: 'press-rolik', n: 'Press roligi', c: 'var(--purple)', ic: 'spPress', group: 'equipment' },
+    { id: 'rezinka', n: 'Rezinka', c: 'var(--teal)', ic: 'spBody', group: 'equipment' },
+    { id: 'r-espander', n: 'Sozlanadigan panja espanderi', c: 'var(--warn)', ic: 'spArm', group: 'equipment' },
     { id: 'kardio', n: 'Kardio', c: 'var(--coral)', ic: 'spCardio' },
     { id: 'armwresling', n: 'Armrestling', c: 'var(--warn)', ic: 'spArm' },
     { id: 'futbol', n: 'Futbol', c: 'var(--success)', ic: 'spFutbol' },
@@ -41,15 +41,14 @@
   var SPORT_PHOTO = 'assets/img/sport/';
   var GROUP_PHOTOS = {
     training: 'full',
-    equipment: 'press',
+    equipment: 'equipment',
     combat: 'judo',
     games: 'voleybol',
     skills: 'ex/turnik-4'
   };
 
   function categoryPhoto(cat) {
-    var info = CATS.find(function (c) { return c.id === cat; });
-    return SPORT_PHOTO + (info ? info.photo || info.id : 'full') + '.webp';
+    return SPORT_PHOTO + (CATS.some(function (c) { return c.id === cat; }) ? cat : 'full') + '.webp';
   }
 
   function roundPhoto(src, fallback, focus) {
@@ -357,6 +356,10 @@
       }
       return '<video class="ex-media" src="' + App.esc(src) + '" controls preload="metadata"></video>';
     }).join('');
+    var equipmentPhoto = !media && catInfo(cat).group === 'equipment'
+      ? '<div class="list-label">Anjom</div><div class="ex-media-grid"><img class="ex-media" src="' +
+        App.esc(categoryPhoto(cat)) + '" alt="' + App.esc(catInfo(cat).n) + '" loading="lazy"></div>'
+      : '';
 
     page.innerHTML =
       '<div class="topbar" style="margin:-16px -15px 12px">' +
@@ -396,7 +399,7 @@
       // Tavsif Markdown sifatida render qilinadi (App.md — arxiv/grammar
       // bilan bir xil): sarlavha, ro'yxat, qalin matn, jadval va h.k.
       (e.desc ? '<div class="list-label">Tavsif</div><div class="md-content">' + App.md(e.desc) + '</div>' : '') +
-      (media ? '<div class="list-label">Media</div><div class="ex-media-grid">' + media + '</div>' : '') +
+      (media ? '<div class="list-label">Media</div><div class="ex-media-grid">' + media + '</div>' : equipmentPhoto) +
       mineToggleButton(e.id) +
 
       '<button class="btn" id="exv-done" style="margin-top:20px;background:' + (done ? 'var(--card)' : 'var(--success)') +

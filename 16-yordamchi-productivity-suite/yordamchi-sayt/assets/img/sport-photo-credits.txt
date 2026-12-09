@@ -8,3 +8,7 @@ https://commons.wikimedia.org/wiki/File:Boxing_gloves.jpg
 https://creativecommons.org/licenses/by/2.5/
 
 Ikkala rasm kvadrat shaklida qirqilib, WebP formatiga o‘tkazilgan.
+
+Anjomlar, press roligi, rezinka va panja espanderi rasmlari ImageGen’da
+yaratilgan. So‘rovda har bir anjom och kulrang fonda, kvadrat kadr
+markazida, matn va logotiplarsiz ko‘rsatilishi so‘ralgan.
