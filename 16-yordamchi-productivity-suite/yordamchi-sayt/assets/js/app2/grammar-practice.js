@@ -4,14 +4,7 @@
 
   // Forms are ordered as nominative, genitive, dative, accusative, instrumental, prepositional.
   var NOM = 0, GEN = 1, ACC = 3;
-  var CASES = [
-    ['Именительный', 'Bosh', 'кто? / что?'],
-    ['Родительный', 'Qaratqich', 'нет кого? / чего?'],
-    ['Дательный', 'Jo‘nalish', 'к кому? / к чему?'],
-    ['Винительный', 'Tushum', 'вижу кого? / что?'],
-    ['Творительный', 'Vosita', 'с кем? / с чем?'],
-    ['Предложный', 'Predlogli', 'о ком? / о чём?']
-  ];
+  var CASES = ['Bosh', 'Qaratqich', 'Jo‘nalish', 'Tushum', 'Vosita', 'Predlogli'];
 
   function noun(gender, animate, adjectives, singular, plural) {
     return { gender: gender, animate: animate, adjectives: adjectives.split(' '),
@@ -212,16 +205,17 @@
         ? {v: 'grammar_topic', p: {lang: 'russian', id: params.id}}
         : {v: 'grammar', p: {lang: 'russian'}};
       page.innerHTML = '<div class="topbar" style="margin:-16px -15px 12px">' +
-        '<button type="button" class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg(back) +
+        '<button type="button" class="icon-btn ghost" id="ru-practice-back" data-act="go" data-arg=\'' + App.arg(back) +
         '\' aria-label="Orqaga"><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
         '<h1>Ot, sifat, son</h1></div><section class="ru-practice"></section>';
       App.icons(page);
       var box = page.querySelector('.ru-practice');
+      var backButton = page.querySelector('#ru-practice-back');
       var settings = readSettings();
       var interval = null, deck = [], lastItem = null;
       var question = null, round = 0, phase = '', deadline = 0, remainder = 0;
       var timer = null, next = null, answer = null, prompt = null;
-      var revealBtn = null, pauseBtn = null, timerRing = null, timerPhase = null, stage = null;
+      var timerRing = null, timerPhase = null, stage = null;
       var orders = Object.assign({}, settings.orders);
 
       function stop() {
@@ -230,9 +224,15 @@
         document.removeEventListener('keydown', pauseOnSpace);
       }
       dispose = stop;
+      backButton.onclick = function (event) {
+        if (interval === null) return;
+        event.stopPropagation();
+        setup();
+      };
 
       function setup() {
         stop();
+        backButton.setAttribute('aria-label', 'Orqaga');
         box.innerHTML = '<form class="ru-practice-setup"><fieldset><legend>Mashq rejimi</legend>' +
           '<div class="ru-practice-modes">' + MODES.map(function (mode) {
             return '<label><input type="radio" name="mode" value="' + mode[0] + '"' +
@@ -277,15 +277,12 @@
       }
 
       function play() {
+        backButton.setAttribute('aria-label', 'Mashq sozlamalariga qaytish');
         box.innerHTML = '<div class="ru-practice-stage"><span id="ru-round" class="ru-practice-round"></span>' +
-          '<div class="ru-practice-dial"><div class="ru-practice-dial-center">' +
-          '<span id="ru-timer" role="timer" aria-describedby="ru-timer-phase"></span>' +
-          '<span id="ru-timer-phase"></span></div></div>' +
           '<div id="ru-prompt"></div><div id="ru-answer" class="ru-practice-answer" aria-live="polite" hidden></div>' +
-          '<div class="ru-practice-actions">' +
-          '<button type="button" class="btn sec" id="ru-reveal">Javobni ko‘rsatish</button>' +
-          '<button type="button" class="btn sec" id="ru-pause" aria-keyshortcuts="Space"><span>Pauza</span><kbd>Space</kbd></button>' +
-          '<button type="button" class="btn sec" id="ru-setup">Sozlamalar</button></div></div>';
+          '<div class="ru-practice-countdown"><div class="ru-practice-dial"><div class="ru-practice-dial-center">' +
+          '<span id="ru-timer" role="timer" aria-describedby="ru-timer-phase" aria-keyshortcuts="Space"></span>' +
+          '</div></div><span id="ru-timer-phase"></span></div></div>';
         stage = box.querySelector('.ru-practice-stage');
         timer = box.querySelector('#ru-timer');
         timerRing = box.querySelector('.ru-practice-dial');
@@ -293,11 +290,6 @@
         next = box.querySelector('#ru-round');
         answer = box.querySelector('#ru-answer');
         prompt = box.querySelector('#ru-prompt');
-        revealBtn = box.querySelector('#ru-reveal');
-        pauseBtn = box.querySelector('#ru-pause');
-        revealBtn.onclick = function () { if (phase === 'question') reveal(); };
-        pauseBtn.onclick = togglePause;
-        box.querySelector('#ru-setup').onclick = setup;
         nextQuestion();
         interval = setInterval(tick, 100);
         document.addEventListener('keydown', pauseOnSpace);
@@ -308,12 +300,6 @@
             event.ctrlKey || event.altKey || event.metaKey || App._sheet) return;
         event.preventDefault();
         if (!event.repeat) togglePause();
-      }
-
-      function showPaused(paused) {
-        stage.classList.toggle('is-paused', paused);
-        pauseBtn.querySelector('span').textContent = paused ? 'Davom etish' : 'Pauza';
-        pauseBtn.setAttribute('aria-pressed', String(paused));
       }
 
       function nextQuestion() {
@@ -332,22 +318,17 @@
         next.textContent = 'Savol ' + round;
         answer.hidden = true;
         answer.textContent = '';
-        revealBtn.disabled = false;
-        stage.classList.remove('is-answer');
-        showPaused(false);
+        stage.classList.remove('is-answer', 'is-paused');
         var q = question;
         var grammaticalCase = CASES[q.grammaticalCase];
         var words = {noun: (q.item.singular || q.item.plural)[NOM], adj: q.adj,
           number: q.number === null ? null : cardinal(q.number, 'm', NOM, false)};
         var order = ORDERS[settings.mode].includes(orders[settings.mode]) ? orders[settings.mode] : ORDERS[settings.mode][0];
-        prompt.innerHTML = '<h2>' + grammaticalCase[0] + ' <small>' + grammaticalCase[1] + ' kelishik</small></h2>' +
-          '<p class="ru-practice-cue" lang="ru">' + grammaticalCase[2] +
-          (q.number === null ? ' <span lang="uz">· ' + (q.plural ? 'Ko‘plik' : 'Birlik') + '</span>' : '') + '</p>' +
-          '<dl class="ru-practice-words">' + order.split(' ').map(function (key) {
-            return '<div class="ru-word-' + key + '"><dt>' + WORD_LABELS[key] +
-              (key === 'number' ? ' · ' + q.number : '') +
-              '</dt><dd lang="ru">' + App.esc(words[key]) + '</dd></div>';
-          }).join('') + '</dl>';
+        prompt.innerHTML = '<h2>' + grammaticalCase + ' kelishigi' +
+          (q.number === null ? ' <small>' + (q.plural ? 'Ko‘plik' : 'Birlik') + '</small>' : '') + '</h2>' +
+          '<div class="ru-practice-words" lang="ru">' + order.split(' ').map(function (key) {
+            return '<span class="ru-word-' + key + '">' + App.esc(words[key]) + '</span>';
+          }).join('') + '</div>';
         tick();
       }
 
@@ -356,13 +337,11 @@
         deadline = Date.now() + settings.wait * 1000;
         remainder = 0;
         stage.classList.add('is-answer');
-        showPaused(false);
         var q = question;
         var solutions = solve(q.item, q.adj, q.number, q.grammaticalCase, q.plural);
         answer.innerHTML = '<small>To‘g‘ri javob</small><strong lang="ru">' + App.esc(solutions[0]) + '</strong>' +
           (solutions[1] ? '<small>Yana bir to‘g‘ri shakl</small><span lang="ru">' + App.esc(solutions[1]) + '</span>' : '');
         answer.hidden = false;
-        revealBtn.disabled = true;
         tick();
       }
 
@@ -375,7 +354,7 @@
           remainder = Math.max(1, deadline - Date.now());
           deadline = 0;
         }
-        showPaused(!deadline);
+        stage.classList.toggle('is-paused', !deadline);
         tick();
       }
 
