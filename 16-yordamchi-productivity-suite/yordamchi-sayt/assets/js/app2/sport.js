@@ -19,6 +19,9 @@
     { id: 'yelka', n: 'Yelka', c: 'var(--purple)', ic: 'spShoulder' },
     { id: 'oyoq', n: 'Oyoq', c: 'var(--teal)', ic: 'spLegs' },
     { id: 'press', n: 'Press / Qorin', c: 'var(--purple)', ic: 'spPress' },
+    { id: 'press-rolik', n: 'Press roligi', c: 'var(--purple)', ic: 'spPress', photo: 'press', group: 'equipment' },
+    { id: 'rezinka', n: 'Rezinka', c: 'var(--teal)', ic: 'spBody', photo: 'full', group: 'equipment' },
+    { id: 'r-espander', n: 'Sozlanadigan prujinali espander (R-shaklli)', c: 'var(--warn)', ic: 'spArm', photo: 'armwresling', group: 'equipment' },
     { id: 'kardio', n: 'Kardio', c: 'var(--coral)', ic: 'spCardio' },
     { id: 'armwresling', n: 'Armrestling', c: 'var(--warn)', ic: 'spArm' },
     { id: 'futbol', n: 'Futbol', c: 'var(--success)', ic: 'spFutbol' },
@@ -38,13 +41,15 @@
   var SPORT_PHOTO = 'assets/img/sport/';
   var GROUP_PHOTOS = {
     training: 'full',
+    equipment: 'press',
     combat: 'judo',
     games: 'voleybol',
     skills: 'ex/turnik-4'
   };
 
   function categoryPhoto(cat) {
-    return SPORT_PHOTO + (CATS.some(function (c) { return c.id === cat; }) ? cat : 'full') + '.webp';
+    var info = CATS.find(function (c) { return c.id === cat; });
+    return SPORT_PHOTO + (info ? info.photo || info.id : 'full') + '.webp';
   }
 
   function roundPhoto(src, fallback, focus) {
@@ -114,12 +119,15 @@
      ========================================================= */
   var SPORT_GROUPS = {
     training: 'Mashg‘ulotlar',
+    equipment: 'Anjomlar',
     combat: 'Jang san’atlari',
     games: 'Jamoaviy sport',
     skills: 'Ko‘nikmalar'
   };
 
   function sportGroup(cat) {
+    var group = catInfo(cat).group;
+    if (group) return group;
     if (COMBAT.includes(cat)) return 'combat';
     return isTeamCat(cat) ? 'games' : 'training';
   }
@@ -142,7 +150,7 @@
         App.icons(page);
         return;
       }
-      if (!['training', 'combat', 'games'].includes(group)) {
+      if (!Object.keys(SPORT_GROUPS).includes(group)) {
         page.innerHTML = topbar('Sport') + '<div class="sport-hub">' + Object.keys(SPORT_GROUPS).map(function (group) {
           return sportLink(SPORT_GROUPS[group], 'sport', { group: group }, SPORT_PHOTO + GROUP_PHOTOS[group] + '.webp');
         }).join('') + '</div>';
@@ -244,6 +252,8 @@
           '<button class="btn sec" style="flex:1" data-act="sendModeOff">Bekor qilish</button>' +
           '<button class="btn" style="flex:1" data-act="sendPush">Yuborish (' + n + ')</button></div>'
         : '<button class="btn sec" data-act="restTimer" style="margin-bottom:14px"><span data-icon="clock" data-icon-size="16"></span>Dam olish taymeri</button>') +
+      (cat === 'press' && !SEND.active
+        ? sportLink('Press roligi', 'sport_cat', { cat: 'press-rolik' }, categoryPhoto('press-rolik')) : '') +
       '<div id="ex-list"><div class="load-wrap"><div class="spinner"></div></div></div>' +
       (SEND.active ? '' : '<button class="btn" style="margin-top:14px" data-act="exerciseAdd" data-arg=\'' + App.arg({ cat: cat }) + '\'><span data-icon="plus" data-icon-size="16"></span>Mashq qo\'shish</button>');
     App.icons(page);

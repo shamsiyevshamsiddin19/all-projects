@@ -91,6 +91,28 @@ def test_fresh_schema_supports_dictionary_and_sport_api(postgres_schema, monkeyp
         )
 
 
+def test_equipment_exercises_are_seeded_once_for_sport_owner(postgres_schema, monkeypatch):
+    with TestClient(app, base_url="https://testserver") as client:
+        login(client, monkeypatch)
+
+        def get_sport():
+            response = client.get("/api?action=sport_get_all")
+            assert response.status_code == 200
+            return response.json()
+
+        result = get_sport()
+        data = result["data"]
+        assert [len(data[category]) for category in ("press-rolik", "rezinka", "r-espander")] == [1, 4, 2]
+        roller = data["press-rolik"][0]
+        assert roller["progress_type"] == "reps"
+        assert roller["progress_mode"] == "manual"
+        assert get_sport() == result
+
+        delete = client.post("/api?action=sport_delete_exercise", json={"id": roller["id"]})
+        assert delete.status_code == 200
+        assert get_sport()["data"]["press-rolik"] == []
+
+
 def test_existing_rows_survive_repeated_schema_upgrade(postgres_schema):
     db.init_schema()
     db.execute("ALTER TABLE dictionary_words DROP COLUMN mnemonic")

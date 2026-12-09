@@ -17,6 +17,7 @@ from ..config import settings
 from ..errors import ApiError, success
 from ..owner import owner_context
 from .common import s, to_float, to_int
+from .sport_equipment import EXERCISES as EQUIPMENT_EXERCISES
 
 # Mashqda nima o'sadi: og'irlik (shtanga), takror (turnik/brus), vaqt (planka),
 # daqiqa va masofa (o'yin sportlari — basketbol/futbol mashqlari)
@@ -31,6 +32,7 @@ CATEGORIES = [
     "turnik", "brus", "ajimaniya", "full", "grud", "bitseps",
     "triseps", "orqa", "yelka", "oyoq", "press", "kardio", "armwresling", "judo", "box",
     "futbol", "voleybol", "badminton", "basketbol",
+    "press-rolik", "rezinka", "r-espander",
 ]
 
 IMAGE_EXT = {"jpg", "jpeg", "png", "gif", "webp", "bmp", "avif"}
@@ -177,8 +179,40 @@ def _today_boost_done(ctx: dict) -> list[str]:
     return [str(r["name"]) for r in rows if r["name"]]
 
 
+def _ensure_equipment_exercises(ctx: dict) -> None:
+    params = {"ot": ctx["owner_type"], "ok": ctx["owner_key"], "key": "equipment_exercises_v1"}
+    if db.fetch_value(
+        "SELECT 1 FROM sport_sync_meta WHERE owner_type = :ot AND owner_key = :ok AND meta_key = :key",
+        params,
+    ):
+        return
+
+    with db.tx() as conn:
+        claimed = conn.execute(text(
+            "INSERT INTO sport_sync_meta (owner_type, owner_key, meta_key, meta_value) "
+            "VALUES (:ot, :ok, :key, 'installed') "
+            "ON CONFLICT (owner_type, owner_key, meta_key) DO NOTHING RETURNING id"
+        ), params).scalar()
+        if claimed is None:
+            return
+
+        conn.execute(text(
+            "INSERT INTO sport_exercises (owner_type, owner_key, category, name, description, "
+            "set_count, rep_count, progress_type, progress_mode) "
+            "SELECT CAST(:ot AS text), CAST(:ok AS text), CAST(:category AS text), CAST(:name AS text), "
+            ":description, :sets, :reps, 'reps', 'manual' "
+            "WHERE NOT EXISTS (SELECT 1 FROM sport_exercises WHERE owner_type = :ot AND owner_key = :ok "
+            "AND category = :category AND lower(trim(name)) = lower(trim(:name)))"
+        ), [
+            {**params, "category": category, "name": name, "sets": sets, "reps": reps, "description": desc}
+            for category, name, sets, reps, desc in EQUIPMENT_EXERCISES
+        ])
+        _touch_sync(ctx, conn)
+
+
 def get_all(request: Request, body: dict):
     ctx = owner_context(request)
+    _ensure_equipment_exercises(ctx)
     return success({
         "last_global_update": _sync_value(ctx),
         "data": _build_data(ctx),
