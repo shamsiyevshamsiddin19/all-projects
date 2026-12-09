@@ -95,29 +95,40 @@
 }
 .ru-practice-setup > button { justify-self: center; min-height: 44px; }
 
+.ru-practice:has(.ru-practice-stage) { max-width: none; padding: 0; }
+.ru-practice-topbar[hidden] { display: none; }
 .ru-practice-stage {
   --ru-dial-accent: var(--teal);
+  --ru-base-font: clamp(23px, 7vw, 64px);
+  position: relative;
   display: grid;
   justify-items: center;
   align-content: center;
   gap: clamp(12px, 3vh, 26px);
   min-width: 0;
-  min-height: min(500px, calc(100svh - 145px));
+  min-height: max(280px, calc(100svh - 140px - var(--safe-b, 0px)));
+  padding-block: 62px 56px;
   text-align: center;
 }
-.ru-practice-topbar:has(+ .ru-practice .is-answer) { visibility: hidden; }
 .ru-practice-stage.is-answer > :not(.ru-practice-answer) { display: none; }
 .ru-practice-stage.is-paused { --ru-dial-accent: var(--hint); }
 .ru-practice-question-head {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
   display: grid;
-  justify-self: start;
   gap: 5px;
-  padding-inline-start: 11px;
-  border-inline-start: 2px solid var(--teal);
   text-align: start;
 }
-.ru-practice-round { color: var(--hint); font-size: 11px; font-weight: 650; }
-.ru-practice-question-head h2 { margin: 0; font-size: clamp(15px, 3.4vw, 18px); }
+.ru-practice-round { color: var(--hint); font-size: 12px; font-weight: 650; }
+.ru-practice-question-head h2 { margin: 0; font-size: clamp(17px, 4vw, 20px); }
+.ru-practice-stage > #ru-practice-back {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  width: 44px;
+  height: 44px;
+}
 .ru-practice-countdown { display: grid; justify-items: center; gap: 4px; }
 .ru-practice-dial {
   display: grid;
@@ -152,22 +163,22 @@
   overflow-x: auto;
   scrollbar-width: thin;
   white-space: nowrap;
-  font-size: clamp(20px, 6.2vw, 52px);
 }
-.ru-practice-words > span {
-  flex: 0 0 auto;
+.ru-practice-words, .ru-practice-answer {
+  font-size: var(--ru-fitted-font, var(--ru-base-font));
   font-weight: 750;
   line-height: 1.25;
   letter-spacing: -.025em;
+}
+.ru-practice-words > span {
+  flex: 0 0 auto;
 }
 .ru-word-noun { color: var(--teal); }
 .ru-word-adj { color: var(--purple); }
 .ru-word-number { color: var(--warn); }
 .ru-practice-answer {
-  width: min(100%, 540px);
+  width: min(100%, 960px);
   color: var(--text);
-  font-size: clamp(22px, 6vw, 36px);
-  font-weight: 750;
   overflow-wrap: anywhere;
 }
 .ru-practice-answer[hidden] { display: none; }

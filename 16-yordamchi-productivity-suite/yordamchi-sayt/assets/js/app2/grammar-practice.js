@@ -128,6 +128,7 @@
         '<h1>Ot, sifat, son</h1></div><section class="ru-practice"></section>';
       App.icons(page);
       var box = page.querySelector('.ru-practice');
+      var topbar = page.querySelector('.ru-practice-topbar');
       var backButton = page.querySelector('#ru-practice-back');
       var settings = readSettings();
       var interval = null, deck = [], lastItem = null;
@@ -151,6 +152,8 @@
 
       function setup() {
         stop();
+        topbar.prepend(backButton);
+        topbar.hidden = false;
         backButton.setAttribute('aria-label', 'Orqaga');
         box.innerHTML = '<form class="ru-practice-setup"><fieldset><legend>Mashq rejimi</legend>' +
           '<div class="ru-practice-modes">' + MODES.map(function (mode) {
@@ -204,6 +207,8 @@
           '<span id="ru-timer" role="timer" aria-describedby="ru-timer-phase" aria-keyshortcuts="Space"></span>' +
           '</div></div><span id="ru-timer-phase"></span></div></div>';
         stage = box.querySelector('.ru-practice-stage');
+        stage.appendChild(backButton);
+        topbar.hidden = true;
         timer = box.querySelector('#ru-timer');
         timerRing = box.querySelector('.ru-practice-dial');
         timerPhase = box.querySelector('#ru-timer-phase');
@@ -219,7 +224,7 @@
       function fitWords() {
         if (phase !== 'question') return;
         var row = prompt.firstElementChild;
-        row.style.fontSize = '';
+        stage.style.removeProperty('--ru-fitted-font');
         if (row.scrollWidth <= row.clientWidth) return;
         var style = getComputedStyle(row);
         var gap = parseFloat(style.columnGap) * (row.children.length - 1);
@@ -227,7 +232,8 @@
           return sum + word.getBoundingClientRect().width;
         }, 0);
         var available = row.clientWidth - gap - 1;
-        row.style.fontSize = Math.max(14, parseFloat(style.fontSize) * available / wordWidth) + 'px';
+        stage.style.setProperty('--ru-fitted-font',
+          Math.max(14, parseFloat(style.fontSize) * available / wordWidth) + 'px');
       }
 
       function pauseOnSpace(event) {
