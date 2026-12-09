@@ -262,9 +262,9 @@
       route: { lang: 'coding', folder: '02. Python Asoslari & Muhit' } },
     { name: 'Django', icon: 'django-original.svg', match: /^django\b/i,
       route: { lang: 'lang_1785561197511' } },
-    { name: 'Docker', icon: 'docker-original.svg', match: /^docker\b/i,
+    { name: 'Docker', icon: 'docker-original.svg', match: /^docker\b/i, inProgramming: true,
       route: { lang: 'lang_1785562058041' } },
-    { name: 'Git && Github', icon: 'git-original.svg', match: /^git(?:\b|hub\b)/i,
+    { name: 'Git && Github', icon: 'git-original.svg', match: /^git(?:\b|hub\b)/i, inProgramming: true,
       route: { lang: 'coding', folder: '03. Versiyalar Nazorati (Git)' } }
   ];
 
@@ -284,7 +284,7 @@
       var found = courses.find(function (course) { return course.id === entry.route.lang; }) ||
         courses.find(function (course) { return entry.match.test(course.name.trim()); });
       if (found) selected.add(found.id);
-      return { name: entry.name, icon: entry.icon, route: found ? { lang: found.id } : entry.route };
+      return { name: entry.name, icon: entry.icon, inProgramming: entry.inProgramming, route: found ? { lang: found.id } : entry.route };
     });
 
     return {
@@ -296,11 +296,23 @@
   window.LearnCourses = {
     featured: function () { return learnCourses().featured; },
     skills: function (lang) { return LANGUAGE_SKILLS[lang]; },
-    otherCards: function () {
-      var other = learnCourses().other;
-      if (!other.length) return '';
-      return '<div class="list-label">Boshqa darsliklar</div><div class="chat-list">' +
-        other.map(customLangCard).join('') + '</div>';
+    inProgramming: function (lang) {
+      return learnCourses().featured.some(function (course) {
+        return course.inProgramming && course.route.lang === lang && !course.route.folder;
+      });
+    },
+    programmingCards: function () {
+      var courses = learnCourses();
+      var featured = courses.featured.filter(function (course) { return course.inProgramming; });
+      var other = courses.other.filter(function (course) { return course.name.trim().toLowerCase() !== 'judo'; });
+      return '<div class="chat-list">' + featured.map(featuredCard).join('') + '</div>' +
+        (other.length ? '<div class="list-label">Boshqa darsliklar</div><div class="chat-list">' +
+          other.map(customLangCard).join('') + '</div>' : '');
+    },
+    programmingFolders: function () {
+      return learnCourses().featured.filter(function (course) {
+        return course.inProgramming && course.route.lang === 'coding' && course.route.folder;
+      }).map(function (course) { return course.route.folder; });
     }
   };
 
@@ -312,9 +324,7 @@
       var programming = canManage
         ? langCard('grammar', 'assets/icons/tech/vscode-original.svg', 'Dasturlash',
           'Mavzular va boshqa darsliklar', { lang: 'coding' }) +
-          learnCourses().featured.map(function (course) {
-            return langCard('grammar', DEVICON + course.icon, course.name, 'Darslikni ochish', course.route);
-          }).join('')
+          learnCourses().featured.filter(function (course) { return !course.inProgramming; }).map(featuredCard).join('')
         : '';
 
       page.innerHTML =
@@ -326,6 +336,10 @@
       App.icons(page);
     }
   });
+
+  function featuredCard(course) {
+    return langCard('grammar', DEVICON + course.icon, course.name, 'Darslikni ochish', course.route);
+  }
 
   /* Built-in tillar uchun karta (data-icon yoki URL rasm bilan) */
   /* Learn hub kartalari ham ko'nikma ro'yxati bilan BIR XIL Telegram-chat

@@ -459,9 +459,9 @@
     }
 
     if (window.Auth && Auth.isAllowed('coding')) {
-      var courses = LearnCourses.featured().filter(function (course) {
-        return course.name === 'Python' || course.name === 'Django';
-      }).map(function (course) { return section(course.name, 'grammar', course.route); });
+      var courses = LearnCourses.featured().map(function (course) {
+        return section(course.name, 'grammar', course.route);
+      });
       nav.append(renderItem(row('Dasturlash', 'grammar', { lang: 'coding' }, function () { return courses; }), 0));
     }
     nav.hidden = !nav.children.length;
