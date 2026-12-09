@@ -261,11 +261,11 @@
     { name: 'Python', icon: 'python-original.svg', match: /^python(?:\b|3)/i,
       route: { lang: 'coding', folder: '02. Python Asoslari & Muhit' } },
     { name: 'Django', icon: 'django-original.svg', match: /^django\b/i,
-      route: { lang: 'lang_1785561197511' } },
+      whiteBadge: true, route: { lang: 'lang_1785561197511' } },
     { name: 'Docker', icon: 'docker-original.svg', match: /^docker\b/i,
-      route: { lang: 'lang_1785562058041' } },
+      inProgramming: true, route: { lang: 'lang_1785562058041' } },
     { name: 'Git && Github', icon: 'git-original.svg', match: /^git(?:\b|hub\b)/i,
-      route: { lang: 'coding', folder: '03. Versiyalar Nazorati (Git)' } }
+      inProgramming: true, route: { lang: 'lang_1785565699312' } }
   ];
 
   function learnCourses() {
@@ -284,23 +284,37 @@
       var found = courses.find(function (course) { return course.id === entry.route.lang; }) ||
         courses.find(function (course) { return entry.match.test(course.name.trim()); });
       if (found) selected.add(found.id);
-      return { name: entry.name, icon: entry.icon, route: found ? { lang: found.id } : entry.route };
+      return Object.assign({}, entry, { route: found ? { lang: found.id } : entry.route });
     });
 
     return {
       featured: featured,
-      other: courses.filter(function (course) { return !selected.has(course.id); })
+      programming: ['linux', 'judo'].flatMap(function (name) {
+        return courses.filter(function (course) {
+          return !selected.has(course.id) && course.name.trim().toLowerCase() === name;
+        });
+      })
     };
+  }
+
+  function featuredCourseCard(course) {
+    return langCard('grammar', DEVICON + course.icon, course.name, 'Darslikni ochish',
+      course.route, course.whiteBadge);
   }
 
   window.LearnCourses = {
     featured: function () { return learnCourses().featured; },
     skills: function (lang) { return LANGUAGE_SKILLS[lang]; },
-    otherCards: function () {
-      var other = learnCourses().other;
-      if (!other.length) return '';
-      return '<div class="list-label">Boshqa darsliklar</div><div class="chat-list">' +
-        other.map(customLangCard).join('') + '</div>';
+    isProgrammingCourse: function (lang) {
+      var courses = learnCourses();
+      return courses.programming.some(function (course) { return course.id === lang; }) ||
+        courses.featured.some(function (course) { return course.inProgramming && course.route.lang === lang; });
+    },
+    programmingCards: function () {
+      var courses = learnCourses();
+      var cards = courses.programming.map(customLangCard).concat(courses.featured
+        .filter(function (course) { return course.inProgramming; }).map(featuredCourseCard));
+      return '<div class="chat-list">' + cards.join('') + '</div>';
     }
   };
 
@@ -312,9 +326,8 @@
       var programming = canManage
         ? langCard('grammar', 'assets/icons/tech/vscode-original.svg', 'Dasturlash',
           'Mavzular va boshqa darsliklar', { lang: 'coding' }) +
-          learnCourses().featured.map(function (course) {
-            return langCard('grammar', DEVICON + course.icon, course.name, 'Darslikni ochish', course.route);
-          }).join('')
+          learnCourses().featured.filter(function (course) { return !course.inProgramming; })
+            .map(featuredCourseCard).join('')
         : '';
 
       page.innerHTML =
@@ -330,7 +343,7 @@
   /* Built-in tillar uchun karta (data-icon yoki URL rasm bilan) */
   /* Learn hub kartalari ham ko'nikma ro'yxati bilan BIR XIL Telegram-chat
      uslubida (`.chat-*`) — chapda dumaloq rasm, o'ngda nom + izoh. */
-  function langCard(v, ic, n, s, params) {
+  function langCard(v, ic, n, s, params, whiteBadge) {
     // Rasmmi yoki chiziqli ikonami — KENGAYTMA bo'yicha aniqlanadi.
     // Ilgari 'http' bilan boshlanishiga qaralardi; logolar serverga
     // ko'chirilgach ular lokal yo'lga aylandi va bu tekshiruv buzilardi.
@@ -339,7 +352,7 @@
       : '<span class="chat-av-ic" data-icon="' + ic + '" data-icon-size="22"></span>';
 
     return '<button class="chat-row" data-act="go" data-arg=\'' + App.arg({ v: v, p: params || {} }) + '\'>' +
-      '<span class="chat-av">' + iconHtml + '</span>' +
+      '<span class="chat-av"' + (whiteBadge ? ' style="background:#fff"' : '') + '>' + iconHtml + '</span>' +
       '<span class="chat-main">' +
         '<span class="chat-title">' + App.esc(n) + '</span>' +
         '<span class="chat-sub">' + App.esc(s) + '</span>' +

@@ -273,24 +273,34 @@
       var lang = normLang(params.lang);
       var folder = params.folder || '';
       var parent = pathParent(folder);
-      var backView = folder ? 'grammar' : getBackView(lang);
-      var backParams = folder ? (parent ? { lang: lang, folder: parent } : { lang: lang }) : null;
+      var programmingRoot = lang === 'coding' && !folder;
+      var backToProgramming = !folder && window.LearnCourses && LearnCourses.isProgrammingCourse(lang);
+      var backView = folder || backToProgramming ? 'grammar' : getBackView(lang);
+      var backParams = folder ? (parent ? { lang: lang, folder: parent } : { lang: lang })
+        : (backToProgramming ? { lang: 'coding' } : null);
       var isReadOnly = window.Auth && Auth.isReadOnly && Auth.isReadOnly();
       // Papka ichida bo'lsak, yangi mavzu o'sha papkaga qo'shiladi
-      var plusBtn = isReadOnly ? '' : ('<button class="icon-btn ghost" data-act="topicAdd" data-arg=\'' +
+      var plusBtn = isReadOnly || programmingRoot ? '' : ('<button class="icon-btn ghost" data-act="topicAdd" data-arg=\'' +
         App.arg({ lang: lang, folder: folder }) + '\' style="margin-left:auto"><span data-icon="plus" data-icon-size="20"></span></button>');
-      var otherCourses = lang === 'coding' && !folder && !isReadOnly && window.LearnCourses
-        ? LearnCourses.otherCards() : '';
+      var programmingCards = programmingRoot && !isReadOnly && window.LearnCourses
+        ? LearnCourses.programmingCards() : '';
       page.innerHTML = topbar(folder ? lastSeg(folder) : getLangLabel(lang), backView, backParams, plusBtn) +
-        otherCourses + '<div id="topic-list"><div class="load-wrap"><div class="spinner"></div></div></div>';
+        programmingCards + '<div id="topic-list"><div class="load-wrap"><div class="spinner"></div></div></div>';
       App.icons(page);
 
       App.call('get_topics', null, { query: 'lang=' + lang }).then(function (j) {
         var box = App.el('topic-list'); if (!box) return;
         var topics = j.topics || [];
         var g = groupTopics(topics, folder);
+        if (programmingRoot) {
+          g.folders = g.folders.filter(function (item) {
+            return /^fayl formatlari\b/i.test(splitNum(item.name, 1).title);
+          });
+          g.root = [];
+        }
 
         if (!g.folders.length && !g.root.length) {
+          if (programmingRoot) { box.replaceChildren(); return; }
           box.innerHTML = folder
             ? App.empty({ icon: 'book', title: 'Bo\'sh papka', text: 'Tepadagi + tugma bilan mavzu qo\'shing.' })
             : App.empty({ icon: 'book', title: 'Mavzu yo\'q', text: 'Tepadagi + tugma bilan qo\'shing. Papka uchun: "Zamonlar/Present Simple".' });
