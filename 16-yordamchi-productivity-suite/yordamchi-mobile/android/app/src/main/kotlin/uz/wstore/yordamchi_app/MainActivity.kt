@@ -199,10 +199,26 @@ class MainActivity : FlutterActivity() {
                 "moveToBack" -> { moveTaskToBack(true); result.success(true) }
                 "widgetSections" -> result.success(getSharedPreferences("yordamchi_prefs", Context.MODE_PRIVATE).getString("widget_sections_v2", "[]"))
                 "widgetToggle" -> {
-                    TodayWidget.toggleAsync(this, (call.argument<Number>("plan") ?: 0).toLong(), (call.argument<Number>("index") ?: 0).toInt())
-                    result.success(true)
+                    val plan = (call.argument<Number>("plan") ?: 0).toLong()
+                    val index = (call.argument<Number>("index") ?: -1).toInt()
+                    TodayWidget.toggleAsync(this, plan, index) { result.success(it) }
                 }
-                "widgetRefresh" -> { var sent = false; TodayWidget.refreshAsync(this) { if (!sent) { sent = true; runOnUiThread { result.success(true) } } }; android.os.Handler(mainLooper).postDelayed({ if (!sent) { sent = true; result.success(false) } }, 6000) }
+                "widgetRefresh" -> {
+                    var sent = false
+                    val handler = android.os.Handler(mainLooper)
+                    val timeout = Runnable {
+                        sent = true
+                        result.success(false)
+                    }
+                    handler.postDelayed(timeout, 6000)
+                    TodayWidget.refreshAsync(this) {
+                        if (!sent) {
+                            sent = true
+                            handler.removeCallbacks(timeout)
+                            result.success(true)
+                        }
+                    }
+                }
                 "consumePendingRoute" -> {
                     val r = pendingOpenRoute
                     pendingOpenRoute = null

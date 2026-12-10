@@ -37,40 +37,61 @@ import kotlin.math.roundToInt
 class TodayWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
-        for (id in ids) render(context, mgr, id)
-        refreshAsync(context)
+        onWidgetThread(context) { app ->
+            renderAll(app)
+            refreshAsync(app)
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
-            ACTION_OPEN -> {
-                val pf = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                val gi = intent.getIntExtra("idx", -1)
-                if (gi >= 0 && gi != Math.round(pf.getFloat(KEY_POS, -1f))) {
-                    // Chetdagi qator bosildi: g'ildirak shu qatorga animatsiya bilan o'tadi (ochilmaydi).
-                    val pr = goAsync()
-                    io.execute { try { animateTo(context, gi) } finally { pr.finish() } }
-                } else {
-                    pf.edit().putString(KEY_OPEN, intent.getStringExtra("key") ?: "").apply()
-                    renderAll(context)
+            ACTION_OPEN -> onWidgetThread(context) { app ->
+                val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val key = intent.getStringExtra("key").orEmpty()
+                val sections = load(app)
+                val index = (0 until sections.length()).firstOrNull {
+                    secKey(sections.getJSONObject(it)) == key
+                }
+                if (key.isEmpty() || index == Math.round(prefs.getFloat(KEY_POS, -1f))) {
+                    prefs.edit().putString(KEY_OPEN, key).apply()
+                    renderAll(app)
+                } else if (index != null) {
+                    animateTo(app, index)
                 }
             }
-            ACTION_TICK -> {
-                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_RECENTER, true).apply()
-                renderAll(context)
+            ACTION_TICK -> onWidgetThread(context) { app ->
+                app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putBoolean(KEY_RECENTER, true).apply()
+                renderAll(app)
             }
-            ACTION_REFRESH, Intent.ACTION_DATE_CHANGED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> {
-                val pr = goAsync()
-                refreshAsync(context) { pr.finish() }
-            }
+            ACTION_REFRESH, Intent.ACTION_DATE_CHANGED, Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED -> refreshAsync(context)
             ACTION_TOGGLE -> {
                 val plan = intent.getLongExtra("plan", 0L)
                 val index = intent.getIntExtra("index", -1)
-                if (plan > 0 && index >= 0) {
-                    val pr = goAsync()
-                    toggleAsync(context, plan, index) { pr.finish() }
+                if (plan > 0 && index >= 0) onWidgetThread(context) { app ->
+                    toggleTask(app, plan, index)
                 }
+            }
+        }
+    }
+
+    private fun onWidgetThread(context: Context, action: (Context) -> Unit) {
+        val app = context.applicationContext
+        val result = goAsync()
+        // Broadcastni faqat lokal ish uchun ushlab turamiz. Tarmoq boshqa navbatda.
+        val finished = java.util.concurrent.atomic.AtomicBoolean()
+        val finish = Runnable { if (finished.compareAndSet(false, true)) result.finish() }
+        mainHandler.postDelayed(finish, 5_000)
+        widgetThread.execute {
+            try {
+                action(app)
+            } catch (error: Exception) {
+                android.util.Log.w("TodayWidget", "Widget update failed", error)
+            } finally {
+                mainHandler.removeCallbacks(finish)
+                finish.run()
             }
         }
     }
@@ -91,7 +112,7 @@ class TodayWidget : AppWidgetProvider() {
         private const val KEY_SIG = "widget_sig2"
         private const val KEY_WAS_OPEN = "widget_was_open"
         private const val KEY_RECENTER = "widget_recenter"
-        private const val KEY_HASH = "widget_hash"
+        private val renderedHashes = mutableMapOf<Int, String>()
         private const val KEY_SHOWN = "widget_cshownb"
         private const val KEY_BASE = "widget_cbase"
         private const val KEY_POS = "widget_cpos"
@@ -203,8 +224,8 @@ class TodayWidget : AppWidgetProvider() {
             if (ci >= 0 && (sig != oldSig || wasExpanded || (recenter && idle) || pos < 0f || pos > secs.length() - 1f)) { pos = ci.toFloat(); prefs.edit().putFloat(KEY_POS, pos).apply() }
             if (!expanded) bindRows(context, rv, secs, ci, pos)
             val hash = secs.toString().hashCode().toString() + ":" + ci + ":" + (prefs.getString(KEY_OPEN, "") ?: "")
-            val dataChanged = hash != (prefs.getString(KEY_HASH, "") ?: "")
-            prefs.edit().putString(KEY_SIG, sig).putBoolean(KEY_WAS_OPEN, expanded).putBoolean(KEY_RECENTER, false).putString(KEY_HASH, hash).apply()
+            val dataChanged = hash != renderedHashes[id]
+            prefs.edit().putString(KEY_SIG, sig).putBoolean(KEY_WAS_OPEN, expanded).apply()
 
             rv.setViewVisibility(R.id.w_wrap, if (expanded) View.GONE else View.VISIBLE)
             rv.setViewVisibility(R.id.w_fin, if (expanded) View.GONE else View.VISIBLE)
@@ -234,9 +255,9 @@ class TodayWidget : AppWidgetProvider() {
             rv.setOnClickPendingIntent(R.id.w_income, oa)
             rv.setOnClickPendingIntent(R.id.w_expense, oa)
             rv.setOnClickPendingIntent(R.id.w_balance, oa)
-            if (dataChanged) mgr.notifyAppWidgetViewDataChanged(id, R.id.w_list)
             mgr.updateAppWidget(id, rv)
-            scheduleTick(context, secs)
+            if (expanded && dataChanged) mgr.notifyAppWidgetViewDataChanged(id, R.id.w_list)
+            renderedHashes[id] = if (expanded) hash else ""
         }
 
         /**
@@ -345,7 +366,7 @@ class TodayWidget : AppWidgetProvider() {
                         .setData(android.net.Uri.parse("yordamchi://open")).putExtra("key", secKey(o)), flags(false))
                 else
                     PendingIntent.getBroadcast(context, 21 + r, Intent(context, TodayWidget::class.java).setAction(ACTION_OPEN)
-                        .setData(android.net.Uri.parse("yordamchi://row/$s")).putExtra("idx", idx), flags(false))
+                        .setData(android.net.Uri.parse("yordamchi://row/$s")).putExtra("key", secKey(o)), flags(false))
                 rv.setOnClickPendingIntent(ROWS[r], pi)
             }
         }
@@ -406,7 +427,12 @@ class TodayWidget : AppWidgetProvider() {
         fun renderAll(context: Context) {
             val mgr = AppWidgetManager.getInstance(context)
             val ids = mgr.getAppWidgetIds(ComponentName(context, TodayWidget::class.java))
+            renderedHashes.keys.retainAll(ids.toSet())
+            if (ids.isEmpty()) return
             for (id in ids) render(context, mgr, id)
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_RECENTER, false).apply()
+            scheduleTick(context, load(context))
         }
 
         private fun token(context: Context): String? = try {
@@ -503,15 +529,24 @@ class TodayWidget : AppWidgetProvider() {
             return JSONArray(list)
         }
 
-        /** Barcha tarmoq ishlari bitta navbatda (ketma-ket): ikki marta tez bosish tartibni buzmaydi. */
-        private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
-        private var lastTap = ""
-        private var lastTapAt = 0L
+        private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        private val widgetThread = java.util.concurrent.Executors.newSingleThreadExecutor()
+        private val refreshThread = java.util.concurrent.Executors.newSingleThreadExecutor()
+        private val toggleThread = java.util.concurrent.Executors.newSingleThreadExecutor()
+        private val refreshCallbacks = mutableListOf<() -> Unit>()
+        private var refreshing = false
+        private val pendingToggles = mutableSetOf<Pair<Long, Int>>()
+        private var taskRevision = 0L
 
         fun refreshAsync(context: Context, done: (() -> Unit)? = null) {
             val app = context.applicationContext
-            io.execute {
-                try {
+            widgetThread.execute {
+                if (done != null) refreshCallbacks.add(done)
+                if (refreshing) return@execute
+                refreshing = true
+                val revision = taskRevision
+                val canRefreshTasks = pendingToggles.isEmpty()
+                refreshThread.execute {
                     val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     val editor = prefs.edit()
                     val tok = token(app)
@@ -520,9 +555,9 @@ class TodayWidget : AppWidgetProvider() {
                         editor.putLong(KEY_WEATHER_CHECKED_AT, nowMs)
                         runCatching { fetchWeather() }.getOrNull()?.let { editor.putString(KEY_WEATHER, it) }
                     }
-                    runCatching {
-                        open(app, "boost_list", tok = tok)?.let { editor.putString(KEY, collect(it).toString()) }
-                    }
+                    val sections = if (canRefreshTasks) runCatching {
+                        open(app, "boost_list", tok = tok)?.let { collect(it).toString() }
+                    }.getOrNull() else null
                     try {
                         val now = Date()
                         val month = SimpleDateFormat("yyyy-MM", Locale.US).format(now)
@@ -547,34 +582,83 @@ class TodayWidget : AppWidgetProvider() {
                             editor.putLong(KEY_INC, inc).putLong(KEY_EXP, exp)
                         }
                     } catch (_: Throwable) {}
-                    editor.apply()
-                    renderAll(app)
-                } catch (_: Throwable) {}
-                finally { try { done?.invoke() } catch (_: Throwable) {} }
+                    widgetThread.execute {
+                        try {
+                            if (sections != null && taskRevision == revision && token(app) == tok) {
+                                editor.putString(KEY, sections)
+                            }
+                            editor.apply()
+                            renderAll(app)
+                        } catch (error: Exception) {
+                            android.util.Log.w("TodayWidget", "Widget refresh failed", error)
+                        } finally {
+                            refreshing = false
+                            val callbacks = refreshCallbacks.toList()
+                            refreshCallbacks.clear()
+                            mainHandler.post { callbacks.forEach { it() } }
+                        }
+                    }
+                }
             }
         }
 
-        fun toggleAsync(context: Context, plan: Long, index: Int, done: (() -> Unit)? = null) {
-            val app = context.applicationContext
-            val tapKey = "$plan:$index"
-            val nowMs = System.currentTimeMillis()
-            if (tapKey == lastTap && nowMs - lastTapAt < 450) { done?.invoke(); return } // ikki marta tasodifiy bosish
-            lastTap = tapKey; lastTapAt = nowMs
-            try {
-                val arr = load(app)
-                for (k in 0 until arr.length()) {
-                    val o = arr.getJSONObject(k)
-                    if (o.optLong("p") != plan) continue
-                    val ts = o.getJSONArray("tasks")
-                    for (t in 0 until ts.length()) { val tk = ts.getJSONObject(t); if (tk.optInt("i") == index) tk.put("s", if (tk.optInt("s") == 1) 0 else 1) }
+        private fun findTask(sections: JSONArray, plan: Long, index: Int): JSONObject? {
+            for (k in 0 until sections.length()) {
+                val section = sections.getJSONObject(k)
+                if (section.optLong("p") != plan) continue
+                val tasks = section.getJSONArray("tasks")
+                for (t in 0 until tasks.length()) {
+                    val task = tasks.getJSONObject(t)
+                    if (task.optInt("i") == index) return task
                 }
-                app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()
-                renderAll(app)
-            } catch (_: Throwable) {}
-            io.execute {
-                try { open(app, "boost_toggle_task", JSONObject().put("id", plan).put("index", index).toString()) } catch (_: Throwable) {}
-                refreshAsync(app) { done?.invoke() }
             }
+            return null
+        }
+
+        fun toggleAsync(context: Context, plan: Long, index: Int, done: (Boolean) -> Unit) {
+            val app = context.applicationContext
+            widgetThread.execute {
+                val accepted = runCatching { toggleTask(app, plan, index) }.getOrDefault(false)
+                mainHandler.post { done(accepted) }
+            }
+        }
+
+        private fun toggleTask(app: Context, plan: Long, index: Int): Boolean {
+            val key = plan to index
+            if (key in pendingToggles) return false
+            val sections = load(app)
+            val task = findTask(sections, plan, index) ?: return false
+            val tok = token(app) ?: return false
+            val previous = task.optInt("s")
+            val next = if (previous == 1) 0 else 1
+            val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            pendingToggles.add(key)
+            taskRevision++
+            task.put("s", next)
+            prefs.edit().putString(KEY, sections.toString()).apply()
+            toggleThread.execute {
+                val saved = token(app) == tok && runCatching {
+                    open(app, "boost_toggle_task", JSONObject().put("id", plan).put("index", index).toString(), tok)
+                        ?.optBoolean("success") == true
+                }.getOrDefault(false)
+                widgetThread.execute {
+                    pendingToggles.remove(key)
+                    if (!saved && token(app) == tok) {
+                        val current = load(app)
+                        val currentTask = findTask(current, plan, index)
+                        if (currentTask?.optInt("s") == next) {
+                            currentTask.put("s", previous)
+                            prefs.edit().putString(KEY, current.toString()).apply()
+                            renderAll(app)
+                        }
+                        mainHandler.post {
+                            android.widget.Toast.makeText(app, "Vazifa saqlanmadi. Qayta urinib ko‘ring.", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+            renderAll(app)
+            return true
         }
     }
 }

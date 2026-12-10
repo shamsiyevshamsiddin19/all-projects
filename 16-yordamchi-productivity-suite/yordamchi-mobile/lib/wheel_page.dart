@@ -76,14 +76,13 @@ class _WheelPageState extends State<WheelPage> {
 
   Future<void> _toggle(Map<String, dynamic> sec, Map<String, dynamic> t) async {
     HapticFeedback.selectionClick();
-    setState(() => t['s'] = t['s'] == 1 ? 0 : 1);
     try {
       await _ch.invokeMethod('widgetToggle', {
         'plan': sec['p'],
         'index': t['i'],
       });
     } catch (_) {}
-    Future.delayed(const Duration(milliseconds: 1500), _load);
+    await _load();
   }
 
   /// Vidjetdan kelingan: ortga bosilganda ilova bosh sahifasi emas,
