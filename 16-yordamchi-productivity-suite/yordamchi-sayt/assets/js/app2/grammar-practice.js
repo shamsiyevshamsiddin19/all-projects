@@ -82,7 +82,7 @@
   }));
   // Each entry lists nouns that work with this adjective in a short, standalone phrase.
   var ADJECTIVE_NOUNS = {
-    новый: 'дом друг год машина книга школа слово письмо решение кафе пальто очки',
+    новый: 'дом друг год машина книга школа слово письмо решение кафе пальто очки брюки',
     хороший: 'человек друг день голос результат работа книга школа место качество письмо кафе',
     должный: 'уровень порядок',
     последний: 'день час вопрос глава письмо слово место поезд',
@@ -177,7 +177,7 @@
     больной: 'человек друг ребёнок глаз зуб мать рука ухо',
     специальный: 'закон поезд вопрос система группа форма место средство ножницы очки',
     финансовый: 'год результат рынок система проблема компания дело средство',
-    чужой: 'дом город голос язык страна машина дело имя письмо',
+    чужой: 'дом город голос язык страна машина дело имя письмо деньги',
     детский: 'голос театр стул книга школа комната пальто кафе группа',
     прочий: 'вопрос случай вид часть проблема статья условие действие',
     гражданский: 'суд закон процесс власть организация право общество',
@@ -367,9 +367,11 @@
   function solve(question) {
     var item = question.item;
     var parts = [['number', question.number], ['adj', question.adj]].filter(function (part) { return part[1]; });
-    return parts.map(function (part) {
+    var agreement = parts.map(function (part) {
       return [part[0], agree(part[1], question.plural ? 'p' : item.gender)];
-    }).concat([['noun', question.plural ? item.plural : item.word]]);
+    });
+    if (question.demonstrative) agreement.unshift(['demonstrative', question.demonstrative]);
+    return agreement.concat([['noun', question.plural ? item.plural : item.word]]);
   }
 
   function shuffledDraw(values) {
@@ -440,11 +442,76 @@
     };
   }
 
+  var DEMONSTRATIVES = {
+    near: {m: 'этот', f: 'эта', n: 'это', p: 'эти'},
+    far: {m: 'тот', f: 'та', n: 'то', p: 'те'}
+  };
+  var PICTURE_NOUNS = {
+    дом: '🏠', город: '🏙️', поезд: '🚆', стул: '🪑',
+    ребёнок: '🧒', зуб: '🦷', машина: '🚗', книга: '📕',
+    школа: '🏫', рука: '✋', дверь: '🚪',
+    письмо: '✉️', дерево: '🌳', яйцо: '🥚', яблоко: '🍎',
+    пальто: '🧥', такси: '🚕', кафе: '☕',
+    деньги: '💵', ножницы: '✂️', очки: '👓', брюки: '👖'
+  };
+
+  function demonstrativeGenerator(mode, numberForm) {
+    var groups = {m: [], f: [], n: [], p: []};
+    NOUNS.forEach(function (item) {
+      if (!PICTURE_NOUNS[item.word]) return;
+      [false, true].forEach(function (plural) {
+        if (plural && (numberForm === 'singular' || !item.plural)) return;
+        if (!plural && (numberForm === 'plural' || item.gender === 'p')) return;
+        var adjectives = mode === 'demonstrativeAdjective' ? adjectivePairs(item, plural) : [null];
+        if (adjectives.length) {
+          groups[plural ? 'p' : item.gender].push({item: item, nextAdjective: shuffledDraw(adjectives)});
+        }
+      });
+    });
+    var rounds = [];
+    Object.keys(groups).forEach(function (gender) {
+      if (!groups[gender].length) return;
+      var draw = shuffledDraw(groups[gender]);
+      ['near', 'far'].forEach(function (distance) {
+        rounds.push({gender: gender, distance: distance, draw: draw});
+      });
+    });
+    var nextRound = shuffledDraw(rounds);
+    return function () {
+      var round = nextRound();
+      var entry = round.draw();
+      var item = entry.item;
+      var plural = round.gender === 'p';
+      return {
+        item: item, plural: plural, picture: PICTURE_NOUNS[item.word],
+        distance: round.distance, demonstrative: DEMONSTRATIVES[round.distance][round.gender],
+        adj: entry.nextAdjective()
+      };
+    };
+  }
+
+  function distanceScene(question) {
+    var quantity = question.plural && question.item.gender !== 'p' ? 2 : 1;
+    var objects = Array(quantity).fill(question.picture).join('');
+    return '<div class="ru-distance-scene">' +
+      [['near', 'Yaqin'], ['far', 'Uzoq']].map(function (distance) {
+        var target = question.distance === distance[0];
+        return '<div class="ru-distance-card ru-distance-' + distance[0] + (target ? ' is-target' : '') + '">' +
+          '<span class="ru-distance-picture" aria-hidden="true">' + App.esc(objects) + '</span>' +
+          '<span>' + distance[1] + (target ? '<span class="ru-distance-target"> · Tanlangan</span>' : '') +
+          '</span></div>';
+      }).join('') + '</div>';
+  }
+
   var STORAGE = 'russian_phrase_practice_v1';
   var DEFAULTS = {mode: 'adjective', seconds: 12, wait: 4, speak: false, numberForm: 'mixed'};
   var SILENT_AUDIO = 'data:audio/wav;base64,UklGRjIAAABXQVZFZm10IBIAAAABAAEAQB8AAEAfAAABAAgAAABmYWN0BAAAAAAAAABkYXRhAAAAAA==';
   var MODES = [
     ['adjective', 'Ot + sifat'], ['number', 'Ot + tartib son'], ['both', 'Ot + sifat + tartib son']
+  ];
+  var DEMONSTRATIVE_MODES = [
+    ['demonstrative', 'Rasmga qarab aytish'],
+    ['demonstrativeAdjective', 'Sifatni ham moslash']
   ];
   var WORD_LABELS = {noun: 'Ot', adj: 'Sifat', number: 'Tartib son'};
   var ORDERS = {
@@ -454,19 +521,19 @@
       'adj number noun', 'number noun adj', 'number adj noun']
   };
 
-  function readSettings() {
-    try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(STORAGE))); }
-    catch (_) { return Object.assign({}, DEFAULTS); }
-  }
-
-  function practiceTitle(topic) {
-    return topic.lang === 'russian' && /^ot\s*,\s*sifat\s*,\s*son$/i.test(String(topic.name || '').trim());
+  function readSettings(storage, defaults) {
+    try { return Object.assign({}, defaults, JSON.parse(localStorage.getItem(storage))); }
+    catch (_) { return Object.assign({}, defaults); }
   }
 
   function practiceButton(topic, id) {
-    if (!practiceTitle(topic)) return '';
+    if (topic.lang !== 'russian') return '';
+    var title = String(topic.name || '').trim().replace(/^\d+[.)]\s*/, '');
+    var demonstratives = /^ko['‘’ʻʼ`]?rsatish\s+olmoshlari(?:\s*\(указательные местоимения\))?$/i.test(title) ||
+      /^указательные местоимения$/i.test(title);
+    if (!demonstratives && !/^ot\s*,\s*sifat\s*,\s*son$/i.test(title)) return '';
     return '<button type="button" class="icon-btn ghost ru-practice-launch" data-act="go" data-arg=\'' +
-      App.arg({ v: 'ru_phrase_practice', p: { id: id } }) +
+      App.arg({ v: 'ru_phrase_practice', p: { id: id, demonstratives: demonstratives } }) +
       '\' aria-label="Mashq" title="Mashq"><span data-icon="play" data-icon-size="19"></span></button>';
   }
 
@@ -476,18 +543,23 @@
     nav: 'languages',
     render: function (page, params) {
       if (dispose) dispose();
+      var demonstratives = params.demonstratives === true || params.demonstratives === 'true';
+      var modes = demonstratives ? DEMONSTRATIVE_MODES : MODES;
+      var storage = demonstratives ? 'russian_demonstrative_practice_v1' : STORAGE;
+      var defaults = demonstratives ? Object.assign({}, DEFAULTS, {mode: 'demonstrative', speak: true}) : DEFAULTS;
       var back = params.id
         ? {v: 'grammar_topic', p: {lang: 'russian', id: params.id}}
         : {v: 'grammar', p: {lang: 'russian'}};
       page.innerHTML = '<div class="topbar ru-practice-topbar" style="margin:-16px -15px 12px">' +
         '<button type="button" class="icon-btn ghost" id="ru-practice-back" data-act="go" data-arg=\'' + App.arg(back) +
         '\' aria-label="Orqaga"><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
-        '<h1>Ot, sifat, son</h1></div><section class="ru-practice"></section>';
+        '<h1>' + (demonstratives ? 'Ko‘rsatish olmoshlari' : 'Ot, sifat, son') +
+        '</h1></div><section class="ru-practice"></section>';
       App.icons(page);
       var box = page.querySelector('.ru-practice');
       var topbar = page.querySelector('.ru-practice-topbar');
       var backButton = page.querySelector('#ru-practice-back');
-      var settings = readSettings();
+      var settings = readSettings(storage, defaults);
       var interval = null, drawQuestion = null;
       var question = null, round = 0, phase = '', deadline = 0, remainder = 0;
       var timer = null, next = null, answer = null, prompt = null;
@@ -529,14 +601,15 @@
         topbar.hidden = false;
         backButton.setAttribute('aria-label', 'Orqaga');
         box.innerHTML = '<form class="ru-practice-setup"><fieldset><legend>Mashq rejimi</legend>' +
-          '<div class="ru-practice-modes">' + MODES.map(function (mode) {
+          '<div class="ru-practice-modes">' + modes.map(function (mode) {
             return '<label><input type="radio" name="mode" value="' + mode[0] + '"' +
               (settings.mode === mode[0] ? ' checked' : '') + '><span>' + mode[1] + '</span></label>';
           }).join('') + '</div></fieldset>' +
           '<label class="ru-practice-order">Ot shakli<select class="input" name="numberForm">' +
           '<option value="mixed">Birlik va ko‘plik</option><option value="singular">Faqat birlik</option>' +
           '<option value="plural">Faqat ko‘plik</option></select></label>' +
-          '<label class="ru-practice-order">So‘zlar ketma-ketligi<select class="input" name="order"></select></label>' +
+          (demonstratives ? '' :
+            '<label class="ru-practice-order">So‘zlar ketma-ketligi<select class="input" name="order"></select></label>') +
           '<fieldset class="ru-practice-time-settings"><legend>Vaqt sozlamalari</legend><div class="ru-practice-times">' +
           '<label>Javob uchun vaqt, soniya<input class="input" type="number" name="seconds" min="1" max="300" step="1" required></label>' +
           '<label>Javobdan keyin kutish, soniya<input class="input" type="number" name="wait" min="1" max="300" step="1" required></label></div></fieldset>' +
@@ -552,6 +625,7 @@
         if (!form.elements.mode.value) form.elements.mode[0].checked = true;
         var orderSelect = form.elements.order;
         function updateOrders() {
+          if (!orderSelect) return;
           var mode = form.elements.mode.value;
           var choices = ORDERS[mode].concat('random');
           orderSelect.innerHTML = choices.map(function (value) {
@@ -569,17 +643,18 @@
           event.preventDefault();
           if (!form.reportValidity()) return;
           var mode = form.elements.mode.value;
-          orders[mode] = orderSelect.value;
+          if (orderSelect) orders[mode] = orderSelect.value;
           settings = { mode: mode, seconds: form.elements.seconds.valueAsNumber,
             wait: form.elements.wait.valueAsNumber, orders: orders, speak: form.elements.speak.checked,
             numberForm: form.elements.numberForm.value };
-          try { localStorage.setItem(STORAGE, JSON.stringify(settings)); } catch (_) {}
+          try { localStorage.setItem(storage, JSON.stringify(settings)); } catch (_) {}
           if (settings.speak) {
             if (window.TTS) window.TTS.prime();
             voiceAudio = new Audio(SILENT_AUDIO);
             voiceAudio.play().catch(function () {});
           }
-          drawQuestion = questionGenerator(mode, settings.numberForm);
+          drawQuestion = demonstratives ? demonstrativeGenerator(mode, settings.numberForm) :
+            questionGenerator(mode, settings.numberForm);
           round = 0;
           play();
         };
@@ -610,7 +685,7 @@
 
       function fitWords() {
         if (phase !== 'question') return;
-        var row = prompt.firstElementChild;
+        var row = prompt.querySelector('.ru-practice-words');
         stage.style.removeProperty('--ru-fitted-font');
         if (row.scrollWidth <= row.clientWidth) return;
         var style = getComputedStyle(row);
@@ -642,15 +717,21 @@
         answer.textContent = '';
         stage.classList.remove('is-answer', 'is-paused');
         var q = question;
-        stage.querySelector('#ru-instruction').textContent = q.plural
-          ? (q.item.gender === 'p' ? 'Ko‘plikda moslang' : 'Ko‘plikka o‘tkazing')
-          : 'Jinsga moslang';
-        var words = {noun: q.item.word, adj: q.adj, number: q.number};
-        var choices = ORDERS[settings.mode];
-        var selected = orders[settings.mode];
-        var order = selected === 'random' ? choices[Math.floor(Math.random() * choices.length)] :
-          (choices.includes(selected) ? selected : choices[0]);
-        prompt.innerHTML = '<div class="ru-practice-words" lang="ru">' + order.split(' ').map(function (key) {
+        stage.querySelector('#ru-instruction').textContent = demonstratives
+          ? (q.adj ? 'Olmosh va sifatni moslang' : 'Ko‘rsatish olmoshini ayting')
+          : q.plural ? (q.item.gender === 'p' ? 'Ko‘plikda moslang' : 'Ko‘plikka o‘tkazing') : 'Jinsga moslang';
+        var words = {noun: demonstratives && q.plural ? q.item.plural : q.item.word, adj: q.adj, number: q.number};
+        var order;
+        if (demonstratives) {
+          order = q.adj ? 'noun adj' : 'noun';
+        } else {
+          var choices = ORDERS[settings.mode];
+          var selected = orders[settings.mode];
+          order = selected === 'random' ? choices[Math.floor(Math.random() * choices.length)] :
+            (choices.includes(selected) ? selected : choices[0]);
+        }
+        prompt.innerHTML = (demonstratives ? distanceScene(q) : '') +
+          '<div class="ru-practice-words" lang="ru">' + order.split(' ').map(function (key) {
             return '<span class="ru-word-' + key + '">' + App.esc(words[key]) + '</span>';
           }).join('') + '</div>';
         fitWords();

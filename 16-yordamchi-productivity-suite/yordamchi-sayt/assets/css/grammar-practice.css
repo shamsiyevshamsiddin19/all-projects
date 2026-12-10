@@ -197,3 +197,31 @@
 .ru-practice-answer .ru-word-adj,
 .ru-practice-answer .ru-word-number { color: #3b82f6; }
 .ru-practice-answer[hidden] { display: none; }
+
+.ru-distance-scene {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(8px, 3vw, 18px);
+  width: min(100%, 430px);
+  margin: 0 auto clamp(10px, 3vh, 22px);
+}
+.ru-distance-card {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  align-items: center;
+  gap: 4px;
+  min-height: clamp(90px, 16vh, 140px);
+  padding: 10px 4px;
+  border: 2px solid var(--border-soft);
+  border-radius: 14px;
+  color: var(--text);
+  font-size: clamp(11px, 3vw, 14px);
+}
+.ru-distance-card.is-target { border-color: var(--teal); }
+.ru-distance-target { color: var(--teal); font-weight: 700; }
+.ru-distance-picture {
+  font-size: clamp(23px, 6vw, 48px);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.ru-distance-far .ru-distance-picture { font-size: clamp(16px, 4vw, 31px); }
