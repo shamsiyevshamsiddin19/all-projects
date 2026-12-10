@@ -495,6 +495,9 @@
                 (st && st.webVersion ? 'Web: v' + App.esc(st.webVersion) + ' · ' : '') +
                 (st && st.shellVersion ? 'Qobiq: v' + App.esc(st.shellVersion) + ' · ' : '') +
                 'Oflayn navbat: ' + totalPending + ' ta' +
+                (st && Number.isInteger(st.offlineFileTotal)
+                  ? '<br>Oflayn media: ' + Number(st.offlineFileCount || 0) + ' / ' + st.offlineFileTotal
+                  : '') +
               '</div>' +
             '</div>' +
             '<span class="muted" style="font-size:11.5px;font-weight:600">' +

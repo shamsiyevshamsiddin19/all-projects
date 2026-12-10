@@ -7,6 +7,7 @@ const http = require('node:http');
 const path = require('node:path');
 
 const { SyncEngine } = require('./sync-engine');
+const { sendCachedMedia, supportsInlineMedia } = require('./offline-files');
 const { nonCacheableReadActions, onlineOnlyWriteActions } = require('./api-actions');
 
 const MIME = {
@@ -202,11 +203,20 @@ class LocalProxyServer {
     if (req.method === 'GET' && action === 'media_download') {
       const token = this.store.authToken;
       if (!token) { res.writeHead(401).end(); return; }
+      if (sendCachedMedia(this.store, req, res, q)) return;
       try {
-        const target = new URL('/api', this.sync.remoteOrigin);
-        target.search = u.search;
+        const catalog = this.store.readApiCache('media_list', {}, {});
+        const entry = catalog?.files?.find(item => String(item.id) === String(q.id));
+        const variant = q.variant === 'stream' ? entry?.stream : null;
+        const optimized = typeof variant === 'string' &&
+          /^uploads\/media\/video\/[a-z0-9_./-]+$/i.test(variant) && !variant.includes('..');
+        const target = new URL(optimized ? '/' + variant : '/api', this.sync.remoteOrigin);
+        if (!optimized) target.search = u.search;
         const up = await fetch(target, {
-          headers: { Authorization: `Bearer ${token}`, 'Accept-Encoding': 'identity' },
+          headers: {
+            Authorization: 'Bearer ' + token, 'Accept-Encoding': 'identity',
+            ...(req.headers.range ? { Range: req.headers.range } : {})
+          },
           signal: AbortSignal.timeout(300000),
         });
         if (!up.ok || !up.body) {
@@ -214,8 +224,8 @@ class LocalProxyServer {
           res.writeHead(up.status).end();
           return;
         }
-        const headers = { 'Cache-Control': 'private, no-store' };
-        for (const name of ['content-type', 'content-disposition', 'content-length']) {
+        const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
+        for (const name of ['content-type', 'content-disposition', 'content-length', 'content-range', 'accept-ranges']) {
           const value = up.headers.get(name);
           if (value) headers[name] = value;
         }
@@ -326,9 +336,9 @@ class LocalProxyServer {
     const isRead = isKnownRead || (req.method === 'GET' && !onlineOnly);
 
     if (isRead) {
-      const canCache = isKnownRead && !nonCacheableReadActions.has(action);
+      const canCache = isKnownRead && (!nonCacheableReadActions.has(action) || action === 'finance_list');
       const requestBody = req.method === 'POST' ? body : null;
-      const cached = canCache ? this.store.readApiCache(action, q, requestBody) : null;
+      const cached = canCache && this.store.authToken ? this.store.readApiCache(action, q, requestBody) : null;
       const offlineReady = cached || action === 'storage_bootstrap' ||
         (action === 'get_dict_data' && this.store.readApiCache(action, { lang: q.lang === 'english' ? 'english' : 'russian' }));
       if (action === 'app_manifest' || this.store.authToken) {
@@ -437,7 +447,8 @@ class LocalProxyServer {
       }
       case 'get_topics': {
         const lang = q.lang || '';
-        const all = this._snap().topics || [];
+        const prepared = this.store.authToken && this.store.readApiCache('get_topics', {}, { offline_bundle: true });
+        const all = prepared?.topics ?? this._snap().topics ?? [];
         const items = all
           .filter((t) => !lang || t.lang === lang)
           .map((t) => ({
@@ -451,7 +462,8 @@ class LocalProxyServer {
       }
       case 'get_topic': {
         const id = Number.parseInt(q.id || '-1', 10);
-        const all = this._snap().topics || [];
+        const prepared = this.store.authToken && this.store.readApiCache('get_topics', {}, { offline_bundle: true });
+        const all = prepared?.topics ?? this._snap().topics ?? [];
         const found = all.find((t) => Number(t.id) === id);
         return found ? ok({ ...found }) : { success: false, error: 'Material topilmadi' };
       }

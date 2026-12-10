@@ -59,6 +59,17 @@ def split_folder(raw: str) -> tuple[str, str]:
 
 
 def get_topics(request: Request, body: dict, lang: str):
+    if body.get("offline_bundle") is True:
+        ctx = content_read_context(request)
+        rows = db.fetch_all(
+            """
+            SELECT id, lang, name, folder, content, test_content, game_content, game_type
+            FROM language_topics WHERE owner_type = :ot AND owner_key = :ok
+            ORDER BY lang, sort_order, id
+            """,
+            {"ot": ctx["owner_type"], "ok": ctx["owner_key"]},
+        )
+        return success({"offline_bundle": True, "topics": [dict(row) for row in rows]})
     lang = _clean_lang(lang)
     # User'lar admin qo'shgan kontentni ko'radi (o'qish uchun)
     ctx = content_read_context(request)

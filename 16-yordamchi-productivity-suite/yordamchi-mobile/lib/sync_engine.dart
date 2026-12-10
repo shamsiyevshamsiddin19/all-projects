@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'api_actions.dart';
+import 'offline_files.dart';
 import 'store.dart';
 
 class UpstreamResponse {
@@ -48,6 +49,8 @@ class SyncEngine {
   Future<void>? _prepareInFlight;
   String? _lastSyncMetaSig;
   bool _syncing = false;
+  DateTime? _lastPrepareAttempt;
+  bool _needsOfflineRefresh = false;
 
   SyncEngine({
     required this.store,
@@ -233,6 +236,8 @@ class SyncEngine {
     if (!await flushQueue()) return;
     final token = store.authToken;
     if (token == null) return;
+    _lastPrepareAttempt = DateTime.now();
+    _needsOfflineRefresh = false;
     const reads = <Map<String, String>>[
       {'action': 'storage_bootstrap'},
       {'action': 'get_dict_data', 'lang': 'russian'},
@@ -245,39 +250,90 @@ class SyncEngine {
       {'action': 'get_mistakes', 'lang': 'english'},
       {'action': 'boost_habits_list'},
       {'action': 'boost_list'},
+      {'action': 'get_topics'},
+      {'action': 'media_list'},
+      {'action': 'finance_list'},
     ];
-    final prepared = <String>{};
+    final headers = <String, Map<String, dynamic>>{};
+    var complete = true;
+    Future<Map<String, dynamic>?> cache(Map<String, String> query) async {
+      if (store.authToken != token) return null;
+      final action = query['action']!;
+      final Map<String, dynamic>? body = action == 'get_topics'
+          ? {'offline_bundle': true}
+          : action.startsWith('boost_') || action == 'media_list'
+          ? {}
+          : null;
+      final result = await forwardJson(
+        method: body == null ? 'GET' : 'POST',
+        apiUri: Uri(path: '/api', queryParameters: query),
+        jsonBody: body,
+        timeout: const Duration(seconds: 30),
+      );
+      if (store.authToken != token ||
+          result.statusCode != 200 ||
+          result.body['success'] != true) {
+        complete = false;
+        return null;
+      }
+      await store.writeApiCache(action, query, result.body, requestBody: body);
+      mirrorReadToStore(action, query, result.body);
+      await store.flush();
+      return result.body;
+    }
+
     for (var i = 0; i < reads.length && store.authToken == token; i += 2) {
       await Future.wait(
         reads.skip(i).take(2).map((query) async {
-          final action = query['action']!;
-          final body = action.startsWith('boost_') ? <String, dynamic>{} : null;
-          final result = await forwardJson(
-            method: body == null ? 'GET' : 'POST',
-            apiUri: Uri(path: '/api', queryParameters: query),
-            jsonBody: body,
-            timeout: const Duration(seconds: 30),
-          );
-          if (store.authToken != token ||
-              result.statusCode != 200 ||
-              result.body['success'] != true)
-            return;
-          await store.writeApiCache(
-            action,
-            query,
-            result.body,
-            requestBody: body,
-          );
-          if (action == 'storage_bootstrap' || action == 'get_dict_data') {
-            prepared.add(query['lang'] ?? action);
-          }
-          mirrorReadToStore(action, query, result.body);
-          await store.flush();
+          final result = await cache(query);
+          if (result != null) headers[query['action']!] = result;
         }),
       );
     }
-    if (prepared.length == 3 && store.authToken == token) {
-      await store.saveMeta({'offlinePreparedVersion': shellVersion});
+
+    final more = <Map<String, String>>[];
+    final bases = headers['get_structure']?['structure'];
+    if (bases is List) {
+      for (final base in bases.whereType<Map>()) {
+        final name = base['full'];
+        if (name is String && name.isNotEmpty)
+          more.add({'action': 'get_data', 'db': name});
+      }
+    }
+    final finance = headers['finance_list']?['summary'];
+    final months = finance is Map ? finance['months'] : null;
+    if (months is List) {
+      for (final month in months.whereType<String>()) {
+        if (RegExp(r'^[0-9]{4}-(0[1-9]|1[0-2])$').hasMatch(month)) {
+          more.add({'action': 'finance_list', 'report_month': month});
+        }
+      }
+    }
+    for (var i = 0; i < more.length && store.authToken == token; i += 2) {
+      await Future.wait(more.skip(i).take(2).map(cache));
+    }
+
+    final files = headers['media_list']?['files'];
+    var saved = 0;
+    if (files is List) {
+      for (final entry in files.whereType<Map>()) {
+        if (store.authToken != token) return;
+        if (await saveOfflineMedia(store, remoteOrigin, token, entry)) {
+          saved++;
+        } else {
+          complete = false;
+        }
+      }
+    } else {
+      complete = false;
+    }
+    if (store.authToken == token) {
+      await store.saveMeta({
+        'offlinePreparedVersion': complete ? shellVersion : '',
+        'offlineFileCount': saved,
+        'offlineFileTotal': files is List ? files.length : null,
+      });
+      onStatusChanged?.call();
     }
   }
 
@@ -374,6 +430,7 @@ class SyncEngine {
     final changed = _lastSyncMetaSig != null && _lastSyncMetaSig != sig;
     _lastSyncMetaSig = sig;
     if (changed) {
+      _needsOfflineRefresh = true;
       await store.saveMeta({
         'lastSyncTime': DateTime.now().toUtc().toIso8601String(),
       });
@@ -392,8 +449,14 @@ class SyncEngine {
   Future<void> syncNow() async {
     await flushQueue();
     await refreshSyncMeta(triggerUiRefresh: true);
+    final age = _lastPrepareAttempt == null
+        ? const Duration(hours: 1)
+        : DateTime.now().difference(_lastPrepareAttempt!);
     if (store.authToken != null &&
-        store.offlinePreparedVersion != shellVersion) {
+        (age >= const Duration(minutes: 30) ||
+            ((_needsOfflineRefresh ||
+                    store.offlinePreparedVersion != shellVersion) &&
+                age >= const Duration(minutes: 5)))) {
       unawaited(bootstrapAfterLogin().catchError((Object _) {}));
     }
   }

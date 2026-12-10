@@ -762,7 +762,8 @@
 
       function fitWords() {
         if (demonstratives) return;
-        var row = prompt.querySelector('.ru-practice-words');
+        var row = prompt.querySelector('.ru-carousel-current .ru-practice-words');
+        if (!row) return;
         if (phase === 'question') stage.style.removeProperty('--ru-fitted-font');
         if (row.scrollWidth <= row.clientWidth) return;
         var style = getComputedStyle(row);
@@ -805,12 +806,28 @@
           var selected = orders[settings.mode];
           var order = selected === 'random' ? choices[Math.floor(Math.random() * choices.length)] :
             (choices.includes(selected) ? selected : choices[0]);
-          content = '<div class="ru-practice-words" lang="ru" aria-live="polite" aria-atomic="true">' +
+          content = '<div class="ru-phrase-cards"><div class="ru-phrase-card">' +
+            '<span class="ru-phrase-label">Savol</span><div class="ru-practice-words" lang="ru">' +
             order.split(' ').map(function (key) {
-              return '<span class="ru-word-' + key + '" data-word="' + key + '">' + App.esc(words[key]) + '</span>';
-            }).join(' ') + '</div>';
+              return '<span class="ru-word-' + key + '">' + App.esc(words[key]) + '</span>';
+            }).join(' ') + '</div></div>' +
+            '<div class="ru-phrase-card ru-phrase-answer" hidden>' +
+            '<span class="ru-phrase-label">Javob</span><div lang="ru" aria-live="polite"></div></div></div>';
         }
-        prompt.innerHTML = round > 1 ? '<div class="ru-next-question">' + content + '</div>' : content;
+        if (demonstratives) {
+          prompt.innerHTML = round > 1 ? '<div class="ru-next-question">' + content + '</div>' : content;
+        } else {
+          var previous = prompt.firstElementChild;
+          prompt.innerHTML = '<div class="ru-carousel-current">' + content + '</div>';
+          if (previous && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            previous.className = 'ru-carousel-out';
+            previous.setAttribute('aria-hidden', 'true');
+            var incoming = prompt.firstElementChild;
+            incoming.classList.add('ru-carousel-in');
+            prompt.appendChild(previous);
+            previous.addEventListener('animationend', function () { previous.remove(); }, {once: true});
+          }
+        }
         fitWords();
         tick();
       }
@@ -836,20 +853,11 @@
       }
 
       function revealInPlace() {
-        var row = prompt.querySelector('.ru-practice-words');
-        var parts = solve(question);
-        var words = Object.fromEntries(parts);
-        // Reserve the question row's height even if the answer needs a smaller font.
-        row.style.height = row.getBoundingClientRect().height + 'px';
-        row.classList.add('is-inline-answer');
-        Array.from(row.children).forEach(function (word) {
-          var replacement = words[word.dataset.word];
-          if (word.textContent === replacement) return;
-          word.textContent = replacement;
-          word.classList.add('ru-word-changed');
-        });
-        fitWords();
-        return parts.map(function (part) { return part[1]; }).join(' ');
+        var card = prompt.querySelector('.ru-carousel-current .ru-phrase-answer');
+        var text = solve(question).map(function (part) { return part[1]; }).join(' ');
+        card.hidden = false;
+        card.querySelector('[lang="ru"]').textContent = text;
+        return text;
       }
 
       function playAudio(job) {

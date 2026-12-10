@@ -78,7 +78,17 @@
     if (!p) return '';
     if (/^(?:https?:|blob:|data:)/i.test(p)) return p;
     var clean = p.replace(/^\/+/, '');
-    if (isLocalShell()) return REMOTE_ORIGIN + '/' + clean;
+    if (isLocalShell()) {
+      var status = window.YordamchiShell && YordamchiShell.getStatus();
+      if (status && status.offlineMedia) {
+        var file = M.files.find(function (entry) {
+          return entry.path === clean || entry.stream === clean;
+        });
+        if (file) return App.api + '?action=media_download&inline=1&id=' + encodeURIComponent(file.id) +
+          (file.stream === clean ? '&variant=stream' : '');
+      }
+      return REMOTE_ORIGIN + '/' + clean;
+    }
     return clean;
   }
 

@@ -249,10 +249,7 @@
   text-wrap: balance;
 }
 
-.ru-practice-words.is-inline-answer { box-sizing: border-box; }
-.ru-practice-words.is-inline-answer > span { color: #3b82f6; }
 @media (prefers-reduced-motion: no-preference) {
-  .ru-practice-words.is-inline-answer > .ru-word-changed,
   .ru-demonstrative-words.is-inline-answer .ru-demonstrative-answer {
     animation: ru-answer-replace 240ms ease-out both;
   }
@@ -265,4 +262,38 @@
 @keyframes ru-question-enter {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+
+#ru-prompt:has(.ru-phrase-cards) { position: relative; overflow: hidden; padding: 4px 0; }
+.ru-phrase-cards { display: grid; gap: 10px; width: min(100%, 760px); margin: 0 auto; }
+.ru-phrase-card {
+  min-width: 0;
+  padding: 10px clamp(8px, 3vw, 20px) 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border-soft);
+  background: var(--card);
+}
+.ru-phrase-label { display: block; margin-bottom: 5px; color: var(--hint); font-size: 12px; text-align: start; }
+.ru-phrase-answer[hidden] { display: none; }
+.ru-phrase-answer [lang="ru"] {
+  color: #3b82f6;
+  font-size: clamp(22px, 6vw, 48px);
+  font-weight: 750;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.ru-carousel-out { position: absolute; inset: 4px 0 auto; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .ru-phrase-answer:not([hidden]) { animation: ru-answer-replace 240ms ease-out both; }
+  .ru-carousel-in { animation: ru-carousel-enter 300ms ease-out both; }
+  .ru-carousel-out { animation: ru-carousel-leave 280ms ease-in both; }
+}
+@keyframes ru-carousel-enter {
+  from { opacity: 0; transform: translateX(32%); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes ru-carousel-leave {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(-32%); }
 }

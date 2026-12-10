@@ -1257,20 +1257,6 @@ body.lm-noscroll .lm-pull{ display:none; }
 .rm-done .chat-title{ opacity:.62; }
 .rm-done .chat-av{ opacity:.75; }
 
-/* ---- Navbatdagi bo'lim ---- */
-.rm-next{
-  position:relative;
-  border-radius:14px;
-  background:linear-gradient(90deg, rgba(34,197,94,.10), rgba(34,197,94,0));
-  box-shadow:inset 0 0 0 1.5px rgba(34,197,94,.55);
-}
-.rm-next .chat-title{ font-weight:800; }
-.rm-next .chat-sub{ color:#22c55e; font-weight:600; }
-/* Doira atrofidagi yorqin halqa — ko'z birinchi shu yerga tushadi */
-.rm-next .chat-av{
-  box-shadow:0 0 0 2px #22c55e, 0 3px 12px rgba(34,197,94,.35);
-}
-
 /* ---- Bosib turish ko'rsatkichi ----
    Qator 7 soniya bosib turilishi kerak. Chiziq to'lib borishi shuni
    ko'rsatadi; bo'lmasa odam nima bo'layotganini bilmay qo'yib yuborardi. */

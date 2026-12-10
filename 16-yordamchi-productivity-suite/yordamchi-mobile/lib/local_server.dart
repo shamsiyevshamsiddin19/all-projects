@@ -6,6 +6,7 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import 'api_actions.dart';
 import 'ota_updater.dart';
+import 'offline_files.dart';
 import 'store.dart';
 import 'sync_engine.dart';
 
@@ -262,29 +263,74 @@ class LocalServer {
       req.response.statusCode = isMedia ? 401 : 204;
       return;
     }
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 8);
+    if (isMedia && await sendOfflineMedia(store, req)) return;
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
-      final target = Uri.parse('${sync.remoteOrigin}/api').replace(
+      var target = Uri.parse('${sync.remoteOrigin}/api').replace(
         queryParameters: req.uri.queryParameters.isEmpty
             ? null
             : req.uri.queryParameters,
       );
+      if (isMedia && req.uri.queryParameters['variant'] == 'stream') {
+        final catalog = await store.readApiCache(
+          'media_list',
+          {},
+          requestBody: {},
+        );
+        final entries = catalog?['files'];
+        final entry = entries is List
+            ? entries
+                  .whereType<Map>()
+                  .where(
+                    (item) => '${item['id']}' == req.uri.queryParameters['id'],
+                  )
+                  .firstOrNull
+            : null;
+        final variant = entry?['stream'];
+        if (variant is String &&
+            !variant.contains('..') &&
+            RegExp(
+              r'^uploads/media/video/[a-z0-9_./-]+$',
+              caseSensitive: false,
+            ).hasMatch(variant)) {
+          target = Uri.parse('${sync.remoteOrigin}/$variant');
+        }
+      }
       final outReq = await client
           .getUrl(target)
           .timeout(const Duration(seconds: 8));
       outReq.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      final range = req.headers.value(HttpHeaders.rangeHeader);
+      if (isMedia && range != null)
+        outReq.headers.set(HttpHeaders.rangeHeader, range);
       final up = await outReq.close().timeout(const Duration(seconds: 10));
-      if (up.statusCode == 200) {
-        req.response.statusCode = 200;
-        final ct = up.headers.value(HttpHeaders.contentTypeHeader) ?? 'image/jpeg';
+      if (up.statusCode == 200 || isMedia && up.statusCode == 206) {
+        req.response.statusCode = up.statusCode;
+        final ct =
+            up.headers.value(HttpHeaders.contentTypeHeader) ?? 'image/jpeg';
         req.response.headers.set(HttpHeaders.contentTypeHeader, ct);
-        req.response.headers.set(HttpHeaders.cacheControlHeader,
-            isMedia ? 'private, no-store' : 'private, max-age=86400');
+        req.response.headers.set(
+          HttpHeaders.cacheControlHeader,
+          isMedia ? 'private, no-store' : 'private, max-age=86400',
+        );
         if (isMedia) {
           final disposition = up.headers.value('content-disposition');
-          if (disposition != null) {
-            req.response.headers.set('content-disposition', disposition);
+          req.response.headers.set('x-content-type-options', 'nosniff');
+          final inline =
+              req.uri.queryParameters['inline'] == '1' &&
+              supportsInlineMedia(ct);
+          if (!inline) {
+            req.response.headers.set(
+              'content-disposition',
+              disposition ?? 'attachment',
+            );
+          }
+          for (final name in [
+            'accept-ranges',
+            HttpHeaders.contentRangeHeader,
+          ]) {
+            final value = up.headers.value(name);
+            if (value != null) req.response.headers.set(name, value);
           }
           if (up.contentLength >= 0) {
             req.response.contentLength = up.contentLength;
@@ -363,9 +409,12 @@ class LocalServer {
     final isRead = isKnownRead || (req.method == 'GET' && !onlineOnly);
 
     if (isRead) {
-      final canCache = isKnownRead && !nonCacheableReadActions.contains(action);
+      final canCache =
+          isKnownRead &&
+          (!nonCacheableReadActions.contains(action) ||
+              action == 'finance_list');
       final requestBody = req.method == 'POST' ? body : null;
-      final cached = canCache
+      final cached = canCache && store.authToken != null
           ? await store.readApiCache(action, q, requestBody: requestBody)
           : null;
       final offlineReady =
@@ -427,7 +476,7 @@ class LocalServer {
         );
       }
       // Oflayn: keshdan yoki snapshot/store dan o'qiymiz
-      if (canCache) {
+      if (canCache && store.authToken != null) {
         final cached = await store.readApiCache(
           action,
           q,
@@ -598,7 +647,17 @@ class LocalServer {
       case 'get_topics':
         {
           final lang = q['lang'] ?? '';
-          final all = (await _snap())['topics'] as List? ?? const [];
+          final prepared = store.authToken == null
+              ? null
+              : await store.readApiCache(
+                  'get_topics',
+                  {},
+                  requestBody: {'offline_bundle': true},
+                );
+          final all =
+              prepared?['topics'] as List? ??
+              (await _snap())['topics'] as List? ??
+              const [];
           final items = all
               .where((t) => lang.isEmpty || t['lang'] == lang)
               .map(
@@ -616,7 +675,17 @@ class LocalServer {
       case 'get_topic':
         {
           final id = int.tryParse(q['id'] ?? '') ?? -1;
-          final all = (await _snap())['topics'] as List? ?? const [];
+          final prepared = store.authToken == null
+              ? null
+              : await store.readApiCache(
+                  'get_topics',
+                  {},
+                  requestBody: {'offline_bundle': true},
+                );
+          final all =
+              prepared?['topics'] as List? ??
+              (await _snap())['topics'] as List? ??
+              const [];
           for (final t in all) {
             if (t['id'] == id) return _ok(Map<String, dynamic>.from(t));
           }

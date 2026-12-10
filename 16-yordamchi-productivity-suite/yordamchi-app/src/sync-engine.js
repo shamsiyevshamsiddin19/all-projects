@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const os = require('node:os');
+const { saveMedia } = require('./offline-files');
 const { onlineOnlyWriteActions, readActions } = require('./api-actions');
 
 function detectPlatformKey() {
@@ -31,6 +32,8 @@ class SyncEngine {
     this._flushPromise = null;
     this._preparePromise = null;
     this._lastSyncSig = null;
+    this._lastPrepareAttempt = 0;
+    this._needsOfflineRefresh = false;
   }
 
   async forwardJson({ method = 'GET', query = {}, jsonBody = null, idempotencyKey = '', includeAuth = true, timeoutMs = 15000 }) {
@@ -180,33 +183,67 @@ class SyncEngine {
     if (!await this.flushQueue()) return;
     const token = this.store.authToken;
     if (!token) return;
+    this._lastPrepareAttempt = Date.now();
+    this._needsOfflineRefresh = false;
     const reads = [
-      { action: 'storage_bootstrap' },
-      { action: 'get_dict_data', lang: 'russian' },
-      { action: 'get_dict_data', lang: 'english' },
-      { action: 'get_data', db: 'Global_Data' },
-      { action: 'sport_get_all' },
-      { action: 'get_quiz_results' },
-      { action: 'get_structure' },
-      { action: 'get_mistakes', lang: 'russian' },
-      { action: 'get_mistakes', lang: 'english' },
-      { action: 'boost_habits_list' },
-      { action: 'boost_list' },
+      [{ action: 'storage_bootstrap' }],
+      [{ action: 'get_dict_data', lang: 'russian' }],
+      [{ action: 'get_dict_data', lang: 'english' }],
+      [{ action: 'get_data', db: 'Global_Data' }],
+      [{ action: 'sport_get_all' }],
+      [{ action: 'get_quiz_results' }],
+      [{ action: 'get_structure' }],
+      [{ action: 'get_mistakes', lang: 'russian' }],
+      [{ action: 'get_mistakes', lang: 'english' }],
+      [{ action: 'boost_habits_list' }, {}],
+      [{ action: 'boost_list' }, {}],
+      [{ action: 'get_topics' }, { offline_bundle: true }],
+      [{ action: 'media_list' }, {}],
+      [{ action: 'finance_list' }],
     ];
-    const prepared = new Set();
+    const headers = new Map();
+    let complete = true;
+    const cache = async ([query, body = null]) => {
+      if (this.store.authToken !== token) return;
+      const result = await this.forwardJson({ query, method: body ? 'POST' : 'GET', jsonBody: body, timeoutMs: 30000 });
+      if (this.store.authToken !== token || result.statusCode !== 200 || result.body.success !== true) {
+        complete = false;
+        return;
+      }
+      this.store.writeApiCache(query.action, query, result.body, body);
+      this.mirrorReadToStore(query.action, query, result.body);
+      this.store.flush();
+      return result.body;
+    };
     for (let i = 0; i < reads.length && this.store.authToken === token; i += 2) {
-      await Promise.all(reads.slice(i, i + 2).map(async (query) => {
-        const jsonBody = query.action.startsWith('boost_') ? {} : null;
-        const result = await this.forwardJson({ query, method: jsonBody ? 'POST' : 'GET', jsonBody, timeoutMs: 30000 });
-        if (this.store.authToken !== token || result.statusCode !== 200 || result.body.success !== true) return;
-        if (query.action === 'storage_bootstrap' || query.action === 'get_dict_data') prepared.add(query.lang || query.action);
-        this.store.writeApiCache(query.action, query, result.body, jsonBody);
-        this.mirrorReadToStore(query.action, query, result.body);
-        this.store.flush();
+      await Promise.all(reads.slice(i, i + 2).map(async (request) => {
+        const data = await cache(request);
+        if (data) headers.set(request[0].action, data);
       }));
     }
-    if (prepared.size === 3 && this.store.authToken === token) {
-      this.store.saveMeta({ offlinePreparedVersion: this.shellVersion });
+    const more = [];
+    for (const base of headers.get('get_structure')?.structure || []) {
+      if (typeof base.full === 'string' && base.full) more.push([{ action: 'get_data', db: base.full }]);
+    }
+    for (const month of headers.get('finance_list')?.summary?.months || []) {
+      if (/^[0-9]{4}-[0-9]{2}$/.test(month)) more.push([{ action: 'finance_list', report_month: month }]);
+    }
+    for (let i = 0; i < more.length && this.store.authToken === token; i += 2) {
+      await Promise.all(more.slice(i, i + 2).map(cache));
+    }
+
+    const files = headers.get('media_list')?.files;
+    if (!Array.isArray(files)) complete = false;
+    let saved = 0;
+    for (const entry of files || []) {
+      if (this.store.authToken !== token) return;
+      if (await saveMedia(this.store, this.remoteOrigin, token, entry)) saved++;
+      else complete = false;
+    }
+    if (this.store.authToken === token) {
+      this.store.saveMeta({ offlinePreparedVersion: complete ? this.shellVersion : '',
+        offlineFileCount: saved, offlineFileTotal: files?.length ?? null });
+      this.onStatusChanged();
     }
   }
 
@@ -272,6 +309,7 @@ class SyncEngine {
     }
     const sig = JSON.stringify(res.body.revisions);
     const changed = this._lastSyncSig !== null && this._lastSyncSig !== sig;
+    if (changed) this._needsOfflineRefresh = true;
     this._lastSyncSig = sig;
     if (changed) {
       this.store.saveMeta({ lastSyncTime: new Date().toISOString() });
@@ -286,7 +324,9 @@ class SyncEngine {
   async syncNow() {
     await this.flushQueue();
     await this.refreshSyncMeta(true);
-    if (this.store.authToken && this.store.offlinePreparedVersion !== this.shellVersion) {
+    const age = Date.now() - this._lastPrepareAttempt;
+    if (this.store.authToken && (age >= 30 * 60 * 1000 ||
+        ((this._needsOfflineRefresh || this.store.offlinePreparedVersion !== this.shellVersion) && age >= 5 * 60 * 1000))) {
       this.bootstrapAfterLogin().catch(() => {});
     }
   }

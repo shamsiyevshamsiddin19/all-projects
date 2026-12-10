@@ -17,6 +17,7 @@ class DesktopStore {
     this.encryptFn = opts.encryptFn || null;
     this.decryptFn = opts.decryptFn || null;
 
+    this.offlineFilesDir = path.join(this.root, 'offline_files');
     this.apiCacheDir = path.join(this.root, 'api_cache');
     this.otaDir = path.join(this.root, 'ota');
     this.wwwActiveDir = path.join(this.otaDir, 'www_active');
@@ -173,8 +174,9 @@ class DesktopStore {
 
   clearAuth() {
     this._auth = {};
-    this.saveMeta({ offlinePreparedVersion: '' });
+    this.saveMeta({ offlinePreparedVersion: '', offlineFileCount: null, offlineFileTotal: null });
     this.clearApiCache({ preserveDictionaries: false });
+    fs.promises.rm(this.offlineFilesDir, { recursive: true, force: true }).catch(() => {});
     try { fs.unlinkSync(this._authFile); } catch (_) {}
   }
 
@@ -184,6 +186,8 @@ class DesktopStore {
   get activeSnapshotVersion() { return String(this._meta.activeSnapshotVersion || ''); }
   get pendingOtaVersion() { return String(this._meta.pendingOtaVersion || ''); }
   get otaFailCount() { return Number(this._meta.otaFailCount || 0); }
+  get offlineFileCount() { return this._meta.offlineFileCount ?? null; }
+  get offlineFileTotal() { return this._meta.offlineFileTotal ?? null; }
   get offlinePreparedVersion() { return String(this._meta.offlinePreparedVersion || ''); }
   get lastSyncTime() { return String(this._meta.lastSyncTime || ''); }
   get pendingShellPath() { return String(this._meta.pendingShellPath || ''); }

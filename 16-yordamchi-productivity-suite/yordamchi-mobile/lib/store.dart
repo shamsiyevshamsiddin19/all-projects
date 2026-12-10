@@ -15,6 +15,7 @@ import 'api_actions.dart';
 class Store {
   late final Directory root;
   late final Directory filesDir;
+  late final Directory offlineFilesDir;
   late final Directory cacheDir;
   late final Directory apiCacheDir;
   late final Directory otaDir;
@@ -49,6 +50,7 @@ class Store {
             : await getTemporaryDirectory());
 
     filesDir = Directory('${root.path}/files');
+    offlineFilesDir = Directory('${root.path}/offline_files');
     apiCacheDir = Directory('${root.path}/api_cache');
     otaDir = Directory('${root.path}/ota');
     wwwActiveDir = Directory('${otaDir.path}/www_active');
@@ -235,7 +237,17 @@ class Store {
 
   Future<void> clearAuth() async {
     _auth = {};
-    await saveMeta({'offlinePreparedVersion': ''});
+    await saveMeta({
+      'offlinePreparedVersion': '',
+      'offlineFileCount': null,
+      'offlineFileTotal': null,
+    });
+    try {
+      if (await offlineFilesDir.exists())
+        await offlineFilesDir.delete(recursive: true);
+    } on FileSystemException {
+      // Downloads remain scoped to the account token.
+    }
     await clearApiCache(preserveDictionaries: false);
     if (await _authFile.exists()) {
       await _authFile.delete();
@@ -250,6 +262,8 @@ class Store {
   String get pendingOtaVersion => _meta['pendingOtaVersion']?.toString() ?? '';
   int get otaFailCount =>
       (_meta['otaFailCount'] is int) ? _meta['otaFailCount'] as int : 0;
+  int? get offlineFileCount => _meta['offlineFileCount'] as int?;
+  int? get offlineFileTotal => _meta['offlineFileTotal'] as int?;
   String get offlinePreparedVersion =>
       _meta['offlinePreparedVersion']?.toString() ?? '';
   String get lastSyncTime => _meta['lastSyncTime']?.toString() ?? '';
