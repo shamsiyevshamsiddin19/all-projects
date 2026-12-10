@@ -751,9 +751,9 @@
       }
 
       function fitWords() {
-        if (phase !== 'question') return;
+        if (phase !== 'question' && demonstratives) return;
         var row = prompt.querySelector('.ru-practice-words');
-        stage.style.removeProperty('--ru-fitted-font');
+        if (phase === 'question') stage.style.removeProperty('--ru-fitted-font');
         if (row.scrollWidth <= row.clientWidth) return;
         var style = getComputedStyle(row);
         var gap = parseFloat(style.columnGap) * (row.children.length - 1);
@@ -806,8 +806,9 @@
             (choices.includes(selected) ? selected : choices[0]);
         }
         prompt.innerHTML = (demonstratives ? distanceScene(q) : '') +
-          '<div class="ru-practice-words" lang="ru">' + order.split(' ').map(function (key) {
-            return '<span class="ru-word-' + key + '">' + App.esc(words[key]) + '</span>';
+          '<div class="ru-practice-words" lang="ru"' + (demonstratives ? '' : ' aria-live="polite" aria-atomic="true"') +
+          '>' + order.split(' ').map(function (key) {
+            return '<span class="ru-word-' + key + '" data-word="' + key + '">' + App.esc(words[key]) + '</span>';
           }).join('') + '</div>';
         fitWords();
         tick();
@@ -817,6 +818,10 @@
         phase = 'answer';
         deadline = Date.now() + settings.wait * 1000;
         remainder = 0;
+        if (!demonstratives) {
+          revealInPlace();
+          return;
+        }
         stage.classList.add('is-answer');
         answer.classList.toggle('ru-comparison-answer', Boolean(question.comparison));
         if (question.comparison) {
@@ -829,6 +834,25 @@
         answer.hidden = false;
         if (settings.speak) speakAnswer(answer.textContent);
         tick();
+      }
+
+      function revealInPlace() {
+        var row = prompt.querySelector('.ru-practice-words');
+        var parts = solve(question);
+        var words = Object.fromEntries(parts);
+        // Reserve the question row's height even if the answer needs a smaller font.
+        row.style.height = row.getBoundingClientRect().height + 'px';
+        row.classList.add('is-inline-answer');
+        Array.from(row.children).forEach(function (word) {
+          var replacement = words[word.dataset.word];
+          if (word.textContent === replacement) return;
+          word.textContent = replacement;
+          word.classList.add('ru-word-changed');
+        });
+        fitWords();
+        timer.textContent = '0';
+        timerRing.style.setProperty('--ru-remaining', '0%');
+        if (settings.speak) speakAnswer(parts.map(function (part) { return part[1]; }).join(' '));
       }
 
       function playAudio(job) {
@@ -891,6 +915,8 @@
           else if (!speech || Date.now() >= speech.expires) nextQuestion();
           return;
         }
+        // Keep the visible question timer at zero during the inline answer.
+        if (phase === 'answer' && !demonstratives) return;
         var text = String(Math.ceil(left / 1000));
         var label = !deadline ? 'Pauza' : phase === 'answer' ? 'Keyingi savol' : 'Soniya';
         var duration = phase === 'answer' ? settings.wait : settings.seconds;

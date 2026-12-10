@@ -245,3 +245,15 @@
   font-size: clamp(24px, 6vw, 50px);
   text-wrap: balance;
 }
+
+.ru-practice-words.is-inline-answer { box-sizing: border-box; }
+.ru-practice-words.is-inline-answer > span { color: #3b82f6; }
+@media (prefers-reduced-motion: no-preference) {
+  .ru-practice-words.is-inline-answer > .ru-word-changed {
+    animation: ru-answer-replace 240ms ease-out both;
+  }
+}
+@keyframes ru-answer-replace {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
