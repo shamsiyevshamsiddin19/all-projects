@@ -625,3 +625,54 @@
   .fin-card { padding: 12px; }
   .fin-stats-grid { grid-template-columns: 1fr; }
 }
+
+.fin-humo-card {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 15px 16px;
+  border: 1px solid rgb(255 255 255 / .12);
+  border-radius: 16px;
+  color: #f8fafc;
+  background: radial-gradient(120% 120% at 100% 0%, rgb(56 189 248 / .24), #181b22 55%, #0e1014);
+}
+.fin-humo-top, .fin-ticks-head, .fin-ticks-legend, .fin-gauge-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.fin-humo-top, .fin-humo-foot, .fin-ticks-head, .fin-ticks-legend { font-size: 12px; }
+.fin-humo-top, .fin-humo-foot { color: #d2dbe7; }
+.fin-humo-bal { font-size: clamp(16px, 3vw, 25px); overflow-wrap: anywhere; }
+.fin-plot-shade { opacity: .17; }
+.fin-plot-curve { fill: none; stroke-width: 2.3; stroke-linejoin: round; }
+.fin-plot-curve.is-income { stroke: var(--green, #22c55e); }
+.fin-plot-curve.is-expense { stroke: var(--red, #ef4444); }
+.fin-gauge-wrap { display: grid; justify-items: center; gap: 8px; }
+.fin-gauge-svg { width: min(100%, 220px); height: auto; }
+.fin-gauge-svg path { fill: none; stroke-width: 10; }
+.fin-gauge-track { stroke: var(--border-soft); }
+.fin-gauge-svg text { fill: var(--text); text-anchor: middle; font-family: inherit; }
+.fin-gauge-svg .fin-gauge-caption { fill: var(--hint); font-size: 11px; }
+.fin-gauge-total { font-size: 17px; font-weight: 700; }
+.fin-gauge-legend { display: grid; gap: 8px; width: 100%; }
+.fin-gauge-item { font-size: 12.5px; }
+.fin-gauge-item b { text-align: end; }
+.fin-gauge-item small { color: var(--hint); font-weight: 400; white-space: nowrap; }
+.fin-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 6px; }
+.fin-waffle { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px; margin-bottom: 16px; }
+.fin-waffle i { aspect-ratio: 1; border-radius: 2px; }
+.fin-ticks-head { padding-top: 10px; border-top: 1px solid var(--border-soft); }
+.fin-ticks-head b { display: block; margin-top: 3px; }
+.fin-ticks-head > div:last-child { text-align: end; }
+.fin-ticks-legend { margin: 8px 0 4px; color: var(--hint); }
+.fin-ticks { display: flex; height: 32px; gap: 2px; }
+.fin-ticks i { flex: 1; border-radius: 2px; }
+.fin-ticks i.is-card { background: #38bdf8; }
+.fin-ticks i.is-cash { background: var(--green, #22c55e); }
+@media (max-width: 720px) {
+  .fin-humo-card { padding: 9px 7px; border-radius: 10px; }
+  .fin-humo-bal { font-size: clamp(13px, 3.5vw, 17px); }
+  .fin-humo-top, .fin-humo-foot { font-size: 10px; overflow-wrap: anywhere; }
+}
