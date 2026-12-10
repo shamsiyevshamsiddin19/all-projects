@@ -555,7 +555,6 @@
   }
 
   function comparisonScene(question) {
-    var noun = question.plural ? question.item.plural : question.item.word;
     var quantity = question.plural && question.item.gender !== 'p' ? 2 : 1;
     return '<div class="ru-distance-scene ru-comparison-scene">' +
       [['near', 'Yaqin'], ['far', 'Uzoq']].map(function (distance) {
@@ -567,8 +566,20 @@
           '<span class="ru-distance-picture ru-comparison-picture ' + (trait.shape || '') +
           '" aria-hidden="true">' + App.esc(objects) + '</span>' +
           '<span class="ru-comparison-clue" lang="ru">' + App.esc(trait.adjective) + '</span></div>';
-      }).join('') + '</div><div class="ru-practice-words" lang="ru"><span class="ru-word-noun">' +
-      App.esc(noun) + '</span></div>';
+      }).join('') + '</div>';
+  }
+
+  function demonstrativePrompt(question) {
+    var noun = question.plural ? question.item.plural : question.item.word;
+    var solution = question.comparison ? comparisonSolution(question) :
+      solve(question).map(function (part) { return part[1]; }).join(' ');
+    var scene = question.comparison ? comparisonScene(question) : distanceScene(question);
+    // Both layers occupy one grid cell so the answer never shifts the timer or pictures.
+    return scene + '<div class="ru-demonstrative-words' +
+      (question.comparison ? ' ru-comparison-words' : '') + '" lang="ru" aria-live="polite" aria-atomic="true">' +
+      '<span class="ru-demonstrative-question"><span class="ru-word-noun">' + App.esc(noun) + '</span>' +
+      (question.adj ? ' <span class="ru-word-adj">' + App.esc(question.adj) + '</span>' : '') +
+      '</span><span class="ru-demonstrative-answer" aria-hidden="true">' + App.esc(solution) + '</span></div>';
   }
 
   var STORAGE = 'russian_phrase_practice_v1';
@@ -631,7 +642,7 @@
       var settings = readSettings(storage, defaults);
       var interval = null, drawQuestion = null;
       var question = null, round = 0, phase = '', deadline = 0, remainder = 0;
-      var timer = null, next = null, answer = null, prompt = null;
+      var timer = null, next = null, prompt = null;
       var timerRing = null, timerPhase = null, stage = null;
       var orders = Object.assign({}, settings.orders);
       var voiceAudio = null, speech = null;
@@ -731,7 +742,7 @@
         backButton.setAttribute('aria-label', 'Mashq sozlamalariga qaytish');
         box.innerHTML = '<div class="ru-practice-stage"><header class="ru-practice-question-head">' +
           '<span id="ru-round" class="ru-practice-round"></span><h2 id="ru-instruction"></h2></header>' +
-          '<div id="ru-prompt"></div><div id="ru-answer" class="ru-practice-answer" lang="ru" aria-live="polite" hidden></div>' +
+          '<div id="ru-prompt"></div>' +
           '<div class="ru-practice-countdown"><div class="ru-practice-dial"><div class="ru-practice-dial-center">' +
           '<span id="ru-timer" role="timer" aria-describedby="ru-timer-phase" aria-keyshortcuts="Space"></span>' +
           '</div></div><span id="ru-timer-phase"></span></div></div>';
@@ -742,7 +753,6 @@
         timerRing = box.querySelector('.ru-practice-dial');
         timerPhase = box.querySelector('#ru-timer-phase');
         next = box.querySelector('#ru-round');
-        answer = box.querySelector('#ru-answer');
         prompt = box.querySelector('#ru-prompt');
         nextQuestion();
         interval = setInterval(tick, 100);
@@ -751,7 +761,7 @@
       }
 
       function fitWords() {
-        if (phase !== 'question' && demonstratives) return;
+        if (demonstratives) return;
         var row = prompt.querySelector('.ru-practice-words');
         if (phase === 'question') stage.style.removeProperty('--ru-fitted-font');
         if (row.scrollWidth <= row.clientWidth) return;
@@ -780,36 +790,27 @@
         deadline = Date.now() + settings.seconds * 1000;
         remainder = 0;
         next.textContent = 'Savol ' + round;
-        answer.hidden = true;
-        answer.textContent = '';
-        stage.classList.remove('is-answer', 'is-paused');
+        stage.classList.remove('is-paused');
         var q = question;
         var instruction = stage.querySelector('#ru-instruction');
-        if (q.comparison) {
-          instruction.textContent = 'Ikki rasmni bitta gapda solishtiring';
-          prompt.innerHTML = comparisonScene(q);
-          fitWords();
-          tick();
-          return;
-        }
-        instruction.textContent = demonstratives
-          ? (q.adj ? 'Olmosh va sifatni moslang' : 'Ko‘rsatish olmoshini ayting')
-          : 'Otga moslang';
-        var words = {noun: q.plural ? q.item.plural : q.item.word, adj: q.adj, number: q.number};
-        var order;
+        var content;
         if (demonstratives) {
-          order = q.adj ? 'noun adj' : 'noun';
+          instruction.textContent = q.comparison ? 'Ikki rasmni bitta gapda solishtiring' :
+            (q.adj ? 'Olmosh va sifatni moslang' : 'Ko‘rsatish olmoshini ayting');
+          content = demonstrativePrompt(q);
         } else {
+          instruction.textContent = 'Otga moslang';
+          var words = {noun: q.plural ? q.item.plural : q.item.word, adj: q.adj, number: q.number};
           var choices = ORDERS[settings.mode];
           var selected = orders[settings.mode];
-          order = selected === 'random' ? choices[Math.floor(Math.random() * choices.length)] :
+          var order = selected === 'random' ? choices[Math.floor(Math.random() * choices.length)] :
             (choices.includes(selected) ? selected : choices[0]);
+          content = '<div class="ru-practice-words" lang="ru" aria-live="polite" aria-atomic="true">' +
+            order.split(' ').map(function (key) {
+              return '<span class="ru-word-' + key + '" data-word="' + key + '">' + App.esc(words[key]) + '</span>';
+            }).join(' ') + '</div>';
         }
-        prompt.innerHTML = (demonstratives ? distanceScene(q) : '') +
-          '<div class="ru-practice-words" lang="ru"' + (demonstratives ? '' : ' aria-live="polite" aria-atomic="true"') +
-          '>' + order.split(' ').map(function (key) {
-            return '<span class="ru-word-' + key + '" data-word="' + key + '">' + App.esc(words[key]) + '</span>';
-          }).join('') + '</div>';
+        prompt.innerHTML = round > 1 ? '<div class="ru-next-question">' + content + '</div>' : content;
         fitWords();
         tick();
       }
@@ -818,22 +819,20 @@
         phase = 'answer';
         deadline = Date.now() + settings.wait * 1000;
         remainder = 0;
-        if (!demonstratives) {
-          revealInPlace();
-          return;
-        }
-        stage.classList.add('is-answer');
-        answer.classList.toggle('ru-comparison-answer', Boolean(question.comparison));
-        if (question.comparison) {
-          answer.textContent = comparisonSolution(question);
+        timer.textContent = '0';
+        timerRing.style.setProperty('--ru-remaining', '0%');
+        var spoken;
+        if (demonstratives) {
+          var row = prompt.querySelector('.ru-demonstrative-words');
+          var solution = row.querySelector('.ru-demonstrative-answer');
+          row.classList.add('is-inline-answer');
+          row.querySelector('.ru-demonstrative-question').setAttribute('aria-hidden', 'true');
+          solution.removeAttribute('aria-hidden');
+          spoken = solution.textContent;
         } else {
-          answer.innerHTML = solve(question).map(function (part) {
-            return '<span class="ru-word-' + part[0] + '">' + App.esc(part[1]) + '</span>';
-          }).join(' ');
+          spoken = revealInPlace();
         }
-        answer.hidden = false;
-        if (settings.speak) speakAnswer(answer.textContent);
-        tick();
+        if (settings.speak) speakAnswer(spoken);
       }
 
       function revealInPlace() {
@@ -850,9 +849,7 @@
           word.classList.add('ru-word-changed');
         });
         fitWords();
-        timer.textContent = '0';
-        timerRing.style.setProperty('--ru-remaining', '0%');
-        if (settings.speak) speakAnswer(parts.map(function (part) { return part[1]; }).join(' '));
+        return parts.map(function (part) { return part[1]; }).join(' ');
       }
 
       function playAudio(job) {
@@ -916,11 +913,10 @@
           return;
         }
         // Keep the visible question timer at zero during the inline answer.
-        if (phase === 'answer' && !demonstratives) return;
+        if (phase === 'answer') return;
         var text = String(Math.ceil(left / 1000));
-        var label = !deadline ? 'Pauza' : phase === 'answer' ? 'Keyingi savol' : 'Soniya';
-        var duration = phase === 'answer' ? settings.wait : settings.seconds;
-        timerRing.style.setProperty('--ru-remaining', Math.min(100, 100 * left / (duration * 1000)) + '%');
+        var label = !deadline ? 'Pauza' : 'Soniya';
+        timerRing.style.setProperty('--ru-remaining', Math.min(100, 100 * left / (settings.seconds * 1000)) + '%');
         if (timer.textContent !== text) timer.textContent = text;
         if (timerPhase.textContent !== label) timerPhase.textContent = label;
       }

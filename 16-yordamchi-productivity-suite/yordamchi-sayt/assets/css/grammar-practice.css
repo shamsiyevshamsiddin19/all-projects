@@ -122,7 +122,6 @@
   padding-block: 62px 56px;
   text-align: center;
 }
-.ru-practice-stage.is-answer > :not(.ru-practice-answer) { display: none; }
 .ru-practice-stage.is-paused { --ru-dial-accent: var(--hint); }
 .ru-practice-question-head {
   position: absolute;
@@ -176,7 +175,7 @@
   scrollbar-width: thin;
   white-space: nowrap;
 }
-.ru-practice-words, .ru-practice-answer {
+.ru-practice-words, .ru-demonstrative-words {
   font-size: var(--ru-fitted-font, var(--ru-base-font));
   font-weight: 750;
   line-height: 1.25;
@@ -188,15 +187,18 @@
 .ru-word-noun { color: var(--teal); }
 .ru-word-adj { color: var(--purple); }
 .ru-word-number { color: var(--warn); }
-.ru-practice-answer {
+/* The hidden answer still sets the row's size on narrow screens. */
+.ru-demonstrative-words {
+  display: grid;
+  place-items: center;
   width: min(100%, 960px);
-  color: #3b82f6;
+  margin: 0 auto;
   overflow-wrap: anywhere;
 }
-.ru-practice-answer .ru-word-noun,
-.ru-practice-answer .ru-word-adj,
-.ru-practice-answer .ru-word-number { color: #3b82f6; }
-.ru-practice-answer[hidden] { display: none; }
+.ru-demonstrative-words > span { grid-area: 1 / 1; min-width: 0; }
+.ru-demonstrative-answer { color: #3b82f6; visibility: hidden; }
+.ru-demonstrative-words.is-inline-answer .ru-demonstrative-answer { visibility: visible; }
+.ru-demonstrative-words.is-inline-answer .ru-demonstrative-question { visibility: hidden; }
 
 .ru-distance-scene {
   display: grid;
@@ -240,7 +242,8 @@
 .ru-comparison-picture.large { font-size: clamp(30px, 8vw, 56px); }
 .ru-comparison-picture.small { font-size: clamp(15px, 4.5vw, 30px); }
 .ru-comparison-clue { color: var(--purple); font-size: clamp(14px, 4vw, 18px); }
-.ru-comparison-answer {
+.ru-comparison-words {
+  box-sizing: border-box;
   padding-inline: 12px;
   font-size: clamp(24px, 6vw, 50px);
   text-wrap: balance;
@@ -249,11 +252,17 @@
 .ru-practice-words.is-inline-answer { box-sizing: border-box; }
 .ru-practice-words.is-inline-answer > span { color: #3b82f6; }
 @media (prefers-reduced-motion: no-preference) {
-  .ru-practice-words.is-inline-answer > .ru-word-changed {
+  .ru-practice-words.is-inline-answer > .ru-word-changed,
+  .ru-demonstrative-words.is-inline-answer .ru-demonstrative-answer {
     animation: ru-answer-replace 240ms ease-out both;
   }
+  .ru-next-question { animation: ru-question-enter 300ms ease-out both; }
 }
 @keyframes ru-answer-replace {
   from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes ru-question-enter {
+  from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
 }
