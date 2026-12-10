@@ -225,3 +225,23 @@
   white-space: nowrap;
 }
 .ru-distance-far .ru-distance-picture { font-size: clamp(16px, 4vw, 31px); }
+
+.ru-comparison-card {
+  grid-template-rows: auto clamp(50px, 13vh, 88px) auto;
+  align-items: end;
+}
+.ru-comparison-picture {
+  display: block;
+  font-size: clamp(24px, 7vw, 48px);
+  transform-origin: center bottom;
+}
+.ru-comparison-picture.tall { transform: scaleY(1.4); }
+.ru-comparison-picture.short { transform: scaleY(.65); }
+.ru-comparison-picture.large { font-size: clamp(30px, 8vw, 56px); }
+.ru-comparison-picture.small { font-size: clamp(15px, 4.5vw, 30px); }
+.ru-comparison-clue { color: var(--purple); font-size: clamp(14px, 4vw, 18px); }
+.ru-comparison-answer {
+  padding-inline: 12px;
+  font-size: clamp(24px, 6vw, 50px);
+  text-wrap: balance;
+}

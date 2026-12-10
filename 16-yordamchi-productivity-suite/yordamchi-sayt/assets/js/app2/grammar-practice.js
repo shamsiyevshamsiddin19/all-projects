@@ -342,7 +342,11 @@
     восемнадцатый: ['восемнадцатый', 'восемнадцатая', 'восемнадцатое', 'восемнадцатые'],
     девятнадцатый: ['девятнадцатый', 'девятнадцатая', 'девятнадцатое', 'девятнадцатые'],
     двадцатый: ['двадцатый', 'двадцатая', 'двадцатое', 'двадцатые'],
-    тридцатый: ['тридцатый', 'тридцатая', 'тридцатое', 'тридцатые']
+    тридцатый: ['тридцатый', 'тридцатая', 'тридцатое', 'тридцатые'],
+    большой: ['большой', 'большая', 'большое', 'большие'],
+    красный: ['красный', 'красная', 'красное', 'красные'],
+    синий: ['синий', 'синяя', 'синее', 'синие'],
+    зелёный: ['зелёный', 'зелёная', 'зелёное', 'зелёные']
   };
   var ORDINALS = [
     'первый', 'второй', 'третий', 'четвёртый', 'пятый', 'шестой', 'седьмой',
@@ -503,6 +507,70 @@
       }).join('') + '</div>';
   }
 
+  // Compare two instances of the same noun so the second one can be omitted.
+  var COMPARISON_PAIRS = {
+    дом: ['height'], город: ['size'], поезд: ['size'], стул: ['size'],
+    машина: ['size'], книга: ['books'], школа: ['size'], дверь: ['height'],
+    дерево: ['height', 'size'], письмо: ['size'], яйцо: ['size'], яблоко: ['apples', 'size'],
+    очки: ['size'], ножницы: ['size']
+  };
+  var COMPARISON_TRAITS = {
+    height: [{adjective: 'высокий', shape: 'tall'}, {adjective: 'низкий', shape: 'short'}],
+    size: [{adjective: 'большой', shape: 'large'}, {adjective: 'маленький', shape: 'small'}],
+    books: [{adjective: 'красный', icon: '📕'}, {adjective: 'синий', icon: '📘'}],
+    apples: [{adjective: 'красный', icon: '🍎'}, {adjective: 'зелёный', icon: '🍏'}]
+  };
+
+  function comparisonGenerator(numberForm) {
+    var groups = {m: [], f: [], n: [], p: []};
+    NOUNS.forEach(function (item) {
+      var pairs = COMPARISON_PAIRS[item.word];
+      if (!pairs) return;
+      if (numberForm !== 'plural' && item.gender !== 'p') groups[item.gender].push(item);
+      if (numberForm !== 'singular' && item.plural) groups.p.push(item);
+    });
+    var nextGroup = shuffledDraw(Object.keys(groups).filter(function (gender) {
+      return groups[gender].length;
+    }).map(function (gender) {
+      return {gender: gender, nextItem: shuffledDraw(groups[gender])};
+    }));
+    return function () {
+      var group = nextGroup();
+      var item = group.nextItem();
+      var pairs = COMPARISON_PAIRS[item.word];
+      var traits = COMPARISON_TRAITS[pairs[Math.floor(Math.random() * pairs.length)]];
+      var nearIndex = Math.floor(Math.random() * traits.length);
+      return {item: item, gender: group.gender, plural: group.gender === 'p',
+        near: traits[nearIndex], far: traits[1 - nearIndex], comparison: true};
+    };
+  }
+
+  function comparisonSolution(question) {
+    var gender = question.gender;
+    var near = DEMONSTRATIVES.near[gender];
+    var noun = question.plural ? question.item.plural : question.item.word;
+    return near[0].toUpperCase() + near.slice(1) + ' ' + noun + ' ' +
+      agree(question.near.adjective, gender) + ', а ' + DEMONSTRATIVES.far[gender] +
+      ' — ' + agree(question.far.adjective, gender) + '.';
+  }
+
+  function comparisonScene(question) {
+    var noun = question.plural ? question.item.plural : question.item.word;
+    var quantity = question.plural && question.item.gender !== 'p' ? 2 : 1;
+    return '<div class="ru-distance-scene ru-comparison-scene">' +
+      [['near', 'Yaqin'], ['far', 'Uzoq']].map(function (distance) {
+        var trait = question[distance[0]];
+        var icon = trait.icon || PICTURE_NOUNS[question.item.word];
+        var objects = Array(quantity).fill(icon).join('');
+        return '<div class="ru-distance-card ru-comparison-card">' +
+          '<span>' + distance[1] + '</span>' +
+          '<span class="ru-distance-picture ru-comparison-picture ' + (trait.shape || '') +
+          '" aria-hidden="true">' + App.esc(objects) + '</span>' +
+          '<span class="ru-comparison-clue" lang="ru">' + App.esc(trait.adjective) + '</span></div>';
+      }).join('') + '</div><div class="ru-practice-words" lang="ru"><span class="ru-word-noun">' +
+      App.esc(noun) + '</span></div>';
+  }
+
   var STORAGE = 'russian_phrase_practice_v1';
   var DEFAULTS = {mode: 'adjective', seconds: 12, wait: 4, speak: false, numberForm: 'mixed'};
   var SILENT_AUDIO = 'data:audio/wav;base64,UklGRjIAAABXQVZFZm10IBIAAAABAAEAQB8AAEAfAAABAAgAAABmYWN0BAAAAAAAAABkYXRhAAAAAA==';
@@ -511,7 +579,8 @@
   ];
   var DEMONSTRATIVE_MODES = [
     ['demonstrative', 'Rasmga qarab aytish'],
-    ['demonstrativeAdjective', 'Sifatni ham moslash']
+    ['demonstrativeAdjective', 'Sifatni ham moslash'],
+    ['demonstrativeComparison', 'Rasmlarni solishtirish']
   ];
   var WORD_LABELS = {noun: 'Ot', adj: 'Sifat', number: 'Tartib son'};
   var ORDERS = {
@@ -653,8 +722,12 @@
             voiceAudio = new Audio(SILENT_AUDIO);
             voiceAudio.play().catch(function () {});
           }
-          drawQuestion = demonstratives ? demonstrativeGenerator(mode, settings.numberForm) :
-            questionGenerator(mode, settings.numberForm);
+          if (mode === 'demonstrativeComparison') {
+            drawQuestion = comparisonGenerator(settings.numberForm);
+          } else {
+            drawQuestion = demonstratives ? demonstrativeGenerator(mode, settings.numberForm) :
+              questionGenerator(mode, settings.numberForm);
+          }
           round = 0;
           play();
         };
@@ -717,7 +790,15 @@
         answer.textContent = '';
         stage.classList.remove('is-answer', 'is-paused');
         var q = question;
-        stage.querySelector('#ru-instruction').textContent = demonstratives
+        var instruction = stage.querySelector('#ru-instruction');
+        if (q.comparison) {
+          instruction.textContent = 'Ikki rasmni bitta gapda solishtiring';
+          prompt.innerHTML = comparisonScene(q);
+          fitWords();
+          tick();
+          return;
+        }
+        instruction.textContent = demonstratives
           ? (q.adj ? 'Olmosh va sifatni moslang' : 'Ko‘rsatish olmoshini ayting')
           : q.plural ? (q.item.gender === 'p' ? 'Ko‘plikda moslang' : 'Ko‘plikka o‘tkazing') : 'Jinsga moslang';
         var words = {noun: demonstratives && q.plural ? q.item.plural : q.item.word, adj: q.adj, number: q.number};
@@ -743,12 +824,16 @@
         deadline = Date.now() + settings.wait * 1000;
         remainder = 0;
         stage.classList.add('is-answer');
-        var parts = solve(question);
-        answer.innerHTML = parts.map(function (part) {
-          return '<span class="ru-word-' + part[0] + '">' + App.esc(part[1]) + '</span>';
-        }).join(' ');
+        answer.classList.toggle('ru-comparison-answer', Boolean(question.comparison));
+        if (question.comparison) {
+          answer.textContent = comparisonSolution(question);
+        } else {
+          answer.innerHTML = solve(question).map(function (part) {
+            return '<span class="ru-word-' + part[0] + '">' + App.esc(part[1]) + '</span>';
+          }).join(' ');
+        }
         answer.hidden = false;
-        if (settings.speak) speakAnswer(parts.map(function (part) { return part[1]; }).join(' '));
+        if (settings.speak) speakAnswer(answer.textContent);
         tick();
       }
 
