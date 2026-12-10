@@ -408,13 +408,13 @@
     });
   }
 
-  function questionGenerator(mode, numberForm) {
+  function questionGenerator(mode) {
     var groups = {m: [], f: [], n: [], p: []};
     NOUNS.forEach(function (item) {
       [false, true].forEach(function (plural) {
         if (plural) {
-          if (numberForm === 'singular' || !item.plural || SINGULAR_ONLY_NOUNS.has(item.word)) return;
-        } else if (numberForm === 'plural' || item.gender === 'p') return;
+          if (!item.plural || SINGULAR_ONLY_NOUNS.has(item.word)) return;
+        } else if (item.gender === 'p') return;
 
         var adjectives = mode === 'number' ? [null] : adjectivePairs(item, plural);
         if (mode === 'both') {
@@ -459,13 +459,13 @@
     деньги: '💵', ножницы: '✂️', очки: '👓', брюки: '👖'
   };
 
-  function demonstrativeGenerator(mode, numberForm) {
+  function demonstrativeGenerator(mode) {
     var groups = {m: [], f: [], n: [], p: []};
     NOUNS.forEach(function (item) {
       if (!PICTURE_NOUNS[item.word]) return;
       [false, true].forEach(function (plural) {
-        if (plural && (numberForm === 'singular' || !item.plural)) return;
-        if (!plural && (numberForm === 'plural' || item.gender === 'p')) return;
+        if (plural && !item.plural) return;
+        if (!plural && item.gender === 'p') return;
         var adjectives = mode === 'demonstrativeAdjective' ? adjectivePairs(item, plural) : [null];
         if (adjectives.length) {
           groups[plural ? 'p' : item.gender].push({item: item, nextAdjective: shuffledDraw(adjectives)});
@@ -521,13 +521,13 @@
     apples: [{adjective: 'красный', icon: '🍎'}, {adjective: 'зелёный', icon: '🍏'}]
   };
 
-  function comparisonGenerator(numberForm) {
+  function comparisonGenerator() {
     var groups = {m: [], f: [], n: [], p: []};
     NOUNS.forEach(function (item) {
       var pairs = COMPARISON_PAIRS[item.word];
       if (!pairs) return;
-      if (numberForm !== 'plural' && item.gender !== 'p') groups[item.gender].push(item);
-      if (numberForm !== 'singular' && item.plural) groups.p.push(item);
+      if (item.gender !== 'p') groups[item.gender].push(item);
+      if (item.plural) groups.p.push(item);
     });
     var nextGroup = shuffledDraw(Object.keys(groups).filter(function (gender) {
       return groups[gender].length;
@@ -572,7 +572,7 @@
   }
 
   var STORAGE = 'russian_phrase_practice_v1';
-  var DEFAULTS = {mode: 'adjective', seconds: 12, wait: 4, speak: false, numberForm: 'mixed'};
+  var DEFAULTS = {mode: 'adjective', seconds: 12, wait: 4, speak: false};
   var SILENT_AUDIO = 'data:audio/wav;base64,UklGRjIAAABXQVZFZm10IBIAAAABAAEAQB8AAEAfAAABAAgAAABmYWN0BAAAAAAAAABkYXRhAAAAAA==';
   var MODES = [
     ['adjective', 'Ot + sifat'], ['number', 'Ot + tartib son'], ['both', 'Ot + sifat + tartib son']
@@ -674,9 +674,6 @@
             return '<label><input type="radio" name="mode" value="' + mode[0] + '"' +
               (settings.mode === mode[0] ? ' checked' : '') + '><span>' + mode[1] + '</span></label>';
           }).join('') + '</div></fieldset>' +
-          '<label class="ru-practice-order">Ot shakli<select class="input" name="numberForm">' +
-          '<option value="mixed">Birlik va ko‘plik</option><option value="singular">Faqat birlik</option>' +
-          '<option value="plural">Faqat ko‘plik</option></select></label>' +
           (demonstratives ? '' :
             '<label class="ru-practice-order">So‘zlar ketma-ketligi<select class="input" name="order"></select></label>') +
           '<fieldset class="ru-practice-time-settings"><legend>Vaqt sozlamalari</legend><div class="ru-practice-times">' +
@@ -689,8 +686,6 @@
         form.elements.seconds.value = settings.seconds;
         form.elements.wait.value = settings.wait;
         form.elements.speak.checked = settings.speak === true;
-        form.elements.numberForm.value = settings.numberForm;
-        if (!form.elements.numberForm.value) form.elements.numberForm.value = DEFAULTS.numberForm;
         if (!form.elements.mode.value) form.elements.mode[0].checked = true;
         var orderSelect = form.elements.order;
         function updateOrders() {
@@ -714,8 +709,7 @@
           var mode = form.elements.mode.value;
           if (orderSelect) orders[mode] = orderSelect.value;
           settings = { mode: mode, seconds: form.elements.seconds.valueAsNumber,
-            wait: form.elements.wait.valueAsNumber, orders: orders, speak: form.elements.speak.checked,
-            numberForm: form.elements.numberForm.value };
+            wait: form.elements.wait.valueAsNumber, orders: orders, speak: form.elements.speak.checked };
           try { localStorage.setItem(storage, JSON.stringify(settings)); } catch (_) {}
           if (settings.speak) {
             if (window.TTS) window.TTS.prime();
@@ -723,10 +717,10 @@
             voiceAudio.play().catch(function () {});
           }
           if (mode === 'demonstrativeComparison') {
-            drawQuestion = comparisonGenerator(settings.numberForm);
+            drawQuestion = comparisonGenerator();
           } else {
-            drawQuestion = demonstratives ? demonstrativeGenerator(mode, settings.numberForm) :
-              questionGenerator(mode, settings.numberForm);
+            drawQuestion = demonstratives ? demonstrativeGenerator(mode) :
+              questionGenerator(mode);
           }
           round = 0;
           play();
@@ -800,8 +794,8 @@
         }
         instruction.textContent = demonstratives
           ? (q.adj ? 'Olmosh va sifatni moslang' : 'Ko‘rsatish olmoshini ayting')
-          : q.plural ? (q.item.gender === 'p' ? 'Ko‘plikda moslang' : 'Ko‘plikka o‘tkazing') : 'Jinsga moslang';
-        var words = {noun: demonstratives && q.plural ? q.item.plural : q.item.word, adj: q.adj, number: q.number};
+          : 'Otga moslang';
+        var words = {noun: q.plural ? q.item.plural : q.item.word, adj: q.adj, number: q.number};
         var order;
         if (demonstratives) {
           order = q.adj ? 'noun adj' : 'noun';

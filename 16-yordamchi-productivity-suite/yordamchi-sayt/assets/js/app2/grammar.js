@@ -179,7 +179,7 @@
       '<button class="icon-btn ghost" style="width:34px;height:34px;flex-shrink:0" data-act="topicManage" data-arg=\'' +
       App.arg({ id: t.id, name: t.name, folder: t.folder || '', lang: lang }) + '\'><span data-icon="edit" data-icon-size="15"></span></button>';
 
-    return '<div class="chat-item' + (done ? ' rm-done' : '') + (isNext ? ' rm-next' : '') + '">' +
+    return '<div class="chat-item' + (done ? ' rm-done' : '') + (isNext && lang !== 'russian' ? ' rm-next' : '') + '">' +
       '<button class="chat-row" data-hold="topic" data-hold-key="' + App.esc(String(t.id)) +
         '" data-hold-name="' + App.esc(p.title) + '"' +
         ' data-act="go" data-arg=\'' + App.arg({ v: 'grammar_topic', p: { id: t.id, lang: lang } }) + '\'>' +
