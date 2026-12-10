@@ -229,3 +229,39 @@ def test_summary_matches_custom_range_for_excel_and_counts_all_active_days():
     assert one_day["month_expense"] == 100000
     assert one_day["month_active_days"] == 1
 
+
+
+def test_monthly_report_keeps_qr_and_transfers_separate():
+    from datetime import date
+
+    period = finance._month_report_period("2026-12", date(2026, 12, 10))
+    rows = [
+        _mk_row(9, "2026-12-11T10:00:00+05:00", "expense", 99_000),
+        {**_mk_row(8, "2026-12-10T10:00:00+05:00", "expense", 11_000, category="O'tkazma"),
+         "merchant": "PAYME OPLATA QR>TASH", "source": "humo"},
+        {**_mk_row(7, "2026-12-09T10:00:00+05:00", "expense", 5_000),
+         "merchant": "P2P HUMO", "source": "humo"},
+        _mk_row(6, "2026-12-08T10:00:00+05:00", "income", 7_000, method="cash", is_transfer=True),
+        _mk_row(5, "2026-12-08T10:00:00+05:00", "expense", 7_000, is_transfer=True),
+        {**_mk_row(4, "2026-12-07T10:00:00+05:00", "expense", 3_000, category="O'tkazma"),
+         "merchant": "PAYME MOBILE", "source": "humo"},
+        _mk_row(3, "2026-12-01T10:00:00+05:00", "income", 50_000, method="cash"),
+        _mk_row(2, "2026-11-11T10:00:00+05:00", "expense", 9_000),
+        _mk_row(1, "2026-11-10T10:00:00+05:00", "expense", 10_000),
+    ]
+    summary = finance._summarize_rows(rows, report_period=period)
+    assert summary["month_income"] == 50_000
+    assert summary["month_expense"] == 19_000
+    assert summary["month_net"] == 31_000
+    assert summary["previous_period"] == {"income": 0, "expense": 10_000, "net": -10_000, "count": 1}
+    assert len(summary["daily"]) == 10
+    assert summary["daily"][1] == {"date": "2026-12-02", "income": 0, "expense": 0}
+    assert sum(day["expense"] for day in summary["daily"]) == summary["month_expense"]
+    assert summary["channels"] == {
+        "qr": {"income": 0, "expense": 11_000, "count": 1},
+        "external_transfer": {"income": 0, "expense": 5_000, "count": 1},
+        "internal_transfer": {"income": 7_000, "expense": 7_000, "count": 2},
+        "other": {"income": 50_000, "expense": 3_000, "count": 2},
+    }
+    assert summary["expense_by_category"][0]["category"] == "QR to'lovi"
+    assert finance._month_report_period("2024-02", date(2026, 12, 10))["end"] == "2024-02-29"

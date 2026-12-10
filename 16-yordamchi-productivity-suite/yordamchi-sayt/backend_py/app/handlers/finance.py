@@ -14,7 +14,8 @@ import hashlib
 import io
 import re
 import zipfile
-from datetime import datetime, timezone, timedelta
+from calendar import monthrange
+from datetime import date, datetime, timezone, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Any
 from xml.sax.saxutils import escape as xml_esc
@@ -38,6 +39,7 @@ DEFAULT_CATEGORIES = {
         "Texnika",
         "Ko'ngilochar",
         "O'tkazma",
+        "QR to'lovi",
         "Boshqa",
     ],
     "income": [
@@ -135,6 +137,27 @@ def _parse_amount(raw: str, *, allow_zero: bool = False) -> int | None:
         return None
 
 
+_QR_MARKER = re.compile(r"(?<![a-z0-9])qr(?:pay|code|kod)?(?![a-z0-9])", re.IGNORECASE)
+_TRANSFER_MARKER = re.compile(
+    r"\bp2p\b|\bperevod\b|перевод|\bhumo na (?:uz|tr)|kartadan kartaga|kartaga pul o['’‘ʻʼ]tkazmasi",
+    re.IGNORECASE,
+)
+
+
+def _report_channel(row: dict[str, Any]) -> str:
+    if row.get("is_transfer"):
+        return "internal_transfer"
+    category = str(row.get("category") or "").lower()
+    details = " ".join(str(row.get(key) or "") for key in ("merchant", "note"))
+    if _QR_MARKER.search(f"{category} {details}"):
+        return "qr"
+    if _TRANSFER_MARKER.search(details) or (
+        row.get("source") != "humo" and re.fullmatch(r"o['’‘ʻʼ]tkazma", category)
+    ):
+        return "external_transfer"
+    return "other"
+
+
 def describe_humo_merchant(merchant: str, kind: str) -> str:
     """@HUMOcardbot merchant kodlarini tushunarli o'zbekcha izohga aylantiradi."""
     m = (merchant or "").strip()
@@ -143,7 +166,7 @@ def describe_humo_merchant(merchant: str, kind: str) -> str:
     low = m.lower()
     if "p2p" in low or "perevod" in low or "humo na uz" in low or "humo na tr" in low or "uzcard" in low:
         return "Kartadan kartaga pul tushumi" if kind == "income" else "Kartaga pul o'tkazmasi (P2P)"
-    if "oplata qr" in low or "qr>" in low or "qr " in low:
+    if _QR_MARKER.search(m):
         return "QR-kod orqali to'lov (Payme/Click)"
     if any(k in low for k in ("elektr", "het", "energo", "tok")):
         return "Elektr energiyasi (tok) to'lovi"
@@ -265,7 +288,9 @@ def parse_humo_message(text: str) -> dict[str, Any] | None:
         else:
             category = "Boshqa"
     else:
-        if any(k in low for k in ("korzinka", "havas", "makro", "cafe", "kafe", "osh", "burger", "evos", "oqtepa", "food", "market")):
+        if _QR_MARKER.search(merchant):
+            category = "QR to'lovi"
+        elif any(k in low for k in ("korzinka", "havas", "makro", "cafe", "kafe", "osh", "burger", "evos", "oqtepa", "food", "market")):
             category = "Ovqat"
         elif any(k in low for k in ("yandex", "taxi", "metro", "atto", "bus", "benzin", "ung")):
             category = "Transport"
@@ -416,6 +441,30 @@ def _reconcile_cards(all_rows_desc: list[dict[str, Any]]) -> tuple[int, dict[str
     return sum(per_card_bal.values()), per_card_bal, discrepancies
 
 
+def _month_report_period(month: str, today: date) -> dict[str, str]:
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}", month):
+        raise ApiError("Hisobot oyini YYYY-MM ko‘rinishida tanlang.", 400)
+    try:
+        start = date.fromisoformat(f"{month}-01")
+        previous_start = (start - timedelta(days=1)).replace(day=1)
+    except (ValueError, OverflowError):
+        raise ApiError("Hisobot oyi noto‘g‘ri.", 400) from None
+    if start > today:
+        raise ApiError("Kelajakdagi oy uchun hisobot mavjud emas.", 400)
+
+    last_day = monthrange(start.year, start.month)[1]
+    previous_last_day = monthrange(previous_start.year, previous_start.month)[1]
+    if start == today.replace(day=1):
+        last_day = today.day
+        previous_last_day = min(previous_last_day, today.day)
+    return {
+        "start": start.isoformat(),
+        "end": start.replace(day=last_day).isoformat(),
+        "previous_start": previous_start.isoformat(),
+        "previous_end": previous_start.replace(day=previous_last_day).isoformat(),
+    }
+
+
 def _summarize_rows(
     all_rows: list[dict[str, Any]],
     *,
@@ -424,6 +473,7 @@ def _summarize_rows(
     date_to: str = "",
     fixed_current_month: bool = True,
     now_uz: datetime | None = None,
+    report_period: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     now_ref = now_uz or datetime.now(UZ_TZ)
     cur_ym = now_ref.strftime("%Y-%m")
@@ -443,6 +493,12 @@ def _summarize_rows(
     cat_income: dict[str, int] = {}
     daily: dict[str, dict[str, int]] = {}
     months_set: set[str] = set()
+    previous = {"income": 0, "expense": 0, "count": 0}
+    period_count = 0
+    channels = {
+        key: {"income": 0, "expense": 0, "count": 0}
+        for key in ("qr", "external_transfer", "internal_transfer", "other")
+    }
 
     for r in all_rows:
         amt = int(r["amount"])
@@ -464,6 +520,13 @@ def _summarize_rows(
         if ym:
             months_set.add(ym)
 
+        in_report = bool(report_period and report_period["start"] <= day_key <= report_period["end"])
+        channel = ""
+        if in_report:
+            channel = _report_channel(r)
+            channels[channel][r["kind"]] += amt
+            channels[channel]["count"] += 1
+
         # O'z hisoblar orasidagi o'tkazma balansni o'zgartiradi, lekin kirim/chiqim statistikasini shishirmaydi
         if is_tr:
             continue
@@ -474,7 +537,12 @@ def _summarize_rows(
             else:
                 today_expense += amt
 
-        if fixed_current_month:
+        if report_period:
+            if report_period["previous_start"] <= day_key <= report_period["previous_end"]:
+                previous[r["kind"]] += amt
+                previous["count"] += 1
+            in_period = in_report
+        elif fixed_current_month:
             in_period = (ym == cur_ym)
         elif has_range:
             in_period = (not date_from or day_key >= date_from) and (not date_to or day_key <= date_to)
@@ -484,7 +552,10 @@ def _summarize_rows(
             in_period = True
 
         if in_period:
+            period_count += 1
             cat = r.get("category") or "Boshqa"
+            if channel == "qr" and cat in ("O'tkazma", "Boshqa"):
+                cat = "QR to'lovi"
             if r["kind"] == "income":
                 month_income += amt
                 if r["method"] == "card":
@@ -520,8 +591,27 @@ def _summarize_rows(
     all_daily = sorted(daily.values(), key=lambda x: x["date"])
     month_active_days = len(all_daily)
     daily_list = all_daily[-14:]
+    report_fields: dict[str, Any] = {}
+    if report_period:
+        cursor = date.fromisoformat(report_period["start"])
+        end = date.fromisoformat(report_period["end"])
+        daily_list = []
+        while cursor <= end:
+            key = cursor.isoformat()
+            daily_list.append(daily.get(key, {"date": key, "income": 0, "expense": 0}))
+            cursor += timedelta(days=1)
+        report_fields = {
+            "period": report_period,
+            "period_count": period_count,
+            "channels": channels,
+            "previous_period": {
+                **previous,
+                "net": previous["income"] - previous["expense"],
+            },
+        }
 
     return {
+        **report_fields,
         "card_balance": card_balance,
         "cash_balance": cash_balance,
         "total_balance": card_balance + cash_balance,
@@ -552,10 +642,12 @@ def _compute_summary(
     date_to: str = "",
     *,
     fixed_current_month: bool = True,
+    report_period: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     all_rows = db.fetch_all(
         """
-        SELECT id, kind, method, amount, balance_after, category, card_last4, is_transfer, occurred_at
+        SELECT id, kind, method, amount, balance_after, category, card_last4, is_transfer, occurred_at,
+               note, merchant, source
         FROM finance_transactions
         WHERE user_email = :email
         ORDER BY occurred_at DESC, id DESC
@@ -568,12 +660,21 @@ def _compute_summary(
         date_from=date_from,
         date_to=date_to,
         fixed_current_month=fixed_current_month,
+        report_period=report_period,
     )
 
 
 def list_transactions(request: Request, q: dict[str, str]):
     ensure_table()
     email = _user_email(request)
+    if "report_month" in q:
+        report_month = q["report_month"].strip()
+        period = _month_report_period(report_month, datetime.now(UZ_TZ).date())
+        return success({
+            "summary": _compute_summary(email, report_month, report_period=period),
+            "report_month": report_month,
+        })
+
     date_from = (q.get("date_from") or "").strip()
     date_to = (q.get("date_to") or "").strip()
     month = (q.get("month") or ("" if (date_from or date_to) else datetime.now(UZ_TZ).strftime("%Y-%m"))).strip()

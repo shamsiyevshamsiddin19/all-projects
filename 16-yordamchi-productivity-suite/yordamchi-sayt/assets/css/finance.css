@@ -492,324 +492,105 @@
   margin-top: 2px;
 }
 
-/* Premium Statistika Bento Dashboard */
-.fin-kpi-row {
+/* Monthly finance report */
+.fin-report-tools,
+.fin-report-meta,
+.fin-plot-controls,
+.fin-plot-values {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.fin-report-tools { justify-content: space-between; }
+.fin-report-tools label { font-size: 14px; font-weight: 700; }
+.fin-report-tools select { width: auto; max-width: 100%; }
+.fin-report-meta, .fin-report-note { color: var(--hint); font-size: 12px; }
+.fin-report-meta { justify-content: space-between; }
+.fin-report-note { margin: 10px 0 0; }
+.fin-kpi-row, .fin-stats-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.fin-kpi {
-  padding: 15px 16px;
-  border-radius: 16px;
-  border: 1px solid var(--border);
-  background: var(--card);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.fin-kpi-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--hint);
-}
-
-.fin-pill {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-variant-numeric: tabular-nums;
-}
-
-.fin-pill.is-in { background: rgb(34 197 94 / .14); color: #22c55e; }
-.fin-pill.is-out { background: rgb(239 68 68 / .14); color: #ef4444; }
-.fin-pill.is-neu { background: var(--card-2); color: var(--text-2); }
-
-.fin-kpi-val {
-  font-size: 21px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -.02em;
-}
-
-.fin-kpi-sub {
-  font-size: 11.5px;
-  color: var(--hint);
-}
-
-.fin-humo-card {
-  padding: 15px 16px;
-  border-radius: 16px;
-  border: 1px solid rgb(255 255 255 / .12);
-  background: radial-gradient(120% 120% at 100% 0%, rgb(56 189 248 / .24) 0%, rgb(24 27 34) 55%, rgb(14 16 20) 100%);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.fin-humo-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: .06em;
-  color: rgb(248 250 252 / .82);
-}
-
-.fin-humo-bal {
-  font-size: 20px;
-  font-weight: 700;
-  color: #f8fafc;
-  font-variant-numeric: tabular-nums;
-}
-
-.fin-humo-foot {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11px;
-  color: rgb(248 250 252 / .55);
-  font-variant-numeric: tabular-nums;
-}
-
-.fin-area-wrap {
-  position: relative;
-  width: 100%;
-}
-
-.fin-area-svg {
-  width: 100%;
-  height: 180px;
-  display: block;
-  overflow: visible;
-}
-
-.fin-area-legend {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  font-size: 11.5px;
-  color: var(--hint);
-}
-
-.fin-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  margin-inline-end: 5px;
-}
-
-.fin-gauge-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-}
-
-.fin-gauge-svg {
-  width: 220px;
-  height: 122px;
-  overflow: visible;
-}
-
-.fin-gauge-legend {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.fin-gauge-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12.5px;
-  gap: 8px;
-}
-
-.fin-gauge-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.fin-gauge-right {
-  font-variant-numeric: tabular-nums;
-  color: var(--text-2);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.fin-ratio-bar {
-  display: flex;
-  height: 8px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: var(--border-soft);
-  margin: 8px 0 12px;
-  gap: 2px;
-}
-
-.fin-ratio-seg {
-  height: 100%;
-  border-radius: 999px;
-}
-
-/* Numora uslubidagi 100 katakli Waffle matritsa va 50 chiziqli nisbat paneli */
-.fin-waffle {
-  display: grid;
-  grid-template-columns: repeat(20, minmax(0, 1fr));
-  gap: 3px;
-  margin: 10px 0 12px;
-}
-
-.fin-waffle i {
-  display: block;
-  aspect-ratio: 1;
-  border-radius: 2px;
-  background: rgb(255 255 255 / .06);
-}
-
-.fin-ticks-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 8px;
-}
-
-.fin-ticks-big {
-  font-size: 20px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.fin-ticks {
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 34px;
-}
-
-.fin-ticks i {
-  flex: 1;
-  height: 100%;
-  border-radius: 2px;
-  background: rgb(255 255 255 / .12);
-}
-
-.fin-ticks i.is-card { background: #38bdf8; }
-.fin-ticks i.is-cash { background: #22c55e; }
-
-.fin-stats-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
-
-.fin-card {
-  padding: 16px;
-  border-radius: 16px;
+.fin-kpi-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fin-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fin-kpi, .fin-card {
+  min-width: 0;
+  padding: 15px 16px;
   border: 1px solid var(--border);
+  border-radius: 16px;
   background: var(--card);
 }
-
-.fin-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 12px;
+.fin-kpi { display: grid; align-content: start; gap: 7px; }
+.fin-kpi-top, .fin-kpi-sub { font-size: 12px; color: var(--hint); }
+.fin-kpi-val {
+  font-size: clamp(16px, 3vw, 25px);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
-
-.fin-card h3 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
+.fin-kpi-val.is-in, .fin-plot-values .is-in, .fin-report-table .is-in { color: var(--green, #22c55e); }
+.fin-kpi-val.is-out, .fin-plot-values .is-out, .fin-report-table .is-out { color: var(--red, #ef4444); }
+.fin-card-head { margin-bottom: 12px; }
+.fin-card h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.fin-report-toggle { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.fin-report-toggle button {
+  padding: 7px 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
 }
-
-.fin-cat-row {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin-bottom: 10px;
+.fin-report-toggle button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--card-2);
+  font-weight: 700;
 }
-
-.fin-cat-row:last-child { margin-bottom: 0; }
-
-.fin-cat-head {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12.5px;
-}
-
-.fin-cat-bar {
-  height: 6px;
-  border-radius: 999px;
-  background: var(--border-soft);
-  overflow: hidden;
-}
-
-.fin-cat-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--accent);
-}
-
-.fin-cat-fill.is-out { background: #ef4444; }
-.fin-cat-fill.is-in { background: #22c55e; }
-
-.fin-daily-chart {
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  height: 130px;
-  padding-top: 12px;
-}
-
-.fin-day-col {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-}
-
-.fin-day-bars {
-  width: 100%;
-  flex: 1;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 2px;
-}
-
-.fin-bar-in,
-.fin-bar-out {
-  width: 7px;
-  border-radius: 4px 4px 0 0;
-  min-height: 2px;
-}
-
-.fin-bar-in { background: #22c55e; }
-.fin-bar-out { background: #ef4444; }
-
-.fin-day-lbl {
-  font-size: 10px;
-  color: var(--hint);
+.fin-plot-values {
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--card-2);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+.fin-plot { display: block; width: min(100%, 760px); height: auto; margin: 8px auto 0; }
+.fin-plot text { fill: var(--hint); font-family: inherit; font-size: 13px; }
+.fin-plot-grid { stroke: var(--border-soft); stroke-width: 1; }
+.fin-plot-grid.is-zero { stroke: var(--hint); }
+.fin-plot-selected { fill: var(--accent); opacity: .12; }
+.fin-plot-income { fill: var(--green, #22c55e); }
+.fin-plot-expense { fill: var(--red, #ef4444); }
+.fin-plot-line { fill: none; stroke: #3b82f6; stroke-width: 2.5; stroke-linejoin: round; }
+.fin-plot-point { fill: #3b82f6; }
+.fin-plot-hit { fill: transparent; cursor: pointer; }
+.fin-plot-hit:hover { fill: var(--accent); opacity: .1; }
+.fin-plot-controls { justify-content: space-between; color: var(--hint); font-size: 12px; }
+.fin-plot-controls .btn:disabled { opacity: .45; }
+.fin-report-table-wrap { overflow-x: auto; }
+.fin-report-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.fin-report-table th, .fin-report-table td { padding: 9px 6px; border-bottom: 1px solid var(--border-soft); }
+.fin-report-table th { text-align: start; font-weight: 650; }
+.fin-report-table th:not(:first-child), .fin-report-table td {
+  text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.fin-report-table thead th, .fin-report-table small { color: var(--hint); font-size: 11px; }
+.fin-report-table small { display: block; margin-top: 3px; font-weight: 400; }
+.fin-cat-row { display: grid; gap: 5px; margin-bottom: 12px; }
+.fin-cat-row:last-child { margin-bottom: 0; }
+.fin-cat-head { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; }
+.fin-cat-head span { min-width: 0; overflow-wrap: anywhere; }
+.fin-cat-head b { text-align: end; }
+.fin-cat-head small { color: var(--hint); font-weight: 400; white-space: nowrap; }
+.fin-cat-bar { height: 6px; border-radius: 999px; background: var(--border-soft); overflow: hidden; }
+.fin-cat-fill { height: 100%; border-radius: 999px; }
+.fin-cat-fill.is-out { background: var(--red, #ef4444); }
+.fin-cat-fill.is-in { background: var(--green, #22c55e); }
+.fin-report-balances { display: grid; gap: 9px; margin: 0; }
+.fin-report-balances > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.fin-report-balances dd { margin: 0; font-weight: 700; text-align: end; }
 
 .fin-empty {
   padding: 28px 16px;
@@ -837,6 +618,10 @@
   .fin-stat-label { font-size: 9.5px; }
   .fin-stat-val { font-size: 11.5px; }
   .fin-stat-sub { font-size: 8.5px; gap: 1px; }
-  .fin-kpi-row { grid-template-columns: 1fr; }
+  .fin-kpi-row { gap: 5px; }
+  .fin-kpi { padding: 9px 7px; border-radius: 10px; }
+  .fin-kpi-val { font-size: clamp(13px, 3.5vw, 17px); }
+  .fin-kpi-sub { font-size: 10px; }
+  .fin-card { padding: 12px; }
   .fin-stats-grid { grid-template-columns: 1fr; }
 }
