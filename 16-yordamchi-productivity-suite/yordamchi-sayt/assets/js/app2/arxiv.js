@@ -13,7 +13,8 @@
     { id: 'copy', label: TYPES.copy.label, view: 'arxiv' },
     { id: 'prompt', label: TYPES.prompt.label, view: 'arxiv' },
     { id: 'rule', label: 'Qoidalar', view: 'qoidalar' },
-    { id: 'site', label: TYPES.site.label, view: 'arxiv' }
+    { id: 'site', label: TYPES.site.label, view: 'arxiv' },
+    { id: 'links', label: 'Linklar', view: 'arxiv' }
   ];
 
   function visibleTabs() {
@@ -50,7 +51,7 @@
   App.view('arxiv', {
     nav: 'arxiv',
     render: function (page, params) {
-      var tab = archiveType(params.t);
+      var tab = params.t === 'links' ? 'links' : archiveType(params.t);
       if (state.tab !== tab) {
         state.tab = tab;
         state.q = '';
@@ -126,6 +127,10 @@
   function renderList() {
     var box = App.el('arxiv-list'); if (!box) return;
     var q = (state.q || '').trim();
+    if (state.tab === 'links') {
+      App.renderSavedLinks(box, q, 'archive');
+      return;
+    }
     var all = read(state.tab);
     var items = all.filter(function (it) { return matchesQuery(it, q); });
     if (!items.length) {
@@ -157,6 +162,10 @@
   }
 
   App.actions.arxivAdd = function (a) {
+    if (a.t === 'links') {
+      App.actions.mediaLinkEdit({collection: 'archive'});
+      return;
+    }
     if (a.t === 'site') {
       var html = '<label class="field"><span>URL</span><input class="input" id="ax-url" placeholder="https://..."></label>' +
         '<label class="field"><span>Izoh (ixtiyoriy)</span><input class="input" id="ax-desc"></label>' +

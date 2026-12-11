@@ -329,7 +329,9 @@
        2) Papka qo'shish
      ======================================================== */
 
-  var LINK_KEY = 'media_links_v1';
+  function linkStorageKey(collection) {
+    return collection === 'archive' ? 'arxiv_links_v1' : 'media_links_v1';
+  }
 
   function linkUrl(raw) {
     var value = String(raw || '').trim();
@@ -381,18 +383,18 @@
     if (!event) window.open(url.href, '_blank', 'noopener,noreferrer');
   };
 
-  function readLinks() {
+  function readLinks(collection) {
     try {
-      var items = JSON.parse(localStorage.getItem(LINK_KEY) || '[]');
+      var items = JSON.parse(localStorage.getItem(linkStorageKey(collection)) || '[]');
       return Array.isArray(items) ? items.filter(function (item) {
         return item && typeof item.id === 'string' && typeof item.title === 'string' && linkUrl(item.url);
       }) : [];
     } catch (_) { return []; }
   }
 
-  function writeLinks(items) {
+  function writeLinks(items, collection) {
     try {
-      localStorage.setItem(LINK_KEY, JSON.stringify(items));
+      localStorage.setItem(linkStorageKey(collection), JSON.stringify(items));
       return true;
     } catch (_) {
       App.toast('Havolani saqlab bo‘lmadi. Qurilma xotirasini tekshiring.');
@@ -401,7 +403,8 @@
   }
 
   App.actions.mediaLinkEdit = function (args) {
-    var existing = readLinks().find(function (item) { return args && item.id === args.id; });
+    var collection = args && args.collection;
+    var existing = readLinks(collection).find(function (item) { return args && item.id === args.id; });
     var sheet = App.sheet('<form id="media-link-form">' +
       '<label class="field"><span>Nomi</span><input class="input" name="linkTitle" maxlength="120" value="' +
       App.esc(existing ? existing.title : '') + '"></label>' +
@@ -430,10 +433,10 @@
       }
       var item = {id: existing ? existing.id : App._uuid(),
         title: form.elements.namedItem('linkTitle').value.trim() || url.hostname, url: url.href};
-      var items = readLinks();
+      var items = readLinks(collection);
       var updated = existing ? items.map(function (link) { return link.id === existing.id ? item : link; }) :
         [item].concat(items);
-      if (writeLinks(updated)) {
+      if (writeLinks(updated, collection)) {
         App.closeSheet();
         App.reload();
       }
@@ -442,36 +445,45 @@
 
   App.actions.mediaLinkDelete = function (args) {
     App.confirm('Havola ro‘yxatdan o‘chirilsinmi?', function () {
-      if (writeLinks(readLinks().filter(function (item) { return item.id !== args.id; }))) App.reload();
+      var items = readLinks(args.collection).filter(function (item) { return item.id !== args.id; });
+      if (writeLinks(items, args.collection)) App.reload();
     });
+  };
+
+  App.renderSavedLinks = function (container, search, collection) {
+    var query = String(search || '').trim().toLowerCase();
+    var items = readLinks(collection).filter(function (item) {
+      return !query || (item.title + ' ' + item.url).toLowerCase().includes(query);
+    });
+    container.innerHTML = items.length ? '<div class="chat-list">' + items.map(function (item) {
+      var url = linkUrl(item.url);
+      var arg = App.arg({id: item.id, collection: collection});
+      return '<div class="chat-item"><a class="chat-row" href="' + App.esc(url.href) +
+        '" target="_blank" rel="noopener noreferrer" data-media-link style="text-decoration:none;color:inherit">' +
+        '<span class="chat-av"><span data-icon="globe" data-icon-size="20"></span></span>' +
+        '<span class="chat-main"><span class="chat-title">' + App.esc(item.title) +
+        '</span><span class="chat-sub">' + App.esc(url.hostname) + '</span></span></a>' +
+        '<button type="button" class="icon-btn ghost" aria-label="Tahrirlash" data-act="mediaLinkEdit" data-arg=\'' + arg +
+        '\'><span data-icon="edit" data-icon-size="17"></span></button>' +
+        '<button type="button" class="icon-btn ghost" aria-label="O‘chirish" data-act="mediaLinkDelete" data-arg=\'' + arg +
+        '\'><span data-icon="trash" data-icon-size="17"></span></button></div>';
+    }).join('') + '</div>' : App.empty({icon: 'globe', title: query ? 'Havola topilmadi' : 'Havolalar hali yo‘q'});
+    container.querySelectorAll('[data-media-link]').forEach(function (link) {
+      link.addEventListener('click', function (event) {
+        App.openSavedLink(link.href, event);
+      });
+    });
+    App.icons(container);
   };
 
   App.view('media_links', {
     nav: 'media',
     render: function (page) {
-      var items = readLinks();
       page.innerHTML = '<div class="topbar" style="margin:-16px -15px 12px">' +
         '<button type="button" class="icon-btn ghost" aria-label="Ortga" data-act="go" data-arg=\'{"v":"media"}\'>' +
         '<span data-icon="arrowLeft" data-icon-size="20"></span></button><h1>Linklar</h1>' +
-        '<button type="button" class="btn sm" data-act="mediaLinkEdit" data-arg=\'{}\' style="margin-left:auto">+ Havola</button></div>' +
-        (items.length ? '<div class="chat-list">' + items.map(function (item) {
-          var url = linkUrl(item.url);
-          var arg = App.arg({id: item.id});
-          return '<div class="chat-item"><a class="chat-row" href="' + App.esc(url.href) +
-            '" target="_blank" rel="noopener noreferrer" data-media-link style="text-decoration:none;color:inherit">' +
-            '<span class="chat-av"><span data-icon="globe" data-icon-size="20"></span></span>' +
-            '<span class="chat-main"><span class="chat-title">' + App.esc(item.title) +
-            '</span><span class="chat-sub">' + App.esc(url.hostname) + '</span></span></a>' +
-            '<button type="button" class="icon-btn ghost" aria-label="Tahrirlash" data-act="mediaLinkEdit" data-arg=\'' + arg +
-            '\'><span data-icon="edit" data-icon-size="17"></span></button>' +
-            '<button type="button" class="icon-btn ghost" aria-label="O‘chirish" data-act="mediaLinkDelete" data-arg=\'' + arg +
-            '\'><span data-icon="trash" data-icon-size="17"></span></button></div>';
-        }).join('') + '</div>' : App.empty({icon: 'globe', title: 'Havolalar hali yo‘q'}));
-      page.querySelectorAll('[data-media-link]').forEach(function (link) {
-        link.addEventListener('click', function (event) {
-          App.openSavedLink(link.href, event);
-        });
-      });
+        '<button type="button" class="btn sm" data-act="mediaLinkEdit" data-arg=\'{}\' style="margin-left:auto">+ Havola</button></div>' + '<div id="media-link-list"></div>';
+      App.renderSavedLinks(page.querySelector('#media-link-list'));
     }
   });
 
