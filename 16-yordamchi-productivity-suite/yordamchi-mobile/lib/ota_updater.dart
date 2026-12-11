@@ -26,6 +26,7 @@ class OtaUpdater {
   String message = '';
   String readyVersion = '';
   bool _busy = false;
+  bool _applyingApk = false;
   String _pendingType = ''; // 'web' | 'apk'
 
   OtaUpdater({
@@ -311,20 +312,36 @@ class OtaUpdater {
     // bundle mobil internetda bir urinishda tugamasligi oddiy holat edi.
     var resumeFrom = await tmp.exists() ? await tmp.length() : 0;
 
-    final req = await client.getUrl(_resolveRemoteUrl(urlPath)).timeout(const Duration(seconds: 20));
-    if (resumeFrom > 0) {
-      req.headers.set(HttpHeaders.rangeHeader, 'bytes=$resumeFrom-');
+    // A killed process can leave a complete .part file behind.
+    if (fallbackTotalBytes > 0 && resumeFrom >= fallbackTotalBytes) {
+      if (resumeFrom == fallbackTotalBytes && await _sha256File(tmp) == expectedSha256.toLowerCase()) {
+        return tmp.rename(dest.path);
+      }
+      await tmp.delete();
+      resumeFrom = 0;
     }
-    final resp = await req.close().timeout(const Duration(seconds: 30));
 
-    final bool resuming = resp.statusCode == 206;
+    Future<HttpClientResponse> requestFrom(int offset) async {
+      final request = await client.getUrl(_resolveRemoteUrl(urlPath)).timeout(const Duration(seconds: 20));
+      request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+      if (offset > 0) request.headers.set(HttpHeaders.rangeHeader, 'bytes=$offset-');
+      return request.close().timeout(const Duration(seconds: 30));
+    }
+
+    var resp = await requestFrom(resumeFrom);
+    if (resumeFrom > 0 && (resp.statusCode == 416 ||
+        resp.statusCode == 206 &&
+            !(resp.headers.value(HttpHeaders.contentRangeHeader) ?? '').startsWith('bytes $resumeFrom-'))) {
+      await resp.drain<void>().timeout(const Duration(seconds: 10));
+      await tmp.delete();
+      resumeFrom = 0;
+      resp = await requestFrom(0);
+    }
+    final resuming = resp.statusCode == 206 && resumeFrom > 0;
     if (resp.statusCode != 200 && !resuming) {
       throw HttpException('Yuklab bo\'lmadi (HTTP ${resp.statusCode})');
     }
-    if (!resuming && resumeFrom > 0) {
-      // Server qisman yuklashni qo'llamadi (yoki rad etdi) — boshidan yozamiz.
-      resumeFrom = 0;
-    }
+    if (!resuming) resumeFrom = 0;
 
     final total = resp.contentLength > 0
         ? (resuming ? resumeFrom + resp.contentLength : resp.contentLength)
@@ -333,7 +350,7 @@ class OtaUpdater {
     var lastPct = -1;
     final sink = tmp.openWrite(mode: resuming ? FileMode.append : FileMode.write);
     try {
-      await for (final chunk in resp) {
+      await for (final chunk in resp.timeout(const Duration(seconds: 45))) {
         sink.add(chunk);
         received += chunk.length;
         if (total > 0) {
@@ -468,10 +485,17 @@ class OtaUpdater {
 
   Future<void> applyUpdate() async {
     if (_pendingType == 'apk' && store.pendingApkPath.isNotEmpty) {
+      if (_applyingApk) return;
+      _applyingApk = true;
       try {
-        await _platformChannel.invokeMethod('installApk', {'path': store.pendingApkPath});
-      } catch (e) {
-        _emit('error', msg: 'APK o\'rnatishda xato: $e');
+        final result = await _platformChannel.invokeMethod<String>('installApk', {'path': store.pendingApkPath});
+        if (result == 'needs_permission') {
+          _emit('ready', msg: 'Yordamchi uchun o‘rnatishga ruxsat bering. Qaytib, yangilashni yana bosing.');
+        }
+      } on PlatformException catch (error) {
+        _emit('error', msg: 'APK o‘rnatilmadi: ${error.message ?? error.code}');
+      } finally {
+        _applyingApk = false;
       }
       return;
     }

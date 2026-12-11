@@ -181,11 +181,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       return fetch('/__shell/sync_now', { cache: 'no-store' }).then(function (r) { return r.json(); });
     },
     checkUpdates: function () {
-      postAction('checkUpdates');
+      if (postAction('checkUpdates')) return Promise.resolve(window.__yordamchiShellStatus);
       return fetch('/__shell/check_updates', { cache: 'no-store' }).then(function (r) { return r.json(); });
     },
     applyUpdate: function () {
-      postAction('applyUpdate');
+      if (postAction('applyUpdate')) return Promise.resolve({ok: true});
       return fetch('/__shell/apply_update', { cache: 'no-store' }).then(function (r) { return r.json(); });
     },
     notify: function (payload) {
