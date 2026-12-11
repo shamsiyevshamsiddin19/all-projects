@@ -1,15 +1,17 @@
-/* Arxiv — Nusxalar, Qoidalar va Saytlar. */
+/* Arxiv — Nusxalar, Prompt, Qoidalar va Saytlar. */
 (function () {
   'use strict';
 
   var TYPES = {
     copy: { key: 'arxiv_copypaste', label: 'Nusxalar', icon: 'copy' },
+    prompt: { key: 'arxiv_prompts', label: 'Prompt', icon: 'message' },
     site: { key: 'arxiv_saytlar', label: 'Saytlar', icon: 'globe' }
   };
   var RULE_KEY = 'arxiv_qoidalar';   // faqat zaxira eksport/importi uchun
   var state = { tab: 'copy', q: '' };
   var TABS = [
     { id: 'copy', label: TYPES.copy.label, view: 'arxiv' },
+    { id: 'prompt', label: TYPES.prompt.label, view: 'arxiv' },
     { id: 'rule', label: 'Qoidalar', view: 'qoidalar' },
     { id: 'site', label: TYPES.site.label, view: 'arxiv' }
   ];
@@ -23,12 +25,16 @@
       visibleTabs().map(function (tab) {
         var selected = tab.id === active;
         return '<button class="chip-btn ' + (selected ? 'active' : '') +
-          '" style="flex:1;justify-content:center" aria-pressed="' + selected +
+          '" style="flex:1 1 auto;justify-content:center;padding-inline:5px;white-space:nowrap" aria-pressed="' + selected +
           '" data-act="arxivTab" data-arg=\'' + App.arg({ t: tab.id }) + '\'>' + tab.label + '</button>';
       }).join('') + '</div>';
   }
 
   App.archiveTabs = { html: tabsHtml, swipe: initSwipe };
+
+  function archiveType(type) {
+    return Object.prototype.hasOwnProperty.call(TYPES, type) ? type : 'copy';
+  }
 
   function read(type) { try { var v = JSON.parse(localStorage.getItem(TYPES[type].key) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
   function write(type, arr) { localStorage.setItem(TYPES[type].key, JSON.stringify(arr)); }
@@ -44,7 +50,7 @@
   App.view('arxiv', {
     nav: 'arxiv',
     render: function (page, params) {
-      var tab = params.t === 'site' ? 'site' : 'copy';
+      var tab = archiveType(params.t);
       if (state.tab !== tab) {
         state.tab = tab;
         state.q = '';
@@ -71,7 +77,7 @@
       return;
     }
     if (current === 'arxiv' && t === state.tab) return;
-    App.go('arxiv', t === 'site' ? { t: t } : {});
+    App.go('arxiv', { t: t });
   }
   App.actions.arxivTab = function (a) { setTab(a.t); };
 
@@ -214,12 +220,12 @@
     render: function (page, params) {
       // Eski qoidalar havolasi amaldagi hujjat sahifasini ochadi.
       if (params.t === 'rule') { App.go('qoida_doc', { id: params.id }); return; }
-      var t = TYPES[params.t] ? params.t : 'copy';
+      var t = archiveType(params.t);
       var it = read(t).find(function (x) { return x.id === params.id; });
-      if (!it) { App.go('arxiv'); return; }
+      if (!it) { App.go('arxiv', { t: t }); return; }
       page.innerHTML =
         '<div class="topbar" style="margin:-16px -15px 12px">' +
-        '<button class="icon-btn ghost" data-act="go" data-arg=\'{"v":"arxiv"}\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
+        '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({ v: 'arxiv', p: { t: t } }) + '\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
         '<h1>' + App.esc(it.title) + '</h1>' +
         '<button class="icon-btn ghost" id="arxiv-doc-menu" style="margin-left:auto"><span data-icon="edit" data-icon-size="18"></span></button>' +
         '</div>' +
@@ -240,7 +246,7 @@
   });
 
   App.actions.arxivDocEdit = function (a) {
-    var t = TYPES[a.t] ? a.t : 'copy';
+    var t = archiveType(a.t);
     var it = read(t).find(function (x) { return x.id === a.id; }); if (!it) return;
     var html =
       '<button class="list-row" id="ax-md-pick2" style="margin-bottom:12px">' +
@@ -289,15 +295,15 @@
     App.closeSheet();
     App.confirm('O\'chirilsinmi?', function () {
       write(a.t, read(a.t).filter(function (x) { return x.id !== a.id; }));
-      // Qoida sahifasidan o'chirilsa ro'yxatga qaytamiz (sahifa endi bo'sh)
-      if (a.back) App.go(a.back); else App.reload();
+      // Hujjat o‘chirilgach, o‘sha bo‘limning ro‘yxatiga qaytamiz.
+      if (a.back) App.go(a.back, { t: a.t }); else App.reload();
     }, { danger: true, yes: 'O\'chirish' });
   };
 
   /* ---------- Zaxira: JSON eksport/import ---------- */
   App.actions.arxivBackup = function () {
     var html =
-      '<button class="list-row" data-act="arxivExport"><span class="li-ic" data-icon="upload" data-icon-size="15"></span><div class="li-main"><div class="li-title">Zaxira faylini yuklab olish</div><div class="li-sub">Barcha nusxa/sayt/qoidalar JSON fayl</div></div></button>' +
+      '<button class="list-row" data-act="arxivExport"><span class="li-ic" data-icon="upload" data-icon-size="15"></span><div class="li-main"><div class="li-title">Zaxira faylini yuklab olish</div><div class="li-sub">Nusxalar, promptlar, qoidalar va saytlar</div></div></button>' +
       '<button class="list-row" data-act="arxivImportPick"><span class="li-ic" data-icon="refresh" data-icon-size="15"></span><div class="li-main"><div class="li-title">Fayldan tiklash</div><div class="li-sub">Zaxira JSON faylini yuklash</div></div></button>' +
       '<input type="file" id="ax-import-file" hidden accept="application/json">';
     App.sheet(html, { title: 'Zaxira' });
@@ -307,9 +313,8 @@
     catch (e) { return []; }
   }
   App.actions.arxivExport = function () {
-    // `rule` alohida bo'limga ko'chgan bo'lsa-da, zaxirada qoladi — eski
-    // zaxira fayllari bilan bir xil tuzilish saqlanadi.
-    var payload = { copy: read('copy'), site: read('site'), rule: readKey(RULE_KEY), exported_at: new Date().toISOString() };
+    var payload = { rule: readKey(RULE_KEY), exported_at: new Date().toISOString() };
+    Object.keys(TYPES).forEach(function (t) { payload[t] = read(t); });
     var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = 'yordamchi_arxiv_backup.json';
@@ -324,7 +329,7 @@
       reader.onload = function () {
         try {
           var data = JSON.parse(reader.result);
-          ['copy', 'site'].forEach(function (t) {
+          Object.keys(TYPES).forEach(function (t) {
             if (Array.isArray(data[t])) write(t, data[t]);
           });
           // Qoidalar endi alohida bo'limda — kalitiga to'g'ridan-to'g'ri yoziladi
