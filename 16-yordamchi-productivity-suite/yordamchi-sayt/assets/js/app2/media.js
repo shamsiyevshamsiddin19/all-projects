@@ -315,7 +315,10 @@
         '<span class="mlib-sec-n">' + App.esc(meta.label) + '</span>' +
         '<span class="mlib-sec-sub">' + folders.length + ' ta papka · ' + fileCount + ' ta fayl</span>' +
         '</button>';
-    }).join('');
+    }).join('') + '<button class="mlib-sec-card" data-act="go" data-arg=\'' +
+      App.arg({v: 'media_links'}) + '\'><span class="mlib-sec-ic" data-icon="globe" data-icon-size="26"></span>' +
+      '<span class="mlib-sec-n">Linklar</span><span class="mlib-sec-sub">' +
+      readLinks().length + ' ta havola</span></button>';
     App.icons(box);
   }
 
@@ -325,6 +328,101 @@
        1) Rasm / Musiqa / Video qo'shish
        2) Papka qo'shish
      ======================================================== */
+
+  var LINK_KEY = 'media_links_v1';
+
+  function linkUrl(raw) {
+    var value = String(raw || '').trim();
+    if (!value || value.length > 2048) return null;
+    if (!/^[a-z][a-z\d+.-]*:/i.test(value)) value = 'https://' + value;
+    try {
+      var url = new URL(value);
+      return url.protocol === 'https:' && url.hostname && !url.username && !url.password ? url : null;
+    } catch (_) { return null; }
+  }
+
+  function readLinks() {
+    try {
+      var items = JSON.parse(localStorage.getItem(LINK_KEY) || '[]');
+      return Array.isArray(items) ? items.filter(function (item) {
+        return item && typeof item.id === 'string' && typeof item.title === 'string' && linkUrl(item.url);
+      }) : [];
+    } catch (_) { return []; }
+  }
+
+  function writeLinks(items) {
+    try {
+      localStorage.setItem(LINK_KEY, JSON.stringify(items));
+      App.reload();
+    } catch (_) {
+      App.toast('Havolani saqlab bo‘lmadi');
+    }
+  }
+
+  App.actions.mediaLinkEdit = function (args) {
+    var existing = readLinks().find(function (item) { return item.id === args.id; });
+    var sheet = App.sheet('<form id="media-link-form">' +
+      '<label class="field"><span>Nomi</span><input class="input" name="title" maxlength="120" value="' +
+      App.esc(existing ? existing.title : '') + '"></label>' +
+      '<label class="field"><span>Havola</span><input class="input" name="url" inputmode="url" maxlength="2048" required ' +
+      'placeholder="https://example.com" value="' + App.esc(existing ? existing.url : '') + '"></label>' +
+      '<button type="submit" class="btn">Saqlash</button></form>',
+      {title: existing ? 'Havolani tahrirlash' : 'Havola qo‘shish'});
+    if (!sheet) return;
+    var form = sheet.querySelector('#media-link-form');
+    form.onsubmit = function (event) {
+      event.preventDefault();
+      var url = linkUrl(form.elements.url.value);
+      if (!url) { App.toast('HTTPS havolasini kiriting'); return; }
+      var item = {id: existing ? existing.id : App._uuid(),
+        title: form.elements.title.value.trim() || url.hostname, url: url.href};
+      var items = readLinks();
+      App.closeSheet();
+      writeLinks(existing ? items.map(function (link) { return link.id === existing.id ? item : link; }) :
+        [item].concat(items));
+    };
+  };
+
+  App.actions.mediaLinkDelete = function (args) {
+    App.confirm('Havola ro‘yxatdan o‘chirilsinmi?', function () {
+      writeLinks(readLinks().filter(function (item) { return item.id !== args.id; }));
+    });
+  };
+
+  App.view('media_links', {
+    nav: 'media',
+    render: function (page) {
+      var items = readLinks();
+      page.innerHTML = '<div class="topbar" style="margin:-16px -15px 12px">' +
+        '<button type="button" class="icon-btn ghost" aria-label="Ortga" data-act="go" data-arg=\'{"v":"media"}\'>' +
+        '<span data-icon="arrowLeft" data-icon-size="20"></span></button><h1>Linklar</h1>' +
+        '<button type="button" class="btn sm" data-act="mediaLinkEdit" data-arg=\'{}\' style="margin-left:auto">+ Havola</button></div>' +
+        (items.length ? '<div class="chat-list">' + items.map(function (item) {
+          var url = linkUrl(item.url);
+          var arg = App.arg({id: item.id});
+          return '<div class="chat-item"><a class="chat-row" href="' + App.esc(url.href) +
+            '" target="_blank" rel="noopener noreferrer" data-media-link style="text-decoration:none;color:inherit">' +
+            '<span class="chat-av"><span data-icon="globe" data-icon-size="20"></span></span>' +
+            '<span class="chat-main"><span class="chat-title">' + App.esc(item.title) +
+            '</span><span class="chat-sub">' + App.esc(url.hostname) + '</span></span></a>' +
+            '<button type="button" class="icon-btn ghost" aria-label="Tahrirlash" data-act="mediaLinkEdit" data-arg=\'' + arg +
+            '\'><span data-icon="edit" data-icon-size="17"></span></button>' +
+            '<button type="button" class="icon-btn ghost" aria-label="O‘chirish" data-act="mediaLinkDelete" data-arg=\'' + arg +
+            '\'><span data-icon="trash" data-icon-size="17"></span></button></div>';
+        }).join('') + '</div>' : App.empty({icon: 'globe', title: 'Havolalar hali yo‘q'}));
+      page.querySelectorAll('[data-media-link]').forEach(function (link) {
+        link.addEventListener('click', function (event) {
+          if (!window.YordamchiShell || YordamchiShell.platform !== 'android') return;
+          event.preventDefault();
+          if (!window.YordamchiOpenLink || !window.YordamchiBridge) {
+            App.toast('Havolani ochish uchun Yordamchini yangilang');
+            return;
+          }
+          YordamchiBridge.postMessage(JSON.stringify({cmd: 'openMediaLink', url: link.href}));
+        });
+      });
+    }
+  });
 
   App.view('media_section', {
     nav: 'media',

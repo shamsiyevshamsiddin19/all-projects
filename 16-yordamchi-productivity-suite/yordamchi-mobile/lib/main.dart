@@ -296,7 +296,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               try {
                 final data = jsonDecode(cmd) as Map<String, dynamic>;
                 final c = data['cmd'];
-                if (c == 'mediaDownload') {
+                if (c == 'openMediaLink') {
+                  final raw = data['url'];
+                  final url = raw is String ? Uri.tryParse(raw) : null;
+                  if (url != null && url.scheme == 'https' && url.host.isNotEmpty && url.userInfo.isEmpty) {
+                    unawaited(_platformChannel.invokeMethod<void>('openMediaLink', {'url': raw})
+                        .catchError((Object _) => _runJs('App.toast("Havolani ochib bo‘lmadi");')));
+                  }
+                } else if (c == 'mediaDownload') {
                   final id = int.tryParse(data['id'].toString());
                   if (id != null && id > 0) {
                     unawaited(() async {
@@ -365,7 +372,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               return NavigationDecision.prevent;
             },
             onPageFinished: (_) async {
-              await _runJs('window.YordamchiMediaDownload = true; window.YordamchiInstagramReply = true;');
+              await _runJs('window.YordamchiOpenLink = true; window.YordamchiMediaDownload = true; window.YordamchiInstagramReply = true;');
               await ota.markBootHealthy();
               await _runJs(_bridgeJs(jsonEncode(ota.statusPayload())));
               try {

@@ -153,6 +153,16 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                 }
+                "openMediaLink" -> {
+                    try {
+                        val url = Uri.parse(requireNotNull(call.argument<String>("url")))
+                        require(url.scheme == "https" && !url.host.isNullOrBlank() && url.userInfo.isNullOrEmpty())
+                        startActivity(Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE))
+                        result.success(null)
+                    } catch (error: Exception) {
+                        result.error("OPEN_LINK", error.message, null)
+                    }
+                }
                 "downloadMedia" -> {
                     try {
                         val url = Uri.parse(requireNotNull(call.argument<String>("url")))
