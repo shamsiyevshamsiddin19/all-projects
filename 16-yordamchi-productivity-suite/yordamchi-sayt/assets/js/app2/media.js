@@ -333,13 +333,53 @@
 
   function linkUrl(raw) {
     var value = String(raw || '').trim();
-    if (!value || value.length > 2048) return null;
-    if (!/^[a-z][a-z\d+.-]*:/i.test(value)) value = 'https://' + value;
+    if (!value || value.length > 8192 || /[\u0000-\u001f\u007f]/.test(value)) return null;
+    if (/^\/\//.test(value)) value = 'https:' + value;
+    else if (!/^[a-z][a-z\d+.-]*:/i.test(value) || /^[^/:]+:\d+(?:[/?#]|$)/.test(value)) {
+      value = 'https://' + value;
+    }
     try {
       var url = new URL(value);
       return url.protocol === 'https:' && url.hostname && !url.username && !url.password ? url : null;
     } catch (_) { return null; }
   }
+
+  function showLinkAddress(url) {
+    var sheet = App.sheet('<label class="field"><span>Havola manzili</span>' +
+      '<input class="input" readonly value="' + App.esc(url.href) + '"></label>',
+      {title: 'Brauzerda ochish uchun nusxalang'});
+    if (sheet) {
+      var input = sheet.querySelector('input');
+      input.focus();
+      input.select();
+    }
+  }
+
+  App.openSavedLink = function (raw, event) {
+    var url = linkUrl(raw);
+    if (!url) {
+      if (event) event.preventDefault();
+      App.toast('Manzil noto‘g‘ri. HTTPS havolasini tekshiring.');
+      return;
+    }
+    var shell = window.YordamchiShell;
+    if (isLocalShell() && (shell && shell.platform === 'android' || window.YordamchiBridge)) {
+      if (event) event.preventDefault();
+      var status = shell && shell.getStatus();
+      var version = String(status && status.shellVersion || '').split('.').map(Number);
+      var supported = window.YordamchiOpenLink || version[0] > 2 ||
+        version[0] === 2 && (version[1] > 0 || version[1] === 0 && version[2] >= 28);
+      if (supported && window.YordamchiBridge) {
+        try {
+          window.YordamchiBridge.postMessage(JSON.stringify({cmd: 'openMediaLink', url: url.href}));
+          return;
+        } catch (_) {}
+      }
+      showLinkAddress(url);
+      return;
+    }
+    if (!event) window.open(url.href, '_blank', 'noopener,noreferrer');
+  };
 
   function readLinks() {
     try {
@@ -353,39 +393,56 @@
   function writeLinks(items) {
     try {
       localStorage.setItem(LINK_KEY, JSON.stringify(items));
-      App.reload();
+      return true;
     } catch (_) {
-      App.toast('Havolani saqlab bo‘lmadi');
+      App.toast('Havolani saqlab bo‘lmadi. Qurilma xotirasini tekshiring.');
+      return false;
     }
   }
 
   App.actions.mediaLinkEdit = function (args) {
-    var existing = readLinks().find(function (item) { return item.id === args.id; });
+    var existing = readLinks().find(function (item) { return args && item.id === args.id; });
     var sheet = App.sheet('<form id="media-link-form">' +
-      '<label class="field"><span>Nomi</span><input class="input" name="title" maxlength="120" value="' +
+      '<label class="field"><span>Nomi</span><input class="input" name="linkTitle" maxlength="120" value="' +
       App.esc(existing ? existing.title : '') + '"></label>' +
-      '<label class="field"><span>Havola</span><input class="input" name="url" inputmode="url" maxlength="2048" required ' +
-      'placeholder="https://example.com" value="' + App.esc(existing ? existing.url : '') + '"></label>' +
-      '<button type="submit" class="btn">Saqlash</button></form>',
+      '<label class="field"><span>Havola</span><input class="input" name="linkAddress" inputmode="url" maxlength="8192" required ' +
+      'autocapitalize="none" spellcheck="false" placeholder="https://example.com" value="' +
+      App.esc(existing ? existing.url : '') + '"></label>' +
+      '<p class="muted" role="alert" hidden></p><button type="submit" class="btn">Saqlash</button></form>',
       {title: existing ? 'Havolani tahrirlash' : 'Havola qo‘shish'});
     if (!sheet) return;
     var form = sheet.querySelector('#media-link-form');
+    var address = form.elements.namedItem('linkAddress');
+    var feedback = form.querySelector('[role="alert"]');
+    address.addEventListener('input', function () {
+      feedback.hidden = true;
+      address.removeAttribute('aria-invalid');
+    });
     form.onsubmit = function (event) {
       event.preventDefault();
-      var url = linkUrl(form.elements.url.value);
-      if (!url) { App.toast('HTTPS havolasini kiriting'); return; }
+      var url = linkUrl(address.value);
+      if (!url) {
+        feedback.textContent = 'HTTPS havolasini to‘liq kiriting, masalan https://example.com.';
+        feedback.hidden = false;
+        address.setAttribute('aria-invalid', 'true');
+        address.focus();
+        return;
+      }
       var item = {id: existing ? existing.id : App._uuid(),
-        title: form.elements.title.value.trim() || url.hostname, url: url.href};
+        title: form.elements.namedItem('linkTitle').value.trim() || url.hostname, url: url.href};
       var items = readLinks();
-      App.closeSheet();
-      writeLinks(existing ? items.map(function (link) { return link.id === existing.id ? item : link; }) :
-        [item].concat(items));
+      var updated = existing ? items.map(function (link) { return link.id === existing.id ? item : link; }) :
+        [item].concat(items);
+      if (writeLinks(updated)) {
+        App.closeSheet();
+        App.reload();
+      }
     };
   };
 
   App.actions.mediaLinkDelete = function (args) {
     App.confirm('Havola ro‘yxatdan o‘chirilsinmi?', function () {
-      writeLinks(readLinks().filter(function (item) { return item.id !== args.id; }));
+      if (writeLinks(readLinks().filter(function (item) { return item.id !== args.id; }))) App.reload();
     });
   };
 
@@ -412,13 +469,7 @@
         }).join('') + '</div>' : App.empty({icon: 'globe', title: 'Havolalar hali yo‘q'}));
       page.querySelectorAll('[data-media-link]').forEach(function (link) {
         link.addEventListener('click', function (event) {
-          if (!window.YordamchiShell || YordamchiShell.platform !== 'android') return;
-          event.preventDefault();
-          if (!window.YordamchiOpenLink || !window.YordamchiBridge) {
-            App.toast('Havolani ochish uchun Yordamchini yangilang');
-            return;
-          }
-          YordamchiBridge.postMessage(JSON.stringify({cmd: 'openMediaLink', url: link.href}));
+          App.openSavedLink(link.href, event);
         });
       });
     }
