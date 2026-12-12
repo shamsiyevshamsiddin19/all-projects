@@ -174,14 +174,9 @@
   function topicRow(t, lang, idx, isNext) {
     var p = splitNum(t.name, idx);
     var done = RM() && RM().isRead(lang, 'topic', t.id);
-    var isReadOnly = window.Auth && Auth.isReadOnly && Auth.isReadOnly();
-    var editBtn = isReadOnly ? '' :
-      '<button class="icon-btn ghost" style="width:34px;height:34px;flex-shrink:0" data-act="topicManage" data-arg=\'' +
-      App.arg({ id: t.id, name: t.name, folder: t.folder || '', lang: lang }) + '\'><span data-icon="edit" data-icon-size="15"></span></button>';
-
     return '<div class="chat-item' + (done ? ' rm-done' : '') + (isNext && lang !== 'russian' ? ' rm-next' : '') + '">' +
-      '<button class="chat-row" data-hold="topic" data-hold-key="' + App.esc(String(t.id)) +
-        '" data-hold-name="' + App.esc(p.title) + '"' +
+      '<button class="chat-row"' + App.learnHold('learnTopicMenu',
+        { lang: lang, kind: 'topic', id: t.id, name: t.name, folder: t.folder || '' }) +
         ' data-act="go" data-arg=\'' + App.arg({ v: 'grammar_topic', p: { id: t.id, lang: lang } }) + '\'>' +
       '<span class="rm-av-wrap">' +
       '<span class="chat-av chat-av-num" style="background:#fff;color:var(--accent,#007aff);font-size:18px;font-weight:800">' + App.esc(p.num) + '</span>' +
@@ -191,81 +186,49 @@
         '<span class="chat-title">' + App.esc(p.title) + '</span>' +
         '<span class="chat-sub">' + (done ? 'O\'qildi' : (isNext ? 'Navbatdagi mavzu' : 'Mavzuni o\'qish')) + '</span>' +
       '</span>' +
-      '<span class="rm-hold-bar"></span>' +
       '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span></button>' +
-      editBtn +
       '</div>';
   }
 
-  /* ---------- Uzoq bosish ----------
-     Qatorni bosish MAVZUNI OCHADI, uzoq bosish esa belgilash varag'ini
-     chiqaradi. Ikkisi bir tugmada bo'lgani uchun uch narsa kerak:
-
-       1) bosib turilgan vaqt KO'RINSIN (`rm-holding` -> to'ladigan chiziq),
-          aks holda odam nima bo'layotganini bilmay qo'yib yuboradi;
-       2) uzoq bosish tugagach, qo'yib yuborilganda bosish HISOBGA
-          OLINMASIN — aks holda varaq ochilib, orqasidan mavzu ham
-          ochilib ketardi;
-       3) barmoq surilsa bekor qilinsin (ro'yxat aylantirilayotgandir). */
-  function bindHold(box, lang) {
-    if (!box || !window.ReadMark) return;
-    box.querySelectorAll('[data-hold]').forEach(function (row) {
-      var kind = row.getAttribute('data-hold');
-      var key  = row.getAttribute('data-hold-key');
-      var name = row.getAttribute('data-hold-name') || '';
-      var timer = null, fired = false, sx = 0, sy = 0;
-
-      function stop() {
-        if (timer) { clearTimeout(timer); timer = null; }
-        row.classList.remove('rm-holding');
+  App.actions.learnTopicMenu = function (a) {
+    var readOnly = window.Auth && Auth.isReadOnly && Auth.isReadOnly();
+    var folder = a.kind === 'folder';
+    var key = folder ? a.folder : a.id;
+    var html = '';
+    if (RM()) {
+      var done = RM().isRead(a.lang, a.kind, key);
+      html += App.learnActionRow(done ? 'Belgini olib tashlash' : 'O‘qib bo‘ldim',
+        'check', 'learnTopicRead', a);
+    }
+    if (!readOnly) {
+      if (folder) {
+        var parent = pathParent(a.folder);
+        var args = { sec: a.lang, path: parent, n: lastSeg(a.folder) };
+        html += App.learnActionRow('Tahrirlash', 'edit', 'libFolderRename', args) +
+          App.learnActionRow('O‘chirish', 'trash', 'libFolderDelete', args, true);
+      } else {
+        html += App.learnActionRow('Matnni tahrirlash', 'edit', 'learnTopicText', a) +
+          App.learnActionRow('Nomini o‘zgartirish', 'edit', 'topicRename', a) +
+          App.learnActionRow('O‘chirish', 'trash', 'topicDelete', a, true);
       }
-      row.addEventListener('pointerdown', function (e) {
-        if (e.button != null && e.button !== 0) return;
-        sx = e.clientX; sy = e.clientY;
-        fired = false;
-        row.classList.add('rm-holding');
-        timer = setTimeout(function () {
-          fired = true;
-          stop();
-          try { if (navigator.vibrate) navigator.vibrate(35); } catch (e2) {}
-          openReadSheet(lang, kind, key, name);
-        }, ReadMark.HOLD_MS);
-      });
-      row.addEventListener('pointermove', function (e) {
-        /* 10 pikseldan ortiq surilsa — bu aylantirish, bosish emas. */
-        if (timer && (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10)) stop();
-      });
-      ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) {
-        row.addEventListener(ev, stop);
-      });
-      row.addEventListener('click', function (e) {
-        if (!fired) return;
-        fired = false;
-        e.preventDefault();
-        e.stopPropagation();
-      }, true);
-    });
-  }
+    }
+    if (html) App.sheet(html, { title: a.name, cls: 'learn-actions' });
+  };
 
-  function openReadSheet(lang, kind, key, name) {
-    var done = ReadMark.isRead(lang, kind, key);
-    var what = kind === 'folder' ? 'Bob' : 'Mavzu';
-    var sh = App.sheet(
-      '<p class="muted" style="margin:0 0 14px;font-size:13px;line-height:1.5">' +
-        what + ': <b>' + App.esc(name) + '</b><br>' +
-        (done ? 'Bu bo\'lim o\'qilgan deb belgilangan.'
-              : 'O\'qib bo\'lgan bo\'lsangiz belgilang — navbatdagi bo\'lim ' +
-                'ajratib ko\'rsatiladi.') +
-      '</p>' +
-      (done
-        ? '<button class="btn sec" id="rm-off">Belgini olib tashlash</button>'
-        : '<button class="btn" id="rm-on">O\'qib bo\'ldim</button>'),
-      { title: done ? 'O\'qilgan' : 'Belgilash' }
-    );
-    var on = sh.querySelector('#rm-on'), off = sh.querySelector('#rm-off');
-    if (on) on.onclick = function () { ReadMark.setRead(lang, kind, key, true); App.closeSheet(); App.reload(); };
-    if (off) off.onclick = function () { ReadMark.setRead(lang, kind, key, false); App.closeSheet(); App.reload(); };
-  }
+  App.actions.learnTopicText = function (a) {
+    if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) return;
+    var sheet = App._sheet;
+    App.call('get_topic', null, { query: 'id=' + encodeURIComponent(a.id) }).then(function (topic) {
+      if (sheet === App._sheet) openMatnEditor(null, topic, a.lang, a.id);
+    }).catch(function (e) { App.toast(e.message); });
+  };
+
+  App.actions.learnTopicRead = function (a) {
+    var key = a.kind === 'folder' ? a.folder : a.id;
+    RM().setRead(a.lang, a.kind, key, !RM().isRead(a.lang, a.kind, key));
+    App.closeSheet();
+    App.reload();
+  };
 
   /* ---------- Mavzular ro'yxati ---------- */
   App.grammarSections = groupTopics;
@@ -285,6 +248,7 @@
       var plusBtn = isReadOnly ? '' : ('<button class="icon-btn ghost" data-act="topicAdd" data-arg=\'' +
         App.arg({ lang: lang, folder: folder }) + '\' style="margin-left:auto"><span data-icon="plus" data-icon-size="20"></span></button>');
       var programmingRoot = lang === 'coding' && !folder;
+      if (programmingRoot && window.LearnCourses) plusBtn += LearnCourses.restoreButton('coding:');
       var otherCourses = programmingRoot && !isReadOnly && window.LearnCourses
         ? LearnCourses.programmingCards() : '';
       page.innerHTML = topbar(folder ? lastSeg(folder) : getLangLabel(lang), backView, backParams, plusBtn) +
@@ -341,8 +305,8 @@
             var done = fDone[i];
             var isNext = (i === fNext);
             return '<div class="chat-item' + (done ? ' rm-done' : '') + (isNext ? ' rm-next' : '') + '">' +
-              '<button class="chat-row" data-hold="folder" data-hold-key="' + App.esc(f.path) +
-                '" data-hold-name="' + App.esc(fp.title) + '"' +
+              '<button class="chat-row"' + App.learnHold('learnTopicMenu',
+                { lang: lang, kind: 'folder', folder: f.path, name: fp.title }) +
                 ' data-act="go" data-arg=\'' +
               App.arg({ v: 'grammar', p: { lang: lang, folder: f.path } }) + '\'>' +
               '<span class="rm-av-wrap">' + folderBadgeHtml(f, lang, i) + (done ? tickHtml() : '') + '</span>' +
@@ -351,7 +315,6 @@
                 '<span class="chat-sub">' + f.count + ' ta mavzu' +
                   (done ? ' · o\'qildi' : (isNext ? ' · navbatdagi' : '')) + '</span>' +
               '</span>' +
-              '<span class="rm-hold-bar"></span>' +
               '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span></button>' +
               '</div>';
           }).join('') + '</div>';
@@ -364,7 +327,6 @@
         }
         box.innerHTML = html;
         App.icons(box);
-        bindHold(box, lang);
       }).catch(function (e) {
         var box = App.el('topic-list'); if (box) box.innerHTML = App.empty({ icon: 'alert', title: 'Xatolik', text: e.message });
       });
@@ -573,7 +535,7 @@
     var sh = App.sheet(html, { title: 'Matnni tahrirlash', cls: 'editor-sheet' });
     sh.querySelector('#mt-save').onclick = function () {
       App.call('upload_topic_content', { id: id, part: 'content', content: sh.querySelector('#mt-text').value })
-        .then(function () { App.closeSheet(); App.toast('✅ Saqlandi'); reloadTopic(page, lang, id); })
+        .then(function () { App.closeSheet(); App.toast('✅ Saqlandi'); if (page) reloadTopic(page, lang, id); else App.reload(); })
         .catch(function (err) { App.toast('⚠️ ' + err.message); });
     };
   }

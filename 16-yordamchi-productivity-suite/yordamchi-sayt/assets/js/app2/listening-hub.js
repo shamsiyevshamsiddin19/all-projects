@@ -357,20 +357,17 @@
       return;
     }
 
-    var isReadOnly = window.Auth && Auth.isReadOnly && Auth.isReadOnly();
-
     var html = '<div class="chat-list">';
     html += filtered.map(function (it, idx) {
       var sp = splitNum(it.name, idx + 1);
       var done = (window.LearnMarks && LearnMarks.isTopicRead && LearnMarks.isTopicRead(it.id)) ||
                  (window.ReadMark && ReadMark.isRead && ReadMark.isRead(sec, 'topic', it.id));
 
-      var editBtn = isReadOnly || !it.isCustom ? '' :
-        '<button class="icon-btn ghost" style="width:34px;height:34px;flex-shrink:0" data-act="libFileMenu" data-arg=\'' +
-        App.arg({ sec: sec, path: '', id: it.id, n: it.name }) + '\'><span data-icon="edit" data-icon-size="15"></span></button>';
-
+      var hold = App.learnHold('libFileMenu', {
+        sec: sec, path: '', id: it.id, n: it.name, done: !!done, builtIn: !it.isCustom
+      });
       return '<div class="chat-item' + (done ? ' rm-done' : '') + '">' +
-        '<button class="chat-row" data-act="go" data-arg=\'' +
+        '<button class="chat-row"' + hold + ' data-act="go" data-arg=\'' +
         App.arg({ v: 'listening_doc', p: { sec: sec, id: it.id } }) + '\'>' +
         '<span class="rm-av-wrap">' +
           '<span class="chat-av chat-av-num">' + App.esc(it.num || sp.num) + '</span>' +
@@ -385,7 +382,6 @@
         '</span>' +
         '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span>' +
         '</button>' +
-        editBtn +
         '</div>';
     }).join('');
     html += '</div>';

@@ -754,13 +754,12 @@
           return '<div class="chat-item' + posClass +
             (doneC ? ' rm-done' : '') + '">' +
             '<button class="chat-row" ' + actC +
-              holdAttrs('dict', it.full, it.name) + '>' +
+              App.learnHold('vocabLearnMenu', { lang: lang, kind: 'dict', key: it.full, name: it.name }) + '>' +
             avatarHtml(vocabBadgeHtml(badge), doneC) +
             '<span class="chat-main">' +
               '<span class="chat-title">' + App.esc(it.name) + posTag + '</span>' +
               '<span class="chat-sub">' + it.count + ' so\'z' + (doneC ? ' · yodlandi' : '') + '</span>' +
             '</span>' +
-            '<span class="rm-hold-bar"></span>' +
             '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span>' +
             '</button></div>';
         }
@@ -793,7 +792,7 @@
             return '<div class="chat-item' + itemClass +
               (doneF ? ' rm-done' : '') + '">' +
               '<button class="chat-row' + magicClass + '" ' + actF +
-                holdAttrs('dictfolder', path, f.name) + '>' +
+                App.learnHold('vocabLearnMenu', { lang: lang, kind: 'dictfolder', key: path, name: f.name }) + '>' +
               avatarHtml(vocabBadgeHtml(isSlovarList ? String(++sectionNumber) : f.name,
                 lang === 'russian' ? path : ''), doneF) +
               '<span class="chat-main">' +
@@ -801,8 +800,7 @@
                 '<span class="chat-sub">' + f.items + ' bo\'lim · ' + f.words + ' so\'z' +
                 (doneF ? ' · yodlandi' : '') + '</span>' +
               '</span>' +
-              '<span class="rm-hold-bar"></span>' +
-              '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span>' +
+                '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span>' +
               '</button></div>';
           }).join('') + '</div>';
         }
@@ -836,7 +834,6 @@
 
         box.innerHTML = html || App.empty({ icon: 'list', title: 'Kategoriya yo\'q', text: 'Yuqoridagi tugma bilan birinchi kategoriyani qo\'shing.' });
         App.icons(box);
-        bindHold(box, lang);
       }
 
       if (cached) renderDict(cached);
@@ -1251,6 +1248,38 @@
     }, { danger: true, yes: 'O‘chirish' });
   };
 
+  App.actions.vocabMDMenu = function (a) {
+    var html = App.learnActionRow('Yuklab olish', 'download', 'vocabDownloadMDFile', a);
+    if (!a.isSys && !(window.Auth && Auth.isReadOnly && Auth.isReadOnly())) {
+      html = App.learnActionRow('Tahrirlash', 'edit', 'vocabRenameMD', a) + html +
+        App.learnActionRow('O‘chirish', 'trash', 'vocabDeleteMD', a, true);
+    }
+    App.sheet(html, { title: a.mdId, cls: 'learn-actions' });
+  };
+
+  App.actions.vocabRenameMD = function (a) {
+    if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) return;
+    App.prompt({ title: 'Tahrirlash', label: 'Yangi nom', value: a.mdId, ok: 'Saqlash' }, function (name) {
+      if (name === a.mdId) return;
+      var key = 'vocab_md_files_v1_' + a.lang;
+      try {
+        var files = JSON.parse(localStorage.getItem(key) || '{}');
+        if (!Object.hasOwn(files, a.mdId)) return;
+        if (Object.hasOwn(files, name)) { App.toast('Bu nom band'); return; }
+        var folders = mdFolders(a.lang);
+        var nextFiles = Object.assign(Object.create(null), files);
+        var nextFolders = Object.assign(Object.create(null), folders);
+        nextFiles[name] = files[a.mdId];
+        nextFolders[name] = folders[a.mdId] || '';
+        delete nextFiles[a.mdId];
+        delete nextFolders[a.mdId];
+        localStorage.setItem(key, JSON.stringify(nextFiles));
+        setMdFolders(a.lang, nextFolders);
+        App.reload();
+      } catch (error) { App.toast(error.message); }
+    });
+  };
+
   /* ---------- MD Kitoblar alohida sahifasi ---------- */
     var SYSTEM_MD_BOOKS = {
     russian: [
@@ -1349,21 +1378,18 @@
 
         box.innerHTML = '<div class="chat-list">' + shown.map(function (it) {
           var char = it.title.charAt(0).toUpperCase() || 'D';
-          var delBtn = !it.isSys
-            ? '<button class="icon-btn ghost" style="width:34px;height:34px;color:var(--danger);flex-shrink:0" data-act="vocabDeleteMD" data-arg=\'' + App.arg({ lang: lang, mdId: it.id }) + '\' title="O\'chirish"><span data-icon="trash" data-icon-size="15"></span></button>'
-            : '';
-          var dlBtn = '<button class="icon-btn ghost" style="width:34px;height:34px;color:var(--accent,#007aff);flex-shrink:0" data-act="vocabDownloadMDFile" data-arg=\'' + App.arg({ lang: lang, mdId: it.id, file: it.file, isSys: it.isSys }) + '\' title="Yuklab olish"><span data-icon="download" data-icon-size="16"></span></button>';
-
+          var hold = App.learnHold('vocabMDMenu', {
+            lang: lang, mdId: it.id, file: it.file, isSys: it.isSys
+          });
           return '<div class="chat-item">' +
-            '<button class="chat-row" data-act="go" data-arg=\'' + App.arg({ v: 'vocab_md_read', p: { lang: lang, mdId: it.id, file: it.file, isSys: it.isSys, title: it.title } }) + '\'>' +
+            '<button class="chat-row"' + hold + ' data-act="go" data-arg=\'' +
+            App.arg({ v: 'vocab_md_read', p: { lang: lang, mdId: it.id, file: it.file, isSys: it.isSys, title: it.title } }) + '\'>' +
             '<span class="chat-av chat-av-num" style="background:' + (it.isSys ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : '#fff') + ';color:' + (it.isSys ? '#fff' : 'var(--accent,#007aff)') + ';font-size:18px;font-weight:800">' + App.esc(char) + '</span>' +
             '<span class="chat-main">' +
               '<span class="chat-title">' + App.esc(it.title) + (it.isSys ? ' <span class="tag-magic">✨ Asosiy</span>' : '') + '</span>' +
               '<span class="chat-sub">' + App.esc(it.desc) + '</span>' +
             '</span>' +
             '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span></button>' +
-            dlBtn +
-            delBtn +
             '</div>';
         }).join('') + '</div>';
 
@@ -1715,15 +1741,22 @@
   App.actions.vocabCatRename = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
     App.closeSheet();
-    App.prompt({ title: 'Nomini o\'zgartirish', label: 'Yangi nom', value: a.cat }, function (name) {
-      App.call('rename_dict_cat', { lang: a.lang, old_name: a.cat, new_name: name }).then(App.reload).catch(function (e) { App.toast('⚠️ ' + e.message); });
+    var parent = catParent(a.cat);
+    App.prompt({ title: 'Tahrirlash', label: 'Yangi nom', value: lastSeg(a.cat) }, function (name) {
+      if (a.folder && name.includes('/')) { App.toast('Papka nomida / ishlatmang'); return; }
+      var next = name.includes('/') ? name : (parent ? parent + '/' : '') + name;
+      App.call('rename_dict_cat', { lang: a.lang, old_name: a.cat, new_name: next, folder: !!a.folder })
+        .then(App.reload).catch(function (e) { App.toast(e.message); });
     });
   };
   App.actions.vocabCatDelete = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
-    App.confirm('"' + a.cat + '" kategoriyasi va undagi barcha so\'zlar o\'chiriladi.', function () {
-      App.call('delete_dict_cat', { lang: a.lang, category: a.cat }).then(function () { App.closeSheet(); App.reload(); });
-    }, { danger: true, yes: 'O\'chirish' });
+    var what = a.folder ? ' papkasi va ichidagi lug‘atlar' : ' lug‘ati va undagi barcha so‘zlar';
+    App.confirm('“' + a.cat + '”' + what + ' o‘chiriladi.', function () {
+      App.call('delete_dict_cat', { lang: a.lang, category: a.cat, folder: !!a.folder })
+        .then(function () { App.toast('O‘chirildi'); App.reload(); })
+        .catch(function (e) { App.toast(e.message); });
+    }, { danger: true, yes: 'O‘chirish' });
   };
 
   /* ---------- Oraliq (batch) tanlash — barcha metodlar shu oraliqda ishlaydi ---------- */
@@ -1771,75 +1804,25 @@
     return !!(RM() && RM().isRead(lang, kind, key));
   }
 
-  function holdAttrs(kind, key, name) {
-    return ' data-hold="' + kind + '" data-hold-key="' + App.esc(key) +
-           '" data-hold-name="' + App.esc(name) + '"';
-  }
+  App.actions.vocabLearnMenu = function (a) {
+    var folder = a.kind === 'dictfolder';
+    var html = RM() ? App.learnActionRow(isMarked(a.lang, a.kind, a.key) ?
+      'Belgini olib tashlash' : 'Yodladim', 'check', 'vocabLearnMark', a) : '';
+    if (!(window.Auth && Auth.isReadOnly && Auth.isReadOnly())) {
+      var args = { lang: a.lang, cat: a.key, folder: folder };
+      html += App.learnActionRow('Tahrirlash', 'edit', 'vocabCatRename', args) +
+        App.learnActionRow('Yashirish', 'close', folder ? 'vocabFolderHide' : 'vocabCatHide',
+          { lang: a.lang, folder: a.key, cat: a.key }) +
+        App.learnActionRow('O‘chirish', 'trash', 'vocabCatDelete', args, true);
+    }
+    if (html) App.sheet(html, { title: a.name, cls: 'learn-actions' });
+  };
 
-  /* Uzoq bosishni qatorlarga bog'laydi. Uch narsa kerak:
-       1) bosib turilgan vaqt ko'rinsin (`rm-holding` -> to'ladigan chiziq);
-       2) uzoq bosish tugagach qo'yib yuborilgan bosish HISOBGA OLINMASIN,
-          aks holda varaq ochilib, orqasidan lug'at ham ochilib ketardi;
-       3) barmoq surilsa bekor qilinsin (ro'yxat aylantirilayotgandir). */
-  function bindHold(box, lang) {
-    if (!box || !RM()) return;
-    box.querySelectorAll('[data-hold]').forEach(function (row) {
-      var kind = row.getAttribute('data-hold');
-      var key = row.getAttribute('data-hold-key');
-      var name = row.getAttribute('data-hold-name') || '';
-      var timer = null, fired = false, sx = 0, sy = 0;
-
-      function stop() {
-        if (timer) { clearTimeout(timer); timer = null; }
-        row.classList.remove('rm-holding');
-      }
-      row.addEventListener('pointerdown', function (e) {
-        if (e.button != null && e.button !== 0) return;
-        sx = e.clientX; sy = e.clientY;
-        fired = false;
-        row.classList.add('rm-holding');
-        timer = setTimeout(function () {
-          fired = true;
-          stop();
-          try { if (navigator.vibrate) navigator.vibrate(35); } catch (e2) {}
-          openLearnSheet(lang, kind, key, name);
-        }, RM().HOLD_MS);
-      });
-      row.addEventListener('pointermove', function (e) {
-        if (timer && (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10)) stop();
-      });
-      ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) {
-        row.addEventListener(ev, stop);
-      });
-      row.addEventListener('click', function (e) {
-        if (!fired) return;
-        fired = false;
-        e.preventDefault();
-        e.stopPropagation();
-      }, true);
-    });
-  }
-
-  function openLearnSheet(lang, kind, key, name) {
-    var done = isMarked(lang, kind, key);
-    var what = kind === 'dictfolder' ? 'Papka' : 'Lug\'at';
-    var sh = App.sheet(
-      '<p class="muted" style="margin:0 0 14px;font-size:13px;line-height:1.5">' +
-        what + ': <b>' + App.esc(name) + '</b><br>' +
-        (done ? 'Bu bo\'lim yodlangan deb belgilangan.'
-              : 'Yodlab bo\'lgan bo\'lsangiz belgilang — ro\'yxatda galichka chiqadi.') +
-        '<br><span style="opacity:.7">Belgi mashqdagi so\'zlarni o\'zgartirmaydi — ' +
-        'u faqat qayerga yetganingizni ko\'rsatadi.</span>' +
-      '</p>' +
-      (done
-        ? '<button class="btn sec" id="vm-off">Belgini olib tashlash</button>'
-        : '<button class="btn" id="vm-on">Yodladim</button>'),
-      { title: done ? 'Yodlangan' : 'Belgilash' }
-    );
-    var on = sh.querySelector('#vm-on'), off = sh.querySelector('#vm-off');
-    if (on) on.onclick = function () { RM().setRead(lang, kind, key, true); App.closeSheet(); App.reload(); };
-    if (off) off.onclick = function () { RM().setRead(lang, kind, key, false); App.closeSheet(); App.reload(); };
-  }
+  App.actions.vocabLearnMark = function (a) {
+    RM().setRead(a.lang, a.kind, a.key, !isMarked(a.lang, a.kind, a.key));
+    App.closeSheet();
+    App.reload();
+  };
 
   /* C / V — "faqat shu lug'atning so'zlarini ko'rish".
      Lug'at bo'limining bosh sahifasida bu tugma butun papkani ochadi;
@@ -2835,7 +2818,8 @@
         rowStyle = ' style="--fam-color:' + r.familyColor + '"';
       }
 
-      return '<button class="' + rowClass + '"' + rowStyle + ' data-ru="' + App.esc(r.w.ru) + '">' +
+      return '<button class="' + rowClass + '"' + rowStyle + ' data-ru="' + App.esc(r.w.ru) + '"' +
+        App.learnHold('vocabWordStatus', { lang: lang, cat: cat, ru: r.w.ru }) + '>' +
         '<span class="vd-n">' + r.n + '</span>' +
         '<span class="vd-main">' +
           '<span class="vd-a">' + App.esc(vdFace(r.w)) + '</span>' +
@@ -2848,41 +2832,16 @@
     box.innerHTML = '<div class="vd-list' + (VD.mask ? ' vd-mask-' + VD.mask : '') + '">' + rowsHtml + '</div>';
     App.icons(box);
     box.classList.remove('vb-turning');
-    vdBindRows(box, page, lang, cat);
+    vdBindRows(box, lang);
   }
 
   /* Uzoq bosish — holat varag'i. Qisqa bosish — so'zni ovoz bilan o'qish.
      Ikkisi ajratilishi shart: qisqa bosish ham holat qo'ysa, ro'yxatni
      aylantirayotganda tasodifan belgilanib ketardi. */
-  function vdBindRows(box, page, lang, cat) {
+  function vdBindRows(box, lang) {
     box.querySelectorAll('.vd-row').forEach(function (row) {
       var ru = row.getAttribute('data-ru');
-      var timer = null, fired = false, sx = 0, sy = 0;
-
-      function stop() {
-        if (timer) { clearTimeout(timer); timer = null; }
-        row.classList.remove('rm-holding');
-      }
-      row.addEventListener('pointerdown', function (e) {
-        if (e.button != null && e.button !== 0) return;
-        sx = e.clientX; sy = e.clientY;
-        fired = false;
-        row.classList.add('rm-holding');
-        timer = setTimeout(function () {
-          fired = true;
-          stop();
-          try { if (navigator.vibrate) navigator.vibrate(35); } catch (e2) {}
-          vdStatusSheet(page, lang, cat, ru);
-        }, (window.ReadMark && window.ReadMark.HOLD_MS) || 3000);
-      });
-      row.addEventListener('pointermove', function (e) {
-        if (timer && (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10)) stop();
-      });
-      ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) {
-        row.addEventListener(ev, stop);
-      });
-      row.addEventListener('click', function (e) {
-        if (fired) { fired = false; e.preventDefault(); e.stopPropagation(); return; }
+      row.addEventListener('click', function () {
         /* TEZ REJIM yoqilgan bo'lsa — bosilgan so'z darrov shu belgini
            oladi. O'nlab so'zni belgilash uchun har birini 3 soniya
            bosib turish juda sekin edi. */
@@ -3272,7 +3231,11 @@
     });
   }
 
-  function vdStatusSheet(page, lang, cat, ru) {
+  App.actions.vocabWordStatus = function (a) {
+    vdStatusSheet(a.lang, a.cat, a.ru);
+  };
+
+  function vdStatusSheet(lang, cat, ru) {
     var cur = vdStatusOf(ru);
     var html = '<p class="muted" style="margin:0 0 12px;font-size:13px"><b>' + App.esc(ru) + '</b></p>' +
       vdStatuses().map(function (st) {
@@ -3289,14 +3252,21 @@
         '<span class="li-ic" style="background:var(--danger-soft);color:var(--danger)" data-icon="close" data-icon-size="15"></span>' +
         '<div class="li-main"><div class="li-title" style="color:var(--danger)">Belgini olib tashlash</div></div></button>' : '');
 
-    var sh = App.sheet(html, { title: 'Holat' });
-    App.icons(sh);
+    if (!(window.Auth && Auth.isReadOnly && Auth.isReadOnly())) {
+      var index = (V.data[cat] || []).findIndex(function (word) { return word.ru === ru; });
+      if (index >= 0) {
+        var args = { lang: lang, cat: cat, ru: ru, index: index };
+        html += App.learnActionRow('Tahrirlash', 'edit', 'vocabWordEdit', args) +
+          App.learnActionRow('O‘chirish', 'trash', 'vocabWordDelete', args, true);
+      }
+    }
+    var sh = App.sheet(html, { title: 'Holat', cls: 'learn-actions' });
     sh.querySelectorAll('.vd-pick').forEach(function (b) {
       b.onclick = function () {
         var ws = vdWS();
         if (ws) ws.setStatus(ru, b.getAttribute('data-st'));
         App.closeSheet();
-        vdPaint(page, lang, cat);
+        App.reload();
       };
     });
   }
@@ -3349,7 +3319,8 @@
               (w.ex ? '<i>📝 ' + App.esc(w.ex) + '</i>' : '') +
               '</div>';
           }
-          return '<button class="list-row' + (isM ? ' rm-done' : '') + '" data-i="' + i + '" data-ru="' + App.esc(w.ru) + '">' +
+          return '<button class="list-row' + (isM ? ' rm-done' : '') + '" data-i="' + i + '"' +
+            App.learnHold('vocabWordMenu', { lang: lang, cat: cat, index: i, ru: w.ru }) + '>' +
             '<span class="rm-av-wrap" style="margin-right:10px">' +
               '<span class="chat-av chat-av-num" style="width:34px;height:34px;font-size:13.5px;background:var(--card,#fff);color:' + (isM ? '#22c55e' : 'var(--accent,#007aff)') + '">' + (i + 1) + '</span>' +
               (isM ? '<span class="rm-tick"><svg viewBox="0 0 24 24" width="11" height="11" fill="none"><path d="M5 12l5 5L20 6" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' : '') +
@@ -3363,55 +3334,18 @@
         }).join('');
         App.icons(box);
 
-        box.querySelectorAll('.list-row').forEach(function (b) {
-          var ru = b.getAttribute('data-ru');
-          var timer = null, fired = false, sx = 0, sy = 0;
-
-          function stopHold() {
-            if (timer) { clearTimeout(timer); timer = null; }
-            b.classList.remove('rm-holding');
-          }
-
-          b.addEventListener('pointerdown', function (e) {
-            if (e.button != null && e.button !== 0) return;
-            sx = e.clientX; sy = e.clientY;
-            fired = false;
-            b.classList.add('rm-holding');
-            timer = setTimeout(function () {
-              fired = true;
-              stopHold();
-              try { if (navigator.vibrate) navigator.vibrate(30); } catch (ex) {}
-              var ws = window.WordState;
-              if (ws) {
-                var on = ws.toggleMastered(ru);
-                render();
-                App.toast(on ? '✓ Yodlangan: ' + ru : 'Yodlanganlik olindi: ' + ru);
-              }
-            }, 550);
-          });
-
-          b.addEventListener('pointermove', function (e) {
-            if (timer && (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10)) stopHold();
-          });
-
-          ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) {
-            b.addEventListener(ev, stopHold);
-          });
-
-          b.onclick = function (e) {
-            if (fired) {
-              fired = false;
-              e.preventDefault();
-              e.stopPropagation();
-              return;
-            }
-            wordSheet(page, lang, cat, +b.getAttribute('data-i'), render);
+        box.querySelectorAll('[data-i]').forEach(function (button) {
+          button.onclick = function () {
+            var word = words[+button.dataset.i];
+            if (window.TTS) TTS.speak(word.ru, { lang: lang === 'russian' ? 'ru-RU' : 'en-US' });
           };
         });
       };
 
       App.el('vl-q').oninput = render;
-      App.el('vl-add').onclick = function () { wordSheet(page, lang, cat, -1, render); };
+      var addWord = App.el('vl-add');
+      if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) addWord.hidden = true;
+      else addWord.onclick = function () { wordSheet(lang, cat, -1, render); };
       withCategory(page, lang, cat, render);
     }
   });
@@ -3510,7 +3444,42 @@
   }
 
   /* Bitta so'zni qo'shish / tahrirlash / o'chirish */
-  function wordSheet(page, lang, cat, idx, onDone) {
+  App.actions.vocabWordMenu = function (a) {
+    var ws = window.WordState;
+    var html = ws ? App.learnActionRow(ws.isMastered(a.ru) ? 'Belgini olib tashlash' : 'Yodladim',
+      'check', 'vocabWordMark', a) : '';
+    if (!(window.Auth && Auth.isReadOnly && Auth.isReadOnly())) {
+      html += App.learnActionRow('Tahrirlash', 'edit', 'vocabWordEdit', a) +
+        App.learnActionRow('O‘chirish', 'trash', 'vocabWordDelete', a, true);
+    }
+    if (html) App.sheet(html, { title: a.ru, cls: 'learn-actions' });
+  };
+
+  App.actions.vocabWordMark = function (a) {
+    if (window.WordState) WordState.toggleMastered(a.ru);
+    App.closeSheet();
+    App.reload();
+  };
+
+  App.actions.vocabWordEdit = function (a) {
+    if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) return;
+    var word = (V.data[a.cat] || [])[a.index];
+    if (word && word.ru === a.ru) wordSheet(a.lang, a.cat, a.index, App.reload);
+  };
+
+  App.actions.vocabWordDelete = function (a) {
+    if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) return;
+    App.confirm('“' + a.ru + '” o‘chirilsinmi?', function () {
+      var words = (V.data[a.cat] || []).slice();
+      if (!words[a.index] || words[a.index].ru !== a.ru) return;
+      words.splice(a.index, 1);
+      saveWords(a.lang, a.cat, words).then(function () {
+        App.toast('O‘chirildi'); App.reload();
+      }).catch(function (e) { App.toast(e.message); });
+    }, { danger: true, yes: 'O‘chirish' });
+  };
+
+  function wordSheet(lang, cat, idx, onDone) {
     var words = (V.data[cat] || []).slice();
     var isNew = idx < 0;
     var w = isNew ? { ru: '', uz: '' } : words[idx];
@@ -4929,7 +4898,7 @@
           if (!w) return;
           var rawList = V.data[cat] || [];
           var wordIdx = rawList.indexOf(w);
-          wordSheet(page, lang, cat, wordIdx, function () {
+          wordSheet(lang, cat, wordIdx, function () {
             buildSlides();
             goTo(i, false);
           });

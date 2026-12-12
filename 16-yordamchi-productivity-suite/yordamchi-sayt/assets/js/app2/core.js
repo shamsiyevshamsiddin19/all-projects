@@ -773,7 +773,7 @@
 
     /* data-arg='...' HTML atributi ichiga xavfsiz joylash uchun — matnda ' (apostrof) bo'lsa
        (masalan "So'z", "Bo'lim") atribut vaqtidan oldin yopilib ketmasligi uchun escape qilinadi. */
-    arg: function (obj) { return JSON.stringify(obj).replace(/'/g, '&#39;'); },
+    arg: function (obj) { return JSON.stringify(obj).replace(/&/g, '&amp;').replace(/'/g, '&#39;'); },
 
     /* "2026-08-30" -> "30-avg" (Chrome'ning uz-locale Intl qo'llabi ishonchsiz,
        shuning uchun oy nomlari qo'lda) */
@@ -845,6 +845,87 @@
         App.esc(o.title || 'Bo\'sh') + '</b><span>' + App.esc(o.text || '') + '</span></div>';
     }
   };
+
+  // Learn qatorlarida qisqa bosish navigatsiya, uzoq bosish amallar menyusi.
+  var learnHold = null, heldRow = null;
+  function stopLearnHold() {
+    if (!learnHold) return;
+    clearTimeout(learnHold.timer);
+    learnHold.row.classList.remove('learn-holding');
+    learnHold = null;
+  }
+
+  function learnRow(target) { return target.closest('[data-learn-action]'); }
+  function openLearnActions(row) {
+    stopLearnHold();
+    var action = App.actions[row.dataset.learnAction];
+    if (row.isConnected && action) action(JSON.parse(row.dataset.learnArgs));
+  }
+
+  App.learnHold = function (action, args) {
+    return ' aria-haspopup="dialog" data-learn-action="' + action +
+      '" data-learn-args=\'' + App.arg(args) + '\'';
+  };
+
+  App.learnActionRow = function (label, icon, action, args, danger) {
+    return '<button class="list-row' + (danger ? ' learn-action-danger' : '') +
+      '" data-act="' + action + '" data-arg=\'' + App.arg(args) + '\'>' +
+      '<span class="li-ic" data-icon="' + icon + '" data-icon-size="19"></span>' +
+      '<span class="li-main"><span class="li-title">' + App.esc(label) + '</span></span></button>';
+  };
+
+  document.addEventListener('pointerdown', function (e) {
+    if (!e.isPrimary) return;
+    if (e.button === 2) heldRow = null;
+    if (e.button !== 0) return;
+    stopLearnHold();
+    heldRow = null;
+    var row = learnRow(e.target);
+    if (!row) return;
+    row.classList.add('learn-holding');
+    learnHold = { row: row, pointer: e.pointerId, x: e.clientX, y: e.clientY,
+      timer: setTimeout(function () {
+        heldRow = row;
+        if (navigator.vibrate) navigator.vibrate(25);
+        openLearnActions(row);
+      }, 500) };
+  }, true);
+
+  document.addEventListener('pointermove', function (e) {
+    var hold = learnHold;
+    if (hold && hold.pointer === e.pointerId &&
+        (Math.abs(e.clientX - hold.x) > 10 || Math.abs(e.clientY - hold.y) > 10 ||
+         learnRow(e.target) !== hold.row)) stopLearnHold();
+  }, true);
+  ['pointerup', 'pointercancel'].forEach(function (type) {
+    document.addEventListener(type, function (e) {
+      if (learnHold && learnHold.pointer === e.pointerId) stopLearnHold();
+    }, true);
+  });
+  window.addEventListener('blur', stopLearnHold);
+  document.addEventListener('scroll', stopLearnHold, true);
+  document.addEventListener('contextmenu', function (e) {
+    var row = learnRow(e.target);
+    if (!row) return;
+    e.preventDefault();
+    if (heldRow === row || (e.button !== 2 && learnHold)) return;
+    openLearnActions(row);
+  });
+  document.addEventListener('keydown', function (e) {
+    var row = learnRow(e.target);
+    if (!row || (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10'))) return;
+    e.preventDefault();
+    openLearnActions(row);
+  });
+  document.addEventListener('click', function (e) {
+    if (!heldRow) return;
+    var row = heldRow;
+    heldRow = null;
+    if (e.detail && learnRow(e.target) === row) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
 
   /* Global action delegatsiya: data-act="name" data-arg='json' */
   document.addEventListener('click', function (e) {

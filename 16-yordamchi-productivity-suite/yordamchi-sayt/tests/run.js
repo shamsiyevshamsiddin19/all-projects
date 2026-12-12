@@ -392,9 +392,11 @@ function loadVocabMarks(marked) {
   new Function('exports', 'window', 'App',
     src.slice(a, b) +
     '\nexports.avatarHtml = avatarHtml; exports.isMarked = isMarked;' +
-    '\nexports.holdAttrs = holdAttrs; exports.tickHtml = tickHtml;' +
-    '\nexports.bindHold = bindHold;'
+    '\nexports.tickHtml = tickHtml;'
   )(scope, win, {
+    actions: scope.actions = {},
+    closeSheet() {},
+    reload() {},
     esc: (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
   });
   scope.set = set;
@@ -466,11 +468,11 @@ function loadVocabDict(ws) {
   const a = src.indexOf('  var VD = { flip:');
   const b = src.indexOf("  App.view('vocab_dict', {");
   const p1 = src.indexOf('  function vdPaint(page, lang, cat) {');
-  const p2 = src.indexOf('  function vdBindRows(box, page, lang, cat) {');
+  const p2 = src.indexOf('  function vdBindRows(box, lang) {');
   const q1 = src.indexOf('  function vdQuickMark(row, ru) {');
   const q2 = src.indexOf('  /* O\'ngdagi menyu — IKKI bo\'lim bitta varaqda.');
   const m1 = src.indexOf('  function vdMenuSheet(page, lang, cat) {');
-  const m2 = src.indexOf('  function vdStatusSheet(page, lang, cat, ru) {');
+  const m2 = src.indexOf('  App.actions.vocabWordStatus =');
   if (q1 < 0 || q2 < 0) throw new Error('vocab.js ichidagi vdQuickMark topilmadi');
   if (m1 < 0 || m2 < 0) throw new Error('vocab.js ichidagi vdMenuSheet topilmadi');
   if (a < 0 || b < 0 || p1 < 0 || p2 < 0) throw new Error('vocab.js ichidagi vocab_dict bloki topilmadi');
@@ -488,6 +490,7 @@ function loadVocabDict(ws) {
     el: (id) => node(id),
     esc: (x) => String(x == null ? '' : x),
     icons: () => {},
+    learnHold: () => '',
     empty: (o) => '<div class="empty" data-title="' + o.title + '">' + o.text + '</div>',
     /* Varaqqa berilgan HTML ni ushlab qolamiz — menyu tarkibi shundan
        tekshiriladi. */
@@ -2093,29 +2096,11 @@ async function audioBufferTests() {
   check('galichka bor — o\'ramga solinadi', ticked.indexOf('rm-av-wrap') >= 0, ticked);
   check('galichka belgisi chizildi', ticked.indexOf('rm-tick') >= 0, ticked);
 
-  /* Uzoq bosish biriktirmalari — `bindHold` aynan shu nomlarni qidiradi. */
-  const at = M.holdAttrs('dict', "1-8000/1-100", "1-100");
-  check('biriktirma: data-hold', at.indexOf('data-hold="dict"') >= 0, at);
-  check('biriktirma: kalit', at.indexOf('data-hold-key="1-8000/1-100"') >= 0, at);
-  check('biriktirma: nom', at.indexOf('data-hold-name="1-100"') >= 0, at);
-
-  /* Nomdagi qo'shtirnoq HTML biriktirmasini buzmasligi kerak. */
-  const q = M.holdAttrs('dict', 'a"b', 'no"m');
-  check('biriktirma: qo\'shtirnoq qochirildi',
-    q.indexOf('&quot;') >= 0 && q.split('"').length === 7, q);
-
-  /* Kutish vaqti YAGONA MANBADAN olinishi shart. Agar bu yerga 3000
-     deb qo'lda yozilsa, `readmark.js` dagi qiymat o'zgarganda chiziq
-     animatsiyasi bilan bosish vaqti bir-biriga to'g'ri kelmay qolardi
-     (chiziq to'ladi, lekin varaq hali chiqmaydi — yoki aksincha). */
-  {
-    const vsrc = fs.readFileSync(path.join(ROOT, 'assets/js/app2/vocab.js'), 'utf8');
-    const a = vsrc.indexOf('  function bindHold(box, lang)');
-    const b = vsrc.indexOf('  function openLearnSheet(');
-    const body = vsrc.slice(a, b);
-    check('kutish vaqti readmark.js dan olinadi', body.indexOf('RM().HOLD_MS') >= 0);
-    check('kutish vaqti qo\'lda yozilmagan', !/setTimeout\([\s\S]*?,\s*\d{3,}\s*\)/.test(body), body.slice(0, 200));
-  }
+  const key = '1-8000/1-100';
+  M.actions.vocabLearnMark({ lang: 'russian', kind: 'dict', key });
+  eq('yodlangan lug‘at belgisi olib tashlanadi', M.set['russian::dict::' + key], false);
+  M.actions.vocabLearnMark({ lang: 'english', kind: 'dictfolder', key: '1-8000' });
+  eq('papka yodlangan deb belgilanadi', M.set['english::dictfolder::1-8000'], true);
 }
 
 /* =========================================================
@@ -2419,7 +2404,7 @@ async function audioBufferTests() {
       vsrc.indexOf('id="vd-mode"') < 0 && vsrc.indexOf('id="vd-filter"') < 0);
     /* Menyuda ikkala bo'lim ham bo'lishi kerak. */
     const m1 = vsrc.indexOf('  function vdMenuSheet(page, lang, cat) {');
-    const m2 = vsrc.indexOf('  function vdStatusSheet(page, lang, cat, ru) {');
+    const m2 = vsrc.indexOf('  App.actions.vocabWordStatus =');
     const menu = vsrc.slice(m1, m2);
     check('menyuda belgilash bo\'limi', menu.indexOf('vd-mpick') >= 0);
     check('menyuda filtr bo\'limi', menu.indexOf('vd-fpick') >= 0);
@@ -2466,7 +2451,7 @@ async function audioBufferTests() {
      manba matni bo'yicha tekshiriladi. */
   {
     const vsrc = fs.readFileSync(path.join(ROOT, 'assets/js/app2/vocab.js'), 'utf8');
-    const b1 = vsrc.indexOf('  function vdBindRows(box, page, lang, cat) {');
+    const b1 = vsrc.indexOf('  function vdBindRows(box, lang) {');
     const b2 = vsrc.indexOf('  function vdQuickMark(row, ru) {');
     const body = vsrc.slice(b1, b2);
     check('bosishda rejim tekshiriladi',
@@ -2474,7 +2459,7 @@ async function audioBufferTests() {
     check('rejimsiz bosishda talaffuz', body.indexOf('TTS.speak') >= 0);
     /* Uzoq bosish HAR DOIM to'liq varaqni ochadi — rejim yoqilganda ham
        bitta so'zga boshqa belgi qo'yish yo'li ochiq qolsin. */
-    check('uzoq bosish to\'liq varaqni ochadi', body.indexOf('vdStatusSheet(page, lang, cat, ru)') >= 0);
+    check('uzoq bosish to\'liq varaqni ochadi', vsrc.includes("App.learnHold('vocabWordStatus'") && vsrc.includes('vdStatusSheet(a.lang, a.cat, a.ru)'));
   }
 
   D.VD.mode = '';

@@ -298,6 +298,7 @@
 
   window.LearnCourses = {
     programming: programmingCourses,
+    restoreButton: restoreButton,
     skills: function (lang) { return LANGUAGE_SKILLS[lang]; },
     inProgramming: function (lang) {
       return programmingCourses().some(function (course) {
@@ -326,7 +327,7 @@
         : '';
 
       page.innerHTML =
-        '<div class="topbar" style="margin:-16px 0 12px"><h1>Learn</h1>' +
+        '<div class="topbar" style="margin:-16px 0 12px"><h1>Learn</h1>' + restoreButton('hub:') +
         '</div><div class="chat-list learn-hub">' +
         langCard('russian', 'assets/icons/tech/flag-ru.png', 'Rus tili', 'Grammatika, lug‘at, o‘qish va tinglash') +
         langCard('english', 'assets/icons/tech/flag-gb.png', 'Ingliz tili', 'Listening, Reading, Grammar, Vocabulary') +
@@ -335,14 +336,75 @@
     }
   });
 
+  var LEARN_ROW_KEY = 'learn_shortcuts_v1';
+
+  function shortcuts() {
+    try { return JSON.parse(localStorage.getItem(LEARN_ROW_KEY)) || {}; } catch (e) { return {}; }
+  }
+
+  function saveShortcut(a, next) {
+    var rows = shortcuts();
+    rows[a.key] = next;
+    localStorage.setItem(LEARN_ROW_KEY, JSON.stringify(rows));
+    App.reload();
+  }
+
+  function shortcutHold(key, name) {
+    return App.learnHold('learnShortcutMenu', { key: key, name: name });
+  }
+
+  function restoreButton(prefix) {
+    var rows = shortcuts();
+    if (!Object.keys(rows).some(function (key) {
+      return key.startsWith(prefix) && rows[key].hidden;
+    })) return '';
+    return '<button class="icon-btn ghost" style="margin-left:auto" aria-label="Yashirilgan qatorlar" ' +
+      'title="Yashirilgan qatorlar" data-act="learnShortcutRestore" data-arg=\'' + App.arg({ prefix: prefix }) +
+      '\'><span data-icon="refresh" data-icon-size="19"></span></button>';
+  }
+
+  App.actions.learnShortcutMenu = function (a) {
+    App.sheet(App.learnActionRow('Tahrirlash', 'edit', 'learnShortcutRename', a) +
+      App.learnActionRow('Ro‘yxatdan olib tashlash', 'trash', 'learnShortcutHide', a, true),
+      { title: a.name, cls: 'learn-actions' });
+  };
+  App.actions.learnShortcutRename = function (a) {
+    App.prompt({ title: 'Tahrirlash', label: 'Yangi nom', value: a.name, ok: 'Saqlash' }, function (name) {
+      saveShortcut(a, { name: name });
+    });
+  };
+  App.actions.learnShortcutHide = function (a) {
+    App.confirm('“' + a.name + '” Learn ro‘yxatidan olib tashlansinmi?', function () {
+      saveShortcut(a, { name: a.name, hidden: true });
+    }, { danger: true, yes: 'Olib tashlash' });
+  };
+  App.actions.learnShortcutRestore = function (a) {
+    var rows = shortcuts();
+    var html = Object.keys(rows).filter(function (key) {
+      return key.startsWith(a.prefix) && rows[key].hidden;
+    }).map(function (key) {
+      return App.learnActionRow(rows[key].name, 'refresh', 'learnShortcutShow', { key: key });
+    }).join('');
+    if (html) App.sheet(html, { title: 'Yashirilgan qatorlar', cls: 'learn-actions' });
+  };
+  App.actions.learnShortcutShow = function (a) {
+    App.closeSheet();
+    saveShortcut(a, { name: shortcuts()[a.key].name });
+  };
+
   function featuredCard(course) {
-    return langCard('grammar', DEVICON + course.icon, course.name, 'Darslikni ochish', course.route, course.whiteBadge);
+    return langCard('grammar', DEVICON + course.icon, course.name, 'Darslikni ochish', course.route,
+      course.whiteBadge, (course.inProgramming ? 'coding:' : 'hub:') + course.icon);
   }
 
   /* Built-in tillar uchun karta (data-icon yoki URL rasm bilan) */
   /* Learn hub kartalari ham ko'nikma ro'yxati bilan BIR XIL Telegram-chat
      uslubida (`.chat-*`) — chapda dumaloq rasm, o'ngda nom + izoh. */
-  function langCard(v, ic, n, s, params, whiteBadge) {
+  function langCard(v, ic, n, s, params, whiteBadge, key) {
+    key = key || 'hub:' + v;
+    var entry = shortcuts()[key];
+    if (entry && entry.hidden) return '';
+    if (entry) n = entry.name;
     // Rasmmi yoki chiziqli ikonami — KENGAYTMA bo'yicha aniqlanadi.
     // Ilgari 'http' bilan boshlanishiga qaralardi; logolar serverga
     // ko'chirilgach ular lokal yo'lga aylandi va bu tekshiruv buzilardi.
@@ -350,7 +412,7 @@
       ? '<img src="' + ic + ICON_V + '" alt="">'
       : '<span class="chat-av-ic" data-icon="' + ic + '" data-icon-size="22"></span>';
 
-    return '<button class="chat-row" data-act="go" data-arg=\'' + App.arg({ v: v, p: params || {} }) + '\'>' +
+    return '<button class="chat-row"' + shortcutHold(key, n) + ' data-act="go" data-arg=\'' + App.arg({ v: v, p: params || {} }) + '\'>' +
       '<span class="chat-av"' + (whiteBadge ? ' style="background:#fff"' : '') + '>' + iconHtml + '</span>' +
       '<span class="chat-main">' +
         '<span class="chat-title">' + App.esc(n) + '</span>' +
@@ -413,31 +475,36 @@
   };
 
   /* ---------- Yordamchi funksiyalar ---------- */
-  function header(title, back) {
+  function header(title, back, right) {
     return '<div class="topbar" style="margin:-16px -15px 12px">' +
       (back ? '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({ v: back }) + '\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' : '') +
-      '<h1>' + App.esc(title) + '</h1></div>';
+      '<h1>' + App.esc(title) + '</h1>' + (right || '') + '</div>';
   }
 
   /* Ko'nikma qatorlari Telegram chat ro'yxati uslubida: chapda dumaloq
      rasm, o'ngda nom + qisqa izoh. Rasmlar `assets/img/skills/` da
      LOKAL turadi (oflaynda ham ko'rinsin va tashqi xostga bog'lanib
      qolmasin) — `sk.img` fayl nomining o'zagi. */
-  function skillList(page, title, back, skills) {
-    page.innerHTML = header(title, back) +
+  function skillList(page, title, back, skills, scope) {
+    var rows = shortcuts();
+    page.innerHTML = header(title, back, restoreButton(scope)) +
       '<div class="chat-list">' + skills.map(function (sk) {
+        var key = scope + sk.img;
+        var entry = rows[key];
+        if (entry && entry.hidden) return '';
+        var name = entry ? entry.name : sk.n;
         var soon = !sk.ready;
         var act = soon
           ? 'data-act="skillSoon" data-arg=\'' + App.arg({ n: sk.n }) + '\''
           : 'data-act="go" data-arg=\'' + App.arg({ v: sk.v, p: sk.p || {} }) + '\'';
-        return '<button class="chat-row" ' + act + '>' +
+        return '<button class="chat-row"' + shortcutHold(key, name) + ' ' + act + '>' +
           '<span class="chat-av">' +
             (sk.img
               ? '<img src="assets/img/skills/' + sk.img + '.jpg" alt="" loading="lazy">'
               : '<span class="chat-av-ic" data-icon="' + sk.ic + '" data-icon-size="22"></span>') +
           '</span>' +
           '<span class="chat-main">' +
-            '<span class="chat-title">' + App.esc(sk.n) + '</span>' +
+            '<span class="chat-title">' + App.esc(name) + '</span>' +
             '<span class="chat-sub">' + App.esc(soon ? 'Tez orada' : (sk.d || '')) + '</span>' +
           '</span>' +
           (soon
@@ -481,7 +548,7 @@
   App.view('english', {
     nav: 'languages',
     render: function (page) {
-      skillList(page, 'Ingliz tili', 'languages', LANGUAGE_SKILLS.english);
+      skillList(page, 'Ingliz tili', 'languages', LANGUAGE_SKILLS.english, 'english:');
     }
   });
 
@@ -490,7 +557,7 @@
     render: function (page) {
       /* Rus tili bo'limida NOMLAR VA IZOHLAR ham ruscha (foydalanuvchi so'rovi) \u2014
          til muhitiga to'liq kirish uchun. Ingliz bo'limi o'zbekcha izohda qoladi. */
-      skillList(page, '\u0420\u0443\u0441\u0441\u043a\u0438\u0439 \u044f\u0437\u044b\u043a', 'languages', LANGUAGE_SKILLS.russian);
+      skillList(page, '\u0420\u0443\u0441\u0441\u043a\u0438\u0439 \u044f\u0437\u044b\u043a', 'languages', LANGUAGE_SKILLS.russian, 'russian:');
     }
   });
 })();

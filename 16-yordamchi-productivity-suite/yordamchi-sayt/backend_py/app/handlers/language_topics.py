@@ -141,6 +141,8 @@ def add_topic(request: Request, body: dict):
 
 def rename_topic(request: Request, body: dict):
     require_admin(request)
+    if body.get("old_folder") is not None:
+        return _rename_folder(request, body)
     topic_id = to_int(body.get("id"))
     raw = s(body.get("name"))
     if topic_id <= 0 or raw == "":
@@ -156,6 +158,27 @@ def rename_topic(request: Request, body: dict):
         "WHERE id = :id AND owner_type = :ot AND owner_key = :ok",
         {"n": name, "f": folder, "id": topic_id,
          "ot": ctx["owner_type"], "ok": ctx["owner_key"]},
+    )
+    return success()
+
+
+def _rename_folder(request: Request, body: dict):
+    lang = _clean_lang(body.get("lang"))
+    old_folder = s(body.get("old_folder"))
+    new_folder = s(body.get("folder"))
+    if any(not folder or any(not part.strip() for part in folder.split("/"))
+           for folder in (old_folder, new_folder)):
+        raise ApiError("Papka yo‘li noto‘g‘ri.", 422)
+    if new_folder == old_folder:
+        return success()
+    ctx = owner_context(request)
+    params = {"ot": ctx["owner_type"], "ok": ctx["owner_key"], "lang": lang,
+              "old": old_folder, "prefix": old_folder + "/", "new": new_folder}
+    db.execute(
+        "UPDATE language_topics SET folder = :new || substr(folder, length(:old) + 1), "
+        "updated_at = CURRENT_TIMESTAMP WHERE owner_type = :ot AND owner_key = :ok "
+        "AND lang = :lang AND (folder = :old OR substr(folder, 1, length(:prefix)) = :prefix)",
+        params,
     )
     return success()
 

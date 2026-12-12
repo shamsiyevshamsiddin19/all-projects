@@ -1326,3 +1326,23 @@ body.lm-noscroll .lm-pull{ display:none; }
 }
 /* Gradientlar to'yingan — yorug' mavzuda ham o'qiladi, alohida qoida
    kerak emas. */
+
+[data-learn-action] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+[data-learn-action].learn-holding {
+  background: var(--accent-soft);
+}
+.learn-actions .list-row {
+  min-height: 52px;
+}
+.learn-actions .learn-action-danger,
+.learn-actions .learn-action-danger .li-title {
+  color: var(--danger);
+}
+.learn-actions .learn-action-danger .li-ic {
+  background: var(--danger-soft);
+  color: var(--danger);
+}

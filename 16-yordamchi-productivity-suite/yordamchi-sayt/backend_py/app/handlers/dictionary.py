@@ -33,7 +33,7 @@ def _get_dict_order(lang: str) -> list[str]:
     return [x for x in decoded if isinstance(x, str) and x.strip() != ""]
 
 
-def _save_dict_order(lang: str, order: list[str]) -> None:
+def _save_dict_order(lang: str, order: list[str], conn=None) -> None:
     seen, clean = set(), []
     for item in order:
         if isinstance(item, str) and item.strip() != "" and item not in seen:
@@ -43,6 +43,7 @@ def _save_dict_order(lang: str, order: list[str]) -> None:
         "dict_category_order_" + lang,
         json.dumps(clean, ensure_ascii=False),
         global_context(),
+        conn=conn,
     )
 
 
@@ -201,34 +202,48 @@ def save_dict_cat(request: Request, body: dict):
     return success({"count": saved})
 
 
+def _category_scope(folder: bool) -> str:
+    if folder:
+        return "substr(category, 1, length(:prefix)) = :prefix"
+    return "category = :old"
+
+
 def rename_dict_cat(request: Request, body: dict):
     require_admin(request)
     lang = _clean_dict_lang(body.get("lang"))
     old_name = s(body.get("old_name"))
     new_name = s(body.get("new_name"))
-    if old_name == "" or new_name == "":
+    if not old_name or not new_name:
         raise ApiError("Kategoriya nomlari to'liq emas.")
+    if old_name == new_name:
+        return success()
 
-    if old_name != new_name:
-        clash = db.fetch_one(
-            "SELECT id FROM dictionary_words WHERE lang = :l AND category = :c LIMIT 1", {"l": lang, "c": new_name}
-        )
-        if clash:
-            raise ApiError("Bu nomdagi kategoriya allaqachon mavjud.")
+    folder = body.get("folder") is True
+    if folder and (new_name.startswith(old_name + "/") or old_name.startswith(new_name + "/")):
+        raise ApiError("Papkaga boshqa nom bering.")
+    scope = _category_scope(folder)
+    params = {"lang": lang, "old": old_name, "prefix": old_name + "/", "new": new_name}
+    order = _get_dict_order(lang)
 
     with db.tx() as conn:
-        conn.execute(
-            text("UPDATE dictionary_words SET category = :n WHERE lang = :l AND category = :o"),
-            {"n": new_name, "l": lang, "o": old_name},
-        )
-        conn.execute(
-            text("UPDATE dictionary_mistakes SET category = :n WHERE lang = :l AND category = :o"),
-            {"n": new_name, "l": lang, "o": old_name},
-        )
-
-    order = _get_dict_order(lang)
-    order = [new_name if name == old_name else name for name in order]
-    _save_dict_order(lang, order)
+        clash = conn.execute(
+            text(f"SELECT 1 FROM dictionary_words WHERE lang = :lang AND {scope} LIMIT 1"),
+            dict(params, old=new_name, prefix=new_name + "/"),
+        ).first()
+        if clash:
+            raise ApiError("Bu nom allaqachon mavjud.")
+        target = ":new || substr(category, length(:old) + 1)" if folder else ":new"
+        for table in ("dictionary_words", "dictionary_mistakes"):
+            conn.execute(
+                text(f"UPDATE {table} SET category = {target} WHERE lang = :lang AND {scope}"),
+                params,
+            )
+        if folder:
+            order = [new_name + name[len(old_name):] if name.startswith(old_name + "/") else name
+                     for name in order]
+        else:
+            order = [new_name if name == old_name else name for name in order]
+        _save_dict_order(lang, order, conn=conn)
     return success()
 
 
@@ -236,16 +251,21 @@ def delete_dict_cat(request: Request, body: dict):
     require_admin(request)
     lang = _clean_dict_lang(body.get("lang"))
     category = s(body.get("category"))
-    if category == "":
+    if not category:
         raise ApiError("Kategoriya nomi kelmadi.")
+    folder = body.get("folder") is True
+    scope = _category_scope(folder)
+    prefix = category + "/"
+    params = {"lang": lang, "old": category, "prefix": prefix}
+    order = _get_dict_order(lang)
+    if folder:
+        order = [name for name in order if not name.startswith(prefix)]
+    else:
+        order = [name for name in order if name != category]
     with db.tx() as conn:
-        conn.execute(
-            text("DELETE FROM dictionary_words WHERE lang = :l AND category = :c"), {"l": lang, "c": category}
-        )
-        conn.execute(
-            text("DELETE FROM dictionary_mistakes WHERE lang = :l AND category = :c"), {"l": lang, "c": category}
-        )
-    _save_dict_order(lang, [n for n in _get_dict_order(lang) if n != category])
+        for table in ("dictionary_words", "dictionary_mistakes"):
+            conn.execute(text(f"DELETE FROM {table} WHERE lang = :lang AND {scope}"), params)
+        _save_dict_order(lang, order, conn=conn)
     return success()
 
 

@@ -210,18 +210,16 @@
         if (f.files) sub.push(f.files + ' ta fayl');
         if (f.subs) sub.push(f.subs + ' ta ichkarida');
         var p = splitNum(f.n, i + 1);
-        var editBtn = isReadOnly ? '' :
-          '<button class="icon-btn ghost" style="width:34px;height:34px;flex-shrink:0" data-act="libFolderMenu" data-arg=\'' +
-          App.arg({ sec: sec, path: path, n: f.n }) + '\'><span data-icon="edit" data-icon-size="15"></span></button>';
+        var hold = isReadOnly ? '' : App.learnHold('libFolderMenu', { sec: sec, path: path, n: f.n });
         return '<div class="chat-item">' +
-          '<button class="chat-row" data-act="go" data-arg=\'' +
+          '<button class="chat-row"' + hold + ' data-act="go" data-arg=\'' +
           App.arg({ v: 'library', p: { sec: sec, path: joinPath(path, f.n) } }) + '\'>' +
           '<span class="rm-av-wrap">' + avHtml(p, f.n, true) + '</span>' +
           '<span class="chat-main">' +
             '<span class="chat-title">' + App.esc(p.title) + '</span>' +
             '<span class="chat-sub">' + (sub.join(' · ') || 'bo\'sh papka') + '</span>' +
           '</span></button>' +
-          editBtn + '</div>';
+          '</div>';
       }).join('');
 
       if (v.files.length) {
@@ -231,12 +229,9 @@
           var p = splitNum(t.name, i + 1);
           var done = (window.ReadMark && ReadMark.isRead && ReadMark.isRead(sec, 'topic', t.id)) ||
                      (window.LearnMarks && LearnMarks.isTopicRead && LearnMarks.isTopicRead(t.id));
-          var editBtn = isReadOnly ? '' :
-            '<button class="icon-btn ghost" style="width:34px;height:34px;flex-shrink:0" data-act="libFileMenu" data-arg=\'' +
-            App.arg({ sec: sec, path: path, id: t.id, n: t.name }) + '\'><span data-icon="edit" data-icon-size="15"></span></button>';
+          var hold = App.learnHold('libFileMenu', { sec: sec, path: path, id: t.id, n: t.name, done: !!done });
           return '<div class="chat-item' + (done ? ' rm-done' : '') + '">' +
-            '<button class="chat-row" data-hold="topic" data-hold-key="' + App.esc(String(t.id)) +
-            '" data-hold-name="' + App.esc(p.title) + '" data-act="go" data-arg=\'' +
+            '<button class="chat-row"' + hold + ' data-act="go" data-arg=\'' +
             App.arg({ v: docView, p: { sec: sec, id: t.id } }) + '\'>' +
             '<span class="rm-av-wrap">' + avHtml(p, t.name, false) +
               (done ? tickHtml() : '') +
@@ -245,7 +240,7 @@
               '<span class="chat-title">' + App.esc(p.title) + '</span>' +
               '<span class="chat-sub">' + (done ? 'O\'qildi' : (t.has_content ? 'Matnni o\'qish' : 'matn hali yo\'q')) + '</span>' +
             '</span></button>' +
-            editBtn + '</div>';
+            '</div>';
         }).join('');
       }
       box.innerHTML = html;
@@ -421,31 +416,11 @@
 
   /* ---------- Papka / fayl menyusi ---------- */
   App.actions.libFolderMenu = function (a) {
-    if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
-    var full = joinPath(a.path, a.n);
-    var html =
-      '<button class="list-row" data-act="libFolderRename" data-arg=\'' + App.arg(a) + '\'>' +
-      '<span class="li-ic" data-icon="edit" data-icon-size="15"></span>' +
-      '<div class="li-main"><div class="li-title">Nomini o\'zgartirish</div>' +
-      '<div class="li-sub">Ichidagilar ham ko\'chadi</div></div></button>' +
-      '<button class="list-row" data-act="libFolderDelete" data-arg=\'' + App.arg(a) + '\' style="color:var(--danger)">' +
-      '<span class="li-ic" style="background:var(--danger-soft);color:var(--danger)" data-icon="trash" data-icon-size="15"></span>' +
-      '<div class="li-main"><div class="li-title" style="color:var(--danger)">Papkani o\'chirish</div>' +
-      '<div class="li-sub">Ichidagi hamma narsa bilan</div></div></button>';
-    App.sheet(html, { title: full });
+    if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) return;
+    App.sheet(App.learnActionRow('Tahrirlash', 'edit', 'libFolderRename', a) +
+      App.learnActionRow('O‘chirish', 'trash', 'libFolderDelete', a, true),
+      { title: a.n, cls: 'learn-actions' });
   };
-
-  /* Papka amallari butun SHOXNI qamraydi: `folder` ustuni yo'l bo'lgani uchun
-     "Level 1" va "Level 1/..." bilan boshlanadigan hamma qator tegishli. */
-  function branchRows(topics, full) {
-    return (topics || []).filter(function (t) {
-      var f = (t.folder || '').trim();
-      return f === full || f.indexOf(full + '/') === 0;
-    });
-  }
-  function eachSeq(items, fn) {
-    return items.reduce(function (p, it) { return p.then(function () { return fn(it); }); }, Promise.resolve());
-  }
 
   App.actions.libFolderRename = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
@@ -455,14 +430,8 @@
       name = (name || '').trim().replace(/\//g, '-');
       if (!name || name === a.n) return;
       var next = joinPath(a.path, name);
-      App.call('get_topics', null, { query: 'lang=' + encodeURIComponent(a.sec) }).then(function (j) {
-        var rows = branchRows(j.topics, full);
-        return eachSeq(rows, function (t) {
-          var f = (t.folder || '').trim();
-          var moved = next + f.slice(full.length);
-          return App.call('rename_topic', { id: t.id, name: t.name, folder: moved });
-        });
-      }).then(function () { App.go('library', { sec: a.sec, path: a.path }); })
+      App.call('rename_topic', { lang: a.sec, old_folder: full, folder: next })
+        .then(App.reload)
         .catch(function (e) { App.toast('⚠️ ' + e.message); });
     });
   };
@@ -473,25 +442,29 @@
     App.confirm('"' + a.n + '" papkasi va ichidagi BARCHA materiallar o\'chiriladi.', function () {
       App.call('delete_topic_folder', { lang: a.sec, folder: full }).then(function () {
         App.closeSheet(); App.toast('O\'chirildi');
-        App.go('library', { sec: a.sec, path: a.path });
+        App.reload();
       }).catch(function (e) { App.toast('⚠️ ' + e.message); });
     }, { danger: true, yes: 'O\'chirish' });
   };
 
   App.actions.libFileMenu = function (a) {
-    if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
-    var html =
-      '<button class="list-row" data-act="libFileRename" data-arg=\'' + App.arg(a) + '\'>' +
-      '<span class="li-ic" data-icon="edit" data-icon-size="15"></span>' +
-      '<div class="li-main"><div class="li-title">Nomini o\'zgartirish</div></div></button>' +
-      '<button class="list-row" data-act="libFileDownload" data-arg=\'' + App.arg(a) + '\'>' +
-      '<span class="li-ic" data-icon="download" data-icon-size="15"></span>' +
-      '<div class="li-main"><div class="li-title">.md faylni yuklab olish</div>' +
-      '<div class="li-sub">Kompyuterga saqlab qo\'yish</div></div></button>' +
-      '<button class="list-row" data-act="libFileDelete" data-arg=\'' + App.arg(a) + '\' style="color:var(--danger)">' +
-      '<span class="li-ic" style="background:var(--danger-soft);color:var(--danger)" data-icon="trash" data-icon-size="15"></span>' +
-      '<div class="li-main"><div class="li-title" style="color:var(--danger)">O\'chirish</div></div></button>';
-    App.sheet(html, { title: a.n });
+    var readOnly = window.Auth && Auth.isReadOnly && Auth.isReadOnly();
+    var html = window.ReadMark ? App.learnActionRow(a.done ? 'Belgini olib tashlash' : 'O‘qib bo‘ldim',
+      'check', 'learnTopicRead', { lang: a.sec, kind: 'topic', id: a.id }) : '';
+    if (!readOnly && !a.builtIn) {
+      html += App.learnActionRow('Matnni tahrirlash', 'edit', 'libFileEdit', a) +
+        App.learnActionRow('Nomini o‘zgartirish', 'edit', 'libFileRename', a) +
+        App.learnActionRow('Yuklab olish', 'download', 'libFileDownload', a) +
+        App.learnActionRow('O‘chirish', 'trash', 'libFileDelete', a, true);
+    }
+    if (html) App.sheet(html, { title: a.n, cls: 'learn-actions' });
+  };
+  App.actions.libFileEdit = function (a) {
+    if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) return;
+    var sheet = App._sheet;
+    App.call('get_topic', null, { query: 'id=' + encodeURIComponent(a.id) }).then(function (topic) {
+      if (sheet === App._sheet) editDoc(a.id, topic, App.reload);
+    }).catch(function (e) { App.toast(e.message); });
   };
   App.actions.libFileRename = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
@@ -499,7 +472,7 @@
     App.prompt({ title: 'Nomini o\'zgartirish', label: 'Yangi nom', value: a.n, ok: 'Saqlash' }, function (name) {
       name = (name || '').trim(); if (!name) return;
       App.call('rename_topic', { id: a.id, name: name, folder: a.path })
-        .then(function () { App.go('library', { sec: a.sec, path: a.path }); })
+        .then(function () { App.reload(); })
         .catch(function (e) { App.toast('⚠️ ' + e.message); });
     });
   };
@@ -507,7 +480,7 @@
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
     App.confirm('"' + a.n + '" o\'chiriladi.', function () {
       App.call('delete_topic', { id: a.id }).then(function () {
-        App.closeSheet(); App.go('library', { sec: a.sec, path: a.path });
+        App.closeSheet(); App.reload();
       }).catch(function (e) { App.toast('⚠️ ' + e.message); });
     }, { danger: true, yes: 'O\'chirish' });
   };
@@ -561,7 +534,7 @@
         var sh = App.sheet(html, { title: t.name });
         App.icons(sh);
         sh.querySelector('#ld-up').onclick = function () { App.closeSheet(); App.el('lib-doc-file').click(); };
-        sh.querySelector('#ld-ed').onclick = function () { App.closeSheet(); editDoc(page, sec, id, t); };
+        sh.querySelector('#ld-ed').onclick = function () { App.closeSheet(); editDoc(id, t, function () { loadDoc(page, sec, id); }); };
         var dl = sh.querySelector('#ld-dl');
         if (dl) dl.onclick = function () { App.closeSheet(); downloadTopic(t); };
       };
@@ -581,7 +554,7 @@
   /* Tahrirlash oynasi ATAYLAB katta (`editor-sheet`): .md matnlar uzun
      bo'ladi, kichik oynada tahrirlash qiyin edi. Matn maydoni ekran
      balandligiga moslashadi (app.css `.editor-sheet .textarea`). */
-  function editDoc(page, sec, id, t) {
+  function editDoc(id, t, onSaved) {
     var html =
       '<p class="muted" style="font-size:12px;margin:0 0 10px">Markdown: <code># Sarlavha</code>, <code>**qalin**</code>, <code>- ro\'yxat</code></p>' +
       '<label class="field"><span>Matn</span><textarea class="textarea" id="ld-text" spellcheck="false">' +
@@ -591,7 +564,7 @@
     var sh = App.sheet(html, { title: t.name, cls: 'editor-sheet' });
     sh.querySelector('#ld-save').onclick = function () {
       App.call('upload_topic_content', { id: id, part: 'content', content: sh.querySelector('#ld-text').value })
-        .then(function () { App.closeSheet(); App.toast('✅ Saqlandi'); loadDoc(page, sec, id); })
+        .then(function () { App.closeSheet(); App.toast('✅ Saqlandi'); onSaved(); })
         .catch(function (err) { App.toast('⚠️ ' + err.message); });
     };
   }
