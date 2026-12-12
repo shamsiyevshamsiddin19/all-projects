@@ -19,7 +19,7 @@
   --active-bg: rgba(255, 255, 255, 0.14);
 
   --font-family: 'Study Timer Urbanist', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --digit-weight: 200;
+  --digit-weight: 250;
   --label-weight: 400;
 
   --transition-smooth: cubic-bezier(0.16, 1, 0.3, 1);
@@ -87,11 +87,11 @@
 }
 
 /* Font Variations */
-#appBody.font-urbanist { --font-family: 'Study Timer Urbanist', sans-serif; --digit-weight: 200; }
-#appBody.font-inter { --font-family: 'Study Timer Inter', sans-serif; --digit-weight: 100; }
-#appBody.font-montserrat { --font-family: 'Study Timer Montserrat', sans-serif; --digit-weight: 100; }
-#appBody.font-mono { --font-family: 'Study Timer JetBrains Mono', monospace; --digit-weight: 200; }
-#appBody.font-serif { --font-family: 'Study Timer Cormorant Garamond', serif; --digit-weight: 300; }
+#appBody.font-urbanist { --font-family: 'Study Timer Urbanist', sans-serif; --digit-weight: 250; }
+#appBody.font-inter { --font-family: 'Study Timer Inter', sans-serif; --digit-weight: 150; }
+#appBody.font-montserrat { --font-family: 'Study Timer Montserrat', sans-serif; --digit-weight: 150; }
+#appBody.font-mono { --font-family: 'Study Timer JetBrains Mono', monospace; --digit-weight: 250; }
+#appBody.font-serif { --font-family: 'Study Timer Cormorant Garamond', serif; --digit-weight: 350; }
 
 /* Base Reset & Setup */
 *, *::before, *::after {
@@ -167,7 +167,7 @@
   justify-content: center;
   --timer-digits-width: 80cqw;
   --timer-digits-height: 39cqh;
-  gap: clamp(4px, calc(var(--timer-digits-width) * 0.028), 72px);
+  gap: clamp(4px, calc(var(--timer-digits-width) * 0.016), 48px);
   width: 100%;
   cursor: pointer;
   user-select: none;
@@ -190,8 +190,12 @@
     calc(var(--timer-digits-width) / (var(--timer-digit-count, 8) * 0.72)),
     var(--timer-digits-height)
   );
-  width: calc(var(--timer-column-digits, 2) * 0.72em);
+  width: calc(var(--timer-column-digits, 2) * 0.72em * var(--timer-column-scale, 1));
   text-align: center;
+}
+
+#appBody:is([data-mode="duration"], [data-mode="pomodoro"]) #colDays {
+  --timer-column-scale: 0.9;
 }
 
 .digit-column.hidden-col {
@@ -201,13 +205,14 @@
 .digit-value-wrap {
   display: flex;
   justify-content: center;
-  align-items: center;
+  align-items: flex-end;
+  min-height: 0.95em;
   line-height: 1;
   width: 100%;
 }
 
 .digit-value {
-  font-size: 1em;
+  font-size: calc(1em * var(--timer-column-scale, 1));
   font-weight: var(--digit-weight);
   line-height: 0.95;
   letter-spacing: -0.02em;
@@ -221,7 +226,7 @@
 }
 
 .digit-label {
-  margin-top: clamp(6px, 1.6cqh, 24px);
+  margin-top: clamp(4px, 0.8cqh, 12px);
   font-size: clamp(9px, 1.35cqw, 22px);
   font-weight: var(--label-weight);
   letter-spacing: 0.16em;
