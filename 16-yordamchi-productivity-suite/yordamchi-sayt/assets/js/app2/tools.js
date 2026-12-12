@@ -190,7 +190,7 @@
         '<span class="chat-sub">Fanlar, kreditlar va baholar bo‘yicha hisoblash</span></span>' +
         '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16" aria-hidden="true"></span></button>' +
         '<button type="button" class="chat-row" data-act="go" data-arg=\'' + App.arg({ v: 'tools_timer' }) + '\'>' +
-        '<span class="chat-av gpa-program-icon" data-icon="clock" data-icon-size="23"></span>' +
+        '<span class="letter-icon" data-icon="clock" data-icon-size="23" aria-hidden="true"></span>' +
         '<span class="chat-main"><span class="chat-title">Taymer</span>' +
         '<span class="chat-sub">Davomiylik, Pomodoro, sekundomer va soat</span></span>' +
         '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16" aria-hidden="true"></span></button></div>';
