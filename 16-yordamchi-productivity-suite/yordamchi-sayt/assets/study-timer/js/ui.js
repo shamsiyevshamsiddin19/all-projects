@@ -10,7 +10,7 @@ import {
 import {
   pad2, splitDuration, splitRemaining, splitSeconds, formatCompact
 } from './format.js';
-import { t, getLang, applyTranslations } from './i18n.js?v=timer-panel-v3';
+import { t, getLang, applyTranslations } from './i18n.js?v=timer-clean-v1';
 import { prefersReducedMotion } from './platform.js';
 
 /**

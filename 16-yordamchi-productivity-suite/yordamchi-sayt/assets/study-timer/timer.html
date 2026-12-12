@@ -107,9 +107,9 @@
         </div>
 
         <div class="section-group">
-          <label class="group-title" for="eventTitleInput" data-i18n="group.title">SARLAVHA / MAQSAD</label>
           <div class="input-wrap">
-            <input type="text" id="eventTitleInput" maxlength="60" data-i18n-placeholder="input.titlePlaceholder">
+            <input type="text" id="eventTitleInput" maxlength="60" placeholder="Sarlavha" aria-label="Sarlavha"
+                   data-i18n-placeholder="input.titlePlaceholder" data-i18n-aria="input.titlePlaceholder">
           </div>
         </div>
 
@@ -140,17 +140,6 @@
               <button type="button" class="preset-btn" data-duration="1500" data-i18n="preset.25m">25 daqiqa</button>
               <button type="button" class="preset-btn" data-duration="3600" data-i18n="preset.1h">1 soat</button>
             </div>
-            <details class="drawer-details">
-              <summary data-i18n="group.morePresets">Boshqa muddatlar</summary>
-              <div class="drawer-details-body">
-                <div class="presets-grid">
-                  <button type="button" class="preset-btn" data-duration="1800" data-i18n="preset.30m">30 daqiqa</button>
-                  <button type="button" class="preset-btn" data-duration="2700" data-i18n="preset.45m">45 daqiqa</button>
-                  <button type="button" class="preset-btn" data-duration="7200" data-i18n="preset.2h">2 soat</button>
-                  <button type="button" class="preset-btn" data-duration="86400" data-i18n="preset.24h">1 kun</button>
-                </div>
-              </div>
-            </details>
           </div>
         </div>
 
@@ -237,18 +226,6 @@
               </div>
           </div>
         </details>
-        <footer class="drawer-shortcuts">
-          <h3 class="shortcuts-title" data-i18n="shortcuts.title">Klaviatura tugmalari</h3>
-          <div class="shortcuts-list">
-            <div><kbd>Space</kbd> <span data-i18n="shortcuts.space">Start / Pauza</span></div>
-            <div><kbd>S</kbd> <span data-i18n="shortcuts.s">Sozlamalar</span></div>
-            <div><kbd>F</kbd> <span data-i18n="shortcuts.f">To'liq ekran</span></div>
-            <div><kbd>P</kbd> <span data-i18n="shortcuts.p">Panelni qadash</span></div>
-            <div><kbd>R</kbd> <span data-i18n="shortcuts.r">Qayta o'rnatish</span></div>
-            <div><kbd>L</kbd> <span data-i18n="shortcuts.l">Bosqich (lap)</span></div>
-            <div><kbd>Esc</kbd> <span data-i18n="shortcuts.esc">Yopish</span></div>
-          </div>
-        </footer>
       </div>
 
       <!-- ============================ 2. SOZLAMALAR ============================ -->
@@ -429,6 +406,18 @@
         </details>
       </div>
     </div>
+    <footer class="drawer-shortcuts">
+      <h3 class="shortcuts-title" data-i18n="shortcuts.title">Klaviatura tugmalari</h3>
+      <div class="shortcuts-list">
+        <div><kbd>Space</kbd> <span data-i18n="shortcuts.space">Start / Pauza</span></div>
+        <div><kbd>S</kbd> <span data-i18n="shortcuts.s">Sozlamalar</span></div>
+        <div><kbd>F</kbd> <span data-i18n="shortcuts.f">To'liq ekran</span></div>
+        <div><kbd>P</kbd> <span data-i18n="shortcuts.p">Panelni qadash</span></div>
+        <div><kbd>R</kbd> <span data-i18n="shortcuts.r">Qayta o'rnatish</span></div>
+        <div><kbd>L</kbd> <span data-i18n="shortcuts.l">Bosqich (lap)</span></div>
+        <div><kbd>Esc</kbd> <span data-i18n="shortcuts.esc">Yopish</span></div>
+      </div>
+    </footer>
   </aside>
 
   <!-- ============================ ASOSIY EKRAN ============================ -->

@@ -7,7 +7,6 @@ import { LANGS } from './constants.js';
 
 const DICT = {
   uz: {
-    'group.morePresets': 'Boshqa muddatlar',
     'group.panelOptions': 'Qo‘shimcha amallar',
     'group.audioSettings': 'Ovoz',
     'app.title': 'Zenith Study Timer — minimalist taymer',
@@ -26,7 +25,6 @@ const DICT = {
     'group.pomodoro': 'POMODORO BOSQICHI',
     'group.pomodoroConfig': 'Pomodoro',
     'group.stopwatch': 'SEKUNDOMER',
-    'group.title': "SARLAVHA / MAQSAD (IXTIYORIY)",
     'group.reminders': 'Eslatmalar',
     'group.controls': 'BOSHQARUV',
     'group.theme': 'FON MAVZUSI',
@@ -52,16 +50,12 @@ const DICT = {
     'input.hours': 'Soat',
     'input.minutes': 'Daqiqa',
     'input.seconds': 'Soniya',
-    'input.titlePlaceholder': 'Masalan: IMTIHON, LOYIHA TAQDIMOTI...',
+    'input.titlePlaceholder': 'Sarlavha',
 
     'preset.5m': '5 daqiqa',
     'preset.15m': '15 daqiqa',
     'preset.25m': '25 daqiqa',
-    'preset.30m': '30 daqiqa',
-    'preset.45m': '45 daqiqa (dars)',
     'preset.1h': '1 soat',
-    'preset.2h': '2 soat',
-    'preset.24h': '1 kun (24 soat)',
 
     'pomo.work': 'Dars / Fokus',
     'pomo.shortBreak': 'Qisqa tanaffus',
@@ -146,7 +140,6 @@ const DICT = {
   },
 
   en: {
-    'group.morePresets': 'More durations',
     'group.panelOptions': 'More controls',
     'group.audioSettings': 'Audio',
     'app.title': 'Zenith Study Timer — minimalist countdown',
@@ -165,7 +158,6 @@ const DICT = {
     'group.pomodoro': 'POMODORO PHASE',
     'group.pomodoroConfig': 'Pomodoro',
     'group.stopwatch': 'STOPWATCH',
-    'group.title': 'TITLE / GOAL (OPTIONAL)',
     'group.reminders': 'Reminders',
     'group.controls': 'CONTROLS',
     'group.theme': 'THEME',
@@ -191,16 +183,12 @@ const DICT = {
     'input.hours': 'Hours',
     'input.minutes': 'Minutes',
     'input.seconds': 'Seconds',
-    'input.titlePlaceholder': 'e.g. FINAL EXAM, PROJECT LAUNCH...',
+    'input.titlePlaceholder': 'Title',
 
     'preset.5m': '5 min',
     'preset.15m': '15 min',
     'preset.25m': '25 min',
-    'preset.30m': '30 min',
-    'preset.45m': '45 min (lesson)',
     'preset.1h': '1 hour',
-    'preset.2h': '2 hours',
-    'preset.24h': '1 day (24 h)',
 
     'pomo.work': 'Focus',
     'pomo.shortBreak': 'Short break',

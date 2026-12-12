@@ -534,10 +534,11 @@
   background: var(--input-bg);
   border: 1px solid var(--input-border);
   border-radius: 8px;
-  padding: 0.7rem 0.9rem;
+  min-height: 34px;
+  padding: 5px 9px;
   color: #ffffff;
   font-family: inherit;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   outline: none;
   transition: border-color 0.2s ease, background 0.2s ease;
 }
@@ -548,7 +549,7 @@
 }
 
 .input-wrap input::placeholder {
-  color: rgba(255, 255, 255, 0.25);
+  color: var(--panel-muted);
 }
 
 /* Mode Specific Panels */
@@ -568,10 +569,6 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 5px;
-}
-
-.drawer-details .presets-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .preset-btn {
@@ -787,10 +784,12 @@ input[type="range"] {
 
 /* Keyboard shortcuts */
 .drawer-shortcuts {
-  margin-top: 2px;
-  padding-top: 10px;
+  flex-shrink: 0;
+  padding: 9px 14px max(12px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--panel-border);
 }
+
+.settings-drawer:has(#timerSubView[hidden]) .drawer-shortcuts { display: none; }
 
 .shortcuts-title {
   margin: 0 0 7px;
