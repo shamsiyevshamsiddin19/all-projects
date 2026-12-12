@@ -14,6 +14,7 @@ import secrets
 import urllib.error
 import urllib.request
 from functools import lru_cache
+from html import escape
 from pathlib import Path
 
 from fastapi import Request
@@ -220,6 +221,7 @@ def _append(conn, thread, direction, body, event_key, recipient=None, *,
                     VALUES (:id,:recipient,:purpose)"""),
             {"id": msg, "recipient": recipient, "purpose": purpose},
         )
+    return msg
 
 
 def _public_send(web_key, body):
@@ -348,7 +350,8 @@ def admin_action(request, action, body):
 
 
 def _telegram_response(chat_id, message):
-    return json_response({"method": "sendMessage", "chat_id": chat_id, "text": message})
+    return json_response({"method": "sendMessage", "chat_id": chat_id, "text": message,
+                          "parse_mode": "HTML"})
 
 
 def _profile_avatar(chat_id):
@@ -422,8 +425,12 @@ def _update_profile(chat_id, message, share):
     with db.tx() as conn:
         _save_profile(conn, _telegram_thread(conn, chat_id), chat_id, message, share=share)
     if share:
-        return _telegram_response(chat_id, "Profilingiz admin uchun ko‘rinadi. Yashirish uchun /profil_yashir.")
-    return _telegram_response(chat_id, "Profilingiz yashirildi. Suhbat anonim davom etadi.")
+        return _telegram_response(chat_id, "👤 <b>Profilingiz ko‘rinadigan bo‘ldi.</b>\n\n"
+                                  "Ma’lumotlaringizni saytning admin oynasida ko‘rish mumkin. "
+                                  "Istalgan payt /profil_yashir orqali yashira olasiz.")
+    return _telegram_response(chat_id, "🔒 <b>Profilingiz yashirildi.</b>\n\n"
+                              "Yozishmani davom ettirishingiz mumkin. "
+                              "Profilni qayta ko‘rsatish uchun /profil_ulash buyrug‘idan foydalaning.")
 
 
 def _refresh_next_avatar():
@@ -486,7 +493,8 @@ def telegram_update(body):
         return _fresh({})
     raw = message.get("text")
     if not isinstance(raw, str):
-        return _telegram_response(chat_id, "Hozircha matnli xabar yuborishingiz mumkin.")
+        return _telegram_response(chat_id, "✏️ <b>Xabaringizni matn shaklida yozing.</b>\n\n"
+                                  "Rasm yoki ovozli xabar o‘rniga fikringizni yozib yuboring.")
     raw = raw.strip()
     if raw.startswith("/start owner_"):
         code = raw.removeprefix("/start owner_")
@@ -500,18 +508,31 @@ def telegram_update(body):
     if raw in {"/profil_ulash", "/profil_yashir"}:
         return _update_profile(chat_id, message, raw == "/profil_ulash")
     if raw == "/profil":
-        return _telegram_response(chat_id, "Telegram profilingiz saytning admin oynasida avtomatik ko‘rinadi. "
-                                  "Yashirish uchun /profil_yashir, qayta ko‘rsatish uchun /profil_ulash.")
-    if raw.startswith("/start") or raw == "/help":
-        return _telegram_response(chat_id, "Matn yozing. Telegram xabarlari anonim qoladi. "
-                                  "Ism, username va mavjud rasm faqat sayt adminiga ko‘rinadi. "
-                                  "Profilni yashirish uchun /profil_yashir.")
+        return _telegram_response(chat_id, "🔒 <b>Profil maxfiyligi</b>\n\n"
+                                  "Telegramdagi bildirishnomalarda xabaringiz anonim ko‘rinadi. "
+                                  "Odatda ismingiz, familiyangiz, foydalanuvchi nomingiz va mavjud profil rasmingiz "
+                                  "faqat sayt adminiga ko‘rinadi.\n\n"
+                                  "/profil_yashir — profilingizni yashirish\n"
+                                  "/profil_ulash — profilingizni qayta ko‘rsatish")
+    if raw.startswith("/start"):
+        return _telegram_response(chat_id, "👋 <b>Assalomu alaykum!</b>\n\n"
+                                  "Xabaringizni shu yerga yozib yuboring. "
+                                  "Javob kelsa, shu chatda ko‘rasiz.\n\n"
+                                  "🔒 Telegramda xabaringiz anonim ko‘rinadi. Profilingiz odatda "
+                                  "faqat sayt adminiga ko‘rinadi. Uni /profil_yashir orqali yashirishingiz mumkin.")
+    if raw == "/help":
+        return _telegram_response(chat_id, "💬 <b>Botdan qanday foydalaniladi?</b>\n\n"
+                                  "• Xabar yuborish uchun shu chatga matn yozing.\n"
+                                  "• Muayyan xabarga javob yozish uchun uni bosib, «Javob berish»ni tanlang.\n"
+                                  "• Profil maxfiyligini boshqarish uchun /profil buyrug‘idan foydalaning.")
     if not raw or len(raw) > TEXT_LIMIT or "\x00" in raw:
-        return _telegram_response(chat_id, f"Xabar 1–{TEXT_LIMIT} belgi bo‘lishi kerak.")
+        return _telegram_response(chat_id, f"Xabar matni 1–{TEXT_LIMIT} belgidan iborat bo‘lsin. "
+                                  "Matnni tahrirlab, yana yuboring.")
 
     reply = message.get("reply_to_message")
     reply_id = _number(reply.get("message_id")) if isinstance(reply, dict) else 0
     source_id = _number(message.get("message_id")) or None
+    accepted = None
     with db.tx() as conn:
         owner = conn.execute(text("SELECT chat_id FROM anon_bot_owner")).scalar_one_or_none()
         if chat_id == owner:
@@ -524,8 +545,12 @@ def telegram_update(body):
             thread_id = _telegram_thread(conn, chat_id)
             _save_profile(conn, thread_id, chat_id, message)
             quote = _telegram_target(conn, chat_id, reply_id, thread_id)
-            _append(conn, thread_id, "incoming", raw, f"tg:{update}",
-                    reply_to=quote["id"] if quote else None, source_chat=chat_id, source_id=source_id)
+            accepted = _append(conn, thread_id, "incoming", raw, f"tg:{update}",
+                               reply_to=quote["id"] if quote else None,
+                               source_chat=chat_id, source_id=source_id)
+    if accepted is not None:
+        return _telegram_response(chat_id, "✅ <b>Xabaringiz qabul qilindi.</b> "
+                                  "Javob kelsa, shu chatga yuboriladi.")
     return _fresh({})
 
 
@@ -567,6 +592,28 @@ async def dispatch(request, action):
     return await run_in_threadpool(admin_action, request, action, body)
 
 
+def _telegram_delivery_payload(row):
+    message = row["body"]
+    payload = {"chat_id": row["chat_id"], "text": message}
+    if row["purpose"] == "notify":
+        payload["text"] = f"Anonim #{row['thread_id']}\n\n{message}"
+        payload["reply_markup"] = {"force_reply": True}
+    else:
+        payload["text"] = f"💬 <b>Javob keldi</b>\n\n{escape(message, quote=False)}"
+        payload["parse_mode"] = "HTML"
+    if row["telegram_reply"]:
+        payload["reply_parameters"] = {
+            "message_id": row["telegram_reply"], "allow_sending_without_reply": True,
+        }
+    elif row["quote"]:
+        excerpt = " ".join(row["quote"].split())
+        if excerpt:
+            if row["purpose"] == "reply":
+                excerpt = escape(excerpt, quote=False)
+            payload["text"] = f"↪ {excerpt}\n\n{payload['text']}"
+    return payload
+
+
 def _deliver(config):
     with db.tx() as conn:
         row = conn.execute(text("""
@@ -588,19 +635,7 @@ def _deliver(config):
                 conn.execute(text("DELETE FROM anon_telegram_outbox WHERE message_id=:id"),
                              {"id": row["message_id"]})
                 return True
-        message = row["body"]
-        payload = {"chat_id": row["chat_id"], "text": message}
-        if row["purpose"] == "notify":
-            payload["text"] = f"Anonim #{row['thread_id']}\n\n{message}"
-            payload["reply_markup"] = {"force_reply": True}
-        if row["telegram_reply"]:
-            payload["reply_parameters"] = {
-                "message_id": row["telegram_reply"], "allow_sending_without_reply": True,
-            }
-        elif row["quote"]:
-            excerpt = " ".join(row["quote"].split())
-            if excerpt:
-                payload["text"] = f"↪ {excerpt}\n\n{payload['text']}"
+        payload = _telegram_delivery_payload(row)
         try:
             req = urllib.request.Request(
                 f"https://api.telegram.org/bot{config['token']}/sendMessage",
