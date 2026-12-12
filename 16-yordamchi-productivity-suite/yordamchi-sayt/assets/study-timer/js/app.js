@@ -36,7 +36,7 @@ function registerFonts() {
   }
 }
 
-export function mountStudyTimer(root, { notifyOutside, goBack, isCurrentUser }) {
+export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, isCurrentUser }) {
   const { els, missing } = queryElements(root);
   if (missing.length) throw new Error('Taymer elementlari yetishmaydi: ' + missing.join(', '));
   registerFonts();
@@ -494,7 +494,7 @@ export function mountStudyTimer(root, { notifyOutside, goBack, isCurrentUser }) 
       ui.closeDrawer({ force: true });
       const active = await toggleFullscreen(shell);
       if (!isOpen() && active) { await exitFullscreen(shell); return; }
-      ui.setFullscreenActive(active);
+      updateFullscreen(active);
     }
     els.fullscreenBtn.addEventListener('click', changeFullscreen);
     els.timerFullscreenTrigger.addEventListener('click', changeFullscreen);
@@ -581,7 +581,7 @@ export function mountStudyTimer(root, { notifyOutside, goBack, isCurrentUser }) 
     window.addEventListener('orientationchange', () => {
       setTimeout(() => { if (isOpen() && !signal.aborted) syncOrientation(); }, ORIENTATION_SETTLE_MS);
     }, { signal });
-    onFullscreenChange(() => ui.setFullscreenActive(isFullscreen(shell)), signal);
+    onFullscreenChange(() => updateFullscreen(isFullscreen(shell)), signal);
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
@@ -595,7 +595,13 @@ export function mountStudyTimer(root, { notifyOutside, goBack, isCurrentUser }) 
     window.addEventListener('pagehide', flush, { signal });
   }
 
+  function updateFullscreen(active) {
+    ui.setFullscreenActive(active);
+    if (isOpen()) onFullscreen(active);
+  }
+
   function activate() {
+    updateFullscreen(isFullscreen(shell));
     syncOrientation();
     ui.resetIdle();
     shell.focus({ preventScroll: true });

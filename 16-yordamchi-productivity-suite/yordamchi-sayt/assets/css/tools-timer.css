@@ -3,14 +3,17 @@ body.timer-screen {
   --nav-h: 0px;
 }
 
-.timer-screen .side { display: none; }
+.timer-screen.timer-fullscreen .side { display: none; }
 .timer-screen .main { padding: 0; }
 .timer-screen #page { animation: none; padding: 0; }
 .timer-screen #tools-timer-mount {
-  position: fixed;
-  inset: 0;
+  position: relative;
   background: #000;
   color: #fff;
+}
+.timer-screen.timer-fullscreen #tools-timer-mount {
+  position: fixed;
+  inset: 0;
 }
 .timer-screen #tools-timer-mount > .load-wrap,
 .timer-screen #tools-timer-mount > .empty {
@@ -57,6 +60,13 @@ body.timer-screen {
     background: #9b9b9b;
     opacity: .7;
     pointer-events: none;
+  }
+}
+
+@media (max-width: 919px) {
+  .timer-screen #tools-timer-mount {
+    position: fixed;
+    inset: 0;
   }
 }
 

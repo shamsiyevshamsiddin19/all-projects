@@ -285,6 +285,9 @@
       var controller = parts[0].mountStudyTimer(root, {
         notifyOutside: App.toast,
         goBack: function () { App.go('tools'); },
+        onFullscreen: function (active) {
+          if (host.isConnected) document.body.classList.toggle('timer-fullscreen', active);
+        },
         isCurrentUser: function () { return owner === timerUser(); }
       });
       timerSession = { owner: owner, host: host, controller: controller };
@@ -313,7 +316,7 @@
       if (timerSession) timerSession.controller.deactivate();
       if (timerNavCleanup) timerNavCleanup();
       timerNavCleanup = null;
-      document.body.classList.remove('timer-screen');
+      document.body.classList.remove('timer-screen', 'timer-fullscreen');
     }
   });
 
