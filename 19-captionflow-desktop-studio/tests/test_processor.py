@@ -1301,14 +1301,10 @@ class LivePlayerTests(unittest.TestCase):
         self.assertIn("pkg-config --exists mpv", script)
         self.assertIn("libmpv-dev", script)
 
-    def test_installer_only_warns_about_libmpv(self):
-        """Ilova usiz ham ishlaydi (kadr ko'rish) — o'rnatish to'xtamasin."""
-        script = (Path(__file__).resolve().parent.parent / "linux" / "install.sh").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("libmpv", script)
-        warn = script[script.index("libmpv"):]
-        self.assertNotIn("exit 1", warn[:600], "libmpv yo'qligi o'rnatishni to'xtatyapti")
+    def test_installer_checks_runtime_libraries_before_copy(self):
+        script = (Path(__file__).resolve().parent.parent / "linux/install.sh").read_text()
+        self.assertLess(script.index('ldd "$SRC/subtitr_app"'), script.index('cp -a "$SRC/."'))
+        self.assertIn("libmpv2", script)
 
 
 class DialogueWrapTests(unittest.TestCase):

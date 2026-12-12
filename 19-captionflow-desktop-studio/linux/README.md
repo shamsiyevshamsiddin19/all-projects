@@ -6,13 +6,13 @@ ishlashi kerak — paket nomlari farq qilishi mumkin.
 ## 1. Kerakli dasturlar
 
 ```bash
-sudo apt install ffmpeg python3-venv
+sudo apt install ffmpeg python3-venv libmpv2
 ```
 
 Qo'shimcha:
 
 - **Flutter SDK** (3.27+) — [flutter.dev/docs/get-started/install/linux](https://docs.flutter.dev/get-started/install/linux)
-  va Linux desktop uchun: `sudo apt install clang cmake ninja-build pkg-config libgtk-3-dev`
+  va Linux desktop uchun: `sudo apt install clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev`
 - **Python 3.10+** (Ubuntu 24.04 da 3.12 keladi)
 - PDF uchun kirill harflari bor serif shrift:
   `sudo apt install fonts-noto-serif` (odatda allaqachon bor)

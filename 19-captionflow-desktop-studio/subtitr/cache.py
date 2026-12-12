@@ -157,6 +157,7 @@ def cache_usage() -> dict[str, Any]:
     """Har bir kesh bo'limining hajmi (bayt)."""
     sections = _sections()
     sizes = {name: _dir_size(path) for name, (path, _label) in sections.items()}
+    sizes["transcripts"] = max(0, sizes["transcripts"] - _dir_size(CACHE_DIR / "sessions"))
     # "work" ichida "downloads" ham bor — qo'shib yubormaslik uchun ayiramiz.
     sizes["work"] = max(0, sizes["work"] - sizes["downloads"])
     return {
@@ -195,11 +196,11 @@ def clear_cache(what: str = "downloads") -> dict[str, Any]:
         path = sections[name][0]
         if not path.is_dir():
             continue
-        if name == "work":
+        if name in {"work", "transcripts"}:
             # TMP_DIR ning o'zini o'chirmaymiz: ichidagi "yuklamalar"
             # alohida bo'lim, qolgani — tashlandiq ish papkalari.
             for item in path.iterdir():
-                if item == sections["downloads"][0]:
+                if item == sections["downloads"][0] or item == CACHE_DIR / "sessions":
                     continue
                 freed += _dir_size(item) if item.is_dir() else item.stat().st_size
                 if item.is_dir():
@@ -231,7 +232,7 @@ def prune_transcript_cache(
     total_size = 0
     try:
         for item in cdir.iterdir():
-            if not item.is_dir():
+            if item.name == "sessions" or not item.is_dir():
                 continue
             try:
                 st = item.stat()

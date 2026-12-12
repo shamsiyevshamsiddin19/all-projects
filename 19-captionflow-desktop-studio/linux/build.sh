@@ -42,7 +42,7 @@ say "2/5 Python virtual muhiti tayyorlanmoqda"
 # PEP 668 (Ubuntu 23.04+) tizim Python'iga o'rnatishni bloklaydi — paketlar
 # har doim dastur yonidagi .venv ichida yashaydi.
 if [ ! -x "$ROOT/.venv/bin/python" ]; then
-  python3 -m venv "$ROOT/.venv" \
+  "$(realpath "$(command -v python3)")" -m venv "$ROOT/.venv" \
     || die "venv yaratilmadi — 'sudo apt install python3-venv' kerak bo'lishi mumkin"
 fi
 "$ROOT/.venv/bin/python" -m pip install --upgrade -q pip

@@ -6,6 +6,8 @@
 # keep the installer small. Local transcription still works from the Python
 # source version for power users.
 
+from pathlib import Path
+
 excludes = [
     'torch', 'torchaudio', 'torchvision',
     'faster_whisper', 'ctranslate2', 'onnxruntime',
@@ -27,7 +29,7 @@ hiddenimports = [
 ]
 
 a = Analysis(
-    ['desktop_processor.py'],
+    [str(Path(SPECPATH).parent / 'desktop_processor.py')],
     pathex=[],
     binaries=[],
     datas=[],

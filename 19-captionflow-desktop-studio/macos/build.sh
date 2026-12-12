@@ -71,16 +71,15 @@ STAGE="$DIST/$RELEASE_NAME"
 RUNTIME="$APP/Contents/Resources/SubtitrRuntime"
 PYINSTALLER_DIST="$ROOT/build/pyinstaller-macos/dist"
 PYINSTALLER_WORK="$ROOT/build/pyinstaller-macos/work"
-PYINSTALLER_SPEC="$ROOT/build/pyinstaller-macos/spec"
 
 say "4/7 Python protsessorni mustaqil binarga yig'ish"
 # macOS'ning yangi versiyalarida `python3` oldindan o'rnatilgan bo'lishi
 # shart emas. Windows release bilan bir xil, cloud-first PyInstaller spec
 # ishlatiladi: foydalanuvchiga Python/venv berkitilmaydi.
-rm -rf "$PYINSTALLER_DIST" "$PYINSTALLER_WORK" "$PYINSTALLER_SPEC"
+rm -rf "$PYINSTALLER_DIST" "$PYINSTALLER_WORK"
 (cd "$ROOT" && "$ROOT/.venv/bin/python" -m PyInstaller --clean --noconfirm \
   --distpath "$PYINSTALLER_DIST" --workpath "$PYINSTALLER_WORK" \
-  --specpath "$PYINSTALLER_SPEC" windows/desktop_processor.spec)
+  windows/desktop_processor.spec)
 [ -x "$PYINSTALLER_DIST/desktop_processor" ] \
   || die "PyInstaller desktop_processor binarini yaratmadi"
 
