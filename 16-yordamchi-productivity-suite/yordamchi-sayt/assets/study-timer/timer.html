@@ -1,4 +1,3 @@
-<div class="timer-frame">
 <section class="theme-obsidian font-urbanist" id="appBody" aria-label="Taymer" tabindex="-1">
 
 
@@ -199,20 +198,6 @@
             </svg>
           </button>
         </div>
-        <details class="drawer-details" id="timerViewOptions" hidden>
-          <summary data-i18n="group.panelOptions">Qo‘shimcha amallar</summary>
-          <div class="drawer-details-body">
-              <div class="timer-view-actions">
-                <button type="button" class="btn btn-secondary" id="rotateTimerBtn" aria-pressed="false">
-                  <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="1.8"
-                       fill="none" aria-hidden="true" focusable="false">
-                    <path d="M21 2v6h-6M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6M21 12a9 9 0 0 1-15 6.7L3 16"/>
-                  </svg>
-                  <span data-i18n="ctrl.rotate">Taymerni burish</span>
-                </button>
-              </div>
-          </div>
-        </details>
       </div>
 
       <!-- ============================ 2. SOZLAMALAR ============================ -->
@@ -373,10 +358,6 @@
                 <span data-i18n="display.clockDate">Soat rejimida sanani ko'rsatish</span>
               </label>
               <label class="checkbox-row">
-                <input type="checkbox" id="checkAutoRotatePortrait" checked>
-                <span data-i18n="display.autoRotate">Vertikal telefonda avtomatik burish</span>
-              </label>
-              <label class="checkbox-row">
                 <input type="checkbox" id="checkWakeLock" checked>
                 <span data-i18n="display.wakeLock">Ekran o'chib qolmasligi</span>
               </label>
@@ -384,7 +365,7 @@
                 <input type="checkbox" id="checkBrowserNotify">
                 <span data-i18n="display.notify">Tizim eslatmalari</span>
               </label>
-              <label class="checkbox-row">
+              <label class="checkbox-row desktop-edge-hover">
                 <input type="checkbox" id="checkEdgeHover" checked>
                 <span data-i18n="display.edgeHover">Chap chetga kursor tekkanda ochish</span>
               </label>
@@ -448,4 +429,3 @@
   </main>
 
 </section>
-</div>

@@ -10,7 +10,7 @@ import {
 import {
   pad2, splitDuration, splitRemaining, splitSeconds, formatCompact
 } from './format.js';
-import { t, getLang, applyTranslations } from './i18n.js?v=timer-screen-v1';
+import { t, getLang, applyTranslations } from './i18n.js?v=timer-sheet-v1';
 import { prefersReducedMotion } from './platform.js';
 
 /**
@@ -32,11 +32,10 @@ export const REQUIRED_IDS = Object.freeze([
   'eventTitleInput', 'eventTitleBanner', 'eventTitleDisplay',
   'intervalReminderSelect', 'checkPreEndWarning',
   'toggleRunBtn', 'playPauseIcon', 'playPauseText', 'resetBtn',
-  'timerViewOptions', 'rotateTimerBtn',
   'langSelect', 'themeSelect', 'fontSelect',
   'alarmSoundSelect', 'volumeSlider', 'volumePercent', 'testSoundBtn',
   'ambientSoundSelect', 'ambientNote',
-  'checkShowDays', 'checkAutoRotatePortrait', 'checkWakeLock', 'checkBrowserNotify',
+  'checkShowDays', 'checkWakeLock', 'checkBrowserNotify',
   'checkEdgeHover',
   'mainViewport', 'reminderToast', 'reminderToastText',
   'digitsContainer', 'colDays', 'colHours', 'colMinutes', 'colSeconds',
@@ -477,12 +476,6 @@ export class UI {
     this.idleTimer = setTimeout(() => {
       if (!this.isPinned && !this.drawerOpen) this.els.appBody.classList.add('user-idle');
     }, IDLE_HIDE_MS);
-  }
-
-  setRotated(rotated) {
-    this.els.appBody.classList.toggle('is-rotated-90', Boolean(rotated));
-    this.els.rotateTimerBtn.classList.toggle('active', Boolean(rotated));
-    this.els.rotateTimerBtn.setAttribute('aria-pressed', String(Boolean(rotated)));
   }
 
   setFullscreenActive(active) {

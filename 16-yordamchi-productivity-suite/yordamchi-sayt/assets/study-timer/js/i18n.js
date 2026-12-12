@@ -7,7 +7,6 @@ import { LANGS } from './constants.js';
 
 const DICT = {
   uz: {
-    'group.panelOptions': 'Qo‘shimcha amallar',
     'group.audioSettings': 'Ovoz',
     'app.title': 'Zenith Study Timer — minimalist taymer',
     'brand.title': 'Taymer',
@@ -86,7 +85,6 @@ const DICT = {
     'ctrl.fullscreen': "To'liq ekran",
     'ctrl.exitFullscreen': 'To‘liq ekrandan chiqish',
     'host.back': 'Tools bo‘limiga qaytish',
-    'ctrl.rotate': 'Taymerni burish (90°)',
 
 
 
@@ -108,7 +106,6 @@ const DICT = {
 
     'display.showDays': "Birinchi ustunni ko'rsatish (kunlar)",
     'display.clockDate': "Soat rejimida sanani ko'rsatish",
-    'display.autoRotate': "Vertikal telefonda avtomatik 90° ga burish",
     'display.wakeLock': "Ekran o'chib qolmasligi (WakeLock)",
     'display.notify': 'Tizim eslatmalari (Desktop Notification)',
     'display.edgeHover': "Chap chetga kursor tekkanda panelni ochish",
@@ -139,7 +136,6 @@ const DICT = {
   },
 
   en: {
-    'group.panelOptions': 'More controls',
     'group.audioSettings': 'Audio',
     'app.title': 'Zenith Study Timer — minimalist countdown',
     'brand.title': 'Timer',
@@ -218,7 +214,6 @@ const DICT = {
     'ctrl.fullscreen': 'Fullscreen',
     'ctrl.exitFullscreen': 'Exit fullscreen',
     'host.back': 'Back to Tools',
-    'ctrl.rotate': 'Rotate timer (90°)',
 
 
 
@@ -240,7 +235,6 @@ const DICT = {
 
     'display.showDays': 'Show the first column (days)',
     'display.clockDate': 'Show the date in clock mode',
-    'display.autoRotate': 'Auto-rotate 90° on portrait phones',
     'display.wakeLock': 'Keep the screen awake (WakeLock)',
     'display.notify': 'System notifications',
     'display.edgeHover': 'Open the panel on left-edge hover',

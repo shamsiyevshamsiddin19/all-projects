@@ -4,18 +4,18 @@
  */
 import {
   MODES, POMODORO_PHASES, MS, MINUTE, TICK_INTERVAL_MS,
-  EDGE_HOVER_PX, EDGE_CLOSE_MARGIN_PX, RESIZE_DEBOUNCE_MS, ORIENTATION_SETTLE_MS,
+  EDGE_HOVER_PX, EDGE_CLOSE_MARGIN_PX,
   DEFAULT_DURATION
 } from './constants.js';
 import { TimerEngine } from './engine/timer-engine.js';
 import { Storage, recordSession } from './storage.js';
-import { UI, queryElements } from './ui.js?v=timer-drawer-v1';
+import { UI, queryElements } from './ui.js?v=timer-sheet-v1';
 import { zenithAudio } from './audio.js';
-import { setLang, t } from './i18n.js?v=timer-screen-v1';
+import { setLang, t } from './i18n.js?v=timer-sheet-v1';
 import { formatDurationHuman } from './format.js';
 import {
   toggleFullscreen, isFullscreen, onFullscreenChange, WakeLockManager,
-  isMobileViewport, isPortrait, notifications, debounce, enterFullscreen, exitFullscreen
+  notifications, enterFullscreen, exitFullscreen
 } from './platform.js';
 
 let fontsRegistered = false;
@@ -97,7 +97,6 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
     els.intervalReminderSelect.value = String(s.intervalReminderMinutes);
     els.checkPreEndWarning.checked = s.preEndWarning;
     els.checkShowDays.checked = s.showDays;
-    els.checkAutoRotatePortrait.checked = s.autoRotatePortrait;
     els.checkWakeLock.checked = s.wakeLockEnabled;
     els.checkBrowserNotify.checked = s.browserNotify;
     els.checkEdgeHover.checked = s.edgeHoverEnabled;
@@ -109,7 +108,6 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
     wakeLock.enabled = s.wakeLockEnabled;
 
     ui.setEventTitle(s.eventTitle);
-    syncOrientation();
     ui.renderPomodoro(engine);
     ui.renderLaps(engine.stopwatch.laps);
     ui.writeDurationInputs(engine.configuredDurationSec);
@@ -240,15 +238,6 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
     audioUnlocked = zenithAudio.unlock();
   }
 
-  /* ------------------------------------------------------------- orientatsiya */
-
-  function syncOrientation() {
-    const mobile = isMobileViewport();
-    const { autoRotatePortrait, isRotated90 } = state.settings;
-    els.timerViewOptions.hidden = !mobile;
-    ui.setRotated(mobile && (autoRotatePortrait ? isPortrait() : isRotated90));
-  }
-
   /* ------------------------------------------------------------- listenerlar */
 
   function wireEvents() {
@@ -262,13 +251,11 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
       showFullscreenControls(true);
     }, { capture: true });
     // Panelni ochish/yopish
-    shell.addEventListener('mousemove', (e) => {
+    shell.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return;
       ui.resetIdle();
       if (!state.settings.edgeHoverEnabled) return;
-      const bounds = shell.getBoundingClientRect();
-      const x = shell.classList.contains('is-rotated-90')
-        ? e.clientY - bounds.top
-        : e.clientX - bounds.left;
+      const x = e.clientX - shell.getBoundingClientRect().left;
       if (x <= EDGE_HOVER_PX && !ui.drawerOpen) {
         ui.openDrawer();
         return;
@@ -466,11 +453,6 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
       renderNow();
       persist();
     });
-    els.checkAutoRotatePortrait.addEventListener('change', () => {
-      state.settings.autoRotatePortrait = els.checkAutoRotatePortrait.checked;
-      syncOrientation();
-      persist();
-    });
     els.checkWakeLock.addEventListener('change', async () => {
       state.settings.wakeLockEnabled = els.checkWakeLock.checked;
       await wakeLock.setEnabled(state.settings.wakeLockEnabled);
@@ -501,12 +483,6 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
       updateFullscreen(active);
     }
     els.timerFullscreenTrigger.addEventListener('click', changeFullscreen);
-    els.rotateTimerBtn.addEventListener('click', () => {
-      if (!isMobileViewport()) return;
-      state.settings.isRotated90 = !shell.classList.contains('is-rotated-90');
-      ui.setRotated(state.settings.isRotated90);
-      persist();
-    });
 
     // Klaviatura
     shell.addEventListener('keydown', (e) => {
@@ -566,12 +542,6 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
       }
     });
 
-    // Oyna va ko'rinish holati
-    const onResize = debounce(() => { if (isOpen() && !signal.aborted) syncOrientation(); }, RESIZE_DEBOUNCE_MS);
-    window.addEventListener('resize', onResize, { signal });
-    window.addEventListener('orientationchange', () => {
-      setTimeout(() => { if (isOpen() && !signal.aborted) syncOrientation(); }, ORIENTATION_SETTLE_MS);
-    }, { signal });
     onFullscreenChange(() => updateFullscreen(isFullscreen(shell)), signal);
     window.addEventListener('yordamchi:timer-bridge-ready', enterAndroidFullscreen, { signal });
 
@@ -617,7 +587,6 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
   function activate() {
     updateFullscreen(isFullscreen(shell));
     void enterAndroidFullscreen();
-    syncOrientation();
     ui.resetIdle();
     shell.focus({ preventScroll: true });
     if (engine.isRunning) wakeLock.request();
