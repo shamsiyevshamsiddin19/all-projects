@@ -9,9 +9,9 @@ import {
 } from './constants.js';
 import { TimerEngine } from './engine/timer-engine.js';
 import { Storage, recordSession, emptyStatistics } from './storage.js';
-import { UI, queryElements } from './ui.js';
+import { UI, queryElements } from './ui.js?v=timer-panel-v1';
 import { zenithAudio } from './audio.js';
-import { setLang, t } from './i18n.js';
+import { setLang, t } from './i18n.js?v=timer-panel-v1';
 import { formatDurationHuman } from './format.js';
 import {
   toggleFullscreen, isFullscreen, onFullscreenChange, WakeLockManager,

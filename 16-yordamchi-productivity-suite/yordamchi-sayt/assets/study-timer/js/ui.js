@@ -10,7 +10,7 @@ import {
 import {
   pad2, splitDuration, splitRemaining, splitSeconds, formatCompact, formatFocusMinutes, dayKey
 } from './format.js';
-import { t, getLang, applyTranslations } from './i18n.js';
+import { t, getLang, applyTranslations } from './i18n.js?v=timer-panel-v1';
 import { prefersReducedMotion } from './platform.js';
 
 /**
@@ -20,7 +20,7 @@ import { prefersReducedMotion } from './platform.js';
  */
 export const REQUIRED_IDS = Object.freeze([
   'appBody', 'timerBack', 'timerFullscreenTrigger', 'hoverZone', 'hoverPeekBar', 'drawerBackdrop', 'settingsDrawer',
-  'drawerBrandTitle', 'drawerBrandBadge', 'openSettingsHeaderBtn', 'pinDrawerBtn',
+  'drawerBrandTitle', 'openSettingsHeaderBtn', 'pinDrawerBtn',
   'closeDrawerBtn', 'timerSubView', 'settingsSubView', 'backToTimerBtn',
   'tabDuration', 'tabPomodoro', 'tabStopwatch', 'tabClock',
   'panelDuration', 'panelPomodoro', 'panelStopwatch',
@@ -161,7 +161,7 @@ export class UI {
   }
 
   showSettingsView() {
-    const { timerSubView, settingsSubView, openSettingsHeaderBtn, drawerBrandTitle, drawerBrandBadge } = this.els;
+    const { timerSubView, settingsSubView, openSettingsHeaderBtn, drawerBrandTitle } = this.els;
     timerSubView.hidden = true;
     timerSubView.classList.remove('active');
     settingsSubView.hidden = false;
@@ -169,13 +169,12 @@ export class UI {
     openSettingsHeaderBtn.classList.add('active');
     openSettingsHeaderBtn.setAttribute('aria-pressed', 'true');
     drawerBrandTitle.textContent = t('brand.settings');
-    drawerBrandBadge.textContent = t('brand.settingsBadge');
     this.openDrawer();
     this.focusFirst(settingsSubView);
   }
 
   showTimerView() {
-    const { timerSubView, settingsSubView, openSettingsHeaderBtn, drawerBrandTitle, drawerBrandBadge } = this.els;
+    const { timerSubView, settingsSubView, openSettingsHeaderBtn, drawerBrandTitle } = this.els;
     settingsSubView.hidden = true;
     settingsSubView.classList.remove('active');
     timerSubView.hidden = false;
@@ -183,7 +182,6 @@ export class UI {
     openSettingsHeaderBtn.classList.remove('active');
     openSettingsHeaderBtn.setAttribute('aria-pressed', 'false');
     drawerBrandTitle.textContent = t('brand.title');
-    drawerBrandBadge.textContent = t('brand.badge');
   }
 
   get settingsViewOpen() {
@@ -193,7 +191,7 @@ export class UI {
   /** Panel ichida fokusni ushlab turish (Tab halqasi) */
   focusablesIn(container) {
     return Array.from(container.querySelectorAll(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      'button, summary, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
     )).filter((el) => !el.hidden && !el.disabled && el.offsetParent !== null);
   }
 
