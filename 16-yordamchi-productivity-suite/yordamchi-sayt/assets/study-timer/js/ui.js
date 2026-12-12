@@ -8,9 +8,9 @@ import {
   INPUT_LIMITS
 } from './constants.js';
 import {
-  pad2, splitDuration, splitRemaining, splitSeconds, formatCompact, formatFocusMinutes, dayKey
+  pad2, splitDuration, splitRemaining, splitSeconds, formatCompact
 } from './format.js';
-import { t, getLang, applyTranslations } from './i18n.js?v=timer-panel-v1';
+import { t, getLang, applyTranslations } from './i18n.js?v=timer-panel-v2';
 import { prefersReducedMotion } from './platform.js';
 
 /**
@@ -33,7 +33,6 @@ export const REQUIRED_IDS = Object.freeze([
   'intervalReminderSelect', 'checkPreEndWarning',
   'toggleRunBtn', 'playPauseIcon', 'playPauseText', 'resetBtn', 'quickAdjustRow',
   'fullscreenBtn', 'rotateTimerBtn', 'zenModeBtn',
-  'totalFocusTimeDisplay', 'completedSessionsDisplay', 'todayFocusDisplay', 'clearStatsBtn',
   'langSelect', 'themeSelect', 'fontSelect',
   'alarmSoundSelect', 'volumeSlider', 'volumePercent', 'testSoundBtn',
   'ambientSoundSelect', 'ambientNote',
@@ -433,15 +432,6 @@ export class UI {
       li.append(idx, split, total);
       list.appendChild(li);
     }
-  }
-
-  /* -------------------------------------------------------------- statistika */
-
-  renderStats(statistics) {
-    this.els.totalFocusTimeDisplay.textContent = formatFocusMinutes(statistics.totalFocusMinutes, t);
-    this.els.completedSessionsDisplay.textContent = String(statistics.completedSessionsCount);
-    const today = statistics.byDay[dayKey()] || 0;
-    this.els.todayFocusDisplay.textContent = formatFocusMinutes(today, t);
   }
 
   /* ------------------------------------------------------------------- zen */

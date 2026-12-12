@@ -10,7 +10,6 @@ const DICT = {
     'group.morePresets': 'Boshqa muddatlar',
     'group.panelOptions': 'Qo‘shimcha amallar',
     'group.audioSettings': 'Ovoz',
-    'drawer.pinLabel': 'Panelni qadash',
     'app.title': 'Zenith Study Timer — minimalist taymer',
     'brand.title': 'Taymer',
     'brand.settings': 'Sozlamalar',
@@ -30,7 +29,6 @@ const DICT = {
     'group.title': "SARLAVHA / MAQSAD (IXTIYORIY)",
     'group.reminders': 'Eslatmalar',
     'group.controls': 'BOSHQARUV',
-    'group.stats': 'Statistika',
     'group.theme': 'FON MAVZUSI',
     'group.font': 'SHRIFT USLUBI',
     'group.lang': 'TIL / LANGUAGE',
@@ -103,11 +101,6 @@ const DICT = {
     'ctrl.sub5m': '−5 daq',
 
 
-    'stats.totalFocus': 'Umumiy fokus',
-    'stats.sessions': 'Seanslar',
-    'stats.today': 'Bugun',
-    'stats.clear': 'Statistikani tozalash',
-    'stats.clearConfirm': "Butun statistika va tarix o'chiriladi. Davom etasizmi?",
 
 
     'sound.alarm': 'Tugash signali',
@@ -161,7 +154,6 @@ const DICT = {
     'group.morePresets': 'More durations',
     'group.panelOptions': 'More controls',
     'group.audioSettings': 'Audio',
-    'drawer.pinLabel': 'Pin panel',
     'app.title': 'Zenith Study Timer — minimalist countdown',
     'brand.title': 'Timer',
     'brand.settings': 'Settings',
@@ -181,7 +173,6 @@ const DICT = {
     'group.title': 'TITLE / GOAL (OPTIONAL)',
     'group.reminders': 'Reminders',
     'group.controls': 'CONTROLS',
-    'group.stats': 'Statistics',
     'group.theme': 'THEME',
     'group.font': 'TYPEFACE',
     'group.lang': 'LANGUAGE',
@@ -254,11 +245,6 @@ const DICT = {
     'ctrl.sub5m': '−5 min',
 
 
-    'stats.totalFocus': 'Total focus',
-    'stats.sessions': 'Sessions',
-    'stats.today': 'Today',
-    'stats.clear': 'Clear statistics',
-    'stats.clearConfirm': 'This erases all statistics and history. Continue?',
 
 
     'sound.alarm': 'Alarm sound',

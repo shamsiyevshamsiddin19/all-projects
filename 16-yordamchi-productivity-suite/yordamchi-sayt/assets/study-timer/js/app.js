@@ -8,10 +8,10 @@ import {
   DEFAULT_DURATION
 } from './constants.js';
 import { TimerEngine } from './engine/timer-engine.js';
-import { Storage, recordSession, emptyStatistics } from './storage.js';
-import { UI, queryElements } from './ui.js?v=timer-panel-v1';
+import { Storage, recordSession } from './storage.js';
+import { UI, queryElements } from './ui.js?v=timer-panel-v2';
 import { zenithAudio } from './audio.js';
-import { setLang, t } from './i18n.js?v=timer-panel-v1';
+import { setLang, t } from './i18n.js?v=timer-panel-v2';
 import { formatDurationHuman } from './format.js';
 import {
   toggleFullscreen, isFullscreen, onFullscreenChange, WakeLockManager,
@@ -110,7 +110,6 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
 
     ui.setEventTitle(s.eventTitle);
     syncOrientation();
-    ui.renderStats(state.statistics);
     ui.renderPomodoro(engine);
     ui.renderLaps(engine.stopwatch.laps);
     ui.writeDurationInputs(engine.configuredDurationSec);
@@ -164,7 +163,6 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
         title: state.settings.eventTitle || t('session.default'),
         when: new Date()
       });
-      ui.renderStats(state.statistics);
     }
 
     notify(t('notify.finishedTitle'), body, { chime: false });
@@ -520,14 +518,6 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
       ui.setPinned(false);
       ui.closeDrawer({ force: true });
       ui.enterZen();
-    });
-
-    // Statistika
-    els.clearStatsBtn.addEventListener('click', () => {
-      if (!window.confirm(t('stats.clearConfirm'))) return;
-      state.statistics = emptyStatistics();
-      ui.renderStats(state.statistics);
-      persistNow();
     });
 
     // Klaviatura
