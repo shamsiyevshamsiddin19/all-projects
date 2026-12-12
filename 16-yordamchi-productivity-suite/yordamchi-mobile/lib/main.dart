@@ -425,6 +425,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _bgTimer?.cancel();
       _bgTimer = Timer.periodic(const Duration(seconds: 90), (_) {
         unawaited(sync.syncNow().catchError((Object _) {}));
+        if (_store.authToken == null) unawaited(ota.checkUpdates(silent: true));
       });
 
       if (!mounted) return;

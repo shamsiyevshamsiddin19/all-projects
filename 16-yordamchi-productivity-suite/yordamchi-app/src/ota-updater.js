@@ -351,6 +351,7 @@ class DesktopOtaUpdater {
         this.store.saveMeta({ activeWebVersion: webVer, pendingOtaVersion: webVer, otaFailCount: 0 });
         this._pendingType = 'web';
         this._emit('ready', { pct: 100, msg: `Yangi talqin tayyor (${webVer})`, ver: webVer });
+        if (!this.store.authToken) await this.applyUpdate();
         return;
       }
 
@@ -369,6 +370,7 @@ class DesktopOtaUpdater {
       await this.onInstallShell(this.store.pendingShellPath);
       return;
     }
+    this._pendingType = '';
     this._emit('idle', { pct: 100, msg: 'Yangilandi', ver: this.currentWebVersion });
     await this.onApplyReload();
   }

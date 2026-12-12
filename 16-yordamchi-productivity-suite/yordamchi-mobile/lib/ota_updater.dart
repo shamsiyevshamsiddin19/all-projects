@@ -271,6 +271,7 @@ class OtaUpdater {
           webVer != currentWebVersion &&
           compareSemver(shellVersion, minNative) >= 0) {
         await _updateWebBundle(client, webVer, webUrl, webSha, webSize);
+        if (store.authToken == null) await applyUpdate();
         return;
       }
 
@@ -499,6 +500,7 @@ class OtaUpdater {
       }
       return;
     }
+    _pendingType = '';
     _emit('idle', pct: 100, msg: 'Yangilandi', ver: currentWebVersion);
     if (onApplyReload != null) {
       await onApplyReload!();
