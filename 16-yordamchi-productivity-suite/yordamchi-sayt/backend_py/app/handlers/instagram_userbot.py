@@ -267,11 +267,20 @@ async def execute(request: Request):
     saved = await run_in_threadpool(_session)
     if not saved:
         raise ApiError("Shaxsiy Instagram akkaunti serverda ulanmagan.", 422)
-    async with request.form(max_files=1, max_fields=3, max_part_size=10 * 1024) as form:
+    async with request.form(max_files=1, max_fields=4, max_part_size=10 * 1024) as form:
         action, target, message = (form.get(key, "") for key in ("operation", "target", "message"))
         upload = form.get("file")
         if not all(isinstance(value, str) for value in (action, target, message)):
             raise ApiError("So‘rov maydonlari noto‘g‘ri.", 422)
+        expected_username = form.get("expected_username")
+        if expected_username is not None:
+            if not isinstance(expected_username, str) or (
+                expected_username and not _USERNAME.fullmatch(expected_username)
+            ):
+                raise ApiError("Tasdiqlangan Instagram akkaunti noto‘g‘ri.", 422)
+            # Eski sahifa boshqa akkaunt uchun tasdiqlangan amalni yubormasin.
+            if expected_username.lower() != str(saved.get("manage_username") or "").lower():
+                raise ApiError("Instagram akkaunti o‘zgardi. Sahifani yangilang va amalni qayta tasdiqlang.", 409)
         if action not in {"like", "follow", "dm", "story", "publish"}:
             raise ApiError("Instagram amalini tanlang.", 422)
         target, message = target.strip(), message.strip()
