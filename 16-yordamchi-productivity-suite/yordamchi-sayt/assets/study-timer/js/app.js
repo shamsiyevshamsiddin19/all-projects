@@ -9,7 +9,7 @@ import {
 } from './constants.js';
 import { TimerEngine } from './engine/timer-engine.js';
 import { Storage, recordSession } from './storage.js';
-import { UI, queryElements } from './ui.js?v=timer-screen-v1';
+import { UI, queryElements } from './ui.js?v=timer-digits-v1';
 import { zenithAudio } from './audio.js';
 import { setLang, t } from './i18n.js?v=timer-screen-v1';
 import { formatDurationHuman } from './format.js';

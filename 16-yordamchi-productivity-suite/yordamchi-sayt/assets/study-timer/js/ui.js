@@ -277,6 +277,14 @@ export class UI {
   }
 
   _paintColumns(columns) {
+    const digitCount = columns.reduce(
+      (count, column) => count + (column.hidden ? 0 : column.value.length), 0
+    );
+    if (digitCount !== this.timerDigitCount) {
+      this.timerDigitCount = digitCount;
+      this.els.digitsContainer.style.setProperty('--timer-digit-count', digitCount);
+    }
+
     const slots = [
       { col: this.els.colDays, value: this.els.daysValue, label: this.els.labelDays },
       { col: this.els.colHours, value: this.els.hoursValue, label: this.els.labelHours },

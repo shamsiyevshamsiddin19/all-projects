@@ -138,7 +138,7 @@
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  padding: 2rem;
+  padding: clamp(8px, 2.5cqw, 32px);
   z-index: 10;
 }
 
@@ -165,9 +165,10 @@
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  gap: clamp(0.6rem, 4cqw, 4rem);
+  --timer-digits-width: 88cqw;
+  --timer-digits-height: 42cqh;
+  gap: clamp(4px, calc(var(--timer-digits-width) * 0.028), 72px);
   width: 100%;
-  max-width: 1400px;
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
@@ -182,13 +183,13 @@
   transform: scale(0.995);
 }
 
-/* Each Column (Digit + Label) — Fixed rock-solid width */
+/* Each column uses the width of its tabular digits. */
 .digit-column {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: clamp(58px, 16cqw, 180px);
+  flex: 0 0 auto;
   text-align: center;
 }
 
@@ -205,7 +206,10 @@
 }
 
 .digit-value {
-  font-size: clamp(2.6rem, 13.5cqw, 8rem);
+  font-size: min(
+    calc(var(--timer-digits-width) / (var(--timer-digit-count, 8) * 0.72)),
+    var(--timer-digits-height)
+  );
   font-weight: var(--digit-weight);
   line-height: 0.95;
   letter-spacing: -0.02em;
@@ -219,10 +223,10 @@
 }
 
 .digit-label {
-  margin-top: clamp(1.2rem, 3.2vh, 2.8rem);
-  font-size: clamp(0.7rem, 1.35vw, 1.15rem);
+  margin-top: clamp(6px, 1.6cqh, 24px);
+  font-size: clamp(9px, 1.35cqw, 22px);
   font-weight: var(--label-weight);
-  letter-spacing: 0.28em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--label-color);
   transition: color 0.3s ease;
@@ -827,16 +831,6 @@ input[type="range"] {
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* Responsive adjustments */
-@media (max-width: 768px) {
-  .digits-container {
-    gap: 1.2rem;
-  }
-  .digit-column {
-    min-width: 60px;
-  }
-    }
-
 /* ==========================================================================
    DRAWER SUB-VIEWS (TIMER CONTROLS <-> SETTINGS CONFIG)
    ========================================================================== */
@@ -995,42 +989,13 @@ input[type="range"] {
 }
 
 #appBody.is-rotated-90 .digits-container {
-  gap: clamp(1.2rem, 5vh, 4.5rem);
-  max-width: 100%;
-}
-
-#appBody.is-rotated-90 .digit-column {
-  width: clamp(70px, 20vh, 180px);
-}
-
-#appBody.is-rotated-90 .digit-value {
-  font-size: clamp(3.8rem, 16vh, 9rem);
+  --timer-digits-width: 88cqh;
+  --timer-digits-height: 42cqw;
 }
 
 #appBody.is-rotated-90 .digit-label {
-  font-size: clamp(0.65rem, 1.8vh, 1rem);
-  letter-spacing: 0.18em;
+  font-size: clamp(9px, 1.35cqh, 22px);
 }
-
-/* Mobile Portrait non-rotated graceful fallback */
-@media (max-width: 600px) and (orientation: portrait) {
-  #appBody:not(.is-rotated-90) .digits-container {
-    gap: 0.75rem;
-  }
-  #appBody:not(.is-rotated-90) .digit-column {
-    width: clamp(55px, 22vw, 85px);
-  }
-  #appBody:not(.is-rotated-90) .digit-value {
-    font-size: clamp(2.6rem, 12vw, 4.5rem);
-  }
-  #appBody:not(.is-rotated-90) .digit-label {
-    font-size: 0.58rem;
-    letter-spacing: 0.12em;
-  }
-}
-
-
-
 
 /* ==========================================================================
    QO'SHIMCHA KOMPONENTLAR (v2): backdrop, bosqichlar, statistika, a11y
