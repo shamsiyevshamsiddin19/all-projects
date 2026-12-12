@@ -15,8 +15,7 @@
         '<header class="anon-top"><button class="icon-btn ghost" data-act="go" data-arg=\'' +
         App.arg({ v: selected ? 'tools_anonymous' : 'tools' }) + '\' aria-label="Orqaga">' +
         '<span data-icon="arrowLeft" data-icon-size="20"></span></button><h1>Anonim xabarlar</h1>' +
-        '<a class="anon-link" href="' + publicUrl + '" target="_blank" rel="noopener">Ochiq sahifa</a>' +
-        '<button type="button" class="anon-link" id="anon-pair" hidden>Telegramni ulash</button></header>' +
+        '<a class="anon-link" href="' + publicUrl + '" target="_blank" rel="noopener">Ochiq sahifa</a></header>' +
         '<p class="anon-status" id="anon-admin-status" role="status"></p>' +
         '<div class="anon-columns"><aside class="anon-threads" aria-label="Suhbatlar">' +
         '<div id="anon-threads-list"></div><button type="button" class="anon-more" id="anon-threads-more" hidden>Yana suhbatlar</button></aside>' +
@@ -32,7 +31,6 @@
 
       var screen = page.querySelector('.anon-inbox');
       var status = screen.querySelector('#anon-admin-status');
-      var pair = screen.querySelector('#anon-pair');
       var threadList = screen.querySelector('#anon-threads-list');
       var moreThreads = screen.querySelector('#anon-threads-more');
       var history = screen.querySelector('#anon-history');
@@ -151,8 +149,6 @@
             var top = new Set(result.threads.map(function (item) { return item.id; }));
             threads = result.threads.concat(threads.filter(function (item) { return !top.has(item.id); }));
             if (threads.length <= 50) olderThreads = result.older;
-            pair.hidden = !result.bot_ready;
-            pair.textContent = result.bot_paired ? 'Telegramni qayta ulash' : 'Telegramni ulash';
           }
           if (!screen.isConnected) return;
           renderThreads();
@@ -180,23 +176,6 @@
 
       moreThreads.onclick = function () { refresh(olderThreads, false); };
       if (history) history.onclick = function () { refresh(olderMessages, true); };
-      pair.onclick = async function () {
-        pair.disabled = true;
-        try {
-          var result = await App.call('anon_pair', {});
-          if (!result.url) throw new Error('Ulash uchun internetga ulaning.');
-          if (!screen.isConnected) return;
-          App.sheet('<p>Telegramda botni oching va <strong>Start</strong> tugmasini bosing. ' +
-            'Ulanganidan keyin yangi anonim xabarlar botda ham ko‘rinadi.</p>' +
-            '<a class="btn" href="' + App.esc(result.url) + '" target="_blank" rel="noopener">Telegramda ochish</a>',
-            { title: 'Telegramni ulash' });
-        } catch (error) {
-          status.textContent = error.message;
-        } finally {
-          pair.disabled = false;
-        }
-      };
-
       if (reply) reply.onsubmit = async function (e) {
         e.preventDefault();
         var button = reply.querySelector('[type="submit"]');
