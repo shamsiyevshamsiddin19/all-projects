@@ -31,11 +31,16 @@ Dastur loyiha papkasidagi `png/De_Dust2 Map Locations.jpeg` rasmini ochadi. GitH
 
 **P** tugmasi tekis pol orqali kalibrlaydi. Chapda polning bitta nuqtasini va o‘ngda uning xaritadagi o‘rnini navbat bilan bosing. Kamida to‘rtta juftlik kerak. Ularni pol bo‘ylab yoying. Kalibrlash fayllari lokal `kalibrlash/` papkasida saqlanadi. Xato saqlangan tayanchni olib tashlash uchun dasturni yoping va shu tayanchning juft `.json` hamda `.png` fayllarini olib tashlang.
 
+## Site A mahalliy tayanchi
+
+Shu kompyuterdagi `kalibrlash/` papkasida o‘yindagi qizil-sariq A belgisi va uning yaqinidagi devor kadrlaridan olingan tayanchlar bor. Tayanch A zonasini xaritadagi Site A belgisi bilan bog‘laydi. Dust II sxemasidagi masofa va yo‘nalish mahalliy baho bo‘lgani uchun oynada **Joy taxminiy** yozuvi chiqadi. Devor yoki pol tafsilotlari ko‘rinmasa, belgi yashiriladi.
+
 ## Qurilmada tekshirilgan holat
 
 - SFG 2 4.3’ning Desert klassik raundida minimap ko‘rinmadi.
 - [Android ADB](https://developer.android.com/tools/adb) orqali USB kadr olindi. Sinovda `screenrecord` 960×432 H.264 tasvirini uzatdi va FFmpeg kadrlarni yechdi. Oqim qisqa o‘lchovda taxminan 48 kadr/s berdi. OpenCV bitta devor tayanchi bilan yozib olingan kadrlar ustida taxminan 12 hisob/s berdi. Bu ikki o‘lchov alohida.
 - Telefonning haqiqiy kadrlarida devor tayanchi ikki yurishdan keyin siljishni, to‘xtagandan keyingi ikki kadrda deyarli bir xil joyni ko‘rsatdi. Sinov mahalliy o‘lchovda bajarildi. Menyu kadrida joy qaytmadi.
+- O‘yindagi A belgisi topildi va tayanch yuklangach kompyuter oynasida Site A ustida ko‘k nuqta ko‘rindi.
 - Fayl Dust II sxemasini ko‘rsatadi. [SFG 2 Desert tavsifida](https://special-forces-group.fandom.com/wiki/Desert_1) Dust II ilhom manbasi sifatida keltiriladi. Barcha devorlar va masofalarning aniq mosligi tasdiqlanmagan. Xarita ustidagi haqiqiy joylashuvni tekshirish uchun mos devor yoki pol nuqtalarini belgilab, o‘sha joyda yurib sinash kerak.
 
 Python interfeys va USB oqimini boshqaradi. OpenCV hamda FFmpeg tasvir hisoblarini mahalliy kompilyatsiyalangan kodda bajaradi. Shu telefonning sinovida ADB video oqimi yetarli bo‘ldi. [scrcpy](https://github.com/Genymobile/scrcpy/blob/master/doc/video.md) USB video uchun sinab ko‘riladigan muqobil vosita. Dastur telefon ekranini o‘qiydi. Root, o‘yin APK’si yoki o‘yin xotirasiga kirish talab qilinmaydi.

@@ -61,7 +61,10 @@ def load_references(tracker, folder):
             frame = cv2.imread(str(path.with_suffix(".png")), cv2.IMREAD_GRAYSCALE)
             if frame is None or frame.shape != (HEIGHT, WIDTH):
                 raise ValueError("Tayanch kadr yo‘q yoki o‘lchami mos kelmadi.")
-            tracker.add(frame, points["screen"], points["map"], wall=points.get("wall", False))
+            tracker.add(
+                frame, points["screen"], points["map"],
+                wall=points.get("wall", False), approximate=points.get("approximate", False),
+            )
         except (OSError, ValueError, KeyError, TypeError, cv2.error) as error:
             print(f"{path.name}: {error}")
 
@@ -144,7 +147,10 @@ def calibrate(frame, picture, tracker, folder, wall):
                     "map": [(x * map_width / display_width, y * map_height / display_height) for x, y in map_clicks],
                 }
                 try:
-                    tracker.add(frame, points["screen"], points["map"], wall=points.get("wall", False))
+                    tracker.add(
+                frame, points["screen"], points["map"],
+                wall=points.get("wall", False), approximate=points.get("approximate", False),
+            )
                 except (ValueError, cv2.error) as error:
                     print(error, flush=True)
                     cv2.setWindowTitle(CALIBRATION, f"Kalibrlash — {error}")
@@ -206,7 +212,12 @@ def run():
                         position = measured
                     elif np.linalg.norm(measured - position) > 1.1:
                         position = 0.32 * position + 0.68 * measured
-                status = "C: devor   P: pol" if position is not None else "Joy aniqlanmadi   C: devor   P: pol"
+                if position is None:
+                    status = "Joy aniqlanmadi   C: devor   P: pol"
+                elif tracker.last_approximate:
+                    status = "Joy taxminiy   C: devor   P: pol"
+                else:
+                    status = "C: devor   P: pol"
 
             dot = tuple(np.rint(position).astype(int)) if position is not None else None
             if (dot, status) != last_draw:

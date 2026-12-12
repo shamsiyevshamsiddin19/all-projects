@@ -60,6 +60,7 @@ class Reference:
     origin: np.ndarray
     height: float
     wall_axis: np.ndarray | None
+    approximate: bool
 
 
 class Tracker:
@@ -70,8 +71,9 @@ class Tracker:
         self.matcher = cv2.BFMatcher(cv2.NORM_L2)
         self.mask = feature_mask()
         self.references = []
+        self.last_approximate = False
 
-    def add(self, frame, image_points, map_points, wall=False):
+    def add(self, frame, image_points, map_points, wall=False, approximate=False):
         image_points = np.asarray(image_points, dtype=np.float64)
         map_points = np.asarray(map_points, dtype=np.float64)
         if image_points.ndim != 2 or image_points.shape[1] != 2:
@@ -102,7 +104,7 @@ class Tracker:
         else:
             if image_points.shape != map_points.shape or len(image_points) < 4:
                 raise ValueError("Kamida to‘rtta mos juft nuqta kerak.")
-            if cv2.contourArea(cv2.convexHull(map_points.astype(np.float32))) < 35:
+            if cv2.contourArea(cv2.convexHull(map_points.astype(np.float32))) < 12:
                 raise ValueError("Xaritadagi nuqtalarni bir-biridan uzoqroq belgilang.")
             origin = map_points.mean(axis=0)
             local = map_points - origin
@@ -129,10 +131,11 @@ class Tracker:
 
         self.references.append(Reference(
             descriptors, np.float32([point.pt for point in keypoints]),
-            from_local, origin, float(pose[height_axis]), wall_axis,
+            from_local, origin, float(pose[height_axis]), wall_axis, approximate,
         ))
 
     def locate(self, frame):
+        self.last_approximate = False
         keypoints, descriptors = self.sift.detectAndCompute(frame, self.mask)
         if descriptors is None or len(descriptors) < 2:
             return None
@@ -185,13 +188,14 @@ class Tracker:
             if not 0.55 < height / reference.height < 1.8:
                 continue
             if 0 <= point[0] < self.map_width and 0 <= point[1] < self.map_height:
-                candidates.append((count, point))
+                candidates.append((count, point, reference.approximate))
 
         if not candidates:
             return None
         candidates.sort(key=lambda candidate: candidate[0], reverse=True)
-        strength, point = candidates[0]
-        for other_strength, other_point in candidates[1:]:
+        strength, point, approximate = candidates[0]
+        for other_strength, other_point, _ in candidates[1:]:
             if other_strength >= 0.8 * strength and np.linalg.norm(other_point - point) > 22:
                 return None
+        self.last_approximate = approximate
         return point
