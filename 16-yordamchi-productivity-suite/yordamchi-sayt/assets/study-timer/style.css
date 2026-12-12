@@ -24,6 +24,10 @@
 
   --transition-smooth: cubic-bezier(0.16, 1, 0.3, 1);
   --drawer-width: min(360px, 100%);
+  --timer-safe-top: env(safe-area-inset-top, 0px);
+  --timer-safe-right: env(safe-area-inset-right, 0px);
+  --timer-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --timer-safe-left: env(safe-area-inset-left, 0px);
 }
 
 /* Theme: Obsidian (Pitch Black — Match with Screenshot) */
@@ -332,7 +336,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px;
+  flex-shrink: 0;
+  padding: max(10px, var(--timer-safe-top)) max(14px, var(--timer-safe-right))
+    10px max(14px, var(--timer-safe-left));
   border-bottom: 1px solid var(--panel-border);
 }
 
@@ -377,9 +383,11 @@
 /* Drawer Scrollable Content */
 .drawer-content {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 12px 14px 16px;
+  overscroll-behavior: contain;
+  padding: 12px max(14px, var(--timer-safe-right)) 16px max(14px, var(--timer-safe-left));
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -801,7 +809,8 @@ input[type="range"] {
 /* Keyboard shortcuts */
 .drawer-shortcuts {
   flex-shrink: 0;
-  padding: 9px 14px max(12px, env(safe-area-inset-bottom));
+  padding: 9px max(14px, var(--timer-safe-right))
+    max(12px, var(--timer-safe-bottom)) max(14px, var(--timer-safe-left));
   border-top: 1px solid var(--panel-border);
 }
 
@@ -985,6 +994,10 @@ input[type="range"] {
    ========================================================================== */
 
 #appBody.is-rotated-90 {
+  --timer-safe-top: env(safe-area-inset-right, 0px);
+  --timer-safe-right: env(safe-area-inset-bottom, 0px);
+  --timer-safe-bottom: env(safe-area-inset-left, 0px);
+  --timer-safe-left: env(safe-area-inset-top, 0px);
   position: absolute;
   inset: 50% auto auto 50%;
   width: 100cqh;
@@ -994,8 +1007,8 @@ input[type="range"] {
 
 #appBody.is-rotated-90 .timer-viewport { padding: 1rem; }
 
-#appBody.is-rotated-90 .drawer-shortcuts {
-  padding-bottom: max(12px, env(safe-area-inset-left));
+#appBody.is-rotated-90 .shortcuts-list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 /* ==========================================================================
@@ -1151,11 +1164,6 @@ input[type="range"] {
     grid-template-columns: repeat(2, 1fr);
   }
 
-  .drawer-header-actions .icon-btn {
-    min-width: 40px;
-    min-height: 40px;
-  }
-
   .left-hover-zone {
     width: 26px;
   }
@@ -1165,7 +1173,7 @@ input[type="range"] {
 [hidden] { display: none !important; }
 .timer-action {
   position: absolute;
-  inset-block-start: max(12px, env(safe-area-inset-top));
+  inset-block-start: max(12px, var(--timer-safe-top));
   z-index: 920;
   display: grid;
   place-items: center;
@@ -1177,9 +1185,9 @@ input[type="range"] {
   color: var(--digit-color);
   cursor: pointer;
 }
-.timer-back { inset-inline-start: max(12px, env(safe-area-inset-left)); }
-.timer-controls-trigger { inset-inline-end: max(12px, env(safe-area-inset-right)); }
-.timer-fullscreen-trigger { inset-inline-end: max(64px, calc(env(safe-area-inset-right) + 52px)); }
+.timer-back { inset-inline-start: max(12px, var(--timer-safe-left)); }
+.timer-controls-trigger { inset-inline-end: max(12px, var(--timer-safe-right)); }
+.timer-fullscreen-trigger { inset-inline-end: max(64px, calc(var(--timer-safe-right) + 52px)); }
 .timer-fullscreen-trigger[aria-pressed="true"] {
   background: var(--active-bg);
 }
@@ -1189,7 +1197,6 @@ input[type="range"] {
 #appBody.timer-controls-hidden .timer-action,
 #appBody.timer-controls-hidden .left-hover-zone { visibility: hidden; pointer-events: none; }
 
-#appBody.is-rotated-90 .timer-action { inset-block-start: max(12px, env(safe-area-inset-right)); }
-#appBody.is-rotated-90 .timer-back { inset-inline-start: max(12px, env(safe-area-inset-top)); }
-#appBody.is-rotated-90 .timer-controls-trigger { inset-inline-end: max(12px, env(safe-area-inset-bottom)); }
-#appBody.is-rotated-90 .timer-fullscreen-trigger { inset-inline-end: max(64px, calc(env(safe-area-inset-bottom) + 52px)); }
+@media (pointer: coarse) {
+  .drawer-header-actions .icon-btn { width: 44px; height: 44px; }
+}

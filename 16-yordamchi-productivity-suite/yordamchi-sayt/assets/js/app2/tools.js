@@ -285,9 +285,9 @@
 
     try {
       var parts = await Promise.all([
-        import('../../study-timer/js/app.js?v=timer-rotate-v1'),
-        fetch('assets/study-timer/timer.html?v=timer-rotate-v1'),
-        fetch('assets/study-timer/style.css?v=timer-rotate-v1')
+        import('../../study-timer/js/app.js?v=timer-drawer-v1'),
+        fetch('assets/study-timer/timer.html?v=timer-drawer-v1'),
+        fetch('assets/study-timer/style.css?v=timer-drawer-v1')
       ]);
       if (!parts[1].ok || !parts[2].ok) throw new Error('Taymer fayllari yuklanmadi');
       var content = await Promise.all([parts[1].text(), parts[2].text()]);

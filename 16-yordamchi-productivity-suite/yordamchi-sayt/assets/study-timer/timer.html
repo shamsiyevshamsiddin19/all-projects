@@ -14,7 +14,7 @@
     </svg>
   </button>
   <button type="button" class="timer-action timer-controls-trigger" id="timerControlsTrigger"
-          data-i18n-aria="drawer.open" aria-controls="settingsDrawer">
+          data-i18n-aria="drawer.open" aria-controls="settingsDrawer" aria-expanded="false">
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
       <path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="var(--bg-color)"/>
       <circle cx="15" cy="12" r="2" fill="var(--bg-color)"/><circle cx="10" cy="17" r="2" fill="var(--bg-color)"/>
@@ -35,7 +35,7 @@
   <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
 
   <!-- Sozlamalar paneli -->
-  <aside class="settings-drawer" id="settingsDrawer" role="dialog" aria-modal="false"
+  <aside class="settings-drawer" id="settingsDrawer" role="dialog" aria-modal="false" inert
          aria-labelledby="drawerBrandTitle" data-i18n-aria="drawer.label">
     <div class="drawer-header">
       <h2 class="brand-title" id="drawerBrandTitle" data-i18n="brand.title">Taymer</h2>

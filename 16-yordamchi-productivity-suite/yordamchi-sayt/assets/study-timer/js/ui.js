@@ -19,7 +19,7 @@ import { prefersReducedMotion } from './platform.js';
  * shu sabab "null element" muammosi qaytib kelmaydi.
  */
 export const REQUIRED_IDS = Object.freeze([
-  'appBody', 'timerBack', 'timerFullscreenTrigger', 'hoverZone', 'hoverPeekBar', 'drawerBackdrop', 'settingsDrawer',
+  'appBody', 'timerBack', 'timerFullscreenTrigger', 'timerControlsTrigger', 'hoverZone', 'hoverPeekBar', 'drawerBackdrop', 'settingsDrawer',
   'drawerBrandTitle', 'openSettingsHeaderBtn', 'pinDrawerBtn',
   'closeDrawerBtn', 'timerSubView', 'settingsSubView', 'backToTimerBtn',
   'tabDuration', 'tabPomodoro', 'tabStopwatch', 'tabClock',
@@ -138,6 +138,8 @@ export class UI {
   /* -------------------------------------------------------------------- panel */
 
   openDrawer() {
+    this.els.settingsDrawer.inert = false;
+    this.els.timerControlsTrigger.setAttribute('aria-expanded', 'true');
     this.els.settingsDrawer.classList.add('open');
     this.els.drawerBackdrop.hidden = false;
     this.els.appBody.classList.add('drawer-open');
@@ -146,9 +148,13 @@ export class UI {
 
   closeDrawer({ force = false } = {}) {
     if (this.isPinned && !force) return;
+    const restoreFocus = this.els.settingsDrawer.matches(':focus-within');
+    this.els.settingsDrawer.inert = true;
+    this.els.timerControlsTrigger.setAttribute('aria-expanded', 'false');
     this.els.settingsDrawer.classList.remove('open');
     this.els.drawerBackdrop.hidden = true;
     this.els.appBody.classList.remove('drawer-open');
+    if (restoreFocus) this.els.timerControlsTrigger.focus({ preventScroll: true });
   }
 
   get drawerOpen() {

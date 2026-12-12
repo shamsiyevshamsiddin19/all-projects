@@ -9,7 +9,7 @@ import {
 } from './constants.js';
 import { TimerEngine } from './engine/timer-engine.js';
 import { Storage, recordSession } from './storage.js';
-import { UI, queryElements } from './ui.js?v=timer-motion-v1';
+import { UI, queryElements } from './ui.js?v=timer-drawer-v1';
 import { zenithAudio } from './audio.js';
 import { setLang, t } from './i18n.js?v=timer-screen-v1';
 import { formatDurationHuman } from './format.js';
@@ -285,7 +285,7 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
 
     els.hoverZone.addEventListener('click', () => ui.openDrawer());
     els.timerBack.addEventListener('click', goBack);
-    root.getElementById('timerControlsTrigger').addEventListener('click', () => {
+    els.timerControlsTrigger.addEventListener('click', () => {
       ui.openDrawer();
       ui.focusFirst(els.settingsDrawer);
     });
