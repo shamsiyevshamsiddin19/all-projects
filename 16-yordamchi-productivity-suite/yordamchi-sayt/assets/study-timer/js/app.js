@@ -265,7 +265,10 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
     shell.addEventListener('mousemove', (e) => {
       ui.resetIdle();
       if (!state.settings.edgeHoverEnabled) return;
-      const x = e.clientX - shell.getBoundingClientRect().left;
+      const bounds = shell.getBoundingClientRect();
+      const x = shell.classList.contains('is-rotated-90')
+        ? e.clientY - bounds.top
+        : e.clientX - bounds.left;
       if (x <= EDGE_HOVER_PX && !ui.drawerOpen) {
         ui.openDrawer();
         return;

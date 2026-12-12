@@ -100,12 +100,19 @@
   padding: 0;
 }
 
+.timer-frame {
+  position: relative;
+  container-type: size;
+  height: 100dvh;
+  overflow: hidden;
+}
+
 #appBody {
   position: relative;
   container-type: size;
   isolation: isolate;
   width: 100%;
-  height: 100dvh;
+  height: 100%;
   overflow: hidden;
   background-color: var(--bg-color);
   color: var(--digit-color);
@@ -977,29 +984,18 @@ input[type="range"] {
    ROTATED TIMER (90-DEGREE) FOR VERTICAL/PORTRAIT PHONE DISPLAY
    ========================================================================== */
 
-#appBody.is-rotated-90 .timer-viewport {
-  position: absolute !important;
-  top: 50% !important;
-  left: 50% !important;
-  width: 100cqh !important;
-  height: 100cqw !important;
-  transform: translate(-50%, -50%) rotate(90deg) !important;
-  transform-origin: center center !important;
-  padding: 1rem !important;
-  display: flex !important;
-  flex-direction: column !important;
-  justify-content: center !important;
-  align-items: center !important;
-  overflow: hidden !important;
+#appBody.is-rotated-90 {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 100cqh;
+  height: 100cqw;
+  transform: translate(-50%, -50%) rotate(90deg);
 }
 
-#appBody.is-rotated-90 .digits-container {
-  --timer-digits-width: 80cqh;
-  --timer-digits-height: 39cqw;
-}
+#appBody.is-rotated-90 .timer-viewport { padding: 1rem; }
 
-#appBody.is-rotated-90 .digit-label {
-  font-size: clamp(9px, 1.35cqh, 22px);
+#appBody.is-rotated-90 .drawer-shortcuts {
+  padding-bottom: max(12px, env(safe-area-inset-left));
 }
 
 /* ==========================================================================
@@ -1192,3 +1188,8 @@ input[type="range"] {
 #appBody.user-idle .timer-action:focus-visible { opacity: 1; outline: 2px solid var(--accent-color); }
 #appBody.timer-controls-hidden .timer-action,
 #appBody.timer-controls-hidden .left-hover-zone { visibility: hidden; pointer-events: none; }
+
+#appBody.is-rotated-90 .timer-action { inset-block-start: max(12px, env(safe-area-inset-right)); }
+#appBody.is-rotated-90 .timer-back { inset-inline-start: max(12px, env(safe-area-inset-top)); }
+#appBody.is-rotated-90 .timer-controls-trigger { inset-inline-end: max(12px, env(safe-area-inset-bottom)); }
+#appBody.is-rotated-90 .timer-fullscreen-trigger { inset-inline-end: max(64px, calc(env(safe-area-inset-bottom) + 52px)); }
