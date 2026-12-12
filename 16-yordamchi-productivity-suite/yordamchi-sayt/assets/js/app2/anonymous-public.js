@@ -7,7 +7,18 @@
   var log = document.getElementById('anon-public-messages');
   var history = document.getElementById('anon-public-history');
   var telegram = document.getElementById('anon-telegram-link');
-  var messages = [], older = null, busy = false, requestId = null, lastText = null;
+  var messages = [], older = null, busy = false, requestId = null, previousDraft = null;
+  var draft = AnonChat.composer(form, { own: 'incoming', other: 'Shamsiddin' });
+
+  async function showQuotedMessage(id) {
+    while (older) {
+      var before = older;
+      await refresh(before);
+      if (AnonChat.jumpTo(log, id)) return;
+      if (older === before) break;
+    }
+    status.textContent = 'Asl xabarni ochib bo‘lmadi.';
+  }
 
   async function request(action, body, before) {
     var response = await fetch('/api?action=' + action + (before ? '&before=' + before : ''), {
@@ -25,7 +36,10 @@
     messages = AnonChat.merge(messages, result.messages);
     if (prepend || messages.length <= 50) older = result.older;
     history.hidden = !older;
-    AnonChat.renderMessages(log, messages, { own: 'incoming', empty: 'Suhbatni boshlash uchun xabar yuboring.', prepend: prepend, scroll: scroll });
+    AnonChat.renderMessages(log, messages, {
+      own: 'incoming', other: 'Shamsiddin', empty: 'Suhbatni boshlash uchun xabar yuboring.',
+      prepend: prepend, scroll: scroll, onReply: draft.select, onQuote: showQuotedMessage
+    });
     if (result.telegram_url) {
       telegram.href = result.telegram_url;
       telegram.hidden = false;
@@ -51,13 +65,18 @@
     var button = form.querySelector('button');
     var text = textarea.value.trim();
     if (!text || button.disabled) return;
-    if (text !== lastText || !requestId) requestId = crypto.randomUUID();
-    lastText = text;
+    var quote = draft.current();
+    var draftKey = JSON.stringify([text, quote]);
+    if (draftKey !== previousDraft || !requestId) requestId = crypto.randomUUID();
+    previousDraft = draftKey;
     button.disabled = true;
     try {
       await ready;
-      var result = await request('anon_public_send', { text: text, nonce: requestId });
-      if (textarea.value.trim() === text) textarea.value = '';
+      var result = await request('anon_public_send', { text: text, nonce: requestId, reply_to: quote });
+      if (textarea.value.trim() === text && draft.current() === quote) {
+        textarea.value = '';
+        draft.clear(quote);
+      }
       requestId = null;
       paint(result, false, true);
       status.textContent = 'Xabar yuborildi.';

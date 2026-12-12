@@ -26,11 +26,18 @@ from ..errors import ApiError, json_response, success
 log = logging.getLogger("yordamchi.anonymous_inbox")
 COOKIE = "yordamchi_anon_chat"
 PUBLIC = {"anon_public_chat", "anon_public_send", "anon_telegram"}
-ADMIN = {"anon_threads", "anon_thread", "anon_reply", "anon_pair"}
+ADMIN = {"anon_threads", "anon_thread", "anon_reply", "anon_retry", "anon_pair"}
 TEXT_LIMIT = 3000
 TOKEN_FORMAT = re.compile(r"[A-Za-z0-9_-]{24,64}")
 COLUMNS = """
 m.id, m.direction, m.body, to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
+CASE WHEN quoted.id IS NOT NULL THEN json_build_object(
+    'id', quoted.id, 'direction', quoted.direction, 'body', left(quoted.body, 220)
+) END AS reply_to,
+CASE WHEN m.direction='incoming' THEN EXISTS (
+    SELECT 1 FROM anon_messages answer WHERE answer.reply_to_id=m.id
+        AND answer.thread_id=m.thread_id AND answer.direction='outgoing'
+) ELSE false END AS answered,
 CASE WHEN telegram.purpose = 'reply' THEN
     CASE WHEN telegram.telegram_message_id IS NOT NULL THEN 'sent'
          WHEN telegram.attempts >= 5 THEN 'failed'
@@ -56,6 +63,15 @@ SCHEMA = (
     )""",
     """CREATE INDEX IF NOT EXISTS anon_messages_thread_idx
         ON anon_messages (thread_id, id DESC)""",
+    """ALTER TABLE anon_messages
+        ADD COLUMN IF NOT EXISTS reply_to_id BIGINT REFERENCES anon_messages(id),
+        ADD COLUMN IF NOT EXISTS telegram_source_chat BIGINT,
+        ADD COLUMN IF NOT EXISTS telegram_source_id BIGINT""",
+    """CREATE INDEX IF NOT EXISTS anon_telegram_source_idx
+        ON anon_messages (telegram_source_chat, telegram_source_id)
+        WHERE telegram_source_id IS NOT NULL""",
+    """CREATE INDEX IF NOT EXISTS anon_answered_idx
+        ON anon_messages (reply_to_id) WHERE direction='outgoing' AND reply_to_id IS NOT NULL""",
     """CREATE TABLE IF NOT EXISTS anon_bot_owner (
         singleton BOOLEAN PRIMARY KEY DEFAULT true CHECK (singleton),
         chat_id BIGINT,
@@ -139,6 +155,7 @@ def _messages(thread_id, before):
     rows = db.fetch_all(
         f"""SELECT {COLUMNS} FROM anon_messages m
             LEFT JOIN anon_telegram_outbox telegram ON telegram.message_id=m.id
+            LEFT JOIN anon_messages quoted ON quoted.id=m.reply_to_id AND quoted.thread_id=m.thread_id
             WHERE m.thread_id=:thread AND (:before=0 OR m.id<:before)
             ORDER BY m.id DESC LIMIT 51""",
         {"thread": thread_id, "before": before},
@@ -147,12 +164,29 @@ def _messages(thread_id, before):
     return {"messages": items, "older": items[0]["id"] if len(rows) > 50 else None}
 
 
-def _append(conn, thread, direction, body, event_key, recipient=None):
+def _quoted_message(value):
+    if value is None:
+        return None
+    quoted = _number(value)
+    if not quoted or isinstance(value, bool):
+        raise ApiError("Javob berilayotgan xabar noto‘g‘ri.", 422)
+    return quoted
+
+
+def _append(conn, thread, direction, body, event_key, recipient=None, *,
+            reply_to=None, source_chat=None, source_id=None):
+    if reply_to and not conn.execute(
+        text("SELECT 1 FROM anon_messages WHERE thread_id=:thread AND id=:reply"),
+        {"thread": thread, "reply": reply_to},
+    ).scalar_one_or_none():
+        raise ApiError("Tanlangan xabar shu suhbatda topilmadi.", 404)
     msg = conn.execute(
-        text("""INSERT INTO anon_messages (thread_id, direction, body, event_key)
-                VALUES (:thread, :direction, :body, :event)
+        text("""INSERT INTO anon_messages
+                (thread_id, direction, body, event_key, reply_to_id, telegram_source_chat, telegram_source_id)
+                VALUES (:thread, :direction, :body, :event, :reply, :source_chat, :source_id)
                 ON CONFLICT (event_key) DO NOTHING RETURNING id"""),
-        {"thread": thread, "direction": direction, "body": body, "event": event_key},
+        {"thread": thread, "direction": direction, "body": body, "event": event_key,
+         "reply": reply_to, "source_chat": source_chat, "source_id": source_id},
     ).scalar_one_or_none()
     if msg is None:
         return
@@ -188,7 +222,7 @@ def _public_send(web_key, body):
             ).scalar_one()
             if hits >= 8:
                 raise ApiError("Xabarlar tez yuborilyapti. Bir daqiqa kuting.", 429)
-            _append(conn, thread, "incoming", message, event_key)
+            _append(conn, thread, "incoming", message, event_key, reply_to=_quoted_message(body.get("reply_to")))
     return thread
 
 
@@ -241,7 +275,8 @@ def admin_action(request, action, body):
         )
         return _fresh({"url": f"https://t.me/{config['username']}?start=owner_{code}"})
 
-    thread_id = _number(body.get("thread") if action == "anon_reply" else request.query_params.get("thread"))
+    thread_id = _number(body.get("thread") if action in {"anon_reply", "anon_retry"} else
+                        request.query_params.get("thread"))
     thread = db.fetch_one("SELECT id, telegram_chat FROM anon_threads WHERE id=:id", {"id": thread_id})
     if not thread:
         raise ApiError("Suhbat topilmadi.", 404)
@@ -250,7 +285,20 @@ def admin_action(request, action, body):
             raise ApiError("Telegram boti hozir ulanmagan.", 503)
         with db.tx() as conn:
             _append(conn, thread_id, "outgoing", _text(body.get("text")),
-                    f"admin:{thread_id}:{_event(body.get('nonce'))}", thread["telegram_chat"])
+                    f"admin:{thread_id}:{_event(body.get('nonce'))}", thread["telegram_chat"],
+                    reply_to=_quoted_message(body.get("reply_to")))
+    elif action == "anon_retry":
+        if not bot_config():
+            raise ApiError("Telegram boti hozir ulanmagan.", 503)
+        updated = db.execute(
+            """UPDATE anon_telegram_outbox o SET attempts=0, next_attempt=now()
+               FROM anon_messages m WHERE o.message_id=m.id AND m.thread_id=:thread
+               AND m.id=:message AND o.purpose='reply'
+               AND o.telegram_message_id IS NULL AND o.attempts>=5""",
+            {"thread": thread_id, "message": _number(body.get("message"))},
+        )
+        if not updated:
+            raise ApiError("Bu xabar qayta yuborishga tayyor emas.", 409)
     data = _messages(thread_id, _number(request.query_params.get("before")))
     if data["messages"] and not request.query_params.get("before"):
         db.execute(
@@ -262,6 +310,21 @@ def admin_action(request, action, body):
 
 def _telegram_response(chat_id, message):
     return json_response({"method": "sendMessage", "chat_id": chat_id, "text": message})
+
+
+def _telegram_target(conn, chat_id, message_id, thread_id=None):
+    if not message_id:
+        return None
+    return conn.execute(
+        text("""SELECT m.id, m.thread_id, t.telegram_chat
+                FROM anon_messages m JOIN anon_threads t ON t.id=m.thread_id
+                LEFT JOIN anon_telegram_outbox o ON o.message_id=m.id
+                WHERE (CAST(:thread AS BIGINT) IS NULL OR m.thread_id=:thread)
+                AND ((m.telegram_source_chat=:chat AND m.telegram_source_id=:message)
+                     OR (o.chat_id=:chat AND o.telegram_message_id=:message))
+                ORDER BY m.id DESC LIMIT 1"""),
+        {"chat": chat_id, "message": message_id, "thread": thread_id},
+    ).mappings().first()
 
 
 def telegram_update(body):
@@ -293,28 +356,26 @@ def telegram_update(body):
     if not raw or len(raw) > TEXT_LIMIT or "\x00" in raw:
         return _telegram_response(chat_id, f"Xabar 1–{TEXT_LIMIT} belgi bo‘lishi kerak.")
 
+    reply = message.get("reply_to_message")
+    reply_id = _number(reply.get("message_id")) if isinstance(reply, dict) else 0
+    source_id = _number(message.get("message_id")) or None
     with db.tx() as conn:
         owner = conn.execute(text("SELECT chat_id FROM anon_bot_owner")).scalar_one_or_none()
         if chat_id == owner:
-            reply = message.get("reply_to_message")
-            reply_id = _number(reply.get("message_id")) if isinstance(reply, dict) else 0
-            thread = conn.execute(
-                text("""SELECT m.thread_id, t.telegram_chat
-                        FROM anon_telegram_outbox o JOIN anon_messages m ON m.id=o.message_id
-                        JOIN anon_threads t ON t.id=m.thread_id
-                        WHERE o.chat_id=:chat AND o.purpose='notify' AND o.telegram_message_id=:reply"""),
-                {"chat": chat_id, "reply": reply_id},
-            ).mappings().first()
+            thread = _telegram_target(conn, chat_id, reply_id)
             if not thread:
                 return _telegram_response(chat_id, "Javob yozish uchun bot yuborgan xabarga «Javob berish»ni bosing.")
-            _append(conn, thread["thread_id"], "outgoing", raw, f"tg:{update}", thread["telegram_chat"])
+            _append(conn, thread["thread_id"], "outgoing", raw, f"tg:{update}", thread["telegram_chat"],
+                    reply_to=thread["id"], source_chat=chat_id, source_id=source_id)
         else:
             thread_id = conn.execute(
                 text("""INSERT INTO anon_threads (telegram_chat) VALUES (:chat)
                         ON CONFLICT (telegram_chat) DO UPDATE SET telegram_chat=excluded.telegram_chat
                         RETURNING id"""), {"chat": chat_id},
             ).scalar_one()
-            _append(conn, thread_id, "incoming", raw, f"tg:{update}")
+            quote = _telegram_target(conn, chat_id, reply_id, thread_id)
+            _append(conn, thread_id, "incoming", raw, f"tg:{update}",
+                    reply_to=quote["id"] if quote else None, source_chat=chat_id, source_id=source_id)
     return _fresh({})
 
 
@@ -359,8 +420,13 @@ async def dispatch(request, action):
 def _deliver(config):
     with db.tx() as conn:
         row = conn.execute(text("""
-            SELECT o.message_id, o.chat_id, o.purpose, m.body, m.thread_id
+            SELECT o.message_id, o.chat_id, o.purpose, m.body, m.thread_id,
+                   left(quoted.body, 170) AS quote,
+                   CASE WHEN quoted.telegram_source_chat=o.chat_id THEN quoted.telegram_source_id
+                        WHEN previous.chat_id=o.chat_id THEN previous.telegram_message_id END AS telegram_reply
             FROM anon_telegram_outbox o JOIN anon_messages m ON m.id=o.message_id
+            LEFT JOIN anon_messages quoted ON quoted.id=m.reply_to_id AND quoted.thread_id=m.thread_id
+            LEFT JOIN anon_telegram_outbox previous ON previous.message_id=quoted.id
             WHERE o.telegram_message_id IS NULL AND o.attempts<5 AND o.next_attempt<=now()
             ORDER BY o.next_attempt, o.message_id LIMIT 1 FOR UPDATE OF o SKIP LOCKED
         """)).mappings().first()
@@ -377,6 +443,14 @@ def _deliver(config):
         if row["purpose"] == "notify":
             payload["text"] = f"Anonim #{row['thread_id']}\n\n{message}"
             payload["reply_markup"] = {"force_reply": True}
+        if row["telegram_reply"]:
+            payload["reply_parameters"] = {
+                "message_id": row["telegram_reply"], "allow_sending_without_reply": True,
+            }
+        elif row["quote"]:
+            excerpt = " ".join(row["quote"].split())
+            if excerpt:
+                payload["text"] = f"↪ {excerpt}\n\n{payload['text']}"
         try:
             req = urllib.request.Request(
                 f"https://api.telegram.org/bot{config['token']}/sendMessage",

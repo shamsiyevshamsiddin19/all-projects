@@ -9,6 +9,64 @@
     return Number.isNaN(time.getTime()) ? '' : formatter.format(time);
   }
 
+  function button(label, className, handler) {
+    var element = document.createElement('button');
+    element.type = 'button';
+    element.className = className;
+    element.textContent = label;
+    element.addEventListener('click', handler);
+    return element;
+  }
+
+  function author(message, options) {
+    return message.direction === options.own ? 'Siz' : options.other;
+  }
+
+  function excerpt(value) {
+    var text = value.replace(/\s+/g, ' ').trim();
+    return text.length > 170 ? text.slice(0, 170) + '…' : text;
+  }
+
+  function jumpTo(container, id) {
+    var bubble = container.querySelector('[data-message-id="' + Number(id) + '"]');
+    if (!bubble) return false;
+    bubble.scrollIntoView({ block: 'center' });
+    bubble.classList.remove('anon-highlight');
+    void bubble.offsetWidth;
+    bubble.classList.add('anon-highlight');
+    return true;
+  }
+
+  function composer(form, options) {
+    var selected = null;
+    var row = document.createElement('div');
+    row.className = 'anon-draft-quote';
+    row.hidden = true;
+    var content = document.createElement('div');
+    var name = document.createElement('strong');
+    var body = document.createElement('p');
+    content.append(name, body);
+    var dismiss = button('×', 'anon-dismiss', function () { set(null); });
+    dismiss.setAttribute('aria-label', 'Javob tanlovini bekor qilish');
+    row.append(content, dismiss);
+    form.before(row);
+
+    function set(message) {
+      selected = message;
+      row.hidden = !message;
+      if (!message) return;
+      name.textContent = author(message, options) + ' · Javob';
+      body.textContent = excerpt(message.body);
+      form.querySelector('textarea').focus({ preventScroll: true });
+    }
+
+    return {
+      select: set,
+      current: function () { return selected ? selected.id : null; },
+      clear: function (sent) { if (selected && selected.id === sent) set(null); }
+    };
+  }
+
   function renderMessages(container, messages, options) {
     var bottom = container.scrollHeight - container.clientHeight - container.scrollTop < 80;
     var first = container.scrollHeight;
@@ -26,6 +84,19 @@
       var own = message.direction === options.own;
       var bubble = document.createElement('article');
       bubble.className = 'anon-bubble' + (own ? ' is-mine' : '');
+      bubble.dataset.messageId = message.id;
+      if (message.reply_to) {
+        var quote = message.reply_to;
+        var quoted = button('', 'anon-quote', function () {
+          if (!jumpTo(container, quote.id) && options.onQuote) options.onQuote(quote.id);
+        });
+        var by = document.createElement('strong');
+        by.textContent = author(quote, options);
+        var sample = document.createElement('span');
+        sample.textContent = excerpt(quote.body);
+        quoted.append(by, sample);
+        bubble.appendChild(quoted);
+      }
       var body = document.createElement('p');
       body.textContent = message.body;
       var time = document.createElement('time');
@@ -33,7 +104,24 @@
       if (options.showDelivery && statuses[message.delivery]) {
         time.textContent += ' · ' + statuses[message.delivery];
       }
-      bubble.append(body, time);
+      var meta = document.createElement('div');
+      meta.className = 'anon-bubble-meta';
+      if (options.onReply) {
+        meta.appendChild(button('Javob', 'anon-message-action', function () { options.onReply(message); }));
+      }
+      if (message.delivery === 'failed' && options.onRetry) {
+        meta.appendChild(button('Qayta yuborish', 'anon-message-action', function (event) {
+          options.onRetry(message.id, event.currentTarget);
+        }));
+      }
+      if (options.showDelivery && message.answered) {
+        var answered = document.createElement('span');
+        answered.className = 'anon-answered';
+        answered.textContent = 'Javob berildi';
+        meta.appendChild(answered);
+      }
+      meta.appendChild(time);
+      bubble.append(body, meta);
       content.appendChild(bubble);
     });
     container.replaceChildren(content);
@@ -50,5 +138,5 @@
     return Array.from(messages.values()).sort(function (a, b) { return a.id - b.id; });
   }
 
-  root.AnonChat = { renderMessages: renderMessages, merge: merge, date: date };
+  root.AnonChat = { renderMessages: renderMessages, merge: merge, composer: composer, jumpTo: jumpTo };
 })(window);

@@ -89,6 +89,7 @@ const legacyCacheReadActions = new Set([
 const onlineOnlyWriteActions = new Set([
   'anon_pair',
   'anon_reply',
+  'anon_retry',
   'app_token_revoke',
   'boost_push_test',
   'db_import',

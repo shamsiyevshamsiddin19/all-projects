@@ -39,8 +39,46 @@
       var messages = screen.querySelector('#anon-admin-messages');
       var reply = screen.querySelector('#anon-reply');
       var threads = [], items = [], olderThreads = null, olderMessages = null, refreshing = false;
-      var requestId = null, previousText = null;
+      var requestId = null, previousDraft = null;
       var pollingError = '';
+      var draft = reply && AnonChat.composer(reply, { own: 'outgoing', other: 'Anonim #' + thread });
+
+      function renderChat(prepend, scroll) {
+        AnonChat.renderMessages(messages, items, {
+          own: 'outgoing', other: 'Anonim #' + thread, empty: 'Xabarlar yo‘q',
+          showDelivery: true, prepend: prepend, scroll: scroll, onReply: draft.select,
+          onQuote: showQuotedMessage, onRetry: retryDelivery
+        });
+      }
+
+      async function showQuotedMessage(id) {
+        while (olderMessages && screen.isConnected) {
+          var before = olderMessages;
+          await refresh(before, true);
+          if (AnonChat.jumpTo(messages, id)) return;
+          if (olderMessages === before) break;
+        }
+        status.textContent = 'Asl xabarni ochib bo‘lmadi.';
+      }
+
+      async function retryDelivery(id, button) {
+        button.disabled = true;
+        try {
+          var result = await App.call('anon_retry', { thread: thread, message: id });
+          if (result.offlineSaved) {
+            status.textContent = 'Qayta yuborish navbatga qo‘yildi.';
+            return;
+          }
+          if (!screen.isConnected) return;
+          items = AnonChat.merge(items, result.messages);
+          renderChat();
+          status.textContent = 'Xabar qayta yuborilmoqda.';
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          button.disabled = false;
+        }
+      }
 
       function renderThreads() {
         if (!threads.length) {
@@ -86,9 +124,7 @@
             items = AnonChat.merge(items, chat.messages);
             if (before || items.length <= 50) olderMessages = chat.older;
             history.hidden = !olderMessages;
-            AnonChat.renderMessages(messages, items, {
-              own: 'outgoing', empty: 'Xabarlar yo‘q', showDelivery: true, prepend: Boolean(before)
-            });
+            renderChat(Boolean(before));
           }
           if (status.textContent === pollingError) status.textContent = '';
           pollingError = '';
@@ -125,20 +161,24 @@
         var textarea = reply.querySelector('textarea');
         var value = textarea.value.trim();
         if (!value || button.disabled) return;
-        if (value !== previousText || !requestId) requestId = crypto.randomUUID();
-        previousText = value;
+        var quote = draft.current();
+        var draftKey = JSON.stringify([value, quote]);
+        if (draftKey !== previousDraft || !requestId) requestId = crypto.randomUUID();
+        previousDraft = draftKey;
         button.disabled = true;
         try {
-          var result = await App.call('anon_reply', { thread: thread, text: value, nonce: requestId });
+          var result = await App.call('anon_reply', { thread: thread, text: value, nonce: requestId, reply_to: quote });
+          if (textarea.value.trim() === value && draft.current() === quote) {
+            textarea.value = '';
+            draft.clear(quote);
+          }
+          requestId = null;
           if (result.offlineSaved) {
-            if (textarea.value.trim() === value) textarea.value = '';
             status.textContent = 'Javob navbatda. Internet tiklanganda yuboriladi.';
             return;
           }
-          if (textarea.value.trim() === value) textarea.value = '';
-          requestId = null;
           items = AnonChat.merge(items, result.messages);
-          AnonChat.renderMessages(messages, items, { own: 'outgoing', empty: 'Xabarlar yo‘q', showDelivery: true, scroll: true });
+          renderChat(false, true);
           status.textContent = '';
         } catch (error) {
           status.textContent = 'Javob yuborilmadi. ' + error.message;

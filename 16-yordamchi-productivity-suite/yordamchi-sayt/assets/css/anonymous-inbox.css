@@ -66,3 +66,73 @@
   .anon-inbox .anon-top { gap: 6px; }
   .anon-inbox .anon-top h1 { font-size: 17px; }
 }
+
+.anon-bubble-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.anon-message-action {
+  min-height: 28px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--anon-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.anon-message-action:hover, .anon-message-action:focus-visible { color: var(--anon-text); text-decoration: underline; }
+.anon-message-action:disabled { opacity: .5; cursor: wait; }
+.anon-answered { color: var(--anon-muted); font-size: 11px; white-space: nowrap; }
+.anon-quote, .anon-draft-quote {
+  text-align: start;
+  color: var(--anon-text);
+  border: 0;
+  border-inline-start: 2px solid var(--anon-muted);
+  background: color-mix(in srgb, var(--anon-text) 7%, transparent);
+  border-radius: 3px 7px 7px 3px;
+}
+.anon-quote {
+  display: grid;
+  padding: 5px 8px;
+  margin-bottom: 6px;
+  max-width: 100%;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.anon-quote span, .anon-draft-quote p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--anon-muted);
+}
+.anon-draft-quote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 2px 9px;
+  margin: 8px 10px 0;
+  font-size: 13px;
+}
+.anon-draft-quote > div { min-width: 0; }
+.anon-draft-quote p { margin: 0; }
+.anon-dismiss {
+  flex: 0 0 42px;
+  min-height: 42px;
+  font: inherit;
+  font-size: 22px;
+  border: 0;
+  background: transparent;
+  color: var(--anon-text);
+  cursor: pointer;
+}
+.anon-highlight { animation: anon-quote-highlight 1200ms ease-out; }
+@keyframes anon-quote-highlight {
+  from { outline: 2px solid var(--anon-text); outline-offset: 2px; }
+  to { outline: 2px solid transparent; outline-offset: 2px; }
+}
