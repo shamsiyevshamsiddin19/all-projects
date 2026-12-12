@@ -25,7 +25,7 @@ async function shellUrls() {
     './assets/md_books/Rus_tili_8000_soz.md',
     './assets/md_books/Ingliz_tili_8000_soz_TARJIMA.md',
     './assets/md_books/Ingliz_tili_8000_soz.md',
-    './assets/study-timer/timer.html?v=timer-panel-v3',
+    './assets/study-timer/timer.html?v=timer-title-v1',
     './assets/study-timer/style.css?v=timer-panel-v3',
     './assets/study-timer/js/app.js?v=timer-panel-v3',
     './assets/study-timer/js/audio.js',
