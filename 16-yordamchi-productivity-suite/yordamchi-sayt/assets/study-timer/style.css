@@ -172,24 +172,25 @@
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
-  transition: opacity 0.2s ease, transform 0.15s ease;
+  transition: opacity 0.2s ease;
 }
 
 .digits-container:hover {
   opacity: 0.94;
 }
 
-.digits-container:active {
-  transform: scale(0.995);
-}
-
-/* Each column uses the width of its tabular digits. */
+/* Reserve a slot for each digit so glyph widths cannot move neighboring columns. */
 .digit-column {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
+  font-size: min(
+    calc(var(--timer-digits-width) / (var(--timer-digit-count, 8) * 0.72)),
+    var(--timer-digits-height)
+  );
+  width: calc(var(--timer-column-digits, 2) * 0.72em);
   text-align: center;
 }
 
@@ -206,10 +207,7 @@
 }
 
 .digit-value {
-  font-size: min(
-    calc(var(--timer-digits-width) / (var(--timer-digit-count, 8) * 0.72)),
-    var(--timer-digits-height)
-  );
+  font-size: 1em;
   font-weight: var(--digit-weight);
   line-height: 0.95;
   letter-spacing: -0.02em;
@@ -565,8 +563,10 @@
 
 .mode-panel.active {
   display: flex;
-  animation: fadeIn 0.3s ease;
+  animation: timerPanelFade 0.18s ease-out;
 }
+
+@keyframes timerPanelFade { from { opacity: 0.65; } to { opacity: 1; } }
 
 /* Presets Grid */
 .presets-grid {
@@ -1047,15 +1047,6 @@ input[type="range"] {
 }
 
 /* Raqam almashganda nozik urg'u */
-.digit-pulse {
-  animation: digitPulse 0.26s var(--transition-smooth);
-}
-
-@keyframes digitPulse {
-  0% { opacity: 0.55; transform: translateY(-2px); }
-  100% { opacity: 1; transform: translateY(0); }
-}
-
 /* Pomodoro sozlamalari */
 .pomo-config-grid {
   display: grid;

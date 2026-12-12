@@ -78,7 +78,10 @@ export class UI {
     this.idleTimer = null;
     this.toastTimer = null;
     this.lastAnnouncedMinute = null;
-    this.lastRendered = { d: null, h: null, m: null, s: null };
+    this.digitAnimations = new WeakMap();
+    this.layoutKey = '';
+    this.columnDigits = [];
+    this.lastRenderedMode = null;
     this.reducedMotion = prefersReducedMotion();
   }
 
@@ -110,6 +113,7 @@ export class UI {
 
   /** Tarjimalarni va til bilan o'zgaradigan hamma narsani qayta chizadi */
   applyLanguage() {
+    this.lastRunning = undefined;
     this.els.appBody.lang = getLang();
     applyTranslations(this.els.appBody);
     this.buildSelectOptions();
@@ -272,17 +276,18 @@ export class UI {
       ];
     }
 
-    this._paintColumns(columns);
+    const modeChanged = this.lastRenderedMode !== null && this.lastRenderedMode !== sample.mode;
+    this.lastRenderedMode = sample.mode;
+    this._paintColumns(columns, sample.mode, modeChanged);
+    if (modeChanged) this._fade(this.els.digitsContainer, 0.68, 200);
     this._announce(sample);
   }
 
-  _paintColumns(columns) {
-    const digitCount = columns.reduce(
-      (count, column) => count + (column.hidden ? 0 : column.value.length), 0
-    );
-    if (digitCount !== this.timerDigitCount) {
-      this.timerDigitCount = digitCount;
-      this.els.digitsContainer.style.setProperty('--timer-digit-count', digitCount);
+  _paintColumns(columns, mode, modeChanged) {
+    const layoutKey = mode + columns.map(column => column.hidden ? '0' : '1').join('');
+    if (this.layoutKey !== layoutKey) {
+      this.layoutKey = layoutKey;
+      this.columnDigits = [];
     }
 
     const slots = [
@@ -291,23 +296,40 @@ export class UI {
       { col: this.els.colMinutes, value: this.els.minutesValue, label: this.els.labelMinutes },
       { col: this.els.colSeconds, value: this.els.secondsValue, label: this.els.labelSeconds }
     ];
-    columns.forEach((data, idx) => {
-      const slot = slots[idx];
-      if (!slot) return;
+    let digitCount = 0;
+    columns.forEach((data, index) => {
+      const slot = slots[index];
       slot.col.classList.toggle('hidden-col', Boolean(data.hidden));
+      if (!data.hidden) {
+        const width = Math.max(this.columnDigits[index] || 0, data.value.length);
+        if (this.columnDigits[index] !== width) {
+          this.columnDigits[index] = width;
+          slot.col.style.setProperty('--timer-column-digits', width);
+        }
+        digitCount += width;
+      }
       if (slot.label.textContent !== data.label) slot.label.textContent = data.label;
-      if (slot.value.textContent !== data.value) this._pulseDigit(slot.value, data.value);
+      if (slot.value.textContent === data.value) return;
+      slot.value.textContent = data.value;
+      if (mode === MODES.STOPWATCH && index === 3 || modeChanged) {
+        this.digitAnimations.get(slot.value)?.cancel();
+      } else {
+        this._fade(slot.value, 0.8, 140);
+      }
     });
+    if (digitCount !== this.timerDigitCount) {
+      this.timerDigitCount = digitCount;
+      this.els.digitsContainer.style.setProperty('--timer-digit-count', digitCount);
+    }
   }
 
-  /** Raqam almashganda nozik urg'u — reduced-motion'da animatsiya yo'q */
-  _pulseDigit(el, text) {
-    el.textContent = text;
-    if (this.reducedMotion) return;
-    el.classList.remove('digit-pulse');
-    // reflow: animatsiya qayta ishga tushsin
-    void el.offsetWidth;
-    el.classList.add('digit-pulse');
+  _fade(element, opacity, duration) {
+    if (this.reducedMotion || !element.animate) return;
+    this.digitAnimations.get(element)?.cancel();
+    this.digitAnimations.set(element, element.animate(
+      [{ opacity }, { opacity: 1 }],
+      { duration, easing: 'ease-out' }
+    ));
   }
 
   /** Ekran o'quvchiga har daqiqada bir marta e'lon qiladi (har soniyada emas) */
@@ -329,6 +351,8 @@ export class UI {
    * Faqat paneldagi start/pauza tugmasi holatni aks ettiradi.
    */
   setStatus(running) {
+    if (this.lastRunning === running) return;
+    this.lastRunning = running;
     this.els.playPauseText.textContent = running ? t('ctrl.pause') : t('ctrl.start');
     this.els.playPauseIcon.innerHTML = running
       ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>'
