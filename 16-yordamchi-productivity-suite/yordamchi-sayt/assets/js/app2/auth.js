@@ -285,6 +285,7 @@
          aks holda qayta yuklanganda ilova bir lahza ochilib ko'rinardi. */
       gateRemember(false);
       window.Auth.clearPermSnapshot();
+      if (App.resetStudyTimer) App.resetStudyTimer();
       if (window.RemoteStorageBridge && window.RemoteStorageBridge.purgeUserStorage) {
         window.RemoteStorageBridge.purgeUserStorage();
       }
@@ -433,7 +434,7 @@
       if (!Array.isArray(r)) return false;
       if (r.indexOf('*') >= 0 || r.indexOf(view) >= 0) return true;
       var VIEW_GROUP_MAP = {
-        tools: 'tools', gpa: 'tools',
+        tools: 'tools', gpa: 'tools', tools_timer: 'tools',
         manage: 'manage', 'manage/telegram-userbot': 'manage', 'manage/instagram-userbot': 'manage',
         languages: 'languages', english: 'languages', russian: 'languages',
         grammar: 'languages', grammar_topic: 'languages', ru_phrase_practice: 'languages', library: 'languages',

@@ -188,8 +188,79 @@
         gpaIcon +
         '<span class="chat-main"><span class="chat-title">GPA kalkulyatori</span>' +
         '<span class="chat-sub">Fanlar, kreditlar va baholar bo‘yicha hisoblash</span></span>' +
+        '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16" aria-hidden="true"></span></button>' +
+        '<button type="button" class="chat-row" data-act="go" data-arg=\'' + App.arg({ v: 'tools_timer' }) + '\'>' +
+        '<span class="chat-av gpa-program-icon" data-icon="clock" data-icon-size="23"></span>' +
+        '<span class="chat-main"><span class="chat-title">Taymer</span>' +
+        '<span class="chat-sub">Davomiylik, Pomodoro, sekundomer va soat</span></span>' +
         '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16" aria-hidden="true"></span></button></div>';
     }
+  });
+
+  var timerSession = null;
+
+  function timerUser() {
+    var user = window.Auth && Auth.user;
+    return user && (user.doktor_email || user.email || user.id);
+  }
+
+  App.resetStudyTimer = function () {
+    if (!timerSession) return;
+    timerSession.controller.destroy();
+    timerSession.host.remove();
+    timerSession = null;
+  };
+
+  async function openStudyTimer(target) {
+    var owner = timerUser();
+    if (timerSession && timerSession.owner !== owner) App.resetStudyTimer();
+    if (timerSession) {
+      target.replaceChildren(timerSession.host);
+      timerSession.controller.activate();
+      return;
+    }
+
+    try {
+      var parts = await Promise.all([
+        import('../../study-timer/js/app.js'),
+        fetch('assets/study-timer/timer.html'),
+        fetch('assets/study-timer/style.css')
+      ]);
+      if (!parts[1].ok || !parts[2].ok) throw new Error('Taymer fayllari yuklanmadi');
+      var content = await Promise.all([parts[1].text(), parts[2].text()]);
+      if (!target.isConnected || owner !== timerUser()) return;
+
+      var host = document.createElement('div');
+      var root = host.attachShadow({ mode: 'open' });
+      root.innerHTML = content[0];
+      var style = document.createElement('style');
+      style.textContent = content[1];
+      root.prepend(style);
+      target.replaceChildren(host);
+      var controller = parts[0].mountStudyTimer(root, {
+        notifyOutside: App.toast,
+        isCurrentUser: function () { return owner === timerUser(); }
+      });
+      timerSession = { owner: owner, host: host, controller: controller };
+      controller.activate();
+    } catch (error) {
+      if (target.isConnected) {
+        target.innerHTML = App.empty({ icon: 'clock', title: 'Taymer yuklanmadi', text: error.message });
+        App.icons(target);
+      }
+    }
+  }
+
+  App.view('tools_timer', {
+    nav: 'tools',
+    title: 'Taymer',
+    icon: 'clock',
+    render: function (page) {
+      page.innerHTML = '<div class="topbar">' + goButton('← Tools', 'tools') +
+        '<h1>Taymer</h1></div><div id="tools-timer-mount"><div class="load-wrap"><div class="spinner"></div></div></div>';
+      openStudyTimer(page.querySelector('#tools-timer-mount'));
+    },
+    leave: function () { if (timerSession) timerSession.controller.deactivate(); }
   });
 
   App.view('gpa', {

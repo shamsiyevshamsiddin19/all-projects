@@ -1,5 +1,5 @@
 /* Yordamchi service worker — OFFLINE REJIM. */
-const VERSION = '20261208-171501';
+const VERSION = 'tools-study-timer-v2';
 const SHELL_CACHE = 'yordamchi-shell-' + VERSION;
 const DATA_CACHE = 'yordamchi-data-' + VERSION;
 
@@ -24,7 +24,24 @@ async function shellUrls() {
     './assets/md_books/Rus_tili_8000_soz_TARJIMA.md',
     './assets/md_books/Rus_tili_8000_soz.md',
     './assets/md_books/Ingliz_tili_8000_soz_TARJIMA.md',
-    './assets/md_books/Ingliz_tili_8000_soz.md'
+    './assets/md_books/Ingliz_tili_8000_soz.md',
+    './assets/study-timer/timer.html',
+    './assets/study-timer/style.css',
+    './assets/study-timer/js/app.js',
+    './assets/study-timer/js/audio.js',
+    './assets/study-timer/js/constants.js',
+    './assets/study-timer/js/format.js',
+    './assets/study-timer/js/i18n.js',
+    './assets/study-timer/js/platform.js',
+    './assets/study-timer/js/storage.js',
+    './assets/study-timer/js/ui.js',
+    './assets/study-timer/js/engine/countdown.js',
+    './assets/study-timer/js/engine/timer-engine.js',
+    './assets/study-timer/fonts/urbanist.woff2',
+    './assets/study-timer/fonts/inter.woff2',
+    './assets/study-timer/fonts/montserrat.woff2',
+    './assets/study-timer/fonts/jetbrainsmono.woff2',
+    './assets/study-timer/fonts/cormorantgaramond.woff2'
   ].forEach((b) => urls.add(b));
   return [...urls];
 }
