@@ -26,7 +26,7 @@ async function shellUrls() {
     './assets/md_books/Ingliz_tili_8000_soz_TARJIMA.md',
     './assets/md_books/Ingliz_tili_8000_soz.md',
     './assets/study-timer/timer.html?v=timer-screen-v1',
-    './assets/study-timer/style.css?v=timer-type-v1',
+    './assets/study-timer/style.css?v=timer-space-v1',
     './assets/study-timer/js/app.js?v=timer-motion-v1',
     './assets/study-timer/js/audio.js',
     './assets/study-timer/js/constants.js',

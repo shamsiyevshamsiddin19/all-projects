@@ -167,7 +167,7 @@
   justify-content: center;
   --timer-digits-width: 80cqw;
   --timer-digits-height: 39cqh;
-  gap: clamp(4px, calc(var(--timer-digits-width) * 0.016), 48px);
+  gap: clamp(2px, calc(var(--timer-digits-width) * 0.007), 24px);
   width: 100%;
   cursor: pointer;
   user-select: none;
@@ -190,7 +190,7 @@
     calc(var(--timer-digits-width) / (var(--timer-digit-count, 8) * 0.72)),
     var(--timer-digits-height)
   );
-  width: calc(var(--timer-column-digits, 2) * 0.72em * var(--timer-column-scale, 1));
+  width: calc(var(--timer-column-digits, 2) * 0.70em * var(--timer-column-scale, 1));
   text-align: center;
 }
 
