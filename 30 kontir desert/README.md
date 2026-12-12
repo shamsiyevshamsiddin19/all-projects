@@ -1,6 +1,6 @@
 # Desert xaritasida joylashuvni kuzatish
 
-Linux dasturi Android ekranini USB orqali o‘qiydi. Kalibrlangan devor yoki pol ko‘rinib turganda, yuborilgan xarita rasmiga bitta ko‘k nuqta chizadi. Ekrandan ishonchli moslik topilmasa, nuqta yashiriladi. Dastur offline mashg‘ulot uchun.
+Linux dasturi Android ekranini USB orqali o‘qiydi. Kalibrlangan devor yoki pol ko‘rinib turganda, yuborilgan xarita rasmiga bitta ko‘k nuqta chizadi. Moslik qisqa vaqt uzilsa, avvalgi nuqta ko‘pi bilan 0,75 soniya «Oxirgi joy» yozuvi bilan turadi. Shundan keyin nuqta yashiriladi. Dastur offline mashg‘ulot uchun.
 
 ## Ishga tushirish
 
@@ -31,9 +31,9 @@ Dastur loyiha papkasidagi `png/De_Dust2 Map Locations.jpeg` rasmini ochadi. GitH
 
 **P** tugmasi tekis pol orqali kalibrlaydi. Chapda polning bitta nuqtasini va o‘ngda uning xaritadagi o‘rnini navbat bilan bosing. Kamida to‘rtta juftlik kerak. Ularni pol bo‘ylab yoying. Kalibrlash fayllari lokal `kalibrlash/` papkasida saqlanadi. Xato saqlangan tayanchni olib tashlash uchun dasturni yoping va shu tayanchning juft `.json` hamda `.png` fayllarini olib tashlang.
 
-## Site A mahalliy tayanchi
+## Mahalliy tayanchlar
 
-Shu kompyuterdagi `kalibrlash/` papkasida o‘yindagi qizil-sariq A belgisi va uning yaqinidagi devor kadrlaridan olingan tayanchlar bor. Tayanch A zonasini xaritadagi Site A belgisi bilan bog‘laydi. Dust II sxemasidagi masofa va yo‘nalish mahalliy baho bo‘lgani uchun oynada **Joy taxminiy** yozuvi chiqadi. Devor yoki pol tafsilotlari ko‘rinmasa, belgi yashiriladi.
+Shu kompyuterdagi `kalibrlash/` papkasida o‘yindagi qizil-sariq A belgisi va uning yaqinidagi devor kadrlaridan olingan tayanchlar bor. Tayanch A zonasini xaritadagi Site A belgisi bilan bog‘laydi. Dust II sxemasidagi masofa va yo‘nalish mahalliy baho bo‘lgani uchun oynada **Joy taxminiy** yozuvi chiqadi. A uchun bir nechta burilish kadrlaridan, CT Spawn uchun raund boshlanishidagi ravoq kadrlaridan va B Doors tomonidagi yo‘lak uchun o‘sha joyning devor kadridan tayanchlar qo‘shilgan. Butun xarita qamrab olinmagan.
 
 ## Qurilmada tekshirilgan holat
 
