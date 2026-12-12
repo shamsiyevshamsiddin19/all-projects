@@ -198,6 +198,26 @@ async def test_like_and_follow_dispatch(client, monkeypatch):
     upstream.user_follow.assert_called_once_with("123")
 
 
+async def test_action_rejects_account_changed_since_confirmation(client, monkeypatch):
+    _login(client, "admin@example.com")
+    upstream = Mock()
+    upstream.user_info_by_username_v1.return_value = SimpleNamespace(pk="123")
+    connect_client = Mock(return_value=upstream)
+    monkeypatch.setattr(instagram_userbot, "_client", connect_client)
+
+    stale = await _execute(
+        client, operation="dm", target="@recipient", message="Salom", expected_username="old_account",
+    )
+    assert stale.status_code == 409
+    connect_client.assert_not_called()
+
+    confirmed = await _execute(
+        client, operation="dm", target="@recipient", message="Salom", expected_username="TEST_ACCOUNT",
+    )
+    assert confirmed.status_code == 200
+    upstream.direct_send.assert_called_once_with("Salom", user_ids=["123"])
+
+
 async def test_jpeg_publish_uses_and_removes_private_temp_file(client, monkeypatch):
     _login(client, "admin@example.com")
     upstream = Mock()

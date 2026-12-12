@@ -39,7 +39,7 @@
     var status = panel.querySelector('[data-ig-userbot-status]');
     var result = panel.querySelector('[data-ig-userbot-result]');
     var preview = panel.querySelector('[data-ig-userbot-preview]');
-    var maxBytes = 0, busy = false, account = '';
+    var maxBytes = 0, busy = false, username = '';
     var settings = {
       like: { target: 'Post yoki Reel havolasi', label: 'Layk qo‘yish', done: 'Layk qo‘yildi.' },
       follow: { target: 'Foydalanuvchi nomi', label: 'Kuzatish', done: 'Kuzatuv yoqildi yoki so‘rov yuborildi.' },
@@ -94,8 +94,8 @@
           closeLogin();
           reconnect.hidden = false;
           reconnect.textContent = 'Qayta ulash';
-          account = '@' + data.username;
-          status.textContent = account;
+          username = data.username;
+          status.textContent = '@' + username;
           form.hidden = false;
         }).catch(function (error) {
           login.elements.password.value = '';
@@ -140,10 +140,17 @@
         return;
       }
       var payload = new FormData(form);
+      var confirmedUsername = username;
+      payload.set('expected_username', confirmedUsername);
+      var account = confirmedUsername ? '@' + confirmedUsername : 'Shaxsiy akkaunt';
       var description = [account, upload ? upload.name : target.value.trim(), message.disabled ? '' : message.value.trim()]
         .filter(Boolean).join('\n');
       App.confirm(description, function () {
-        if (busy || !form.isConnected) return;
+        if (busy || loginFields.disabled || !form.isConnected) return;
+        if (username !== confirmedUsername) {
+          result.textContent = 'Instagram akkaunti o‘zgardi. Amalni qayta tasdiqlang.';
+          return;
+        }
         busy = true;
         form.querySelector('fieldset').disabled = true;
         preview.replaceChildren();
@@ -197,8 +204,8 @@
         status.textContent = data.issue || (data.login_available ? '' : 'Instagram kirishi serverda sozlanmagan.');
         return;
       }
-      account = data.username ? '@' + data.username : 'Shaxsiy akkaunt';
-      status.textContent = account;
+      username = data.username || '';
+      status.textContent = username ? '@' + username : 'Shaxsiy akkaunt';
       form.hidden = false;
       reconnect.hidden = !data.login_available;
     }).catch(function (error) { status.textContent = error.message; });
