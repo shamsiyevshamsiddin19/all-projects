@@ -1978,6 +1978,57 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         children: [
                           Expanded(child: rightContent),
                           if (batchCard case final Widget card) card,
+                          const SizedBox(height: 12),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF212121),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 12,
+                              runSpacing: 8,
+                              children: [
+                                const Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text('Reklama uchun joy'),
+                                    SizedBox(height: 3),
+                                    Text('Hamkorlar uchun', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                                  ],
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: () => showDialog<void>(
+                                    context: context,
+                                    builder: (context) => AlertDialog(
+                                      title: const Text('Donat'),
+                                      content: const SelectableText('Karta raqami:\n9860 1701 1476 3684\n\nIstalgan bank ilovasi orqali o‘tkazma qilishingiz mumkin.'),
+                                      actions: [
+                                        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Yopish')),
+                                        TextButton.icon(
+                                          onPressed: () async {
+                                            final messenger = ScaffoldMessenger.of(context);
+                                            await Clipboard.setData(const ClipboardData(text: '9860170114763684'));
+                                            if (!context.mounted) return;
+                                            Navigator.pop(context);
+                                            messenger.showSnackBar(const SnackBar(content: Text('Karta raqami nusxalandi')));
+                                          },
+                                          icon: const Icon(Icons.copy_rounded, size: 18),
+                                          label: const Text('Nusxalash'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.favorite_border_rounded, size: 18),
+                                  label: const Text('Donat'),
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
                       );
 
