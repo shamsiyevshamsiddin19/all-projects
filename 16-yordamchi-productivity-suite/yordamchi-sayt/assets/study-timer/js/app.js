@@ -15,7 +15,7 @@ import { setLang, t } from './i18n.js';
 import { formatDurationHuman } from './format.js';
 import {
   toggleFullscreen, isFullscreen, onFullscreenChange, WakeLockManager,
-  isMobileViewport, isPortrait, notifications, debounce, exitFullscreen
+  isMobileViewport, isPortrait, notifications, debounce, enterFullscreen, exitFullscreen
 } from './platform.js';
 
 let fontsRegistered = false;
@@ -594,6 +594,7 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
       setTimeout(() => { if (isOpen() && !signal.aborted) syncOrientation(); }, ORIENTATION_SETTLE_MS);
     }, { signal });
     onFullscreenChange(() => updateFullscreen(isFullscreen(shell)), signal);
+    window.addEventListener('yordamchi:timer-bridge-ready', enterAndroidFullscreen, { signal });
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
@@ -627,8 +628,16 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
     }
   }
 
+  async function enterAndroidFullscreen() {
+    const bridge = window.YordamchiShell;
+    if (!isOpen() || fullscreen || bridge?.platform !== 'android' || !bridge.setTimerSystemBars) return;
+    await enterFullscreen(shell);
+    if (isOpen()) updateFullscreen(true);
+  }
+
   function activate() {
     updateFullscreen(isFullscreen(shell));
+    void enterAndroidFullscreen();
     syncOrientation();
     ui.resetIdle();
     shell.focus({ preventScroll: true });

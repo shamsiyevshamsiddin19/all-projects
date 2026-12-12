@@ -219,6 +219,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   if (window.App && App.onShellStatus) {
     App.onShellStatus(window.__yordamchiShellStatus);
   }
+  window.dispatchEvent(new Event('yordamchi:timer-bridge-ready'));
 })();
 ''';
 
@@ -276,7 +277,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       };
       await srv.start();
 
-      final c = WebViewController()
+      late final WebViewController c;
+      c = WebViewController()
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
         ..setBackgroundColor(Colors.transparent)
         ..addJavaScriptChannel(
@@ -378,9 +380,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               return NavigationDecision.prevent;
             },
             onPageFinished: (_) async {
-              await _runJs('window.YordamchiOpenLink = true; window.YordamchiMediaDownload = true; window.YordamchiInstagramReply = true;');
+              await c.runJavaScript(
+                'window.YordamchiOpenLink = true; window.YordamchiMediaDownload = true; window.YordamchiInstagramReply = true;',
+              );
+              await c.runJavaScript(_bridgeJs(jsonEncode(ota.statusPayload())));
               await ota.markBootHealthy();
-              await _runJs(_bridgeJs(jsonEncode(ota.statusPayload())));
               try {
                 final pending = await _platformChannel.invokeMethod<String>(
                   'consumePendingRoute',

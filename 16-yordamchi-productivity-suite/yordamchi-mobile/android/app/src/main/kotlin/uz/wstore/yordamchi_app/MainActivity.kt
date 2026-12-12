@@ -39,6 +39,26 @@ class MainActivity : FlutterActivity() {
     private var pendingOpenRoute: String? = null
     private var autoAskedPerm: Boolean = false
 
+    private var timerSystemBarsHidden = false
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && timerSystemBarsHidden) applyTimerSystemBars()
+    }
+
+    private fun applyTimerSystemBars() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        val bars = WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars()
+        if (timerSystemBarsHidden) {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(bars)
+        } else {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+            controller.show(bars)
+        }
+    }
+
     override fun onPostResume() {
         super.onPostResume()
         ReminderReceiver.ensureChannel(this)
@@ -127,17 +147,8 @@ class MainActivity : FlutterActivity() {
         ch.setMethodCallHandler { call, result ->
             when (call.method) {
                 "timerSystemBars" -> {
-                    val hide = call.argument<Boolean>("hidden") == true
-                    val controller = WindowCompat.getInsetsController(window, window.decorView)
-                    val bars = WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars()
-                    if (hide) {
-                        controller.systemBarsBehavior =
-                            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                        controller.hide(bars)
-                    } else {
-                        controller.show(bars)
-                        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-                    }
+                    timerSystemBarsHidden = call.argument<Boolean>("hidden") == true
+                    applyTimerSystemBars()
                     result.success(null)
                 }
                 "pickUploadFiles" -> {
