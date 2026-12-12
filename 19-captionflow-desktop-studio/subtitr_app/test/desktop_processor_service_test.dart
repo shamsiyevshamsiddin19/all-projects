@@ -134,6 +134,20 @@ void main() {
   });
 
   group('process boundary', () {
+    test('prepare forwards the selected download quality', () async {
+      final transport = _FakeTransport();
+      await DesktopProcessorService(transport: transport).prepare(
+        videoPath: 'lesson.mp4',
+        mode: 'srt',
+        sourceLang: 'en',
+        targetLang: 'uz',
+        quality: '2160',
+        onProgress: (_) {},
+      );
+      final args = transport.streamedArguments!;
+      expect(args[args.indexOf('--quality') + 1], '2160');
+    });
+
     test(
       'forwards streamed progress and cancellation to a fake transport',
       () async {

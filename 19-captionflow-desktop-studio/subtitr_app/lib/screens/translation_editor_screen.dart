@@ -52,6 +52,7 @@ class _TranslationEditorScreenState extends State<TranslationEditorScreen> {
   /// to'liq qayta qurish degani.
   Timer? _searchDebounce;
   Timer? _draftDebounce;
+  Future<void> _pendingDraft = Future<void>.value();
   final Set<int> _retranslating = <int>{};
   final Map<int, String> _retranslateErrors = <int, String>{};
 
@@ -115,7 +116,7 @@ class _TranslationEditorScreenState extends State<TranslationEditorScreen> {
     if (changed != _hasUnsavedChanges) {
       setState(() => _hasUnsavedChanges = changed);
     }
-    if (changed) _scheduleDraftSave();
+    _scheduleDraftSave();
   }
 
   Future<void> _restoreDraft() async {
@@ -123,7 +124,7 @@ class _TranslationEditorScreenState extends State<TranslationEditorScreen> {
       sessionPath: widget.session.sessionPath,
       expectedSegments: _segments.length,
     );
-    if (!mounted || draft == null) return;
+    if (!mounted || draft == null || _hasUnsavedChanges) return;
     for (var index = 0; index < draft.length; index++) {
       _segments[index]
         ..original = draft[index].original
@@ -137,23 +138,24 @@ class _TranslationEditorScreenState extends State<TranslationEditorScreen> {
   void _scheduleDraftSave() {
     _draftDebounce?.cancel();
     _draftDebounce = Timer(const Duration(milliseconds: 350), () {
-      _service
-          .saveDraft(
-            sessionPath: widget.session.sessionPath,
-            segments: _collect(),
-          )
-          .catchError((_) {});
+      _writeDraft();
     });
+  }
+
+  Future<void> _writeDraft() {
+    final path = widget.session.sessionPath;
+    final changed = _hasUnsavedChanges;
+    final segments = _collect();
+    final write = _pendingDraft.then((_) => changed
+        ? _service.saveDraft(sessionPath: path, segments: segments)
+        : _service.discardDraft(path));
+    _pendingDraft = write.catchError((_) {});
+    return write;
   }
 
   Future<void> _saveDraftNow() async {
     _draftDebounce?.cancel();
-    if (_hasUnsavedChanges) {
-      await _service.saveDraft(
-        sessionPath: widget.session.sessionPath,
-        segments: _collect(),
-      );
-    }
+    await _writeDraft();
   }
 
   Future<void> _requestExit() async {
@@ -196,6 +198,8 @@ class _TranslationEditorScreenState extends State<TranslationEditorScreen> {
       _hasUnsavedChanges = false;
       _exitApproved = true;
     });
+    _draftDebounce?.cancel();
+    await _pendingDraft;
     await _service.discardDraft(widget.session.sessionPath);
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;

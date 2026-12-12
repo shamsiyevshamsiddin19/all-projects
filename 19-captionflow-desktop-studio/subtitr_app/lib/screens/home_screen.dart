@@ -756,6 +756,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     PreparedSession? session;
     await _runJob('Matn tayyorlanmoqda', () async {
       session = await _service.prepare(
+        quality: _appearance.quality,
         videoPath: path,
         mode: _mode,
         sourceLang: _sourceLang,

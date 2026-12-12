@@ -532,9 +532,12 @@ class DesktopProcessorService {
     String? voice,
     double ducking = 0.18,
     bool noSidecar = false,
+    String quality = '1080',
   }) async {
     final payload = await _streamProcess([
       'prepare',
+      '--quality',
+      quality,
       '--video',
       videoPath,
       '--mode',

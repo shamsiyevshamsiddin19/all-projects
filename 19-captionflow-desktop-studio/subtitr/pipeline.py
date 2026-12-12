@@ -163,7 +163,11 @@ def _prepare_data(
         # v3 — lug'at tarjimasiga kontekst gapi qo'shildi. Versiya
         # oshirilmasa eski (kontekstsiz, shuning uchun yomonroq) lug'at
         # keshdan qaytarilaverardi va tuzatish ko'rinmasdi.
-        vocab_cache = cdir / f"vocab_v3_{effective_lang}_{target_lang}.json"
+        vocabulary_input = json.dumps(
+            [[(s.start, s.end, s.text) for s in original], [(w.start, w.word) for w in words]], ensure_ascii=False,
+        )
+        signature = hashlib.sha256(vocabulary_input.encode("utf-8")).hexdigest()[:24]
+        vocab_cache = cdir / f"vocab_v3_{effective_lang}_{target_lang}_{signature}.json"
         cached_vocab = _load_json(vocab_cache) if _cache_enabled() else None
         if isinstance(cached_vocab, list) and cached_vocab:
             # Tayyor lug'at bo'lsa, uni HAR QANDAY rejim ishlatadi — tekin.
@@ -387,8 +391,15 @@ def _render_outputs(
     needs_vocab = any(m in VOCAB_MODES for m in modes_to_render)
 
     outputs: list[dict[str, str]] = []
-    job_out_dir = OUT_DIR / stem
-    job_out_dir.mkdir(parents=True, exist_ok=True)
+    # mkdir har bir eksportga, parallel ishlarda ham, alohida papka ajratadi.
+    sequence = 1
+    while True:
+        job_out_dir = OUT_DIR / (stem if sequence == 1 else f"{stem} ({sequence})")
+        try:
+            job_out_dir.mkdir()
+            break
+        except FileExistsError:
+            sequence += 1
 
     def add_output(kind: str, label: str, path: Path) -> None:
         outputs.append({"kind": kind, "label": label, "path": str(path), "name": path.name})
@@ -708,7 +719,7 @@ def _write_mode_ass(
         position=position,
         trans_color=sub_color,
         orig_style=orig_style,
-        show_original=mode != "translated",
+        show_original=mode not in {"translated", "softsub_translated"},
     )
     return path
 
@@ -801,8 +812,19 @@ def preview_frame(
 def _session_path_for(job: dict[str, Any]) -> Path:
     d = CACHE_DIR / "sessions"
     d.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha1(str(job.get("video", "")).encode("utf-8", "replace")).hexdigest()[:10]
-    return d / f"{safe_stem(str(job.get('stem') or 'session'))}_{key}.json"
+    # Provayder hisobi va kesh holati o'zgarsa ham ayni tahrir qayta ochiladi.
+    fields = ("sessionVersion", "video", "mode", "sourceLang", "targetLang", "segments", "voice", "ducking")
+    def identity(data: dict[str, Any]) -> list[Any]:
+        return [data.get(field) for field in fields]
+
+    stem = safe_stem(str(job.get("stem") or "session"))
+    old_key = hashlib.sha1(str(job["video"]).encode("utf-8", "replace")).hexdigest()[:10]
+    legacy = d / f"{stem}_{old_key}.json"
+    previous = _load_json(legacy)
+    if isinstance(previous, dict) and identity(previous) == identity(job):
+        return legacy
+    encoded = json.dumps(identity(job), ensure_ascii=False, sort_keys=True).encode("utf-8")
+    return d / f"{stem}_{hashlib.sha256(encoded).hexdigest()[:32]}.json"
 
 
 def prepare_session(video_value: str, mode: str, source_lang: str, target_lang: str,
@@ -816,7 +838,13 @@ def prepare_session(video_value: str, mode: str, source_lang: str, target_lang: 
                         voice=voice, ducking=ducking, no_sidecar=no_sidecar)
     job["sessionVersion"] = SESSION_VERSION
     session_path = _session_path_for(job)
-    session_path.write_text(json.dumps(job, ensure_ascii=False), encoding="utf-8")
+    with tempfile.NamedTemporaryFile(dir=session_path.parent, delete=False) as handle:
+        temporary = Path(handle.name)
+    try:
+        temporary.write_text(json.dumps(job, ensure_ascii=False), encoding="utf-8")
+        temporary.replace(session_path)
+    finally:
+        temporary.unlink(missing_ok=True)
     return {
         "session": str(session_path),
         "video": job["video"],

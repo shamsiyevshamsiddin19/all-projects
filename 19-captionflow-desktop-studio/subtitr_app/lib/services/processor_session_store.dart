@@ -41,7 +41,6 @@ class ProcessorSessionStore {
         }),
         flush: true,
       );
-      if (await draft.exists()) await draft.delete();
       await temporary.rename(draft.path);
     } finally {
       await deleteQuietly(temporary);

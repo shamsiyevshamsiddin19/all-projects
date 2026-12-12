@@ -50,7 +50,7 @@ class LocalProcessorTransport implements ProcessorTransport {
   final Map<String, String> Function() _configuredEnvironment;
   Process? _active;
   bool _cancelled = false;
-  static String? _cachedPython;
+  String? _cachedPython;
   static const _keyNames = {
     'GROQ_API_KEY',
     'OPENAI_API_KEY',
@@ -184,6 +184,7 @@ class LocalProcessorTransport implements ProcessorTransport {
         workingDirectory: root.path,
         runInShell: frozen == null && Platform.isWindows,
         environment: _environment(lease: lease),
+        includeParentEnvironment: false,
         stdoutEncoding: utf8,
         stderrEncoding: utf8,
       );
@@ -202,6 +203,7 @@ class LocalProcessorTransport implements ProcessorTransport {
         workingDirectory: root.path,
         runInShell: frozen == null && Platform.isWindows,
         environment: _environment(ownGroup: true, lease: lease),
+        includeParentEnvironment: false,
       );
       return _StartedProcess(process, lease);
     } catch (_) {
@@ -265,14 +267,43 @@ class LocalProcessorTransport implements ProcessorTransport {
     final venv = Platform.isWindows
         ? '${root.path}$sep.venv${sep}Scripts${sep}python.exe'
         : '${root.path}$sep.venv${sep}bin${sep}python';
-    if (File(venv).existsSync()) {
+    final config = File('${root.path}$sep.venv${sep}pyvenv.cfg');
+    if (await config.exists()) {
+      final expected = RegExp(
+        r'^version\s*=\s*(\d+\.\d+)\b',
+        multiLine: true,
+      ).firstMatch(await config.readAsString())?.group(1);
+      if (!await File(venv).exists()) {
+        throw StateError(
+          'Python muhiti uzilgan. Python ${expected ?? ''} bilan .venv muhitini tiklang.',
+        );
+      }
+      final check = await Process.run(
+        venv,
+        ['-c', 'import sys; print("%d.%d" % sys.version_info[:2])'],
+        environment: _environment(),
+        includeParentEnvironment: false,
+      );
+      if (check.exitCode != 0 ||
+          (expected != null && check.stdout.toString().trim() != expected)) {
+        throw StateError(
+          'Python muhiti mos kelmadi. .venv uchun Python ${expected ?? ''} kerak.',
+        );
+      }
+      return _cachedPython = venv;
+    }
+    if (await File(venv).exists()) {
       return _cachedPython = venv;
     }
     for (final executable in ['python3', 'python']) {
       try {
-        if ((await Process.run(executable, [
-              '--version',
-            ], runInShell: Platform.isWindows)).exitCode ==
+        if ((await Process.run(
+              executable,
+              ['--version'],
+              runInShell: Platform.isWindows,
+              environment: _environment(),
+              includeParentEnvironment: false,
+            )).exitCode ==
             0) {
           return _cachedPython = executable;
         }

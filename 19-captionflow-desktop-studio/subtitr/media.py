@@ -126,10 +126,9 @@ def normalize_url_for_cache(url: str) -> str:
     return urlunsplit(("", host, path, urlencode(kept), ""))
 
 
-def download_cache_key(url: str) -> str:
-    return hashlib.sha1(
-        normalize_url_for_cache(url).encode("utf-8", "replace")
-    ).hexdigest()[:10]
+def download_cache_key(url: str, quality: str | None = None) -> str:
+    identity = f"{normalize_url_for_cache(url)}|height={quality_height(quality)}"
+    return hashlib.sha256(identity.encode("utf-8", "replace")).hexdigest()[:20]
 
 
 def human_bytes(size: int) -> str:
@@ -225,7 +224,7 @@ def download_video(
 
     dl_dir = dest_dir or (TMP_DIR / "yuklamalar")
     dl_dir.mkdir(parents=True, exist_ok=True)
-    key = download_cache_key(url)
+    key = download_cache_key(url, quality)
     span = max(0.0, progress_hi - progress_lo)
 
     if use_cache:
