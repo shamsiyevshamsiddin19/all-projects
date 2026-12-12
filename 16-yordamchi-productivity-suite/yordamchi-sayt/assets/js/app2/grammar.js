@@ -252,18 +252,19 @@
       var otherCourses = programmingRoot && !isReadOnly && window.LearnCourses
         ? LearnCourses.programmingCards() : '';
       var verbPractice = lang === 'russian' && !folder ?
-        '<div class="chat-list"><div class="chat-item"><button class="chat-row" data-act="go" data-arg=\'' +
+        '<div class="chat-item"><button class="chat-row" data-act="go" data-arg=\'' +
         App.arg({ v: 'ru_phrase_practice', p: { verbs: true } }) + '\'>' +
-        '<span class="chat-av" data-icon="clock" data-icon-size="22"></span>' +
+        '<span class="chat-av chat-av-num">3</span>' +
         '<span class="chat-main"><span class="chat-title">Fe’l zamonlari</span>' +
         '<span class="chat-sub">Hozirgi, o‘tgan va kelasi zamon</span></span>' +
-        '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span></button></div></div>' : '';
+        '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span></button></div>' : '';
       page.innerHTML = topbar(folder ? lastSeg(folder) : getLangLabel(lang), backView, backParams, plusBtn) +
-        verbPractice + otherCourses + '<div id="topic-list"><div class="load-wrap"><div class="spinner"></div></div></div>';
+        otherCourses + '<div id="topic-list"><div class="load-wrap"><div class="spinner"></div></div></div>';
       App.icons(page);
+      var box = page.querySelector('#topic-list');
 
       App.call('get_topics', null, { query: 'lang=' + lang }).then(function (j) {
-        var box = App.el('topic-list'); if (!box) return;
+        if (!box.isConnected) return;
         var topics = j.topics || [];
         var g = groupTopics(topics, folder, lang);
         if (programmingRoot) {
@@ -274,8 +275,8 @@
           });
         }
 
-        if (!g.folders.length && !g.root.length) {
-          if (otherCourses || verbPractice) { box.innerHTML = ''; return; }
+        if (!g.folders.length && !g.root.length && !verbPractice) {
+          if (otherCourses) { box.innerHTML = ''; return; }
           box.innerHTML = folder
             ? App.empty({ icon: 'book', title: 'Bo\'sh papka', text: 'Tepadagi + tugma bilan mavzu qo\'shing.' })
             : App.empty({ icon: 'book', title: 'Mavzu yo\'q', text: 'Tepadagi + tugma bilan qo\'shing. Papka uchun: "Zamonlar/Present Simple".' });
@@ -301,7 +302,12 @@
         var rNext = (folder && RM() && RM().isRead(lang, 'folder', folder))
           ? -1 : (RM() ? RM().nextIndex(rDone) : -1);
 
-        var html = '';
+        var rows = g.root.map(function (t, i) {
+          return topicRow(t, lang, i + (verbPractice && i >= 2 ? 2 : 1), i === rNext);
+        });
+        if (verbPractice) rows.splice(2, 0, verbPractice);
+        var topicsHtml = rows.length ? '<div class="chat-list">' + rows.join('') + '</div>' : '';
+        var html = verbPractice ? topicsHtml : '';
         if (g.folders.length) {
           html += '<div class="chat-list">' + g.folders.map(function (f, i) {
             var fp = splitNum(f.name, i + 1);
@@ -326,16 +332,17 @@
               '</div>';
           }).join('') + '</div>';
         }
-        if (g.root.length) {
+        if (topicsHtml && !verbPractice) {
           if (g.folders.length) html += '<div class="list-label" style="margin-top:16px">' + (folder ? 'Mavzular' : 'Papkasiz') + '</div>';
-          html += '<div class="chat-list">' + g.root.map(function (t, i) {
-            return topicRow(t, lang, i + 1, i === rNext);
-          }).join('') + '</div>';
+          html += topicsHtml;
         }
         box.innerHTML = html;
         App.icons(box);
       }).catch(function (e) {
-        var box = App.el('topic-list'); if (box) box.innerHTML = App.empty({ icon: 'alert', title: 'Xatolik', text: e.message });
+        if (!box.isConnected) return;
+        box.innerHTML = (verbPractice ? '<div class="chat-list">' + verbPractice + '</div>' : '') +
+          App.empty({ icon: 'alert', title: 'Xatolik', text: e.message });
+        App.icons(box);
       });
     }
   });
