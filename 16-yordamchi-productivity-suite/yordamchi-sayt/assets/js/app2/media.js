@@ -447,7 +447,7 @@
     App.confirm('Havola ro‘yxatdan o‘chirilsinmi?', function () {
       var items = readLinks(args.collection).filter(function (item) { return item.id !== args.id; });
       if (writeLinks(items, args.collection)) App.reload();
-    });
+    }, args.collection === 'archive' ? { danger: true, yes: 'O‘chirish' } : undefined);
   };
 
   App.renderSavedLinks = function (container, search, collection) {
@@ -458,15 +458,20 @@
     container.innerHTML = items.length ? '<div class="chat-list">' + items.map(function (item) {
       var url = linkUrl(item.url);
       var arg = App.arg({id: item.id, collection: collection});
+      var archived = collection === 'archive';
+      var actions = archived ? App.learnHold('arxivLinkMenu', {
+        id: item.id, url: url.href, title: item.title
+      }) : '';
       return '<div class="chat-item"><a class="chat-row" href="' + App.esc(url.href) +
-        '" target="_blank" rel="noopener noreferrer" data-media-link style="text-decoration:none;color:inherit">' +
+        '" target="_blank" rel="noopener noreferrer" data-media-link style="text-decoration:none;color:inherit"' + actions + '>' +
         '<span class="chat-av"><span data-icon="globe" data-icon-size="20"></span></span>' +
         '<span class="chat-main"><span class="chat-title">' + App.esc(item.title) +
         '</span><span class="chat-sub">' + App.esc(url.hostname) + '</span></span></a>' +
+        (archived ? '' :
         '<button type="button" class="icon-btn ghost" aria-label="Tahrirlash" data-act="mediaLinkEdit" data-arg=\'' + arg +
         '\'><span data-icon="edit" data-icon-size="17"></span></button>' +
         '<button type="button" class="icon-btn ghost" aria-label="O‘chirish" data-act="mediaLinkDelete" data-arg=\'' + arg +
-        '\'><span data-icon="trash" data-icon-size="17"></span></button></div>';
+        '\'><span data-icon="trash" data-icon-size="17"></span></button>') + '</div>';
     }).join('') + '</div>' : App.empty({icon: 'globe', title: query ? 'Havola topilmadi' : 'Havolalar hali yo‘q'});
     container.querySelectorAll('[data-media-link]').forEach(function (link) {
       link.addEventListener('click', function (event) {

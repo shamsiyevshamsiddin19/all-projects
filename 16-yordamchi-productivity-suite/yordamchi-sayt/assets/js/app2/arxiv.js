@@ -144,11 +144,13 @@
     }
     if (state.tab === 'site') {
       box.innerHTML = items.map(function (it) {
-        return '<div class="list-row">' +
-          '<img src="' + App.esc(it.img || faviconFor(it.url)) + '" style="width:29px;height:29px;border-radius:8px;flex-shrink:0;background:var(--card-2)" onerror="this.style.visibility=\'hidden\'">' +
-          '<button class="li-main li-btn" data-act="arxivOpenSite" data-arg=\'' + App.arg({ id: it.id }) + '\'>' +
-          '<div class="li-title">' + App.esc(it.name) + '</div><div class="li-sub">' + App.esc(it.desc || it.url) + '</div></button>' +
-          '<button class="icon-btn ghost" style="width:28px;height:28px" data-act="arxivDelete" data-arg=\'' + App.arg({ t: 'site', id: it.id }) + '\'><span data-icon="trash" data-icon-size="14"></span></button></div>';
+        return '<button type="button" class="list-row" data-act="arxivOpenSite" data-arg=\'' +
+          App.arg({ id: it.id }) + '\'' + App.learnHold('arxivLinkMenu', {
+            t: 'site', id: it.id, url: it.url, title: it.name
+          }) + '>' +
+          '<img alt="" src="' + App.esc(it.img || faviconFor(it.url)) + '" style="width:29px;height:29px;border-radius:8px;flex-shrink:0;background:var(--card-2)" onerror="this.style.visibility=\'hidden\'">' +
+          '<span class="li-main"><span class="li-title">' + App.esc(it.name) +
+          '</span><span class="li-sub">' + App.esc(it.desc || it.url) + '</span></span></button>';
       }).join('');
     } else {
       box.innerHTML = items.map(function (it) {
@@ -167,18 +169,7 @@
       return;
     }
     if (a.t === 'site') {
-      var html = '<label class="field"><span>URL</span><input class="input" id="ax-url" placeholder="https://..."></label>' +
-        '<label class="field"><span>Izoh (ixtiyoriy)</span><input class="input" id="ax-desc"></label>' +
-        '<button class="btn" id="ax-save">Saqlash</button>';
-      var sh = App.sheet(html, { title: 'Sayt qo\'shish' });
-      sh.querySelector('#ax-save').onclick = function () {
-        var url = sh.querySelector('#ax-url').value.trim();
-        if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
-        try { new URL(url); } catch (e) { return App.toast('URL noto\'g\'ri'); }
-        var arr = read('site');
-        arr.unshift({ id: makeId('site'), url: url, name: siteNameFrom(url), img: faviconFor(url), desc: sh.querySelector('#ax-desc').value.trim(), created_at: new Date().toISOString() });
-        write('site', arr); App.closeSheet(); App.reload();
-      };
+      App.actions.arxivSiteEdit({});
     } else {
       var html2 =
         '<button class="list-row" id="ax-md-pick" style="margin-bottom:12px">' +
@@ -291,6 +282,78 @@
       write(t, arr); App.closeSheet(); App.reload();
     };
   };
+  App.actions.arxivSiteEdit = function (a) {
+    var existing = a.id && read('site').find(function (site) { return site.id === a.id; });
+    if (a.id && !existing) return;
+    var sheet = App.sheet('<form id="arxiv-site-form">' +
+      '<label class="field"><span>Nomi</span><input class="input" name="title" maxlength="120" value="' +
+      App.esc(existing ? existing.name : '') + '"></label>' +
+      '<label class="field"><span>Havola</span><input class="input" name="address" inputmode="url" ' +
+      'autocapitalize="none" spellcheck="false" required placeholder="https://..." value="' +
+      App.esc(existing ? existing.url : '') + '"></label>' +
+      '<label class="field"><span>Izoh (ixtiyoriy)</span><input class="input" name="description" value="' +
+      App.esc(existing ? existing.desc || '' : '') + '"></label>' +
+      '<button type="submit" class="btn">Saqlash</button></form>',
+      { title: existing ? 'Saytni tahrirlash' : 'Sayt qo‘shish' });
+    var form = sheet.querySelector('form');
+    form.onsubmit = function (event) {
+      event.preventDefault();
+      var raw = form.elements.address.value.trim();
+      var url;
+      try { url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(raw) ? raw : 'https://' + raw); }
+      catch (_) { return App.toast('Havola manzili noto‘g‘ri'); }
+      if (!/^https?:$/.test(url.protocol) || url.username || url.password) {
+        return App.toast('HTTP yoki HTTPS havolasini kiriting');
+      }
+      var items = read('site');
+      var index = existing ? items.findIndex(function (site) { return site.id === existing.id; }) : -1;
+      if (existing && index < 0) return;
+      var site = Object.assign({}, items[index], {
+        url: url.href,
+        name: form.elements.title.value.trim() || siteNameFrom(url.href),
+        img: existing && existing.url === url.href && existing.img || faviconFor(url.href),
+        desc: form.elements.description.value.trim()
+      });
+      if (existing) items[index] = site;
+      else {
+        site.id = makeId('site');
+        site.created_at = new Date().toISOString();
+        items.unshift(site);
+      }
+      write('site', items);
+      App.closeSheet();
+      App.reload();
+    };
+  };
+
+  App.actions.arxivLinkMenu = function (a) {
+    var site = a.t === 'site';
+    var args = site ? { t: 'site', id: a.id } : { collection: 'archive', id: a.id };
+    App.sheet(App.learnActionRow('Havolani nusxalash', 'copy', 'arxivCopyAddress', { url: a.url }) +
+      App.learnActionRow('Tahrirlash', 'edit', site ? 'arxivSiteEdit' : 'mediaLinkEdit', args) +
+      App.learnActionRow('O‘chirish', 'trash', site ? 'arxivDelete' : 'mediaLinkDelete', args, true),
+      { title: a.title, cls: 'learn-actions' });
+  };
+
+  App.actions.arxivCopyAddress = async function (a) {
+    if (!a.url) return;
+    try {
+      await navigator.clipboard.writeText(a.url);
+      App.closeSheet();
+      App.toast('Havola nusxalandi');
+    } catch (_) {
+      var sheet = App.sheet('<input class="input" type="url" aria-label="Havola manzili" readonly value="' +
+        App.esc(a.url) + '">', { title: 'Havolani nusxalash' });
+      var input = sheet.querySelector('input');
+      input.focus();
+      input.select();
+      if (document.execCommand && document.execCommand('copy')) {
+        App.closeSheet();
+        App.toast('Havola nusxalandi');
+      }
+    }
+  };
+
   App.actions.arxivOpenSite = function (a) {
     var items = read('site'), it = items.find(function (x) { return x.id === a.id; }); if (!it) return;
     window.open(it.url, '_blank', 'noopener');
