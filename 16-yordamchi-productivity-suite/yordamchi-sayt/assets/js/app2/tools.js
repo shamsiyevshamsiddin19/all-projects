@@ -256,7 +256,15 @@
 
   function timerUser() {
     var user = window.Auth && Auth.user;
-    return user && (user.doktor_email || user.email || user.id);
+    if (!user) return null;
+    var email = String(user.doktor_email || user.email || '').trim().toLowerCase();
+    return email || String(user.doktor_id || user.id || '') || null;
+  }
+
+  function timerSessionMatches(session, owner) {
+    // The remembered session can open Tools before its owner is confirmed.
+    if (session.owner === null && owner !== null) session.owner = owner;
+    return session.owner === owner;
   }
 
   App.resetStudyTimer = function () {
@@ -268,7 +276,7 @@
 
   async function openStudyTimer(target) {
     var owner = timerUser();
-    if (timerSession && timerSession.owner !== owner) App.resetStudyTimer();
+    if (timerSession && !timerSessionMatches(timerSession, owner)) App.resetStudyTimer();
     if (timerSession) {
       target.replaceChildren(timerSession.host);
       timerSession.controller.activate();
@@ -283,7 +291,9 @@
       ]);
       if (!parts[1].ok || !parts[2].ok) throw new Error('Taymer fayllari yuklanmadi');
       var content = await Promise.all([parts[1].text(), parts[2].text()]);
-      if (!target.isConnected || owner !== timerUser()) return;
+      if (!target.isConnected) return;
+      var session = { owner: owner };
+      if (!timerSessionMatches(session, timerUser())) return;
 
       var host = document.createElement('div');
       var root = host.attachShadow({ mode: 'open' });
@@ -304,9 +314,11 @@
             if (hidden && timerNavigation) timerNavigation.hide();
           }
         },
-        isCurrentUser: function () { return owner === timerUser(); }
+        isCurrentUser: function () { return timerSessionMatches(session, timerUser()); }
       });
-      timerSession = { owner: owner, host: host, controller: controller };
+      session.host = host;
+      session.controller = controller;
+      timerSession = session;
       controller.activate();
     } catch (error) {
       if (target.isConnected) {
