@@ -317,7 +317,7 @@
 
   function setInstallerLink(link, artifact) {
     if (!artifact || !artifact.url || !link.isConnected) return false;
-    var origin = window.YordamchiShell ? 'https://y.wstore.uz' : location.origin;
+    var origin = window.YordamchiShell ? 'https://y.shamsiyev.uz' : location.origin;
     var url = new URL(artifact.url, origin);
     link.href = url.href;
     link.download = url.pathname.split('/').pop();

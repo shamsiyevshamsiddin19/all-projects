@@ -15,7 +15,7 @@ import 'sync_engine.dart';
 /// 1. Statik fayllarni avval `ota/www_active/` (avtomatik yangilangan nusxa),
 ///    bo'lmasa APK ichidagi `assets/www/` dan beradi.
 /// 2. Oldin yuklangan oflayn nusxani qurilma xotirasidan o'qiydi.
-/// 3. `/api` so'rovlarini onlaynda `https://y.wstore.uz` ga `Bearer <app_token>` bilan
+/// 3. `/api` so'rovlarini onlaynda `https://y.shamsiyev.uz` ga `Bearer <app_token>` bilan
 ///    uzatadi, keshlaydi; oflaynda esa kesh + `sync_queue.json` bilan ishlaydi.
 class LocalServer {
   final Store store;

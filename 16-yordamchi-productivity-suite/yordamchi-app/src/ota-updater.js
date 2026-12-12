@@ -34,7 +34,7 @@ class DesktopOtaUpdater {
   constructor(opts) {
     this.store = opts.store;
     this.bundledDir = opts.bundledDir;
-    this.remoteOrigin = opts.remoteOrigin || 'https://y.wstore.uz';
+    this.remoteOrigin = opts.remoteOrigin || 'https://y.shamsiyev.uz';
     this.shellVersion = opts.shellVersion || '2.0.0';
     this.onStatusChanged = opts.onStatusChanged || (() => {});
     this.onSnapshotUpdated = opts.onSnapshotUpdated || (() => {});

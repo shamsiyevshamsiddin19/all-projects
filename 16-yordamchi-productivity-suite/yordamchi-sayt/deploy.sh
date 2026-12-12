@@ -151,7 +151,7 @@ done
 # bir marta yiqilgani shundan bo'lgan edi, aslida hammasi joyida edi.
 srv=""
 for i in 1 2 3 4 5; do
-  srv=$(curl -s --max-time 10 "https://y.wstore.uz/version.json?t=$(date +%s)$i" | tr -d '{}" ' | sed 's/build://')
+  srv=$(curl -s --max-time 10 "https://y.shamsiyev.uz/version.json?t=$(date +%s)$i" | tr -d '{}" ' | sed 's/build://')
   [ "$srv" = "$BUILD" ] && break
   sleep 2
 done

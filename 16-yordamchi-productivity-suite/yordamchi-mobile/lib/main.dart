@@ -37,7 +37,7 @@ bool _openNative(String route) {
 /// Yordamchi — Smart Gibrid Mobil Qobiq.
 ///
 /// Ichki loopback server (`127.0.0.1`) orqali oflaynda 100% ishlaydi, internet
-/// bo'lganda barcha o'zgarishlarni `https://y.wstore.uz` bilan ikki tomonlama
+/// bo'lganda barcha o'zgarishlarni `https://y.shamsiyev.uz` bilan ikki tomonlama
 /// sinxronlaydi va fonda Web Bundle + Snapshot + APK yangilanishlarini o'zi oladi.
 void main() {
   WidgetsFlutterBinding.ensureInitialized();

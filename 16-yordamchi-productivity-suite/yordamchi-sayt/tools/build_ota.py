@@ -25,6 +25,7 @@ from typing import Iterable
 
 ROOT_INCLUDE_FILES = (
     "index.html",
+    "anonim.html",
     "version.json",
     "manifest.webmanifest",
     "favicon.ico",
@@ -33,6 +34,7 @@ ROOT_INCLUDE_FILES = (
 
 ASSET_INCLUDE_DIRS = (
     "assets/css",
+    "assets/study-timer",
     "assets/icons",
     "assets/js",
     "assets/md_books",

@@ -16,7 +16,7 @@ import java.util.Locale
 object FinanceWatcher {
     private const val PREFS = "yordamchi_prefs"
     private const val KEY_MAX = "fin_seen_max_native"
-    private const val ORIGIN = "https://y.wstore.uz"
+    private const val ORIGIN = "https://y.shamsiyev.uz"
     @Volatile private var busy = false
 
     private fun token(context: Context): String? {

@@ -31,7 +31,7 @@ class OtaUpdater {
 
   OtaUpdater({
     required this.store,
-    this.remoteOrigin = 'https://y.wstore.uz',
+    this.remoteOrigin = 'https://y.shamsiyev.uz',
     this.shellVersion = '2.0.0',
     this.bundledWebVersion = '',
     this.onStatusChanged,

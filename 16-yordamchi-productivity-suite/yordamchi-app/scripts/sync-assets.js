@@ -8,8 +8,8 @@ const appDir = path.resolve(__dirname, '..');
 const siteDir = path.resolve(appDir, '..', 'yordamchi-sayt');
 const wwwDest = path.join(appDir, 'www');
 
-const ROOT_FILES = ['index.html', 'version.json', 'manifest.webmanifest', 'favicon.ico', 'service-worker.js'];
-const ASSET_DIRS = ['css', 'icons', 'img', 'js', 'md_books', 'video'];
+const ROOT_FILES = ['index.html', 'anonim.html', 'version.json', 'manifest.webmanifest', 'favicon.ico', 'service-worker.js'];
+const ASSET_DIRS = ['css', 'icons', 'img', 'js', 'md_books', 'video', 'study-timer'];
 
 function copyRecursive(src, dst) {
   const st = fs.lstatSync(src);

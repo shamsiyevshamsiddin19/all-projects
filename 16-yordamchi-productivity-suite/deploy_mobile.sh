@@ -269,7 +269,7 @@ echo "── 5/5  Sayt fayllari yuklanmoqda ────────────
 cd "$SAYT_DIR"
 
 # Faqat ommaviy paketdagi statik resurslar saytga chiqariladi.
-unzip -Z1 "$WEB_ZIP" | awk '/^assets\// || /^manifest\.webmanifest$/ || /^favicon\.ico$/' > "$BUILD_TMP/web-files.txt"
+unzip -Z1 "$WEB_ZIP" | awk '/^assets\// || /^anonim\.html$/ || /^manifest\.webmanifest$/ || /^favicon\.ico$/' > "$BUILD_TMP/web-files.txt"
 RSYNC_RSH="ssh -i $(printf '%q' "$KEY") -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
   rsync -a --delay-updates --files-from="$BUILD_TMP/web-files.txt" ./ "$HOST:$SERVER_ROOT/"
 for f in service-worker.js index.html version.json; do
@@ -287,7 +287,7 @@ echo "── Tekshiruv ───────────────────
 sleep 2
 SRV=""
 for i in 1 2 3 4 5; do
-  SRV=$(curl -sf --max-time 8 "https://y.wstore.uz/version.json?t=$(date +%s)$i" \
+  SRV=$(curl -sf --max-time 8 "https://y.shamsiyev.uz/version.json?t=$(date +%s)$i" \
     2>/dev/null | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('build',''))" \
     2>/dev/null || true)
   [ "$SRV" = "$BUILD" ] && break
@@ -302,7 +302,7 @@ else
 fi
 
 # Manifest tekshirish
-MNF=$(curl -sf --max-time 8 "https://y.wstore.uz/api?action=app_manifest" \
+MNF=$(curl -sf --max-time 8 "https://y.shamsiyev.uz/api?action=app_manifest" \
   2>/dev/null | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('manifest',{}).get('web_version',''))" \
   2>/dev/null || true)
 if [ "$MNF" = "$BUILD" ]; then
@@ -321,6 +321,6 @@ echo -e "${GREEN}║  Web yangilanish:  AVTOMATIK  (90 soniyada)          ║${N
 if $BUILD_APK; then
 echo -e "${GREEN}║  APK yangilanish:  Telefonda 1 marta 'O'rnatish'     ║${NC}"
 fi
-echo -e "${GREEN}║  Sayt:  https://y.wstore.uz                          ║${NC}"
+echo -e "${GREEN}║  Sayt:  https://y.shamsiyev.uz                          ║${NC}"
 echo -e "${GREEN}╚══════════════════════════════════════════════════════╝${NC}"
 echo

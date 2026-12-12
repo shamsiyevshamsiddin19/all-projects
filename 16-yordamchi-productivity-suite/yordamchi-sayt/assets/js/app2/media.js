@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  var REMOTE_ORIGIN = 'https://y.wstore.uz';
+  var REMOTE_ORIGIN = 'https://y.shamsiyev.uz';
 
   var DOCUMENT_EXTENSIONS = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.odt,.ods,.odp,.rtf';
   var SECTIONS = {

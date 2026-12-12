@@ -22,7 +22,7 @@ class SyncEngine {
 
   constructor(opts) {
     this.store = opts.store;
-    this.remoteOrigin = opts.remoteOrigin || 'https://y.wstore.uz';
+    this.remoteOrigin = opts.remoteOrigin || 'https://y.shamsiyev.uz';
     this.shellVersion = opts.shellVersion || '2.0.0';
     this.deviceName = opts.deviceName || os.hostname() || detectPlatformKey();
     this.onStatusChanged = opts.onStatusChanged || (() => {});

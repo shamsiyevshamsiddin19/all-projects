@@ -124,7 +124,7 @@ class TodayWidget : AppWidgetProvider() {
         private const val KEY_WEATHER = "widget_tashkent_weather"
         private const val KEY_WEATHER_CHECKED_AT = "widget_weather_checked_at"
         private const val WEATHER_URL = "https://api.open-meteo.com/v1/forecast?latitude=41.3111&longitude=69.2797&current=temperature_2m,weather_code,is_day"
-        private const val ORIGIN = "https://y.wstore.uz"
+        private const val ORIGIN = "https://y.shamsiyev.uz"
 
         private val MONTHS = arrayOf("yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr")
         private val DAYS = arrayOf("Yakshanba", "Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba")

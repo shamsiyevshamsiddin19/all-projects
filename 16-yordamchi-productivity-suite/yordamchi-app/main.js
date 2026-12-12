@@ -306,7 +306,7 @@ async function createWindow() {
   });
 
   await mainWindow.loadURL(origin);
-  try { widget.init({ getToken: () => (store && store.authToken) || '', origin: 'https://y.wstore.uz', openApp: () => openRoute() }); } catch (_) {}
+  try { widget.init({ getToken: () => (store && store.authToken) || '', origin: 'https://y.shamsiyev.uz', openApp: () => openRoute() }); } catch (_) {}
 
   let bgTicks = 0;
   bgTimer = setInterval(() => {

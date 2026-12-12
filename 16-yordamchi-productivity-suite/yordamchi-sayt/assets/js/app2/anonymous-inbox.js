@@ -10,7 +10,7 @@
     render: function (page, params) {
       var thread = Number(params.chat) || 0;
       var selected = thread > 0;
-      var publicUrl = 'https://y.wstore.uz/anonim.html';
+      var publicUrl = 'https://y.shamsiyev.uz/anonim.html';
       page.innerHTML = '<section class="anon-inbox' + (selected ? ' has-thread' : '') + '">' +
         '<header class="anon-top"><button class="icon-btn ghost" data-act="go" data-arg=\'' +
         App.arg({ v: selected ? 'tools_anonymous' : 'tools' }) + '\' aria-label="Orqaga">' +

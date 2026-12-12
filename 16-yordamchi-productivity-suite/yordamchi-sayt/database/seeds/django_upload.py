@@ -16,7 +16,7 @@ qiladi, sort_order hammada 0, demak qo'shilish tartibi saqlanadi.
 """
 import json, os, re, sys, time, urllib.request
 
-BASE = "https://y.wstore.uz/api"
+BASE = "https://y.shamsiyev.uz/api"
 LANG = "lang_1785561197511"
 SRC = os.path.expanduser("~/Documents/shamsiyev/Dasturlash/Django-Darslik")
 TOC = os.path.join(SRC, "00-django-darslik-mundarija.md")

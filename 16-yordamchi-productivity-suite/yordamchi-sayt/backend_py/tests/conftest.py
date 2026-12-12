@@ -60,7 +60,7 @@ def make_request(
             (k.lower().encode(), v.encode()) for k, v in (headers or {}).items()
         ],
         "client": (client_host, 54321),
-        "server": ("y.wstore.uz", 443),
+        "server": ("y.shamsiyev.uz", 443),
         "session": session if session is not None else {},
     }
     return Request(scope)

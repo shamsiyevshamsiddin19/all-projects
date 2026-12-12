@@ -49,12 +49,12 @@ class Settings:
     BOT_ID: int = _int("BOT_ID", 0)
     ADMIN_IDS: list[int] = _admin_ids()
     WEBHOOK_SECRET: str = os.getenv("WEBHOOK_SECRET", "")
-    # Sayt (y.wstore.uz) initData'siz murojaat qilganda talab qilinadigan maxfiy kalit.
+    # Sayt (y.shamsiyev.uz) initData'siz murojaat qilganda talab qilinadigan maxfiy kalit.
     # Bo'sh bo'lsa — initData'siz murojaat UMUMAN qabul qilinmaydi (xavfsiz default).
     SITE_SECRET: str = os.getenv("SITE_SECRET", "")
     WEB_APP_URL: str = os.getenv("WEB_APP_URL", "")
     # Per-user Telegram Mini App manzili (bot tugmasi va menu shu yerni ochadi).
-    MINIAPP_URL: str = os.getenv("MINIAPP_URL", "https://y.wstore.uz/boost/app")
+    MINIAPP_URL: str = os.getenv("MINIAPP_URL", "https://y.shamsiyev.uz/boost/app")
     # Yordamchi-sayt backend API — Kun hisobi eslatmalarini (`kun_reminders_due`)
     # har daqiqa so'rash uchun. `SITE_SECRET` bilan bir xil (ikki xizmat
     # orasidagi umumiy sir, `X-Boost-Cron-Auth` header'ida yuboriladi).

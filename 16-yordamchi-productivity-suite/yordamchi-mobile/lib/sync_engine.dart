@@ -19,14 +19,14 @@ class UpstreamResponse {
   });
 }
 
-/// Server (`https://y.wstore.uz`) bilan ikki tomonlama sinxronizatsiya va proxy dvigateli.
+/// Server (`https://y.shamsiyev.uz`) bilan ikki tomonlama sinxronizatsiya va proxy dvigateli.
 ///
 /// - Onlaynda so'rovlarni to'g'ridan-to'g'ri serverga yuboradi (`Authorization: Bearer <token>`).
 /// - Oflaynda o'qish amallarini lokal `api_cache` / `snapshot.json` dan beradi,
 ///   yozish amallarini esa `X-Idempotency-Key` bilan SQLite navbatiga yozadi.
 /// - Tarmoq qaytishi bilan navbatni ketma-ket (`FIFO`) serverga yetkazadi.
 class SyncEngine {
-  static const String defaultRemoteOrigin = 'https://y.wstore.uz';
+  static const String defaultRemoteOrigin = 'https://y.shamsiyev.uz';
 
   static bool isReadAction(String action) => readActions.contains(action);
 

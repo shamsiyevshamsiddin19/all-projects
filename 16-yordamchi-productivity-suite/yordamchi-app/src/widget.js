@@ -11,7 +11,7 @@ const H_COMPACT = 190;
 const WEATHER_URL = 'https://api.open-meteo.com/v1/forecast?latitude=41.3111&longitude=69.2797&current=temperature_2m,weather_code,is_day';
 let win = null;
 let getToken = () => '';
-let origin = 'https://y.wstore.uz';
+let origin = 'https://y.shamsiyev.uz';
 let openApp = () => {};
 let timer = null;
 let state = { sections: [], inc: 0, exp: 0, ok: false, balance: null, weather: null };
