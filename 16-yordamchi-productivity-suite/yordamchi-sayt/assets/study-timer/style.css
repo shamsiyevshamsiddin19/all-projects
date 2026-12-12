@@ -1269,3 +1269,5 @@ input[type="range"] {
 #appBody.user-idle .timer-action { opacity: 0; }
 .timer-action:focus-visible,
 #appBody.user-idle .timer-action:focus-visible { opacity: 1; outline: 2px solid var(--accent-color); }
+#appBody.timer-controls-hidden .timer-action,
+#appBody.timer-controls-hidden .left-hover-zone { visibility: hidden; pointer-events: none; }

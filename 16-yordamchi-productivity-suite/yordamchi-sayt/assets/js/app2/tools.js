@@ -205,7 +205,7 @@
   });
 
   var timerSession = null;
-  var timerNavCleanup = null;
+  var timerNavigation = null;
 
   function enableTimerNavigation(handle) {
     var navbar = App.el('botnav-wrap');
@@ -244,10 +244,13 @@
     }, options);
 
     showNavigation(false);
-    return function () {
-      listeners.abort();
-      showNavigation(false);
-      navbar.inert = false;
+    return {
+      hide: function () { showNavigation(false); },
+      cleanup: function () {
+        listeners.abort();
+        showNavigation(false);
+        navbar.inert = false;
+      }
     };
   }
 
@@ -295,6 +298,12 @@
         onFullscreen: function (active) {
           if (host.isConnected) document.body.classList.toggle('timer-fullscreen', active);
         },
+        onControlsHidden: function (hidden) {
+          if (host.isConnected) {
+            document.body.classList.toggle('timer-controls-hidden', hidden);
+            if (hidden && timerNavigation) timerNavigation.hide();
+          }
+        },
         isCurrentUser: function () { return owner === timerUser(); }
       });
       timerSession = { owner: owner, host: host, controller: controller };
@@ -316,14 +325,14 @@
       page.innerHTML = '<div id="tools-timer-mount"><div class="load-wrap"><div class="spinner"></div></div></div>' +
         '<button class="timer-nav-handle" type="button" aria-label="Pastki menyuni ochish" ' +
         'aria-controls="botnav-wrap" aria-expanded="false"><span aria-hidden="true"></span></button>';
-      timerNavCleanup = enableTimerNavigation(page.querySelector('.timer-nav-handle'));
+      timerNavigation = enableTimerNavigation(page.querySelector('.timer-nav-handle'));
       openStudyTimer(page.querySelector('#tools-timer-mount'));
     },
     leave: function () {
       if (timerSession) timerSession.controller.deactivate();
-      if (timerNavCleanup) timerNavCleanup();
-      timerNavCleanup = null;
-      document.body.classList.remove('timer-screen', 'timer-fullscreen');
+      if (timerNavigation) timerNavigation.cleanup();
+      timerNavigation = null;
+      document.body.classList.remove('timer-screen', 'timer-fullscreen', 'timer-controls-hidden');
     }
   });
 

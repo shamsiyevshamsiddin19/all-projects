@@ -36,7 +36,7 @@ function registerFonts() {
   }
 }
 
-export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, isCurrentUser }) {
+export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onControlsHidden, isCurrentUser }) {
   const { els, missing } = queryElements(root);
   if (missing.length) throw new Error('Taymer elementlari yetishmaydi: ' + missing.join(', '));
   registerFonts();
@@ -62,6 +62,9 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, isC
   let rafId = null;
   let intervalId = null;
   let audioUnlocked = false;
+  let fullscreen = false;
+  let controlsHidden = false;
+  let controlsTimeout = null;
 
   /* ------------------------------------------------------------- saqlash */
 
@@ -251,6 +254,15 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, isC
   /* ------------------------------------------------------------- listenerlar */
 
   function wireEvents() {
+    shell.addEventListener('click', (event) => {
+      if (!fullscreen) return;
+      if (controlsHidden) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        ui.resetIdle();
+      }
+      showFullscreenControls(true);
+    }, { capture: true });
     // Panelni ochish/yopish
     shell.addEventListener('mousemove', (e) => {
       ui.resetIdle();
@@ -597,7 +609,22 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, isC
 
   function updateFullscreen(active) {
     ui.setFullscreenActive(active);
+    if (active !== fullscreen) {
+      fullscreen = active;
+      showFullscreenControls(!active);
+    }
     if (isOpen()) onFullscreen(active);
+  }
+
+  function showFullscreenControls(visible) {
+    clearTimeout(controlsTimeout);
+    controlsHidden = fullscreen && !visible;
+    shell.classList.toggle('timer-controls-hidden', controlsHidden);
+    if (isOpen()) onControlsHidden(controlsHidden);
+    window.YordamchiShell?.setTimerSystemBars?.(controlsHidden);
+    if (fullscreen && visible) {
+      controlsTimeout = setTimeout(() => showFullscreenControls(ui.drawerOpen), 4000);
+    }
   }
 
   function activate() {
@@ -615,10 +642,13 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, isC
     if (rafId !== null) cancelAnimationFrame(rafId);
     rafId = null;
     if (isFullscreen(shell)) void exitFullscreen(shell);
+    if (fullscreen) updateFullscreen(false);
     void wakeLock.release();
   }
 
   function destroy() {
+    if (isFullscreen(shell)) void exitFullscreen(shell);
+    if (fullscreen) updateFullscreen(false);
     clearInterval(intervalId);
     if (rafId !== null) cancelAnimationFrame(rafId);
     clearTimeout(ui.idleTimer);

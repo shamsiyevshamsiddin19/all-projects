@@ -175,6 +175,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   window.YordamchiShell = {
     isNative: true,
     platform: 'android',
+    setTimerSystemBars: function (hidden) {
+      postAction(JSON.stringify({ cmd: 'timerSystemBars', hidden: hidden === true }));
+    },
     getStatus: function () { return window.__yordamchiShellStatus || null; },
     syncNow: function () {
       postAction('syncNow');
@@ -296,7 +299,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
               try {
                 final data = jsonDecode(cmd) as Map<String, dynamic>;
                 final c = data['cmd'];
-                if (c == 'openMediaLink') {
+                if (c == 'timerSystemBars' && data['hidden'] is bool) {
+                  unawaited(_setTimerSystemBars(data['hidden'] as bool));
+                } else if (c == 'openMediaLink') {
                   final raw = data['url'];
                   final url = raw is String ? Uri.tryParse(raw) : null;
                   if (url != null && url.scheme == 'https' && url.host.isNotEmpty && url.userInfo.isEmpty) {
@@ -365,6 +370,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         )
         ..setNavigationDelegate(
           NavigationDelegate(
+            onPageStarted: (_) => unawaited(_setTimerSystemBars(false)),
             onNavigationRequest: (req) {
               if (req.url.startsWith(srv.origin)) {
                 return NavigationDecision.navigate;
@@ -445,11 +451,22 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    unawaited(_setTimerSystemBars(false));
     WidgetsBinding.instance.removeObserver(this);
     _bgTimer?.cancel();
     _server?.stop();
     _sync?.close();
     super.dispose();
+  }
+
+  Future<void> _setTimerSystemBars(bool hidden) async {
+    try {
+      await _platformChannel.invokeMethod<void>('timerSystemBars', {'hidden': hidden});
+    } on PlatformException {
+      // Unsupported windows keep their platform defaults.
+    } on MissingPluginException {
+      // This bridge is implemented by the Android shell.
+    }
   }
 
   @override

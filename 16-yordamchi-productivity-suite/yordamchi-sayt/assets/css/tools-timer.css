@@ -73,3 +73,6 @@ body.timer-screen {
 @media (prefers-reduced-motion: reduce) {
   .timer-screen .botnav-wrap { transition: none; }
 }
+
+.timer-screen.timer-controls-hidden .timer-nav-handle,
+.timer-screen.timer-controls-hidden .botnav-wrap { visibility: hidden; pointer-events: none; }

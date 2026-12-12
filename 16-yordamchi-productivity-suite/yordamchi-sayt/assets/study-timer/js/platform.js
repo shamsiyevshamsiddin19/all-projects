@@ -18,7 +18,7 @@ export function isFullscreen(el) {
 export async function enterFullscreen(el) {
   const page = document.documentElement;
   const request = page.requestFullscreen || page.webkitRequestFullscreen;
-  if (request) {
+  if (request && !window.YordamchiShell?.setTimerSystemBars) {
     try {
       await request.call(page);
       return true;
