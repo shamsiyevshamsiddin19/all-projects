@@ -109,7 +109,7 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
     wakeLock.enabled = s.wakeLockEnabled;
 
     ui.setEventTitle(s.eventTitle);
-    ui.setRotated(s.isRotated90);
+    syncOrientation();
     ui.renderStats(state.statistics);
     ui.renderPomodoro(engine);
     ui.renderLaps(engine.stopwatch.laps);
@@ -245,10 +245,10 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
   /* ------------------------------------------------------------- orientatsiya */
 
   function syncOrientation() {
-    if (isMobileViewport() && state.settings.autoRotatePortrait) {
-      state.settings.isRotated90 = isPortrait();
-    }
-    ui.setRotated(state.settings.isRotated90);
+    const mobile = isMobileViewport();
+    const { autoRotatePortrait, isRotated90 } = state.settings;
+    els.rotateTimerBtn.hidden = !mobile;
+    ui.setRotated(mobile && (autoRotatePortrait ? isPortrait() : isRotated90));
   }
 
   /* ------------------------------------------------------------- listenerlar */
@@ -511,7 +511,8 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
     els.fullscreenBtn.addEventListener('click', changeFullscreen);
     els.timerFullscreenTrigger.addEventListener('click', changeFullscreen);
     els.rotateTimerBtn.addEventListener('click', () => {
-      state.settings.isRotated90 = !state.settings.isRotated90;
+      if (!isMobileViewport()) return;
+      state.settings.isRotated90 = !shell.classList.contains('is-rotated-90');
       ui.setRotated(state.settings.isRotated90);
       persist();
     });
@@ -677,7 +678,6 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
 
     applySettingsToUI();
     wireEvents();
-    syncOrientation();
     ui.resetIdle();
     renderNow();
     startLoops();
