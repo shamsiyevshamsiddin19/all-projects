@@ -1,0 +1,408 @@
+"""Anonymous text conversations from the public page and Telegram bot."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import json
+import logging
+import os
+import re
+import secrets
+import urllib.error
+import urllib.request
+from functools import lru_cache
+from pathlib import Path
+
+from fastapi import Request
+from sqlalchemy import text
+from starlette.concurrency import run_in_threadpool
+
+from .. import db, security
+from ..config import settings
+from ..errors import ApiError, json_response, success
+
+log = logging.getLogger("yordamchi.anonymous_inbox")
+COOKIE = "yordamchi_anon_chat"
+PUBLIC = {"anon_public_chat", "anon_public_send", "anon_telegram"}
+ADMIN = {"anon_threads", "anon_thread", "anon_reply", "anon_pair"}
+TEXT_LIMIT = 3000
+TOKEN_FORMAT = re.compile(r"[A-Za-z0-9_-]{24,64}")
+COLUMNS = """
+m.id, m.direction, m.body, to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
+CASE WHEN telegram.purpose = 'reply' THEN
+    CASE WHEN telegram.telegram_message_id IS NOT NULL THEN 'sent'
+         WHEN telegram.attempts >= 5 THEN 'failed'
+         ELSE 'pending' END
+END AS delivery
+"""
+
+SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS anon_threads (
+        id BIGSERIAL PRIMARY KEY,
+        web_key TEXT UNIQUE,
+        telegram_chat BIGINT UNIQUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )""",
+    """CREATE TABLE IF NOT EXISTS anon_messages (
+        id BIGSERIAL PRIMARY KEY,
+        thread_id BIGINT NOT NULL REFERENCES anon_threads(id),
+        direction TEXT NOT NULL CHECK (direction IN ('incoming', 'outgoing')),
+        body TEXT NOT NULL,
+        event_key TEXT UNIQUE NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        seen BOOLEAN NOT NULL DEFAULT false
+    )""",
+    """CREATE INDEX IF NOT EXISTS anon_messages_thread_idx
+        ON anon_messages (thread_id, id DESC)""",
+    """CREATE TABLE IF NOT EXISTS anon_bot_owner (
+        singleton BOOLEAN PRIMARY KEY DEFAULT true CHECK (singleton),
+        chat_id BIGINT,
+        pair_hash TEXT,
+        pair_expires TIMESTAMPTZ
+    )""",
+    """CREATE TABLE IF NOT EXISTS anon_telegram_outbox (
+        message_id BIGINT PRIMARY KEY REFERENCES anon_messages(id),
+        purpose TEXT NOT NULL CHECK (purpose IN ('notify', 'reply')),
+        chat_id BIGINT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_attempt TIMESTAMPTZ NOT NULL DEFAULT now(),
+        telegram_message_id BIGINT
+    )""",
+    """CREATE INDEX IF NOT EXISTS anon_outbox_pending_idx
+        ON anon_telegram_outbox (next_attempt)
+        WHERE telegram_message_id IS NULL AND attempts < 5""",
+)
+
+
+def init_schema():
+    with db.tx() as conn:
+        conn.execute(text("SELECT pg_advisory_xact_lock(616883602)"))
+        for statement in SCHEMA:
+            conn.execute(text(statement))
+
+
+@lru_cache(maxsize=1)
+def bot_config():
+    path = os.getenv("ANON_BOT_CONFIG", "").strip()
+    if not path:
+        return {}
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        log.error("Anonymous bot configuration could not be read")
+        return {}
+    if (
+        isinstance(data, dict)
+        and re.fullmatch(r"\d+:[A-Za-z0-9_-]+", str(data.get("token", "")))
+        and TOKEN_FORMAT.fullmatch(str(data.get("webhook_secret", "")))
+        and re.fullmatch(r"[A-Za-z0-9_]{5,32}", str(data.get("username", "")))
+    ):
+        return data
+    log.error("Anonymous bot configuration is incomplete")
+    return {}
+
+
+def _digest(raw: str) -> str:
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _text(value) -> str:
+    normalized = value.strip() if isinstance(value, str) else ""
+    if not normalized or len(normalized) > TEXT_LIMIT or "\x00" in normalized:
+        raise ApiError(f"Xabar 1–{TEXT_LIMIT} belgi bo‘lishi kerak.", 422)
+    return normalized
+
+
+def _number(value, default=0) -> int:
+    try:
+        number = int(value)
+        return number if 0 < number <= 2**63 - 1 else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _event(value):
+    if not isinstance(value, str) or not TOKEN_FORMAT.fullmatch(value):
+        raise ApiError("Xabar raqami noto‘g‘ri.", 422)
+    return value
+
+
+def _fresh(payload):
+    response = success(payload)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
+def _messages(thread_id, before):
+    rows = db.fetch_all(
+        f"""SELECT {COLUMNS} FROM anon_messages m
+            LEFT JOIN anon_telegram_outbox telegram ON telegram.message_id=m.id
+            WHERE m.thread_id=:thread AND (:before=0 OR m.id<:before)
+            ORDER BY m.id DESC LIMIT 51""",
+        {"thread": thread_id, "before": before},
+    )
+    items = list(reversed(rows[:50]))
+    return {"messages": items, "older": items[0]["id"] if len(rows) > 50 else None}
+
+
+def _append(conn, thread, direction, body, event_key, recipient=None):
+    msg = conn.execute(
+        text("""INSERT INTO anon_messages (thread_id, direction, body, event_key)
+                VALUES (:thread, :direction, :body, :event)
+                ON CONFLICT (event_key) DO NOTHING RETURNING id"""),
+        {"thread": thread, "direction": direction, "body": body, "event": event_key},
+    ).scalar_one_or_none()
+    if msg is None:
+        return
+    purpose = "reply" if direction == "outgoing" else "notify"
+    if purpose == "notify" and bot_config():
+        recipient = conn.execute(text("SELECT chat_id FROM anon_bot_owner")).scalar_one_or_none()
+    if recipient:
+        conn.execute(
+            text("""INSERT INTO anon_telegram_outbox (message_id, chat_id, purpose)
+                    VALUES (:id,:recipient,:purpose)"""),
+            {"id": msg, "recipient": recipient, "purpose": purpose},
+        )
+
+
+def _public_send(web_key, body):
+    message = _text(body.get("text"))
+    event = _event(body.get("nonce"))
+    with db.tx() as conn:
+        conn.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": web_key})
+        thread = conn.execute(
+            text("""INSERT INTO anon_threads (web_key) VALUES (:key)
+                    ON CONFLICT (web_key) DO UPDATE SET web_key=excluded.web_key RETURNING id"""),
+            {"key": web_key},
+        ).scalar_one()
+        event_key = f"web:{thread}:{event}"
+        exists = conn.execute(
+            text("SELECT 1 FROM anon_messages WHERE event_key=:event"), {"event": event_key},
+        ).scalar_one_or_none()
+        if not exists:
+            hits = conn.execute(
+                text("""SELECT count(*) FROM anon_messages WHERE thread_id=:id AND direction='incoming'
+                        AND created_at > now()-interval '1 minute'"""), {"id": thread},
+            ).scalar_one()
+            if hits >= 8:
+                raise ApiError("Xabarlar tez yuborilyapti. Bir daqiqa kuting.", 429)
+            _append(conn, thread, "incoming", message, event_key)
+    return thread
+
+
+def public_chat(request, body, send):
+    raw = request.cookies.get(COOKIE, "")
+    fresh_cookie = not TOKEN_FORMAT.fullmatch(raw)
+    if fresh_cookie:
+        raw = secrets.token_urlsafe(32)
+    key = _digest(raw)
+    thread = _public_send(key, body) if send else db.fetch_value(
+        "SELECT id FROM anon_threads WHERE web_key=:key", {"key": key},
+    )
+    data = _messages(thread, _number(request.query_params.get("before"))) if thread else {"messages": [], "older": None}
+    if config := bot_config():
+        data["telegram_url"] = f"https://t.me/{config['username']}"
+    response = _fresh(data)
+    if fresh_cookie:
+        response.set_cookie(COOKIE, raw, max_age=60 * 60 * 24 * 180, httponly=True,
+                            secure=settings.SESSION_HTTPS_ONLY, samesite="strict", path="/api")
+    return response
+
+
+def admin_action(request, action, body):
+    security.require_admin(request)
+    if action == "anon_threads":
+        before = _number(request.query_params.get("before"))
+        rows = db.fetch_all(
+            """SELECT t.id, CASE WHEN t.telegram_chat IS NOT NULL THEN 'telegram' ELSE 'web' END AS channel,
+                      latest.id AS last_id, latest.body AS preview, latest.created_at::text AS updated_at,
+                      (SELECT count(*) FROM anon_messages m
+                       WHERE m.thread_id=t.id AND m.direction='incoming' AND NOT m.seen) AS unread
+               FROM anon_threads t
+               JOIN LATERAL (SELECT id, body, created_at FROM anon_messages
+                             WHERE thread_id=t.id ORDER BY id DESC LIMIT 1) latest ON true
+               WHERE (:before=0 OR latest.id<:before) ORDER BY latest.id DESC LIMIT 51""",
+            {"before": before},
+        )
+        return _fresh({"threads": rows[:50], "older": rows[49]["last_id"] if len(rows) > 50 else None,
+                       "bot_ready": bool(bot_config()),
+                       "bot_paired": bool(db.fetch_value("SELECT chat_id FROM anon_bot_owner"))})
+    if action == "anon_pair":
+        config = bot_config()
+        if not config:
+            raise ApiError("Telegram boti hali ulanmagan.", 503)
+        code = secrets.token_urlsafe(24)
+        db.execute(
+            """INSERT INTO anon_bot_owner (pair_hash, pair_expires) VALUES (:key, now()+interval '10 minutes')
+               ON CONFLICT (singleton) DO UPDATE SET pair_hash=excluded.pair_hash, pair_expires=excluded.pair_expires""",
+            {"key": _digest(code)},
+        )
+        return _fresh({"url": f"https://t.me/{config['username']}?start=owner_{code}"})
+
+    thread_id = _number(body.get("thread") if action == "anon_reply" else request.query_params.get("thread"))
+    thread = db.fetch_one("SELECT id, telegram_chat FROM anon_threads WHERE id=:id", {"id": thread_id})
+    if not thread:
+        raise ApiError("Suhbat topilmadi.", 404)
+    if action == "anon_reply":
+        if thread["telegram_chat"] and not bot_config():
+            raise ApiError("Telegram boti hozir ulanmagan.", 503)
+        with db.tx() as conn:
+            _append(conn, thread_id, "outgoing", _text(body.get("text")),
+                    f"admin:{thread_id}:{_event(body.get('nonce'))}", thread["telegram_chat"])
+    data = _messages(thread_id, _number(request.query_params.get("before")))
+    if data["messages"] and not request.query_params.get("before"):
+        db.execute(
+            """UPDATE anon_messages SET seen=true WHERE thread_id=:id AND direction='incoming'
+               AND NOT seen AND id<=:last""", {"id": thread_id, "last": data["messages"][-1]["id"]},
+        )
+    return _fresh(data)
+
+
+def _telegram_response(chat_id, message):
+    return json_response({"method": "sendMessage", "chat_id": chat_id, "text": message})
+
+
+def telegram_update(body):
+    message = body.get("message")
+    if not isinstance(message, dict):
+        return _fresh({})
+    chat = message.get("chat")
+    if not isinstance(chat, dict) or chat.get("type") != "private":
+        return _fresh({})
+    chat_id = _number(chat.get("id"))
+    update = _number(body.get("update_id"))
+    if not chat_id or not update:
+        return _fresh({})
+    raw = message.get("text")
+    if not isinstance(raw, str):
+        return _telegram_response(chat_id, "Hozircha matnli xabar yuborishingiz mumkin.")
+    raw = raw.strip()
+    if raw.startswith("/start owner_"):
+        code = raw.removeprefix("/start owner_")
+        paired = TOKEN_FORMAT.fullmatch(code) and db.execute(
+            """UPDATE anon_bot_owner SET chat_id=:chat, pair_hash=NULL, pair_expires=NULL
+               WHERE pair_hash=:key AND pair_expires>now()""",
+            {"chat": chat_id, "key": _digest(code)},
+        )
+        return _telegram_response(chat_id, "Bot Yordamchi hisobingizga ulandi." if paired else
+                                  "Ulash havolasi eskirgan. Tools bo‘limidan yangisini oling.")
+    if raw.startswith("/start") or raw == "/help":
+        return _telegram_response(chat_id, "Matn yozing. Suhbat anonim nom bilan yetkaziladi.")
+    if not raw or len(raw) > TEXT_LIMIT or "\x00" in raw:
+        return _telegram_response(chat_id, f"Xabar 1–{TEXT_LIMIT} belgi bo‘lishi kerak.")
+
+    with db.tx() as conn:
+        owner = conn.execute(text("SELECT chat_id FROM anon_bot_owner")).scalar_one_or_none()
+        if chat_id == owner:
+            reply = message.get("reply_to_message")
+            reply_id = _number(reply.get("message_id")) if isinstance(reply, dict) else 0
+            thread = conn.execute(
+                text("""SELECT m.thread_id, t.telegram_chat
+                        FROM anon_telegram_outbox o JOIN anon_messages m ON m.id=o.message_id
+                        JOIN anon_threads t ON t.id=m.thread_id
+                        WHERE o.chat_id=:chat AND o.purpose='notify' AND o.telegram_message_id=:reply"""),
+                {"chat": chat_id, "reply": reply_id},
+            ).mappings().first()
+            if not thread:
+                return _telegram_response(chat_id, "Javob yozish uchun bot yuborgan xabarga «Javob berish»ni bosing.")
+            _append(conn, thread["thread_id"], "outgoing", raw, f"tg:{update}", thread["telegram_chat"])
+        else:
+            thread_id = conn.execute(
+                text("""INSERT INTO anon_threads (telegram_chat) VALUES (:chat)
+                        ON CONFLICT (telegram_chat) DO UPDATE SET telegram_chat=excluded.telegram_chat
+                        RETURNING id"""), {"chat": chat_id},
+            ).scalar_one()
+            _append(conn, thread_id, "incoming", raw, f"tg:{update}")
+    return _fresh({})
+
+
+async def _read_body(request):
+    parts = bytearray()
+    async for chunk in request.stream():
+        parts.extend(chunk)
+        if len(parts) > 32768:
+            raise ApiError("So‘rov juda katta.", 413)
+    try:
+        body = json.loads(parts)
+    except (ValueError, UnicodeError):
+        raise ApiError("So‘rov shakli noto‘g‘ri.", 400) from None
+    if not isinstance(body, dict):
+        raise ApiError("So‘rov shakli noto‘g‘ri.", 400)
+    return body
+
+
+async def dispatch(request, action):
+    if action not in PUBLIC | ADMIN:
+        raise ApiError("Amal topilmadi.", 404)
+    expected = "GET" if action in {"anon_threads", "anon_thread", "anon_public_chat"} else "POST"
+    if request.method != expected:
+        raise ApiError("So‘rov usuli mos kelmadi.", 405)
+    if action == "anon_telegram":
+        configured = bot_config().get("webhook_secret", "")
+        presented = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+        if not configured or not TOKEN_FORMAT.fullmatch(presented) or not hmac.compare_digest(configured, presented):
+            raise ApiError("Ruxsat yo‘q.", 403)
+        return await run_in_threadpool(telegram_update, await _read_body(request))
+    if request.method == "POST":
+        if request.headers.get("sec-fetch-site") == "cross-site":
+            raise ApiError("Ruxsat yo‘q.", 403)
+        if request.headers.get("content-type", "").split(";", 1)[0].lower() != "application/json":
+            raise ApiError("So‘rov JSON shaklida bo‘lishi kerak.", 415)
+    body = await _read_body(request) if expected == "POST" else {}
+    if action in PUBLIC:
+        return await run_in_threadpool(public_chat, request, body, action == "anon_public_send")
+    return await run_in_threadpool(admin_action, request, action, body)
+
+
+def _deliver(config):
+    with db.tx() as conn:
+        row = conn.execute(text("""
+            SELECT o.message_id, o.chat_id, o.purpose, m.body, m.thread_id
+            FROM anon_telegram_outbox o JOIN anon_messages m ON m.id=o.message_id
+            WHERE o.telegram_message_id IS NULL AND o.attempts<5 AND o.next_attempt<=now()
+            ORDER BY o.next_attempt, o.message_id LIMIT 1 FOR UPDATE OF o SKIP LOCKED
+        """)).mappings().first()
+        if not row:
+            return False
+        if row["purpose"] == "notify":
+            owner = conn.execute(text("SELECT chat_id FROM anon_bot_owner")).scalar_one_or_none()
+            if owner != row["chat_id"]:
+                conn.execute(text("DELETE FROM anon_telegram_outbox WHERE message_id=:id"),
+                             {"id": row["message_id"]})
+                return True
+        message = row["body"]
+        payload = {"chat_id": row["chat_id"], "text": message}
+        if row["purpose"] == "notify":
+            payload["text"] = f"Anonim #{row['thread_id']}\n\n{message}"
+            payload["reply_markup"] = {"force_reply": True}
+        try:
+            req = urllib.request.Request(
+                f"https://api.telegram.org/bot{config['token']}/sendMessage",
+                json.dumps(payload).encode(), {"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(req, timeout=8) as response:
+                remote_id = _number(json.load(response).get("result", {}).get("message_id"))
+        except (OSError, ValueError, TypeError, urllib.error.URLError):
+            remote_id = 0
+        conn.execute(
+            text("""UPDATE anon_telegram_outbox SET telegram_message_id=:remote, attempts=attempts+1,
+                    next_attempt=now()+make_interval(secs=>15 * (attempts+1))
+                    WHERE message_id=:id"""),
+            {"id": row["message_id"], "remote": remote_id or None},
+        )
+        return True
+
+
+async def deliver_forever():
+    config = bot_config()
+    if not config:
+        return
+    while True:
+        try:
+            sent = await run_in_threadpool(_deliver, config)
+        except Exception:
+            log.exception("Anonymous Telegram delivery queue failed")
+            sent = False
+        await asyncio.sleep(0.25 if sent else 3)

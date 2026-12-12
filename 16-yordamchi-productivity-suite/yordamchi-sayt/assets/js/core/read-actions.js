@@ -102,6 +102,8 @@
   /* Maxfiy ma'lumotlar yoki onlayn xizmatga bog'langan amallarni
      qurilmadagi oflayn navbatga yozmaymiz. */
   var onlineOnlyWrite = [
+    'anon_pair',
+    'anon_reply',
     'app_token_revoke',
     'boost_push_test',
     'db_import',

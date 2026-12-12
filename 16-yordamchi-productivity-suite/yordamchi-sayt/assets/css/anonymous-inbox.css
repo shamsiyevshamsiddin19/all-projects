@@ -1,0 +1,68 @@
+.anon-inbox, .anon-public {
+  --anon-text: var(--text, #f3f3f3);
+  --anon-muted: var(--hint, #a6a6a6);
+  --anon-surface: var(--card, #1e1e1e);
+  --anon-line: var(--border, #383838);
+  --anon-own: var(--card-2, #2b2b2b);
+  color: var(--anon-text);
+}
+
+.anon-public {
+  margin: 0;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: #121212;
+  font: 15px/1.5 system-ui, sans-serif;
+}
+.anon-public-card {
+  box-sizing: border-box;
+  width: min(100%, 590px);
+  padding: 24px 18px max(24px, env(safe-area-inset-bottom));
+}
+.anon-public-head h1 { margin: 14px 0 6px; font-size: clamp(28px, 6vw, 40px); line-height: 1.15; }
+.anon-public-head p { margin: 0 0 14px; color: var(--anon-muted); }
+.anon-public-head a { display: inline-block; margin-bottom: 10px; }
+.anon-public .anon-messages { min-height: 100px; max-height: 54dvh; margin-top: 10px; border-block: 1px solid var(--anon-line); }
+.anon-public [hidden], .anon-inbox [hidden] { display: none; }
+
+.anon-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.anon-top h1 { margin: 0 auto 0 0; font-size: 21px; }
+.anon-link { padding: 8px 10px; border: 1px solid var(--anon-line); border-radius: 8px; background: transparent; color: var(--anon-text); font: inherit; text-decoration: none; cursor: pointer; }
+.anon-link:hover, .anon-more:hover { background: var(--anon-surface); }
+.anon-status { color: var(--anon-muted); font-size: 13px; margin: 8px 0; }
+.anon-status:empty { display: none; }
+.anon-columns { display: grid; grid-template-columns: minmax(220px, 32%) 1fr; min-width: 0; border: 1px solid var(--anon-line); border-radius: 14px; overflow: hidden; }
+.anon-threads { max-height: min(75dvh, 760px); overflow-y: auto; border-inline-end: 1px solid var(--anon-line); }
+.anon-thread { width: 100%; min-height: 68px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; text-align: start; border: 0; border-bottom: 1px solid var(--anon-line); background: transparent; color: var(--anon-text); font: inherit; cursor: pointer; }
+.anon-thread:hover, .anon-thread.is-selected { background: var(--anon-surface); }
+.anon-avatar { flex: 0 0 auto; display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: #171717; background: #fff; font-weight: 750; }
+.anon-thread-body { display: grid; flex: 1; min-width: 0; }
+.anon-thread-body small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anon-thread small { color: var(--anon-muted); }
+.anon-thread-meta { display: grid; justify-items: end; gap: 4px; }
+.anon-unread { border-radius: 12px; color: #171717; background: #fff; font-size: 11px; padding: 1px 6px; }
+.anon-conversation { min-width: 0; min-height: 320px; display: flex; flex-direction: column; }
+.anon-chat-head { padding: 14px 16px; border-bottom: 1px solid var(--anon-line); font-weight: 700; }
+.anon-more { align-self: center; background: transparent; border: 0; padding: 9px 12px; color: var(--anon-text); font: inherit; cursor: pointer; }
+.anon-messages { display: flex; flex-direction: column; align-items: stretch; gap: 8px; overflow-y: auto; overscroll-behavior: contain; padding: 12px; }
+.anon-conversation .anon-messages { flex: 1; min-height: 265px; max-height: min(58dvh, 680px); }
+.anon-empty { margin: auto; padding: 20px 12px; text-align: center; color: var(--anon-muted); }
+.anon-bubble { align-self: flex-start; max-width: min(85%, 620px); border-radius: 12px 12px 12px 3px; background: var(--anon-surface); padding: 8px 11px; }
+.anon-bubble.is-mine { align-self: flex-end; border-radius: 12px 12px 3px 12px; background: var(--anon-own); }
+.anon-bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.anon-bubble time { display: block; text-align: end; color: var(--anon-muted); font-size: 11px; margin-top: 4px; }
+.anon-compose { display: flex; align-items: flex-end; gap: 8px; padding: 10px; }
+.anon-compose textarea { box-sizing: border-box; flex: 1; min-width: 0; min-height: 48px; max-height: 160px; resize: vertical; border-radius: 9px; border: 1px solid var(--anon-line); color: var(--anon-text); background: var(--anon-surface); padding: 9px 11px; font: inherit; }
+.anon-compose button { width: auto; min-height: 42px; border: 0; border-radius: 8px; color: #171717; background: #fff; padding: 8px 13px; font: inherit; font-weight: 650; cursor: pointer; }
+.anon-compose button:disabled { opacity: .5; cursor: wait; }
+.anon-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 680px) {
+  .anon-columns { grid-template-columns: minmax(0, 1fr); }
+  .anon-threads { border-inline-end: 0; }
+  .anon-inbox:not(.has-thread) .anon-conversation,
+  .anon-inbox.has-thread .anon-threads { display: none; }
+  .anon-inbox .anon-top { gap: 6px; }
+  .anon-inbox .anon-top h1 { font-size: 17px; }
+}

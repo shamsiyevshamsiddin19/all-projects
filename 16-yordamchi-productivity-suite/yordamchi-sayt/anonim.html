@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#121212">
+  <meta name="description" content="Shamsiddinga anonim xabar va javob yuborish.">
+  <title>Anonim xabar · Yordamchi</title>
+  <link rel="stylesheet" href="assets/css/anonymous-inbox.css?v=anon-v1">
+  <script defer src="assets/js/app2/anonymous-chat.js?v=anon-v1"></script>
+  <script defer src="assets/js/app2/anonymous-public.js?v=anon-v1"></script>
+</head>
+<body class="anon-public">
+  <main class="anon-public-card">
+    <header class="anon-public-head">
+      <span class="anon-avatar" aria-hidden="true">sh</span>
+      <h1>Anonim xabar</h1>
+      <p>Shamsiddinga ismingizni ko‘rsatmasdan yozing. Javobni shu sahifada ko‘rasiz.</p>
+      <a id="anon-telegram-link" class="anon-link" target="_blank" rel="noopener" hidden>Telegramda yozish</a>
+    </header>
+    <div class="anon-messages" id="anon-public-messages" role="log" aria-label="Suhbat"></div>
+    <button class="anon-more" id="anon-public-history" type="button" hidden>Oldingi xabarlar</button>
+    <p id="anon-public-status" class="anon-status" role="status"></p>
+    <form class="anon-compose" id="anon-send">
+      <label class="anon-sr" for="anon-text">Xabaringiz</label>
+      <textarea id="anon-text" rows="2" maxlength="3000" placeholder="Xabaringizni yozing…" required></textarea>
+      <button type="submit">Yuborish</button>
+    </form>
+  </main>
+</body>
+</html>

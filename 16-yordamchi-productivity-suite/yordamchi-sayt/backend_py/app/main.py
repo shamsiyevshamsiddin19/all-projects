@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from logging.handlers import RotatingFileHandler
 
 from fastapi import FastAPI, Request
@@ -16,6 +17,7 @@ from .config import settings
 from .errors import ApiError, json_response, register_exception_handlers
 from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, instagram, kun_reminders, language_topics, media, misc, quiz, reja, server_status, sport, storage, tts, userbot
 from .handlers import instagram_userbot
+from .handlers import anonymous_inbox
 from . import app_tokens, db, idempotency, security
 from .owner import owner_context
 
@@ -55,7 +57,14 @@ _security_logger.addHandler(
 async def lifespan(_app: FastAPI):
     """Baza tayyor bo'lgachgina API so'rovlarni qabul qiladi."""
     await run_in_threadpool(db.init_schema)
-    yield
+    await run_in_threadpool(anonymous_inbox.init_schema)
+    delivery = asyncio.create_task(anonymous_inbox.deliver_forever())
+    try:
+        yield
+    finally:
+        delivery.cancel()
+        with suppress(asyncio.CancelledError):
+            await delivery
 
 
 app = FastAPI(
@@ -280,6 +289,9 @@ async def api_entry(request: Request):
 
     # Mobil/Desktop Bearer tokeni bo'lsa sessiya kontekstini ochamiz.
     app_tokens.authenticate_bearer(request)
+
+    if action.startswith("anon_"):
+        return await anonymous_inbox.dispatch(request, action)
 
     # Auth gate: yozuv ham, o'qish ham himoyalangan (faqat PUBLIC_ACTIONS ochiq).
     if action == "finance_import_humo" and (request.headers.get("X-Userbot-Auth") or "").strip():

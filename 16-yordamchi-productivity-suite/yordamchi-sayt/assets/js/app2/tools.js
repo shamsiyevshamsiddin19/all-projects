@@ -193,7 +193,14 @@
         '<span class="letter-icon" data-icon="clock" data-icon-size="23" aria-hidden="true"></span>' +
         '<span class="chat-main"><span class="chat-title">Taymer</span>' +
         '<span class="chat-sub">Davomiylik, Pomodoro, sekundomer va soat</span></span>' +
-        '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16" aria-hidden="true"></span></button></div>';
+        '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16" aria-hidden="true"></span></button>' +
+        (!(window.Auth && Auth.isReadOnly && Auth.isReadOnly()) ?
+          '<button type="button" class="chat-row" data-act="go" data-arg=\'' + App.arg({ v: 'tools_anonymous' }) + '\'>' +
+          '<span class="letter-icon" data-icon="message" data-icon-size="23" aria-hidden="true"></span>' +
+          '<span class="chat-main"><span class="chat-title">Anonim xabarlar</span>' +
+          '<span class="chat-sub">Suhbatlar va javoblar</span></span>' +
+          '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16" aria-hidden="true"></span></button>' : '') +
+        '</div>';
     }
   });
 

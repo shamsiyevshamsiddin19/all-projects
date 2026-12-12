@@ -85,6 +85,8 @@ const legacyCacheReadActions = <String>{
 };
 
 const onlineOnlyWriteActions = <String>{
+  'anon_pair',
+  'anon_reply',
   'app_token_revoke',
   'boost_push_test',
   'db_import',
