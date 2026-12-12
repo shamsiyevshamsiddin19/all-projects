@@ -21,7 +21,7 @@
         '<div class="anon-columns"><aside class="anon-threads" aria-label="Suhbatlar">' +
         '<div id="anon-threads-list"></div><button type="button" class="anon-more" id="anon-threads-more" hidden>Yana suhbatlar</button></aside>' +
         '<section class="anon-conversation">' +
-        (selected ? '<div class="anon-chat-head">Anonim #' + thread + '</div>' +
+        (selected ? '<div class="anon-chat-head" id="anon-chat-profile">Anonim #' + thread + '</div>' +
           '<button type="button" class="anon-more" id="anon-history" hidden>Oldingi xabarlar</button>' +
           '<div class="anon-messages" id="anon-admin-messages" role="log" aria-label="Xabarlar"></div>' +
           '<form class="anon-compose" id="anon-reply"><label class="anon-sr" for="anon-reply-text">Javob</label>' +
@@ -36,11 +36,13 @@
       var threadList = screen.querySelector('#anon-threads-list');
       var moreThreads = screen.querySelector('#anon-threads-more');
       var history = screen.querySelector('#anon-history');
+      var profileHead = screen.querySelector('#anon-chat-profile');
       var messages = screen.querySelector('#anon-admin-messages');
       var reply = screen.querySelector('#anon-reply');
       var threads = [], items = [], olderThreads = null, olderMessages = null, refreshing = false;
       var requestId = null, previousDraft = null;
       var pollingError = '';
+      var profileVersion = null, avatarData = '', loadingAvatar = null;
       var draft = reply && AnonChat.composer(reply, { own: 'outgoing', other: 'Anonim #' + thread });
 
       function renderChat(prepend, scroll) {
@@ -86,14 +88,53 @@
           return;
         }
         threadList.innerHTML = threads.map(function (item) {
+          var name = profileName(item.id, item.profile);
+          var avatar = Number(item.id) === thread && item.profile &&
+            item.profile.photo_version === profileVersion ? avatarData : '';
           return '<button class="anon-thread' + (Number(item.id) === thread ? ' is-selected' : '') +
             '" type="button" data-act="go" data-arg=\'' + App.arg({ v: 'tools_anonymous', p: { chat: item.id } }) + '\'>' +
-            '<span class="anon-avatar" aria-hidden="true">#</span><span class="anon-thread-body"><strong>Anonim #' +
-            App.esc(item.id) + '</strong><small>' + App.esc(item.preview) + '</small></span>' +
+            avatarHtml(item.profile, name, avatar) + '<span class="anon-thread-body"><strong>' +
+            App.esc(name) + '</strong><small>' + App.esc(item.preview) + '</small></span>' +
             '<span class="anon-thread-meta"><small>' + (item.channel === 'telegram' ? 'Telegram' : 'Sayt') + '</small>' +
             (item.unread ? '<span class="anon-unread">' + App.esc(item.unread) + '</span>' : '') +
             '</span></button>';
         }).join('');
+      }
+
+      function profileName(id, profile) {
+        return (profile && [profile.first_name, profile.last_name].filter(Boolean).join(' ')) || 'Anonim #' + id;
+      }
+
+      function avatarHtml(profile, name, photo) {
+        return '<span class="anon-avatar" aria-hidden="true">' +
+          (photo ? '<img src="data:image/jpeg;base64,' + photo + '" alt="">' :
+            App.esc(profile ? Array.from(name)[0].toUpperCase() : '#')) + '</span>';
+      }
+
+      function renderProfile(profile, channel) {
+        var next = profile ? profile.photo_version : null;
+        if (next !== profileVersion) {
+          profileVersion = next;
+          avatarData = '';
+        }
+        var name = profileName(thread, profile);
+        var username = profile && profile.username ? '@' + profile.username : '';
+        var subtitle = username || (!profile ? (channel === 'telegram' ?
+          'Telegram · Profil ulashilmagan' : 'Sayt orqali') : 'Telegram');
+        var markup = avatarHtml(profile, name, avatarData) + '<div><strong>' + App.esc(name) + '</strong>' +
+          '<small>' + App.esc(subtitle) + '</small></div>';
+        if (profileHead.innerHTML !== markup) profileHead.innerHTML = markup;
+        if (!next || avatarData || loadingAvatar === next) return;
+        loadingAvatar = next;
+        App.call('anon_profile_photo', null, { query: 'thread=' + thread + '&version=' + next })
+          .then(function (result) {
+            if (screen.isConnected && profileVersion === next && /^[A-Za-z0-9+/]+={0,2}$/.test(result.photo || '')) {
+              avatarData = result.photo;
+              renderProfile(profile, channel);
+              renderThreads();
+            }
+          }).catch(function () { /* The avatar fallback remains visible. */ })
+          .finally(function () { if (loadingAvatar === next) loadingAvatar = null; });
       }
 
       async function refresh(before, isHistory) {
@@ -121,6 +162,7 @@
               query: 'thread=' + thread + (before ? '&before=' + before : '')
             });
             if (!screen.isConnected) return;
+            renderProfile(chat.profile || null, chat.channel);
             items = AnonChat.merge(items, chat.messages);
             if (before || items.length <= 50) olderMessages = chat.older;
             history.hidden = !olderMessages;

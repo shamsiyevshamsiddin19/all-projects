@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import hmac
 import json
@@ -26,9 +27,14 @@ from ..errors import ApiError, json_response, success
 log = logging.getLogger("yordamchi.anonymous_inbox")
 COOKIE = "yordamchi_anon_chat"
 PUBLIC = {"anon_public_chat", "anon_public_send", "anon_telegram"}
-ADMIN = {"anon_threads", "anon_thread", "anon_reply", "anon_retry", "anon_pair"}
+ADMIN = {"anon_threads", "anon_thread", "anon_reply", "anon_retry", "anon_pair", "anon_profile_photo"}
 TEXT_LIMIT = 3000
 TOKEN_FORMAT = re.compile(r"[A-Za-z0-9_-]{24,64}")
+AVATAR_LIMIT = 96 * 1024
+PROFILE = """CASE WHEN p.shared THEN json_build_object(
+    'first_name', p.first_name, 'last_name', p.last_name, 'username', p.username,
+    'photo_version', CASE WHEN p.avatar IS NOT NULL THEN p.source_id END
+) END AS profile"""
 COLUMNS = """
 m.id, m.direction, m.body, to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
 CASE WHEN quoted.id IS NOT NULL THEN json_build_object(
@@ -63,6 +69,15 @@ SCHEMA = (
     )""",
     """CREATE INDEX IF NOT EXISTS anon_messages_thread_idx
         ON anon_messages (thread_id, id DESC)""",
+    """CREATE TABLE IF NOT EXISTS anon_telegram_profiles (
+        thread_id BIGINT PRIMARY KEY REFERENCES anon_threads(id),
+        source_id BIGINT NOT NULL,
+        shared BOOLEAN NOT NULL,
+        first_name TEXT,
+        last_name TEXT,
+        username TEXT,
+        avatar BYTEA
+    )""",
     """ALTER TABLE anon_messages
         ADD COLUMN IF NOT EXISTS reply_to_id BIGINT REFERENCES anon_messages(id),
         ADD COLUMN IF NOT EXISTS telegram_source_chat BIGINT,
@@ -247,14 +262,26 @@ def public_chat(request, body, send):
 
 def admin_action(request, action, body):
     security.require_admin(request)
+    if action == "anon_profile_photo":
+        avatar = db.fetch_value(
+            """SELECT avatar FROM anon_telegram_profiles
+               WHERE thread_id=:thread AND source_id=:version AND shared""",
+            {"thread": _number(request.query_params.get("thread")),
+             "version": _number(request.query_params.get("version"))},
+        )
+        if not avatar:
+            raise ApiError("Profil rasmi mavjud emas.", 404)
+        return _fresh({"photo": base64.b64encode(avatar).decode("ascii")})
     if action == "anon_threads":
         before = _number(request.query_params.get("before"))
         rows = db.fetch_all(
-            """SELECT t.id, CASE WHEN t.telegram_chat IS NOT NULL THEN 'telegram' ELSE 'web' END AS channel,
+            f"""SELECT t.id, CASE WHEN t.telegram_chat IS NOT NULL THEN 'telegram' ELSE 'web' END AS channel,
+                      {PROFILE},
                       latest.id AS last_id, latest.body AS preview, latest.created_at::text AS updated_at,
                       (SELECT count(*) FROM anon_messages m
                        WHERE m.thread_id=t.id AND m.direction='incoming' AND NOT m.seen) AS unread
                FROM anon_threads t
+               LEFT JOIN anon_telegram_profiles p ON p.thread_id=t.id
                JOIN LATERAL (SELECT id, body, created_at FROM anon_messages
                              WHERE thread_id=t.id ORDER BY id DESC LIMIT 1) latest ON true
                WHERE (:before=0 OR latest.id<:before) ORDER BY latest.id DESC LIMIT 51""",
@@ -277,7 +304,11 @@ def admin_action(request, action, body):
 
     thread_id = _number(body.get("thread") if action in {"anon_reply", "anon_retry"} else
                         request.query_params.get("thread"))
-    thread = db.fetch_one("SELECT id, telegram_chat FROM anon_threads WHERE id=:id", {"id": thread_id})
+    thread = db.fetch_one(
+        f"""SELECT t.id, t.telegram_chat, {PROFILE}
+            FROM anon_threads t LEFT JOIN anon_telegram_profiles p ON p.thread_id=t.id
+            WHERE t.id=:id""", {"id": thread_id},
+    )
     if not thread:
         raise ApiError("Suhbat topilmadi.", 404)
     if action == "anon_reply":
@@ -300,6 +331,8 @@ def admin_action(request, action, body):
         if not updated:
             raise ApiError("Bu xabar qayta yuborishga tayyor emas.", 409)
     data = _messages(thread_id, _number(request.query_params.get("before")))
+    data["profile"] = thread["profile"]
+    data["channel"] = "telegram" if thread["telegram_chat"] else "web"
     if data["messages"] and not request.query_params.get("before"):
         db.execute(
             """UPDATE anon_messages SET seen=true WHERE thread_id=:id AND direction='incoming'
@@ -310,6 +343,69 @@ def admin_action(request, action, body):
 
 def _telegram_response(chat_id, message):
     return json_response({"method": "sendMessage", "chat_id": chat_id, "text": message})
+
+
+def _profile_avatar(chat_id):
+    config = bot_config()
+    if not config:
+        return None
+    token = config["token"]
+
+    def call(method, payload):
+        request = urllib.request.Request(f"https://api.telegram.org/bot{token}/{method}",
+                                         json.dumps(payload).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=3) as response:
+            return json.load(response)["result"]
+
+    try:
+        photos = call("getUserProfilePhotos", {"user_id": chat_id, "limit": 1}).get("photos")
+        if not photos or not photos[0]:
+            return None
+        smallest = min(photos[0], key=lambda image: image["width"] * image["height"])
+        file = call("getFile", {"file_id": smallest["file_id"]}).get("file_path", "")
+        if not re.fullmatch(r"photos/[A-Za-z0-9_.-]+\.jpg", file):
+            return None
+        with urllib.request.urlopen(f"https://api.telegram.org/file/bot{token}/{file}", timeout=3) as response:
+            data = response.read(AVATAR_LIMIT + 1)
+        return data if len(data) <= AVATAR_LIMIT and data.startswith(b"\xff\xd8\xff") else None
+    except (OSError, TypeError, ValueError, KeyError):
+        return None
+
+
+def _update_profile(chat_id, message, share):
+    sender = message.get("from")
+    source_id = _number(message.get("message_id"))
+    if not source_id or not isinstance(sender, dict) or _number(sender.get("id")) != chat_id:
+        return _fresh({})
+
+    def field(name, limit):
+        value = sender.get(name)
+        return value.strip().replace("\x00", "")[:limit] if share and isinstance(value, str) else None
+
+    username = field("username", 32)
+    if username and not re.fullmatch(r"[A-Za-z0-9_]{1,32}", username):
+        username = None
+    avatar = _profile_avatar(chat_id) if share else None
+    with db.tx() as conn:
+        thread = conn.execute(
+            text("""INSERT INTO anon_threads (telegram_chat) VALUES (:chat)
+                    ON CONFLICT (telegram_chat) DO UPDATE SET telegram_chat=excluded.telegram_chat RETURNING id"""),
+            {"chat": chat_id},
+        ).scalar_one()
+        conn.execute(
+            text("""INSERT INTO anon_telegram_profiles
+                    (thread_id,source_id,shared,first_name,last_name,username,avatar)
+                    VALUES (:id,:source,:share,:first,:last,:username,:avatar)
+                    ON CONFLICT (thread_id) DO UPDATE SET source_id=excluded.source_id, shared=excluded.shared,
+                      first_name=excluded.first_name,last_name=excluded.last_name,username=excluded.username,
+                      avatar=excluded.avatar
+                    WHERE anon_telegram_profiles.source_id<excluded.source_id"""),
+            {"id": thread, "source": source_id, "share": share, "first": field("first_name", 100),
+             "last": field("last_name", 100), "username": username, "avatar": avatar},
+        )
+    if share:
+        return _telegram_response(chat_id, "Profilingiz admin uchun ko‘rinadi. Yashirish uchun /profil_yashir.")
+    return _telegram_response(chat_id, "Profilingiz yashirildi. Suhbat anonim davom etadi.")
 
 
 def _telegram_target(conn, chat_id, message_id, thread_id=None):
@@ -351,8 +447,14 @@ def telegram_update(body):
         )
         return _telegram_response(chat_id, "Bot Yordamchi hisobingizga ulandi." if paired else
                                   "Ulash havolasi eskirgan. Tools bo‘limidan yangisini oling.")
+    if raw in {"/profil_ulash", "/profil_yashir"}:
+        return _update_profile(chat_id, message, raw == "/profil_ulash")
+    if raw == "/profil":
+        return _telegram_response(chat_id, "Ism, familiya, Telegram username va mavjud profil rasmingizni "
+                                  "faqat adminga ko‘rsatish uchun /profil_ulash. Bekor qilish uchun /profil_yashir.")
     if raw.startswith("/start") or raw == "/help":
-        return _telegram_response(chat_id, "Matn yozing. Suhbat anonim nom bilan yetkaziladi.")
+        return _telegram_response(chat_id, "Matn yozing. Suhbat anonim nom bilan yetkaziladi. "
+                                  "Profilni ixtiyoriy ulash uchun /profil.")
     if not raw or len(raw) > TEXT_LIMIT or "\x00" in raw:
         return _telegram_response(chat_id, f"Xabar 1–{TEXT_LIMIT} belgi bo‘lishi kerak.")
 
@@ -397,7 +499,7 @@ async def _read_body(request):
 async def dispatch(request, action):
     if action not in PUBLIC | ADMIN:
         raise ApiError("Amal topilmadi.", 404)
-    expected = "GET" if action in {"anon_threads", "anon_thread", "anon_public_chat"} else "POST"
+    expected = "GET" if action in {"anon_threads", "anon_thread", "anon_public_chat", "anon_profile_photo"} else "POST"
     if request.method != expected:
         raise ApiError("So‘rov usuli mos kelmadi.", 405)
     if action == "anon_telegram":

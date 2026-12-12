@@ -27,6 +27,7 @@
 .anon-public-head a { display: inline-block; font-size: 13px; }
 .anon-public .anon-messages { min-height: 160px; max-height: 62dvh; border-block: 1px solid var(--anon-line); }
 .anon-public [hidden], .anon-inbox [hidden] { display: none; }
+.anon-inbox { display: flex; flex-direction: column; min-height: 330px; height: calc(100dvh - var(--nav-h, 62px) - var(--safe-b, 0px) - 33px); }
 
 .anon-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
 .anon-top h1 { margin: 0 auto 0 0; font-size: 21px; }
@@ -34,23 +35,26 @@
 .anon-link:hover, .anon-more:hover { background: var(--anon-surface); }
 .anon-status { color: var(--anon-muted); font-size: 13px; margin: 8px 0; }
 .anon-status:empty { display: none; }
-.anon-columns { display: grid; grid-template-columns: minmax(220px, 32%) 1fr; min-width: 0; border: 1px solid var(--anon-line); border-radius: 14px; overflow: hidden; }
-.anon-threads { max-height: min(75dvh, 760px); overflow-y: auto; border-inline-end: 1px solid var(--anon-line); }
+.anon-columns { display: grid; flex: 1; grid-template-columns: minmax(220px, 32%) 1fr; grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; border: 1px solid var(--anon-line); border-radius: 14px; overflow: hidden; }
+.anon-threads { overflow-y: auto; border-inline-end: 1px solid var(--anon-line); }
 .anon-thread { width: 100%; min-height: 68px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; text-align: start; border: 0; border-bottom: 1px solid var(--anon-line); background: transparent; color: var(--anon-text); font: inherit; cursor: pointer; }
 .anon-thread:hover, .anon-thread.is-selected { background: var(--anon-surface); }
 .anon-avatar { flex: 0 0 auto; display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: #171717; background: #fff; font-weight: 750; }
+.anon-avatar img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .anon-thread-body { display: grid; flex: 1; min-width: 0; }
-.anon-thread-body small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anon-thread-body small, .anon-thread-body strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .anon-thread small { color: var(--anon-muted); }
 .anon-thread-meta { display: grid; justify-items: end; gap: 4px; }
 .anon-unread { border-radius: 12px; color: #171717; background: #fff; font-size: 11px; padding: 1px 6px; }
-.anon-conversation { min-width: 0; min-height: 320px; display: flex; flex-direction: column; }
-.anon-chat-head { padding: 14px 16px; border-bottom: 1px solid var(--anon-line); font-weight: 700; }
+.anon-conversation { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.anon-chat-head { display: flex; gap: 10px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--anon-line); font-weight: 700; overflow-wrap: anywhere; }
+.anon-chat-head small { display: block; color: var(--anon-muted); font-weight: 400; }
 .anon-more { align-self: center; background: transparent; border: 0; padding: 9px 12px; color: var(--anon-text); font: inherit; cursor: pointer; }
 .anon-messages { display: flex; flex-direction: column; align-items: stretch; gap: 8px; overflow-y: auto; overscroll-behavior: contain; padding: 12px; }
-.anon-conversation .anon-messages { flex: 1; min-height: 265px; max-height: min(58dvh, 680px); }
+.anon-conversation .anon-messages { flex: 1 1 0; min-height: 0; }
+.anon-conversation .anon-messages:has(.anon-bubble)::before { content: ''; margin-block-start: auto; }
 .anon-empty { margin: auto; padding: 20px 12px; text-align: center; color: var(--anon-muted); }
-.anon-bubble { align-self: flex-start; max-width: min(85%, 620px); border-radius: 12px 12px 12px 3px; background: var(--anon-surface); padding: 8px 11px; }
+.anon-bubble { align-self: flex-start; flex-shrink: 0; max-width: min(85%, 620px); border-radius: 12px 12px 12px 3px; background: var(--anon-surface); padding: 8px 11px; }
 .anon-bubble.is-mine { align-self: flex-end; border-radius: 12px 12px 3px 12px; background: var(--anon-own); }
 .anon-bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .anon-bubble time { display: block; text-align: end; color: var(--anon-muted); font-size: 11px; margin-top: 4px; }
@@ -67,6 +71,11 @@
   .anon-inbox.has-thread .anon-threads { display: none; }
   .anon-inbox .anon-top { gap: 6px; }
   .anon-inbox .anon-top h1 { font-size: 17px; }
+}
+
+@media (min-width: 920px) {
+  .anon-inbox { height: calc(100dvh - 46px); }
+  #page:has(.anon-inbox), .main:has(.anon-inbox) { padding-bottom: 0; }
 }
 
 .anon-bubble-meta {
