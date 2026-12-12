@@ -145,7 +145,9 @@ class _TranslationEditorScreenState extends State<TranslationEditorScreen> {
   Future<void> _writeDraft() {
     final path = widget.session.sessionPath;
     final changed = _hasUnsavedChanges;
-    final segments = _collect();
+    final segments = _collect()
+        .map((segment) => SubtitleSegment.fromJson(segment.toJson()))
+        .toList();
     final write = _pendingDraft.then((_) => changed
         ? _service.saveDraft(sessionPath: path, segments: segments)
         : _service.discardDraft(path));
@@ -404,7 +406,9 @@ class _TranslationEditorScreenState extends State<TranslationEditorScreen> {
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    final draftPending = _draftDebounce?.isActive ?? false;
     _draftDebounce?.cancel();
+    if (draftPending) unawaited(_writeDraft().catchError((_) {}));
     final preview = _previewPath;
     final subtitle = _playerSubtitles;
     if (preview != null) _deleteTempFile(preview);
