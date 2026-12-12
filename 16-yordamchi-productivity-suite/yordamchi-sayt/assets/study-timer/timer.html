@@ -211,13 +211,6 @@
                 <input type="text" id="eventTitleInput" maxlength="60" data-i18n-placeholder="input.titlePlaceholder">
               </div>
             </div>
-              <div class="quick-adjust-row" id="quickAdjustRow">
-                <button type="button" class="chip-btn" data-add="60" data-i18n="ctrl.add1m">+1 daq</button>
-                <button type="button" class="chip-btn" data-add="300" data-i18n="ctrl.add5m">+5 daq</button>
-                <button type="button" class="chip-btn" data-add="900" data-i18n="ctrl.add15m">+15 daq</button>
-                <button type="button" class="chip-btn" data-add="3600" data-i18n="ctrl.add1h">+1 soat</button>
-                <button type="button" class="chip-btn" data-add="-300" data-i18n="ctrl.sub5m">−5 daq</button>
-              </div>
               <div class="timer-view-actions">
                 <button type="button" class="btn btn-secondary" id="fullscreenBtn" aria-pressed="false">
                   <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="1.8"
@@ -243,20 +236,18 @@
               </div>
           </div>
         </details>
-        <details class="drawer-details">
-          <summary data-i18n="shortcuts.title">Klaviatura tugmalari</summary>
-          <div class="drawer-details-body">
-              <div class="shortcuts-list">
-                <div><kbd>Space</kbd> <span data-i18n="shortcuts.space">Start / Pauza</span></div>
-                <div><kbd>S</kbd> <span data-i18n="shortcuts.s">Sozlamalar</span></div>
-                <div><kbd>F</kbd> <span data-i18n="shortcuts.f">To'liq ekran</span></div>
-                <div><kbd>P</kbd> <span data-i18n="shortcuts.p">Panelni qadash</span></div>
-                <div><kbd>R</kbd> <span data-i18n="shortcuts.r">Qayta o'rnatish</span></div>
-                <div><kbd>L</kbd> <span data-i18n="shortcuts.l">Bosqich (lap)</span></div>
-                <div><kbd>Esc</kbd> <span data-i18n="shortcuts.esc">Yopish</span></div>
-              </div>
+        <footer class="drawer-shortcuts">
+          <h3 class="shortcuts-title" data-i18n="shortcuts.title">Klaviatura tugmalari</h3>
+          <div class="shortcuts-list">
+            <div><kbd>Space</kbd> <span data-i18n="shortcuts.space">Start / Pauza</span></div>
+            <div><kbd>S</kbd> <span data-i18n="shortcuts.s">Sozlamalar</span></div>
+            <div><kbd>F</kbd> <span data-i18n="shortcuts.f">To'liq ekran</span></div>
+            <div><kbd>P</kbd> <span data-i18n="shortcuts.p">Panelni qadash</span></div>
+            <div><kbd>R</kbd> <span data-i18n="shortcuts.r">Qayta o'rnatish</span></div>
+            <div><kbd>L</kbd> <span data-i18n="shortcuts.l">Bosqich (lap)</span></div>
+            <div><kbd>Esc</kbd> <span data-i18n="shortcuts.esc">Yopish</span></div>
           </div>
-        </details>
+        </footer>
       </div>
 
       <!-- ============================ 2. SOZLAMALAR ============================ -->

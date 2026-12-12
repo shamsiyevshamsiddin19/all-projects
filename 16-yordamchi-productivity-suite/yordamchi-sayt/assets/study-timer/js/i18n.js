@@ -94,11 +94,6 @@ const DICT = {
     'host.back': 'Tools bo‘limiga qaytish',
     'ctrl.rotate': 'Taymerni burish (90°)',
     'ctrl.zen': 'Zen rejim',
-    'ctrl.add1m': '+1 daq',
-    'ctrl.add5m': '+5 daq',
-    'ctrl.add15m': '+15 daq',
-    'ctrl.add1h': '+1 soat',
-    'ctrl.sub5m': '−5 daq',
 
 
 
@@ -238,11 +233,6 @@ const DICT = {
     'host.back': 'Back to Tools',
     'ctrl.rotate': 'Rotate timer (90°)',
     'ctrl.zen': 'Zen mode',
-    'ctrl.add1m': '+1 min',
-    'ctrl.add5m': '+5 min',
-    'ctrl.add15m': '+15 min',
-    'ctrl.add1h': '+1 hour',
-    'ctrl.sub5m': '−5 min',
 
 
 

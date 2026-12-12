@@ -10,7 +10,7 @@ import {
 import {
   pad2, splitDuration, splitRemaining, splitSeconds, formatCompact
 } from './format.js';
-import { t, getLang, applyTranslations } from './i18n.js?v=timer-panel-v2';
+import { t, getLang, applyTranslations } from './i18n.js?v=timer-panel-v3';
 import { prefersReducedMotion } from './platform.js';
 
 /**
@@ -31,7 +31,7 @@ export const REQUIRED_IDS = Object.freeze([
   'lapBtn', 'clearLapsBtn', 'lapsList', 'checkClockShowDate',
   'eventTitleInput', 'eventTitleBanner', 'eventTitleDisplay',
   'intervalReminderSelect', 'checkPreEndWarning',
-  'toggleRunBtn', 'playPauseIcon', 'playPauseText', 'resetBtn', 'quickAdjustRow',
+  'toggleRunBtn', 'playPauseIcon', 'playPauseText', 'resetBtn',
   'fullscreenBtn', 'rotateTimerBtn', 'zenModeBtn',
   'langSelect', 'themeSelect', 'fontSelect',
   'alarmSoundSelect', 'volumeSlider', 'volumePercent', 'testSoundBtn',
@@ -60,7 +60,6 @@ export function queryElements(doc = document) {
   els.modeTabs = Array.from(doc.querySelectorAll('.mode-tab'));
   els.phaseBtns = Array.from(doc.querySelectorAll('.phase-btn'));
   els.durationPresets = Array.from(doc.querySelectorAll('#panelDuration .preset-btn'));
-  els.adjustChips = Array.from(doc.querySelectorAll('#quickAdjustRow .chip-btn'));
   return { els, missing };
 }
 
@@ -232,8 +231,6 @@ export class UI {
       panel.classList.toggle('active', active);
       panel.hidden = !active;
     }
-    const adjustable = mode === MODES.DURATION || mode === MODES.POMODORO;
-    this.els.quickAdjustRow.hidden = !adjustable;
     this.els.appBody.dataset.mode = mode;
   }
 

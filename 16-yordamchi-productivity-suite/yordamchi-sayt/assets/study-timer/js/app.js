@@ -9,9 +9,9 @@ import {
 } from './constants.js';
 import { TimerEngine } from './engine/timer-engine.js';
 import { Storage, recordSession } from './storage.js';
-import { UI, queryElements } from './ui.js?v=timer-panel-v2';
+import { UI, queryElements } from './ui.js?v=timer-panel-v3';
 import { zenithAudio } from './audio.js';
-import { setLang, t } from './i18n.js?v=timer-panel-v2';
+import { setLang, t } from './i18n.js?v=timer-panel-v3';
 import { formatDurationHuman } from './format.js';
 import {
   toggleFullscreen, isFullscreen, onFullscreenChange, WakeLockManager,
@@ -320,15 +320,6 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
       }
     });
     els.resetBtn.addEventListener('click', resetCurrent);
-
-    els.adjustChips.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        engine.adjust(Number(btn.dataset.add) * MS);
-        if (engine.mode === MODES.DURATION) ui.writeDurationInputs(engine.configuredDurationSec);
-        renderNow();
-        persist();
-      });
-    });
 
     // Davomiylik
     const onDurationInput = () => {

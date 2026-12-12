@@ -528,31 +528,6 @@
   border-color: rgba(255, 255, 255, 0.25);
 }
 
-/* Quick Adjust Chips */
-.quick-adjust-row {
-  display: flex;
-  gap: 0.4rem;
-  flex-wrap: wrap;
-}
-
-.chip-btn {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--panel-border);
-  color: var(--panel-muted);
-  font-family: inherit;
-  font-size: 0.72rem;
-  padding: 0.35rem 0.65rem;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.chip-btn:hover {
-  background: var(--hover-bg);
-  border-color: rgba(255, 255, 255, 0.3);
-  color: #ffffff;
-}
-
 /* Input Fields */
 .input-wrap input {
   width: 100%;
@@ -811,6 +786,19 @@ input[type="range"] {
 }
 
 /* Keyboard shortcuts */
+.drawer-shortcuts {
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--panel-border);
+}
+
+.shortcuts-title {
+  margin: 0 0 7px;
+  color: var(--panel-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
 .shortcuts-list {
   display: grid;
   grid-template-columns: 1fr 1fr;
