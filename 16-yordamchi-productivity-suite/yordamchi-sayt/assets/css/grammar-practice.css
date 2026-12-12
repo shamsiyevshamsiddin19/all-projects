@@ -306,3 +306,11 @@ button.ru-practice-dial:focus-visible {
   from { opacity: 1; transform: translateX(0); }
   to { opacity: 0; transform: translateX(-32%); }
 }
+
+.ru-practice-order[hidden] { display: none; }
+.ru-verb-full-answer [lang="ru"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 8px 16px;
+  font-size: clamp(16px, 4vw, 25px);
+}

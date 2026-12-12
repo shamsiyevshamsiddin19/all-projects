@@ -251,8 +251,15 @@
       if (programmingRoot && window.LearnCourses) plusBtn += LearnCourses.restoreButton('coding:');
       var otherCourses = programmingRoot && !isReadOnly && window.LearnCourses
         ? LearnCourses.programmingCards() : '';
+      var verbPractice = lang === 'russian' && !folder ?
+        '<div class="chat-list"><div class="chat-item"><button class="chat-row" data-act="go" data-arg=\'' +
+        App.arg({ v: 'ru_phrase_practice', p: { verbs: true } }) + '\'>' +
+        '<span class="chat-av" data-icon="clock" data-icon-size="22"></span>' +
+        '<span class="chat-main"><span class="chat-title">Fe’l zamonlari</span>' +
+        '<span class="chat-sub">Hozirgi, o‘tgan va kelasi zamon</span></span>' +
+        '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span></button></div></div>' : '';
       page.innerHTML = topbar(folder ? lastSeg(folder) : getLangLabel(lang), backView, backParams, plusBtn) +
-        otherCourses + '<div id="topic-list"><div class="load-wrap"><div class="spinner"></div></div></div>';
+        verbPractice + otherCourses + '<div id="topic-list"><div class="load-wrap"><div class="spinner"></div></div></div>';
       App.icons(page);
 
       App.call('get_topics', null, { query: 'lang=' + lang }).then(function (j) {
@@ -268,7 +275,7 @@
         }
 
         if (!g.folders.length && !g.root.length) {
-          if (otherCourses) { box.innerHTML = ''; return; }
+          if (otherCourses || verbPractice) { box.innerHTML = ''; return; }
           box.innerHTML = folder
             ? App.empty({ icon: 'book', title: 'Bo\'sh papka', text: 'Tepadagi + tugma bilan mavzu qo\'shing.' })
             : App.empty({ icon: 'book', title: 'Mavzu yo\'q', text: 'Tepadagi + tugma bilan qo\'shing. Papka uchun: "Zamonlar/Present Simple".' });
