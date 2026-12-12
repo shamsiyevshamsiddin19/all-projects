@@ -744,21 +744,19 @@
 
       function play() {
         backButton.setAttribute('aria-label', 'Mashq sozlamalariga qaytish');
-        var dial = demonstratives ? 'div' : 'button';
         box.innerHTML = '<div class="ru-practice-stage"><header class="ru-practice-question-head">' +
           '<span id="ru-round" class="ru-practice-round"></span><h2 id="ru-instruction"></h2></header>' +
           '<div id="ru-prompt"></div>' +
-          '<div class="ru-practice-countdown"><' + dial + ' class="ru-practice-dial"' +
-          (demonstratives ? '' : ' type="button" aria-label="Taymerni to‘xtatish"') +
-          '><span class="ru-practice-dial-center">' +
+          '<div class="ru-practice-countdown"><button class="ru-practice-dial" type="button" ' +
+          'aria-label="Taymerni to‘xtatish"><span class="ru-practice-dial-center">' +
           '<span id="ru-timer" role="timer" aria-describedby="ru-timer-phase" aria-keyshortcuts="Space"></span>' +
-          '</span></' + dial + '><span id="ru-timer-phase"></span></div></div>';
+          '</span></button><span id="ru-timer-phase"></span></div></div>';
         stage = box.querySelector('.ru-practice-stage');
         stage.appendChild(backButton);
         topbar.hidden = true;
         timer = box.querySelector('#ru-timer');
         timerRing = box.querySelector('.ru-practice-dial');
-        if (!demonstratives) timerRing.addEventListener('click', togglePause);
+        timerRing.addEventListener('click', togglePause);
         timerPhase = box.querySelector('#ru-timer-phase');
         next = box.querySelector('#ru-round');
         prompt = box.querySelector('#ru-prompt');
@@ -916,10 +914,8 @@
           deadline = 0;
         }
         stage.classList.toggle('is-paused', !deadline);
-        if (!demonstratives) {
-          timerRing.setAttribute('aria-label', deadline ? 'Taymerni to‘xtatish' : 'Taymerni davom ettirish');
-          timerPhase.textContent = deadline ? 'Soniya' : 'Pauza';
-        }
+        timerRing.setAttribute('aria-label', deadline ? 'Taymerni to‘xtatish' : 'Taymerni davom ettirish');
+        timerPhase.textContent = deadline ? 'Soniya' : 'Pauza';
         if (speech) {
           if (!deadline) {
             speech.pausedAt = Date.now();
