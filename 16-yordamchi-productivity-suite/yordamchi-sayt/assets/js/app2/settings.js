@@ -59,7 +59,7 @@
         '<button class="list-row" data-act="accessCode">' +
         '<span class="li-ic" data-icon="lock" data-icon-size="15"></span>' +
         '<div class="li-main"><div class="li-title">Kirish kodi</div>' +
-        '<div class="li-sub">Tizimga kirish uchun 12 belgili maxfiy kod</div></div>' +
+        '<div class="li-sub">Tizimga kirish uchun 6 xonali maxfiy kod</div></div>' +
         '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>' +
 
         '<div class="list-label">Ilova va Sinxronizatsiya</div>' +
@@ -786,7 +786,7 @@
      xato yozib qo'yish ehtimoli ortardi — keyin uni tekshirib
      bo'lmasdi, chunki bazada faqat xesh qoladi. */
   App.actions.accessCode = function () {
-    var LEN = 12;
+    var LEN = 6;
     var sh = App.sheet('<div id="ac-body"><div class="load-wrap"><div class="spinner"></div></div></div>',
       { title: 'Kirish kodi' });
 
@@ -794,7 +794,7 @@
       var body = sh.querySelector('#ac-body'); if (!body) return;
       body.innerHTML =
         '<p class="muted" style="font-size:12.5px;margin:0 0 14px;line-height:1.55">' +
-        'Sayt, mobil va kompyuter ilovalariga kirish uchun yagona 12 belgilik maxfiy kod. ' +
+        'Sayt, mobil va kompyuter ilovalariga kirish uchun yagona 6 xonali maxfiy kod. ' +
         'Kodni <b>o\'zingiz</b> tanlaysiz — eslab qoladigan, lekin taxmin qilinmaydigan bo\'lsin.</p>' +
 
         (st.bor
@@ -805,16 +805,16 @@
             '</div></div></div>'
           : '<div class="list-row" style="padding:10px 1px"><div class="li-main">' +
             '<div class="li-title">Kod o\'rnatilmagan</div>' +
-            '<div class="li-sub">Hozircha 12 belgili kirish kodi belgilanmagan</div>' +
+            '<div class="li-sub">Hozircha 6 xonali kirish kodi belgilanmagan</div>' +
             '</div></div>') +
 
         '<label class="field" style="margin:14px 0 6px"><span>' +
-          (st.bor ? 'Yangi kod' : 'Kod') + ' (' + LEN + ' belgi)</span>' +
-        '<input class="input" id="ac-inp" type="text" autocomplete="off" ' +
-          'autocapitalize="characters" spellcheck="false" maxlength="24" ' +
-          'placeholder="' + LEN + ' ta belgi kiriting" style="letter-spacing:.06em"></label>' +
+          (st.bor ? 'Yangi kod' : 'Kod') + ' (' + LEN + ' raqam)</span>' +
+        '<input class="input" id="ac-inp" type="password" inputmode="numeric" autocomplete="off" ' +
+          'autocapitalize="off" spellcheck="false" maxlength="6" ' +
+          'placeholder="' + LEN + ' ta raqam kiriting" style="letter-spacing:.06em"></label>' +
         '<div class="muted" id="ac-hint" style="font-size:11.5px;margin:0 0 12px">' +
-          'Bo\'shliq va chiziqcha hisobga olinmaydi · 0/' + LEN + '</div>' +
+          '0/' + LEN + '</div>' +
 
         '<button class="btn" id="ac-save" disabled>' +
         (st.bor ? 'Kodni almashtirish' : 'Kodni o\'rnatish') + '</button>';
@@ -825,28 +825,16 @@
       var hint = body.querySelector('#ac-hint');
       var save = body.querySelector('#ac-save');
 
-      /* Serverdagi `normalize()` bilan AYNAN bir xil qoida: ajratgichlar
-         tashlanadi, qolgani katta harfga o'tadi. Sanoq shu qoida bo'yicha
-         ko'rsatilmasa, "12 ta yozdim" deb turib server rad etardi. */
-      function clean(v) { return String(v || '').toUpperCase().replace(/[\s\-_]/g, ''); }
-
       function refresh() {
-        var c = clean(inp.value);
-        var uniq = 0, seen = {};
-        for (var i = 0; i < c.length; i++) if (!seen[c[i]]) { seen[c[i]] = 1; uniq++; }
-        var okLen = c.length === LEN;
-        var okUniq = uniq >= 5;
-        save.disabled = !(okLen && okUniq);
-        hint.textContent = okLen && !okUniq
-          ? 'Juda oddiy: kamida 5 xil belgi bo\'lsin · ' + c.length + '/' + LEN
-          : 'Bo\'shliq va chiziqcha hisobga olinmaydi · ' + c.length + '/' + LEN;
-        hint.style.color = okLen && !okUniq ? 'var(--danger)' : '';
+        inp.value = inp.value.replace(/\D/g, '').slice(0, LEN);
+        save.disabled = inp.value.length !== LEN;
+        hint.textContent = inp.value.length + '/' + LEN;
       }
       inp.oninput = refresh;
       refresh();
 
       save.onclick = function () {
-        var kod = clean(inp.value);
+        var kod = inp.value;
         App.confirm(st.bor
           ? 'Eski kod DARHOL ishlamay qoladi va yangisi o\'rnatiladi. Davom etamizmi?'
           : 'Shu kod o\'rnatilsinmi? Uni eslab qoling — keyin ko\'rsatib bo\'lmaydi.',

@@ -1,7 +1,7 @@
-"""Yagona ega autentifikatsiyasi — faqat 12 belgilik maxfiy kirish kodi.
+"""Yagona ega autentifikatsiyasi — faqat 6 xonali maxfiy kirish kodi.
 
 Google OAuth va ko'p foydalanuvchilik olib tashlangan: sayt, kompyuter va
-mobil ilovalar faqat egasining 12 belgilik maxfiy kirish kodi bilan ochiladi.
+mobil ilovalar faqat egasining 6 xonali maxfiy kirish kodi bilan ochiladi.
 Mobil/Desktop mijozlar (`app_client=True`) uchun SHA-256 xeshlangan doimiy
 qurilma tokeni (`app_tokens`) beriladi.
 """
@@ -28,7 +28,7 @@ def handle_auth_action(request: Request, payload: dict) -> "object":
     app_tokens.authenticate_bearer(request)
 
     if amal in ("royxatdan_otish", "kirish", "google_kirish", "mening_kodim_holati", "mening_kodim_ornatish"):
-        raise AuthError("Bu sayt faqat egasining 12 belgilik kirish kodi bilan ishlaydi.")
+        raise AuthError("Bu sayt faqat egasining 6 xonali kirish kodi bilan ishlaydi.")
 
     if amal == "kirish_kodi_ochirish":
         raise AuthError("Yagona kirish kodi bo'lgani uchun kodni o'chirib bo'lmaydi; faqat almashtiring.")
@@ -51,7 +51,7 @@ def handle_auth_action(request: Request, payload: dict) -> "object":
 
 
 def _code_login(request: Request, payload: dict):
-    """Egasining 12 belgilik maxfiy kodi bilan kirish."""
+    """Egasining 6 xonali maxfiy kodi bilan kirish."""
     check_login_rate_limit(request)
 
     raw_kod = s(payload.get("kod"))
@@ -109,7 +109,7 @@ def _code_status(request: Request):
 
 
 def _code_set(request: Request, payload: dict):
-    """Egasi o'zining 12 belgilik kodini yangilaydi."""
+    """Egasi o'zining 6 xonali kodini yangilaydi."""
     require_admin(request, "Bu amal faqat sayt egasi uchun.")
     try:
         access_code.set_code(s(payload.get("kod")))

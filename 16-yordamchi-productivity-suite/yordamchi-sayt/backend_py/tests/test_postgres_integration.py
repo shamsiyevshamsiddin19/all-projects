@@ -39,7 +39,7 @@ def login(client, monkeypatch):
     email = "postgres-test@example.com"
     monkeypatch.setattr(settings, "OWNER_EMAIL", email)
     monkeypatch.setattr(settings, "ALLOWED_EMAILS", [email])
-    code = "PG12TESTCODE"
+    code = "084736"
     access_code.set_code(code)
     response = client.post("/api", json={"amal": "kod_bilan_kirish", "kod": code})
     assert response.status_code == 200

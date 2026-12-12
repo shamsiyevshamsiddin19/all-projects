@@ -58,13 +58,13 @@ def test_app_manifest_fallback_va_oqiydi(monkeypatch, tmp_path):
 
 
 def test_code_login_va_app_token_chiqarish(monkeypatch):
-    """app_client=True bilan 12 belgilik kod kiritilsa, SHA-256 xeshli token beriladi."""
+    """app_client=True bilan 6 xonali kod kiritilsa, SHA-256 xeshli token beriladi."""
     from app import access_code, db
 
     saved: list[dict] = []
     monkeypatch.setattr(auth, "check_login_rate_limit", lambda req: None)
     monkeypatch.setattr(auth, "clear_login_rate_limit", lambda req: None)
-    monkeypatch.setattr(access_code, "verify", lambda code: code == "TEST12345678")
+    monkeypatch.setattr(access_code, "verify", lambda code: code == "084736")
     monkeypatch.setattr(auth, "resolve_owner_email", lambda: "admin@example.com")
     monkeypatch.setattr(db, "fetch_one", lambda sql, params=None: {"id": 1, "ism": "Shamsiddin", "email": "admin@example.com"})
     monkeypatch.setattr(
@@ -78,7 +78,7 @@ def test_code_login_va_app_token_chiqarish(monkeypatch):
     req = make_request({})
     res = auth.handle_auth_action(req, {
         "amal": "kod_bilan_kirish",
-        "kod": "TEST-1234-5678",
+        "kod": "084736",
         "app_client": True,
         "device_name": "Pixel 8",
         "platform": "android",

@@ -45,9 +45,9 @@
     return '<span class="brand-mark auth-logo-img" aria-hidden="true"></span>';
   }
 
-  /* --- Yagona ega kirishi (12 belgilik maxfiy kod) ---
+  /* --- Yagona ega kirishi (6 xonali maxfiy kod) ---
      Google OAuth va ko'p foydalanuvchilik olib tashlangan: sayt, kompyuter
-     va mobil ilovalar faqat egasining 12 belgilik maxfiy kodi bilan ochiladi. */
+     va mobil ilovalar faqat egasining 6 xonali maxfiy kodi bilan ochiladi. */
 
   /* Telegram aloqasi — bo'sh bo'lsa blok umuman chizilmaydi. */
   var TG_USER = 'shamsiyev_shamsiddin';
@@ -111,12 +111,12 @@
                      '</div>') +
 
               '<div class="login-field">' +
-                '<label class="login-field-label" for="au-code-input">12 belgilik maxfiy kalit</label>' +
+                '<label class="login-field-label" for="au-code-input">6 xonali maxfiy kalit</label>' +
                 '<div class="login-input-wrap">' +
                   '<input type="text" class="login-input" id="au-code-input" ' +
                          'name="yordamchi_auth_key_' + Math.floor(Math.random()*9999) + '" ' +
-                         'placeholder="••••  ••••  ••••" maxlength="18" ' +
-                         'autocomplete="off" autocorrect="off" autocapitalize="characters" ' +
+                         'placeholder="••••••" maxlength="6" inputmode="numeric" ' +
+                         'autocomplete="off" autocorrect="off" autocapitalize="off" ' +
                          'spellcheck="false" data-lpignore="true" data-1p-ignore="true">' +
                   '<button type="button" class="login-eye-btn" id="au-eye-toggle" aria-label="Ko\'rsatish">' +
                     '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
@@ -157,12 +157,7 @@
 
     if (passInp) {
       passInp.addEventListener('input', function () {
-        var raw = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
-        var parts = [];
-        for (var i = 0; i < raw.length; i += 4) {
-          parts.push(raw.slice(i, i + 4));
-        }
-        this.value = parts.join(' - ');
+        this.value = this.value.replace(/\D/g, '').slice(0, 6);
       });
       setTimeout(function () { try { passInp.focus(); } catch (_) {} }, 50);
     }
@@ -182,9 +177,9 @@
 
     var loginBtn = el.querySelector('#au-login-btn');
     var submitCode = function () {
-      var kod = (passInp.value || '').replace(/[^A-Z0-9]/gi, '').trim();
-      if (!kod) {
-        setErr('12 belgilik maxfiy kalitni kiriting.');
+      var kod = passInp.value;
+      if (!/^[0-9]{6}$/.test(kod)) {
+        setErr('6 xonali maxfiy kalitni kiriting.');
         passInp.focus();
         return;
       }
