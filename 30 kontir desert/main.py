@@ -64,6 +64,7 @@ def load_references(tracker, folder):
             tracker.add(
                 frame, points["screen"], points["map"],
                 wall=points.get("wall", False), approximate=points.get("approximate", False),
+                exclude=points.get("exclude"),
             )
         except (OSError, ValueError, KeyError, TypeError, cv2.error) as error:
             print(f"{path.name}: {error}")
@@ -150,6 +151,7 @@ def calibrate(frame, picture, tracker, folder, wall):
                     tracker.add(
                 frame, points["screen"], points["map"],
                 wall=points.get("wall", False), approximate=points.get("approximate", False),
+                exclude=points.get("exclude"),
             )
                 except (ValueError, cv2.error) as error:
                     print(error, flush=True)
@@ -195,6 +197,7 @@ def run():
         last_frame = 0.0
         last_draw = None
         position = None
+        last_measurement = 0.0
         while True:
             latest = screen.latest
             fresh = latest is not None and time.monotonic() - latest[0] < 1.0
@@ -208,12 +211,18 @@ def run():
                 if timestamp > last_frame:
                     last_frame = timestamp
                     measured = tracker.locate(frame)
-                    if measured is None or position is None:
-                        position = measured
-                    elif np.linalg.norm(measured - position) > 1.1:
-                        position = 0.32 * position + 0.68 * measured
-                if position is None:
+                    if measured is not None:
+                        if position is None or timestamp - last_measurement > 0.25:
+                            position = measured
+                        elif np.linalg.norm(measured - position) > 1.1:
+                            position = 0.32 * position + 0.68 * measured
+                        last_measurement = timestamp
+                measurement_age = timestamp - last_measurement
+                if position is None or measurement_age > 0.75:
+                    position = None
                     status = "Joy aniqlanmadi   C: devor   P: pol"
+                elif measurement_age > 0:
+                    status = "Oxirgi joy   C: devor   P: pol"
                 elif tracker.last_approximate:
                     status = "Joy taxminiy   C: devor   P: pol"
                 else:
