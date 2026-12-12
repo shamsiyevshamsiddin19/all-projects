@@ -156,6 +156,15 @@
   border-radius: 50%;
   background: var(--bg);
 }
+button.ru-practice-dial {
+  border: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button.ru-practice-dial:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
 #ru-timer {
   color: var(--text);
   font: 700 22px/1 var(--mono);
