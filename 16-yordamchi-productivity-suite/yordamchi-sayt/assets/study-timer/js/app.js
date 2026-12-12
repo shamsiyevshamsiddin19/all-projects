@@ -36,7 +36,7 @@ function registerFonts() {
   }
 }
 
-export function mountStudyTimer(root, { notifyOutside, isCurrentUser }) {
+export function mountStudyTimer(root, { notifyOutside, goBack, isCurrentUser }) {
   const { els, missing } = queryElements(root);
   if (missing.length) throw new Error('Taymer elementlari yetishmaydi: ' + missing.join(', '));
   registerFonts();
@@ -271,6 +271,7 @@ export function mountStudyTimer(root, { notifyOutside, isCurrentUser }) {
     shell.addEventListener('keydown', unlockAudio);
 
     els.hoverZone.addEventListener('click', () => ui.openDrawer());
+    els.timerBack.addEventListener('click', goBack);
     root.getElementById('timerControlsTrigger').addEventListener('click', () => {
       ui.openDrawer();
       ui.focusFirst(els.settingsDrawer);
@@ -489,11 +490,14 @@ export function mountStudyTimer(root, { notifyOutside, isCurrentUser }) {
     });
 
     // Ekran
-    els.fullscreenBtn.addEventListener('click', async () => {
+    async function changeFullscreen() {
       ui.closeDrawer({ force: true });
       const active = await toggleFullscreen(shell);
+      if (!isOpen() && active) { await exitFullscreen(shell); return; }
       ui.setFullscreenActive(active);
-    });
+    }
+    els.fullscreenBtn.addEventListener('click', changeFullscreen);
+    els.timerFullscreenTrigger.addEventListener('click', changeFullscreen);
     els.rotateTimerBtn.addEventListener('click', () => {
       state.settings.isRotated90 = !state.settings.isRotated90;
       ui.setRotated(state.settings.isRotated90);
@@ -544,7 +548,7 @@ export function mountStudyTimer(root, { notifyOutside, isCurrentUser }) {
           break;
         case 'KeyF':
           e.preventDefault();
-          toggleFullscreen(shell).then((active) => ui.setFullscreenActive(active));
+          changeFullscreen();
           break;
         case 'KeyP':
           e.preventDefault();

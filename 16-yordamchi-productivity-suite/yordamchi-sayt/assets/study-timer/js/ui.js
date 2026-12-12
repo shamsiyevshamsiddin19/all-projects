@@ -19,7 +19,7 @@ import { prefersReducedMotion } from './platform.js';
  * shu sabab "null element" muammosi qaytib kelmaydi.
  */
 export const REQUIRED_IDS = Object.freeze([
-  'appBody', 'hoverZone', 'hoverPeekBar', 'drawerBackdrop', 'settingsDrawer',
+  'appBody', 'timerBack', 'timerFullscreenTrigger', 'hoverZone', 'hoverPeekBar', 'drawerBackdrop', 'settingsDrawer',
   'drawerBrandTitle', 'drawerBrandBadge', 'openSettingsHeaderBtn', 'pinDrawerBtn',
   'closeDrawerBtn', 'timerSubView', 'settingsSubView', 'backToTimerBtn',
   'tabDuration', 'tabPomodoro', 'tabStopwatch', 'tabClock',
@@ -469,5 +469,12 @@ export class UI {
   setFullscreenActive(active) {
     this.els.fullscreenBtn.classList.toggle('active', Boolean(active));
     this.els.fullscreenBtn.setAttribute('aria-pressed', String(Boolean(active)));
+    const trigger = this.els.timerFullscreenTrigger;
+    const label = active ? 'ctrl.exitFullscreen' : 'ctrl.fullscreen';
+    trigger.setAttribute('aria-pressed', String(Boolean(active)));
+    trigger.dataset.i18nAria = label;
+    trigger.dataset.i18nTitle = label;
+    trigger.setAttribute('aria-label', t(label));
+    trigger.title = t(label);
   }
 }

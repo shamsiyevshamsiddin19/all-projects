@@ -1,0 +1,65 @@
+body.timer-screen {
+  overflow: hidden;
+  --nav-h: 0px;
+}
+
+.timer-screen .side { display: none; }
+.timer-screen .main { padding: 0; }
+.timer-screen #page { animation: none; padding: 0; }
+.timer-screen #tools-timer-mount {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  color: #fff;
+}
+.timer-screen #tools-timer-mount > .load-wrap,
+.timer-screen #tools-timer-mount > .empty {
+  min-height: 100dvh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+}
+
+.timer-nav-handle { display: none; }
+
+@media (max-width: 919px), (pointer: coarse) {
+  .timer-screen .botnav-wrap {
+    display: block !important;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(100%);
+    transition: opacity .18s ease, transform .18s ease, visibility .18s;
+  }
+  .timer-screen .botnav { display: flex !important; }
+  .timer-screen.timer-nav-visible .botnav-wrap {
+    visibility: visible;
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .timer-screen .timer-nav-handle {
+    position: fixed;
+    inset: auto auto 0 50%;
+    z-index: 89;
+    display: grid;
+    place-items: end center;
+    width: min(240px, 75vw);
+    height: calc(40px + var(--safe-b, 0px));
+    padding: 0 0 calc(9px + var(--safe-b, 0px));
+    transform: translateX(-50%);
+    touch-action: none;
+    border: 0;
+    background: transparent;
+  }
+  .timer-nav-handle span {
+    width: 38px;
+    height: 4px;
+    border-radius: 10px;
+    background: #9b9b9b;
+    opacity: .7;
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timer-screen .botnav-wrap { transition: none; }
+}

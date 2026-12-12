@@ -198,6 +198,51 @@
   });
 
   var timerSession = null;
+  var timerNavCleanup = null;
+
+  function enableTimerNavigation(handle) {
+    var navbar = App.el('botnav-wrap');
+    if (!navbar) return;
+    var listeners = new AbortController();
+    var options = { signal: listeners.signal };
+    var pointer = null;
+    var hideAfter = null;
+
+    function showNavigation(visible) {
+      clearTimeout(hideAfter);
+      document.body.classList.toggle('timer-nav-visible', visible);
+      navbar.inert = !visible;
+      handle.setAttribute('aria-expanded', String(visible));
+      if (visible) hideAfter = setTimeout(function () {
+        if (!navbar.contains(document.activeElement)) showNavigation(false);
+      }, 5000);
+    }
+
+    handle.addEventListener('pointerdown', function (e) {
+      if (!e.isPrimary || e.button !== 0) return;
+      pointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      handle.setPointerCapture(e.pointerId);
+    }, options);
+    handle.addEventListener('pointerup', function (e) {
+      if (!pointer || pointer.id !== e.pointerId) return;
+      var up = pointer.y - e.clientY;
+      if (up > 22 && up > Math.abs(e.clientX - pointer.x)) showNavigation(true);
+      pointer = null;
+    }, options);
+    handle.addEventListener('pointercancel', function () { pointer = null; }, options);
+    handle.addEventListener('click', function () { showNavigation(true); }, options);
+    document.addEventListener('pointerdown', function (e) {
+      if (document.body.classList.contains('timer-nav-visible') && !handle.contains(e.target) &&
+          !navbar.contains(e.target)) showNavigation(false);
+    }, options);
+
+    showNavigation(false);
+    return function () {
+      listeners.abort();
+      showNavigation(false);
+      navbar.inert = false;
+    };
+  }
 
   function timerUser() {
     var user = window.Auth && Auth.user;
@@ -239,6 +284,7 @@
       target.replaceChildren(host);
       var controller = parts[0].mountStudyTimer(root, {
         notifyOutside: App.toast,
+        goBack: function () { App.go('tools'); },
         isCurrentUser: function () { return owner === timerUser(); }
       });
       timerSession = { owner: owner, host: host, controller: controller };
@@ -256,11 +302,19 @@
     title: 'Taymer',
     icon: 'clock',
     render: function (page) {
-      page.innerHTML = '<div class="topbar">' + goButton('← Tools', 'tools') +
-        '<h1>Taymer</h1></div><div id="tools-timer-mount"><div class="load-wrap"><div class="spinner"></div></div></div>';
+      document.body.classList.add('timer-screen');
+      page.innerHTML = '<div id="tools-timer-mount"><div class="load-wrap"><div class="spinner"></div></div></div>' +
+        '<button class="timer-nav-handle" type="button" aria-label="Pastki menyuni ochish" ' +
+        'aria-controls="botnav-wrap" aria-expanded="false"><span aria-hidden="true"></span></button>';
+      timerNavCleanup = enableTimerNavigation(page.querySelector('.timer-nav-handle'));
       openStudyTimer(page.querySelector('#tools-timer-mount'));
     },
-    leave: function () { if (timerSession) timerSession.controller.deactivate(); }
+    leave: function () {
+      if (timerSession) timerSession.controller.deactivate();
+      if (timerNavCleanup) timerNavCleanup();
+      timerNavCleanup = null;
+      document.body.classList.remove('timer-screen');
+    }
   });
 
   App.view('gpa', {

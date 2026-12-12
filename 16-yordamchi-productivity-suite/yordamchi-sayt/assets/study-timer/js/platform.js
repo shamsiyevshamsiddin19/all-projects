@@ -6,21 +6,21 @@ import { MOBILE_MAX_WIDTH } from './constants.js';
 
 /* ------------------------------------------------------------- to'liq ekran */
 
-function fullscreenElement(el) {
-  return el.getRootNode().fullscreenElement || document.fullscreenElement ||
-    document.webkitFullscreenElement;
+function fullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement;
 }
 
 export function isFullscreen(el) {
-  return fullscreenElement(el) === el || fullscreenElement(el) === el.getRootNode().host ||
+  return fullscreenElement() === document.documentElement ||
     el.classList.contains('mobile-pseudo-fullscreen');
 }
 
 export async function enterFullscreen(el) {
-  const request = el.requestFullscreen || el.webkitRequestFullscreen;
+  const page = document.documentElement;
+  const request = page.requestFullscreen || page.webkitRequestFullscreen;
   if (request) {
     try {
-      await request.call(el);
+      await request.call(page);
       return true;
     } catch { /* Pseudo-fullscreen for WebViews without the API. */ }
   }

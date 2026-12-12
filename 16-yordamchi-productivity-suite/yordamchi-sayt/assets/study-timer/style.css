@@ -110,8 +110,7 @@
   container-type: size;
   isolation: isolate;
   width: 100%;
-  height: max(360px, calc(100dvh - 11rem));
-  border-radius: 16px;
+  height: 100dvh;
   overflow: hidden;
   background-color: var(--bg-color);
   color: var(--digit-color);
@@ -1037,37 +1036,6 @@ input[type="range"] {
   letter-spacing: 0.18em;
 }
 
-/* ==========================================================================
-   MOBILE FULLSCREEN & PSEUDO-FULLSCREEN FALLBACK
-   ========================================================================== */
-
-#appBody.mobile-pseudo-fullscreen {
-  position: fixed !important;
-  border-radius: 0;
-  top: 0 !important;
-  left: 0 !important;
-  width: 100vw !important;
-  height: 100vh !important;
-  height: 100dvh !important;
-  z-index: 999999 !important;
-  overflow: hidden !important;
-  background: #000000 !important;
-}
-
-#appBody.mobile-pseudo-fullscreen .timer-viewport {
-  width: 100vw !important;
-  height: 100vh !important;
-  height: 100dvh !important;
-}
-
-#appBody.mobile-pseudo-fullscreen.is-rotated-90 .timer-viewport {
-  width: 100vh !important;
-  width: 100dvh !important;
-  height: 100vw !important;
-  height: 100dvw !important;
-  transform: translate(-50%, -50%) rotate(90deg) !important;
-}
-
 /* Mobile Portrait non-rotated graceful fallback */
 @media (max-width: 600px) and (orientation: portrait) {
   #appBody:not(.is-rotated-90) .digits-container {
@@ -1278,10 +1246,9 @@ input[type="range"] {
 
 :host { display: block; }
 [hidden] { display: none !important; }
-#appBody:fullscreen { width: 100%; height: 100%; border-radius: 0; }
-.timer-controls-trigger {
+.timer-action {
   position: absolute;
-  inset: 12px 12px auto auto;
+  inset-block-start: max(12px, env(safe-area-inset-top));
   z-index: 920;
   display: grid;
   place-items: center;
@@ -1293,8 +1260,12 @@ input[type="range"] {
   color: var(--digit-color);
   cursor: pointer;
 }
-#appBody.user-idle .timer-controls-trigger { opacity: 0; }
-.timer-controls-trigger:focus-visible,
-#appBody.user-idle .timer-controls-trigger:focus-visible { opacity: 1; outline: 2px solid var(--accent-color); }
-#appBody.mobile-pseudo-fullscreen { inset: 0 !important; height: 100dvh !important; }
-#appBody.mobile-pseudo-fullscreen .timer-viewport { height: 100dvh !important; }
+.timer-back { inset-inline-start: max(12px, env(safe-area-inset-left)); }
+.timer-controls-trigger { inset-inline-end: max(12px, env(safe-area-inset-right)); }
+.timer-fullscreen-trigger { inset-inline-end: max(64px, calc(env(safe-area-inset-right) + 52px)); }
+.timer-fullscreen-trigger[aria-pressed="true"] {
+  background: var(--active-bg);
+}
+#appBody.user-idle .timer-action { opacity: 0; }
+.timer-action:focus-visible,
+#appBody.user-idle .timer-action:focus-visible { opacity: 1; outline: 2px solid var(--accent-color); }
