@@ -14,7 +14,6 @@ import secrets
 import urllib.error
 import urllib.request
 from functools import lru_cache
-from html import escape
 from pathlib import Path
 
 from fastapi import Request
@@ -221,7 +220,6 @@ def _append(conn, thread, direction, body, event_key, recipient=None, *,
                     VALUES (:id,:recipient,:purpose)"""),
             {"id": msg, "recipient": recipient, "purpose": purpose},
         )
-    return msg
 
 
 def _public_send(web_key, body):
@@ -350,8 +348,7 @@ def admin_action(request, action, body):
 
 
 def _telegram_response(chat_id, message):
-    return json_response({"method": "sendMessage", "chat_id": chat_id, "text": message,
-                          "parse_mode": "HTML"})
+    return json_response({"method": "sendMessage", "chat_id": chat_id, "text": message})
 
 
 def _profile_avatar(chat_id):
@@ -378,16 +375,15 @@ def _profile_avatar(chat_id):
     return data if len(data) <= AVATAR_LIMIT and data.startswith(b"\xff\xd8\xff") else None
 
 
-def _save_profile(conn, thread, chat_id, message, *, share=None):
+def _save_profile(conn, thread, chat_id, message):
     sender = message.get("from")
     source_id = _number(message.get("message_id"))
     if not source_id or not isinstance(sender, dict) or _number(sender.get("id")) != chat_id:
         return
-    visible = share is not False
 
     def field(name, limit):
         value = sender.get(name)
-        return value.strip().replace("\x00", "")[:limit] if visible and isinstance(value, str) else None
+        return value.strip().replace("\x00", "")[:limit] if isinstance(value, str) else None
 
     username = field("username", 32)
     if username and not re.fullmatch(r"[A-Za-z0-9_]{1,32}", username):
@@ -395,21 +391,18 @@ def _save_profile(conn, thread, chat_id, message, *, share=None):
     conn.execute(
         text("""INSERT INTO anon_telegram_profiles
                 (thread_id,source_id,shared,first_name,last_name,username,avatar_due_at)
-                VALUES (:id,:source,:visible,:first,:last,:username,CASE WHEN :visible THEN now() END)
-                ON CONFLICT (thread_id) DO UPDATE SET source_id=excluded.source_id, shared=excluded.shared,
+                VALUES (:id,:source,true,:first,:last,:username,now())
+                ON CONFLICT (thread_id) DO UPDATE SET source_id=excluded.source_id,
                   first_name=excluded.first_name,last_name=excluded.last_name,username=excluded.username,
-                  avatar=CASE WHEN excluded.shared THEN anon_telegram_profiles.avatar END,
-                  avatar_checked_at=CASE WHEN excluded.shared THEN anon_telegram_profiles.avatar_checked_at END,
                   avatar_due_at=CASE
-                      WHEN NOT excluded.shared THEN NULL
                       WHEN anon_telegram_profiles.avatar_due_at IS NOT NULL THEN anon_telegram_profiles.avatar_due_at
                       WHEN anon_telegram_profiles.avatar_checked_at IS NULL
                           OR anon_telegram_profiles.avatar_checked_at < now()-interval '1 day' THEN now()
                       ELSE NULL END
                 WHERE anon_telegram_profiles.source_id<excluded.source_id
-                  AND (NOT :automatic OR anon_telegram_profiles.shared)"""),
-        {"id": thread, "source": source_id, "visible": visible, "automatic": share is None,
-         "first": field("first_name", 100), "last": field("last_name", 100), "username": username},
+                  AND anon_telegram_profiles.shared"""),
+        {"id": thread, "source": source_id, "first": field("first_name", 100),
+         "last": field("last_name", 100), "username": username},
     )
 
 
@@ -419,18 +412,6 @@ def _telegram_thread(conn, chat_id):
                 ON CONFLICT (telegram_chat) DO UPDATE SET telegram_chat=excluded.telegram_chat RETURNING id"""),
         {"chat": chat_id},
     ).scalar_one()
-
-
-def _update_profile(chat_id, message, share):
-    with db.tx() as conn:
-        _save_profile(conn, _telegram_thread(conn, chat_id), chat_id, message, share=share)
-    if share:
-        return _telegram_response(chat_id, "👤 <b>Profilingiz ko‘rinadigan bo‘ldi.</b>\n\n"
-                                  "Ma’lumotlaringizni saytning admin oynasida ko‘rish mumkin. "
-                                  "Istalgan payt /profil_yashir orqali yashira olasiz.")
-    return _telegram_response(chat_id, "🔒 <b>Profilingiz yashirildi.</b>\n\n"
-                              "Yozishmani davom ettirishingiz mumkin. "
-                              "Profilni qayta ko‘rsatish uchun /profil_ulash buyrug‘idan foydalaning.")
 
 
 def _refresh_next_avatar():
@@ -493,8 +474,7 @@ def telegram_update(body):
         return _fresh({})
     raw = message.get("text")
     if not isinstance(raw, str):
-        return _telegram_response(chat_id, "✏️ <b>Xabaringizni matn shaklida yozing.</b>\n\n"
-                                  "Rasm yoki ovozli xabar o‘rniga fikringizni yozib yuboring.")
+        return _telegram_response(chat_id, "Xabaringizni matn shaklida yuboring.")
     raw = raw.strip()
     if raw.startswith("/start owner_"):
         code = raw.removeprefix("/start owner_")
@@ -505,26 +485,13 @@ def telegram_update(body):
         )
         return _telegram_response(chat_id, "Bot Yordamchi hisobingizga ulandi." if paired else
                                   "Ulash havolasi eskirgan. Tools bo‘limidan yangisini oling.")
-    if raw in {"/profil_ulash", "/profil_yashir"}:
-        return _update_profile(chat_id, message, raw == "/profil_ulash")
-    if raw == "/profil":
-        return _telegram_response(chat_id, "🔒 <b>Profil maxfiyligi</b>\n\n"
-                                  "Telegramdagi bildirishnomalarda xabaringiz anonim ko‘rinadi. "
-                                  "Odatda ismingiz, familiyangiz, foydalanuvchi nomingiz va mavjud profil rasmingiz "
-                                  "faqat sayt adminiga ko‘rinadi.\n\n"
-                                  "/profil_yashir — profilingizni yashirish\n"
-                                  "/profil_ulash — profilingizni qayta ko‘rsatish")
-    if raw.startswith("/start"):
-        return _telegram_response(chat_id, "👋 <b>Assalomu alaykum!</b>\n\n"
-                                  "Xabaringizni shu yerga yozib yuboring. "
-                                  "Javob kelsa, shu chatda ko‘rasiz.\n\n"
-                                  "🔒 Telegramda xabaringiz anonim ko‘rinadi. Profilingiz odatda "
-                                  "faqat sayt adminiga ko‘rinadi. Uni /profil_yashir orqali yashirishingiz mumkin.")
-    if raw == "/help":
-        return _telegram_response(chat_id, "💬 <b>Botdan qanday foydalaniladi?</b>\n\n"
-                                  "• Xabar yuborish uchun shu chatga matn yozing.\n"
-                                  "• Muayyan xabarga javob yozish uchun uni bosib, «Javob berish»ni tanlang.\n"
-                                  "• Profil maxfiyligini boshqarish uchun /profil buyrug‘idan foydalaning.")
+    command = raw.partition(" ")[0].partition("@")[0]
+    if command in {"/profil", "/profil_ulash", "/profil_yashir"}:
+        return _fresh({})
+    if command == "/start":
+        return _telegram_response(chat_id, "Assalomu alaykum! Xabaringizni yozing.")
+    if command == "/help":
+        return _telegram_response(chat_id, "Xabar yozing yoki Telegramdagi «Javob berish» tugmasidan foydalaning.")
     if not raw or len(raw) > TEXT_LIMIT or "\x00" in raw:
         return _telegram_response(chat_id, f"Xabar matni 1–{TEXT_LIMIT} belgidan iborat bo‘lsin. "
                                   "Matnni tahrirlab, yana yuboring.")
@@ -532,7 +499,6 @@ def telegram_update(body):
     reply = message.get("reply_to_message")
     reply_id = _number(reply.get("message_id")) if isinstance(reply, dict) else 0
     source_id = _number(message.get("message_id")) or None
-    accepted = None
     with db.tx() as conn:
         owner = conn.execute(text("SELECT chat_id FROM anon_bot_owner")).scalar_one_or_none()
         if chat_id == owner:
@@ -545,12 +511,8 @@ def telegram_update(body):
             thread_id = _telegram_thread(conn, chat_id)
             _save_profile(conn, thread_id, chat_id, message)
             quote = _telegram_target(conn, chat_id, reply_id, thread_id)
-            accepted = _append(conn, thread_id, "incoming", raw, f"tg:{update}",
-                               reply_to=quote["id"] if quote else None,
-                               source_chat=chat_id, source_id=source_id)
-    if accepted is not None:
-        return _telegram_response(chat_id, "✅ <b>Xabaringiz qabul qilindi.</b> "
-                                  "Javob kelsa, shu chatga yuboriladi.")
+            _append(conn, thread_id, "incoming", raw, f"tg:{update}",
+                    reply_to=quote["id"] if quote else None, source_chat=chat_id, source_id=source_id)
     return _fresh({})
 
 
@@ -598,19 +560,10 @@ def _telegram_delivery_payload(row):
     if row["purpose"] == "notify":
         payload["text"] = f"Anonim #{row['thread_id']}\n\n{message}"
         payload["reply_markup"] = {"force_reply": True}
-    else:
-        payload["text"] = f"💬 <b>Javob keldi</b>\n\n{escape(message, quote=False)}"
-        payload["parse_mode"] = "HTML"
     if row["telegram_reply"]:
         payload["reply_parameters"] = {
             "message_id": row["telegram_reply"], "allow_sending_without_reply": True,
         }
-    elif row["quote"]:
-        excerpt = " ".join(row["quote"].split())
-        if excerpt:
-            if row["purpose"] == "reply":
-                excerpt = escape(excerpt, quote=False)
-            payload["text"] = f"↪ {excerpt}\n\n{payload['text']}"
     return payload
 
 
@@ -618,7 +571,6 @@ def _deliver(config):
     with db.tx() as conn:
         row = conn.execute(text("""
             SELECT o.message_id, o.chat_id, o.purpose, m.body, m.thread_id,
-                   left(quoted.body, 170) AS quote,
                    CASE WHEN quoted.telegram_source_chat=o.chat_id THEN quoted.telegram_source_id
                         WHEN previous.chat_id=o.chat_id THEN previous.telegram_message_id END AS telegram_reply
             FROM anon_telegram_outbox o JOIN anon_messages m ON m.id=o.message_id
