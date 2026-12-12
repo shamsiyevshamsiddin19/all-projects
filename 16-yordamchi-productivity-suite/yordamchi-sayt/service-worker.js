@@ -27,7 +27,7 @@ async function shellUrls() {
     './assets/md_books/Ingliz_tili_8000_soz.md',
     './assets/study-timer/timer.html',
     './assets/study-timer/style.css',
-    './assets/study-timer/js/app.js?v=android-timer-bars-v1',
+    './assets/study-timer/js/app.js?v=android-timer-edge-v2',
     './assets/study-timer/js/audio.js',
     './assets/study-timer/js/constants.js',
     './assets/study-timer/js/format.js',

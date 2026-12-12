@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
+import android.view.WindowManager
 import android.webkit.MimeTypeMap
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -40,10 +41,29 @@ class MainActivity : FlutterActivity() {
     private var autoAskedPerm: Boolean = false
 
     private var timerSystemBarsHidden = false
+    private var previousCutoutMode: Int? = null
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && timerSystemBarsHidden) applyTimerSystemBars()
+    }
+
+    private fun setTimerCutoutMode(fullscreen: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        val attributes = window.attributes
+        if (fullscreen) {
+            if (previousCutoutMode != null) return
+            previousCutoutMode = attributes.layoutInDisplayCutoutMode
+            attributes.layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        } else {
+            attributes.layoutInDisplayCutoutMode = previousCutoutMode ?: return
+            previousCutoutMode = null
+        }
+        window.attributes = attributes
     }
 
     private fun applyTimerSystemBars() {
@@ -148,6 +168,7 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "timerSystemBars" -> {
                     timerSystemBarsHidden = call.argument<Boolean>("hidden") == true
+                    setTimerCutoutMode(call.argument<Boolean>("fullscreen") == true)
                     applyTimerSystemBars()
                     result.success(null)
                 }

@@ -81,6 +81,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   WebViewController? _controller;
   Timer? _bgTimer;
   String? _error;
+  bool _timerFullscreen = false;
 
   @override
   void initState() {
@@ -175,8 +176,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   window.YordamchiShell = {
     isNative: true,
     platform: 'android',
-    setTimerSystemBars: function (hidden) {
-      postAction(JSON.stringify({ cmd: 'timerSystemBars', hidden: hidden === true }));
+    setTimerSystemBars: function (hidden, fullscreen) {
+      postAction(JSON.stringify({
+        cmd: 'timerSystemBars', hidden: hidden === true, fullscreen: fullscreen
+      }));
     },
     getStatus: function () { return window.__yordamchiShellStatus || null; },
     syncNow: function () {
@@ -302,7 +305,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 final data = jsonDecode(cmd) as Map<String, dynamic>;
                 final c = data['cmd'];
                 if (c == 'timerSystemBars' && data['hidden'] is bool) {
-                  unawaited(_setTimerSystemBars(data['hidden'] as bool));
+                  final fullscreen = data['fullscreen'];
+                  unawaited(_setTimerSystemBars(
+                    data['hidden'] as bool,
+                    fullscreen: fullscreen is bool ? fullscreen : null,
+                  ));
                 } else if (c == 'openMediaLink') {
                   final raw = data['url'];
                   final url = raw is String ? Uri.tryParse(raw) : null;
@@ -372,7 +379,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         )
         ..setNavigationDelegate(
           NavigationDelegate(
-            onPageStarted: (_) => unawaited(_setTimerSystemBars(false)),
+            onPageStarted: (_) =>
+                unawaited(_setTimerSystemBars(false, fullscreen: false)),
             onNavigationRequest: (req) {
               if (req.url.startsWith(srv.origin)) {
                 return NavigationDecision.navigate;
@@ -456,6 +464,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _timerFullscreen = false;
     unawaited(_setTimerSystemBars(false));
     WidgetsBinding.instance.removeObserver(this);
     _bgTimer?.cancel();
@@ -464,9 +473,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Future<void> _setTimerSystemBars(bool hidden) async {
+  Future<void> _setTimerSystemBars(bool hidden, {bool? fullscreen}) async {
+    if (mounted && fullscreen != null && _timerFullscreen != fullscreen) {
+      setState(() => _timerFullscreen = fullscreen);
+    }
     try {
-      await _platformChannel.invokeMethod<void>('timerSystemBars', {'hidden': hidden});
+      await _platformChannel.invokeMethod<void>('timerSystemBars', {
+        'hidden': hidden,
+        'fullscreen': fullscreen ?? _timerFullscreen,
+      });
     } on PlatformException {
       // Unsupported windows keep their platform defaults.
     } on MissingPluginException {
@@ -484,10 +499,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     SystemChrome.setSystemUIOverlayStyle(
       SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: systemIcons,
+        statusBarIconBrightness: _timerFullscreen ? Brightness.light : systemIcons,
         systemNavigationBarColor: Colors.transparent,
         systemNavigationBarDividerColor: Colors.transparent,
-        systemNavigationBarIconBrightness: systemIcons,
+        systemNavigationBarIconBrightness: _timerFullscreen ? Brightness.light : systemIcons,
+        systemStatusBarContrastEnforced: _timerFullscreen ? false : null,
+        systemNavigationBarContrastEnforced: !_timerFullscreen,
       ),
     );
 
@@ -609,7 +626,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         backgroundColor: background,
         // resizeToAvoidBottomInset: klaviatura ochilganda WebView o'lchamini kamaytiradi
         resizeToAvoidBottomInset: true,
-        body: SafeArea(child: WebViewWidget(controller: c)),
+        body: SafeArea(
+          left: !_timerFullscreen,
+          top: !_timerFullscreen,
+          right: !_timerFullscreen,
+          bottom: !_timerFullscreen,
+          child: WebViewWidget(controller: c),
+        ),
       ),
     );
   }

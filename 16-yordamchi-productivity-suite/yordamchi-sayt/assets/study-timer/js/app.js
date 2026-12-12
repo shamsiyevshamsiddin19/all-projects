@@ -622,7 +622,7 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
     controlsHidden = fullscreen && !visible;
     shell.classList.toggle('timer-controls-hidden', controlsHidden);
     if (isOpen()) onControlsHidden(controlsHidden);
-    window.YordamchiShell?.setTimerSystemBars?.(controlsHidden);
+    window.YordamchiShell?.setTimerSystemBars?.(controlsHidden, fullscreen);
     if (fullscreen && visible) {
       controlsTimeout = setTimeout(() => showFullscreenControls(ui.drawerOpen), 4000);
     }

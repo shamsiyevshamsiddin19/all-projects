@@ -277,7 +277,7 @@
 
     try {
       var parts = await Promise.all([
-        import('../../study-timer/js/app.js?v=android-timer-bars-v1'),
+        import('../../study-timer/js/app.js?v=android-timer-edge-v2'),
         fetch('assets/study-timer/timer.html'),
         fetch('assets/study-timer/style.css')
       ]);
