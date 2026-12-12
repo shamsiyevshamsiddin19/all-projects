@@ -345,7 +345,7 @@ function loadMdRenderer() {
    oladi, shuning uchun uning xatosi hamma mashqqa tarqaydi. */
 function loadRangedWords(store) {
   const src = fs.readFileSync(path.join(ROOT, 'assets/js/app2/vocab.js'), 'utf8');
-  const a = src.indexOf('  function rangeKey(lang, cat)');
+  const a = src.indexOf('  var practiceCategories =');
   const b = src.indexOf('  App.actions.vocabRange = function (a)');
   if (a < 0 || b < 0) throw new Error('vocab.js ichidagi oraliq bloki topilmadi');
 
@@ -362,10 +362,8 @@ function loadRangedWords(store) {
   new Function('exports', 'V', 'localStorage', 'window',
     src.slice(a, b) +
     '\nexports.rangedWords = rangedWords;' +
-    '\nexports.setRange = setRange;' +
-    '\nexports.setAllMode = setAllMode;' +
-    '\nexports.isAllMode = isAllMode;' +
-    '\nexports.getRange = getRange;'
+    '\nexports.save = savePracticeFilter;' +
+    '\nexports.filter = practiceFilter;'
   )(scope, V, localStorage, win);
 
   scope.V = V;
@@ -510,6 +508,7 @@ function loadVocabDict(ws) {
     }),
   };
   new Function('exports', 'window', 'localStorage', 'App', 'V', 'document', 'navigator',
+    'function rangedWords(lang, cat) { return V.data[cat] || []; }\n' +
     'function vdBindRows(){}\n' +          // DOM ga bog'lash — sinovda kerak emas
     src.slice(a, b) + src.slice(p1, p2) + src.slice(q1, q2) + src.slice(m1, m2) +
     '\nexports.VD = VD; exports.vdFace = vdFace; exports.vdBack = vdBack;' +
@@ -1007,60 +1006,6 @@ const texts = (t) => prosodyParts(t).map((p) => p.text);
 
   // Tub so'zda bu qator YO'Q — qo'llanma "yozma" deydi, bo'sh qolishi normal.
   check('yozilmagan bo\'lsa bo\'sh', words[2].formation === '', words[2].formation);
-}
-
-/* =========================================================
-   7. "Hammasi" rejimi (2026-09-02)
-   =========================================================
-   Yoqilganda mashq oraliqni ham, "o'rgandim" belgisini ham e'tiborga
-   olmasligi kerak. Ikkalasi bitta `rangedWords()` ichida, shuning uchun
-   biri tuzalib ikkinchisi qolib ketishi mumkin edi. */
-{
-  const L = fs.readFileSync(path.join(ROOT, 'assets/js/app2/vocab.js'), 'utf8').split('\n');
-  /* Qator raqamiga bog'lanmaymiz — fayl o'zgarganda test jimgina buzilardi. */
-  function grab(head) {
-    const a = L.findIndex((l) => l.startsWith(head));
-    if (a < 0) throw new Error('topilmadi: ' + head);
-    for (let i = a + 1; i < L.length; i++) if (L[i] === '  }') return L.slice(a, i + 1).join('\n');
-    throw new Error('oxiri topilmadi: ' + head);
-  }
-  const parts = [
-    "  function rangeKey(lang, cat) { return lang + '::' + cat; }",
-    grab('  function allModeAll()'),
-    L.find((l) => l.startsWith('  var ALL_KEY')),
-    L.find((l) => l.startsWith('  function isAllMode')),
-    grab('  function setAllMode('),
-    grab('  function rangedWords(')
-  ].join('\n');
-
-  const prevLS = global.localStorage;
-  global.localStorage = { _d: {}, getItem(k) { return this._d[k] || null; },
-                          setItem(k, v) { this._d[k] = v; }, removeItem(k) { delete this._d[k]; } };
-  const sc = {};
-  new Function('e', 'localStorage',
-    'var V = { data: {} };\nvar window = {};\n' +
-    'function getRange(){ return { from: 21, to: 100 }; }\n' + parts + '\n' +
-    'e.isAllMode=isAllMode; e.setAllMode=setAllMode; e.rangedWords=rangedWords; e.V=V;'
-  )(sc, global.localStorage);
-
-  sc.V.data['X'] = Array.from({ length: 229 }, (_, i) => ({ ru: 'w' + i }));
-
-  check('boshida "Hammasi" o\'chiq', sc.isAllMode('russian', 'X') === false);
-  eq('o\'chiq: faqat oraliq (21-100)', sc.rangedWords('russian', 'X').length, 80);
-  sc.setAllMode('russian', 'X', true);
-  /* 2026-09-09 da MA'NOSI o'zgardi: ON endi ORALIQNI o'chirmaydi.
-     Ilgari u ikki sozlamani bog'lab qo'ygan edi va "21-100 ni
-     takrorlayman, lekin o'rganilganlarini ham qo'sh" deyish imkonsiz
-     edi. Endi oraliq — QAYSI so'zlar, ON — o'rganilganlari ham
-     qo'shiladimi. Shu sinovda `WordState` yo'q, shuning uchun ikkala
-     holatda ham 80 chiqadi; farqi quyidagi "oraliq va ON" blokida
-     alohida tekshiriladi. */
-  eq('yoqiq: oraliq saqlanadi', sc.rangedWords('russian', 'X').length, 80);
-  check('boshqa kategoriyaga tegmaydi', sc.isAllMode('russian', 'Y') === false);
-  sc.setAllMode('russian', 'X', false);
-  eq('qaytib o\'chdi', sc.rangedWords('russian', 'X').length, 80);
-
-  global.localStorage = prevLS;
 }
 
 /* =========================================================
@@ -2029,46 +1974,48 @@ async function audioBufferTests() {
 
   const names = (list) => list.map((w) => w.ru);
 
-  /* Oraliq belgilanmagan — hammasi. */
-  eq('oraliq: standart holat', R.rangedWords('russian', 'Test').length, 100);
+  const lang = 'russian';
+  const cat = 'Test';
+  eq('oraliq: standart holat', R.rangedWords(lang, cat).length, 100);
+  R.save(lang, cat, { from: 21, to: 30, category: 'all' });
+  eq('oraliq: 21–30', names(R.rangedWords(lang, cat)), names(words.slice(20, 30)));
 
-  R.setRange('russian', 'Test', 21, 30);
-  eq('oraliq: 21-30 -> 10 ta', R.rangedWords('russian', 'Test').length, 10);
-  eq('oraliq: birinchi so\'z', names(R.rangedWords('russian', 'Test'))[0], 'so\'z21');
-  eq('oraliq: oxirgi so\'z', names(R.rangedWords('russian', 'Test'))[9], 'so\'z30');
+  const ws = loadWordState();
+  ws.toggleMastered(words[20].ru);
+  ws.toggleMastered(words[30].ru);
+  ws.toggleSaved(words[21].ru);
+  ws.toggleSaved(words[31].ru);
+  ws.setColor(words[22].ru, '#ef4444');
+  ws.setColor(words[23].ru, '#3b82f6');
+  ws.setColor(words[32].ru, '#ef4444');
+  R.win.WordState = ws;
 
-  /* ENG MUHIMI: ON yoqilganda ORALIQ SAQLANADI.
-     Ilgari ON oraliqni ham o'chirardi — "21-30 ni takrorlayman, lekin
-     o'rganilganlarini ham qo'sh" deyish imkonsiz edi: ON bosilishi
-     bilan 100 tasi ham mashqqa tushardi. */
-  R.setAllMode('russian', 'Test', true);
-  eq('ON yoqilganda ham oraliq ishlaydi', R.rangedWords('russian', 'Test').length, 10);
-  eq('ON: oraliq boshi o\'zgarmadi', names(R.rangedWords('russian', 'Test'))[0], 'so\'z21');
+  function filtered(category, color) {
+    R.save(lang, cat, { from: 30, to: 21, category, color });
+    return names(R.rangedWords(lang, cat));
+  }
+  eq('yodlanmaganlar: oraliqdagi yodlangan so‘z chiqariladi', filtered('unlearned'), names(words.slice(21, 30)));
+  eq('saqlanganlar: faqat oraliqdagi saqlangan so‘z', filtered('saved'), [words[21].ru]);
+  eq('yodlanganlar: faqat oraliqdagi yodlangan so‘z', filtered('learned'), [words[20].ru]);
+  eq('barcha rang guruhlari', filtered('groups'), names(words.slice(22, 24)));
+  eq('alohida rang guruhi', filtered('groups', '#ef4444'), [words[22].ru]);
+  eq('rang guruhida bo‘sh natija', filtered('groups', '#a855f7'), []);
+  eq('barcha so‘zlar ham oraliqqa bo‘ysunadi', filtered('all'), names(words.slice(20, 30)));
+  eq('boshqa lug‘at filtri mustaqil', R.filter(lang, 'B', 100), { from: 1, to: 100, category: 'unlearned', color: '' });
+  eq('boshqa til filtri mustaqil', R.filter('english', cat, 100).from, 1);
+  eq('qisqargan lug‘at oraliqni moslaydi', R.filter(lang, cat, 10).from, 10);
+  eq('bo‘sh lug‘at natijasi', R.rangedWords(lang, 'B'), []);
 
-  /* ON o'chirilsa ham oraliq joyida qoladi. */
-  R.setAllMode('russian', 'Test', false);
-  eq('ON o\'chgach oraliq saqlandi', R.rangedWords('russian', 'Test').length, 10);
+  const legacy = loadRangedWords({
+    vocab_range_v1: JSON.stringify({ 'russian::Test': { from: 21, to: 30 } }),
+    vocab_all_mode_v1: JSON.stringify({ 'russian::Test': 1 }),
+  });
+  legacy.V.data[cat] = words;
+  legacy.win.WordState = ws;
+  eq('avvalgi ON va oraliq saqlanadi', names(legacy.rangedWords(lang, cat)), names(words.slice(20, 30)));
+  legacy.save(lang, cat, { from: 21, to: 30, category: 'unlearned' });
+  eq('yangi kategoriya avvalgi ON o‘rnini oladi', names(legacy.rangedWords(lang, cat)), names(words.slice(21, 30)));
 
-  /* ON — "o'rganilganlar ham qo'shiladi" degani. WordState bo'lganda
-     farq ko'rinishi kerak. */
-  const R2 = loadRangedWords();
-  R2.V.data['Test'] = words;
-  R2.win.WordState = {
-    /* Birinchi 5 tasi "o'rgandim" deb belgilangan deb faraz qilamiz. */
-    forPractice: (list) => list.filter((w) => ['so\'z1', 'so\'z2', 'so\'z3', 'so\'z4', 'so\'z5']
-      .indexOf(w.ru) < 0),
-  };
-  R2.setRange('russian', 'Test', 1, 10);
-  eq('OFF: o\'rganilganlar chiqarib tashlanadi', R2.rangedWords('russian', 'Test').length, 5);
-  R2.setAllMode('russian', 'Test', true);
-  eq('ON: o\'rganilganlar ham qo\'shiladi', R2.rangedWords('russian', 'Test').length, 10);
-
-  /* Har lug'at o'z sozlamasiga ega — biri ikkinchisiga ta'sir qilmasin. */
-  const R4 = loadRangedWords();
-  R4.V.data['A'] = words; R4.V.data['B'] = words;
-  R4.setRange('russian', 'A', 1, 5);
-  eq('sozlama faqat o\'z lug\'atiga tegishli', R4.rangedWords('russian', 'B').length, 100);
-  eq('boshqa til alohida', R4.rangedWords('english', 'A').length, 100);
 }
 
 /* =========================================================

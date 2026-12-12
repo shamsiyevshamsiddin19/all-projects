@@ -1759,20 +1759,6 @@
     }, { danger: true, yes: 'O‘chirish' });
   };
 
-  /* ---------- Oraliq (batch) tanlash — barcha metodlar shu oraliqda ishlaydi ---------- */
-  /* ON/OFF tugmasi — sarlavhada, yuklash va sozlanma belgilaridan CHAPDA.
-     Holati matn bilan ham yozilgan (faqat rang emas): rangni ajratolmaydigan
-     ekranda ham, kichik ekranda ham qaysi holatda ekani bilinadi. */
-  function allSwitchHtml(lang, cat) {
-    var on = isAllMode(lang, cat);
-    return '<button class="all-sw' + (on ? ' on' : '') + '" data-act="vocabAllToggle" data-arg=\'' +
-      App.arg({ lang: lang, cat: cat }) + '\' role="switch" aria-checked="' + (on ? 'true' : 'false') +
-      '" title="' + (on ? 'Yoqilgan: o\'rganilgan so\'zlar ham mashqqa tushadi (oraliq baribir ishlaydi)'
-                        : 'Yoqilsa o\'rganilgan so\'zlar ham mashqqa qo\'shiladi') + '">' +
-      '<span class="all-sw-txt">' + (on ? 'ON' : 'OFF') + '</span>' +
-      '<span class="all-sw-knob"></span></button>';
-  }
-
   /* ================= "Yodladim" belgisi =================
      Darsliklardagi bilan AYNI mexanizm (`readmark.js`): qatorni 3 soniya
      bosib turilsa varaq chiqadi, tasdiqlansa doiraning burchagida yashil
@@ -1836,102 +1822,201 @@
       (lang === 'russian' ? 'C' : 'V') + '</button>';
   }
 
-  App.actions.vocabAllToggle = function (a) {
-    setAllMode(a.lang, a.cat, !isAllMode(a.lang, a.cat));
-    App.reload();
-  };
+  var practiceCategories = [
+    ['all', 'Barcha so‘zlar'],
+    ['unlearned', 'Yodlanmaganlar'],
+    ['saved', 'Saqlanganlar'],
+    ['learned', 'Yodlanganlar'],
+    ['groups', 'Rang guruhlari']
+  ];
 
   function rangeKey(lang, cat) { return lang + '::' + cat; }
 
-  /* --- "Hammasi" rejimi ---
-     Yoqilsa mashq lug'atdagi HAMMA so'zni oladi: oraliq ham, "o'rgandim"
-     belgisi ham e'tiborga olinmaydi.
-
-     Nima uchun kerak: oraliq va o'rganilganlar filtri odatda foydali,
-     lekin butun lug'atni bir yo'la takrorlamoqchi bo'lganda ular yo'lni
-     to'sadi — oraliqni qo'lda 1 dan oxirigacha kengaytirish, keyin qaytarib
-     qo'yish kerak bo'lardi.
-
-     Oraliq kabi HAR KATEGORIYA uchun alohida saqlanadi: bitta lug'atda
-     yoqilgani boshqasini o'zgartirmaydi. */
-  var ALL_KEY = 'vocab_all_mode_v1';
-  function allModeAll() {
+  function readFilterMap(key) {
     try {
-      var v = JSON.parse(localStorage.getItem(ALL_KEY) || '{}');
-      return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+      var value = JSON.parse(localStorage.getItem(key) || '{}');
+      return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     } catch (e) { return {}; }
   }
-  function isAllMode(lang, cat) { return !!allModeAll()[rangeKey(lang, cat)]; }
-  function setAllMode(lang, cat, on) {
-    var m = allModeAll();
-    if (on) m[rangeKey(lang, cat)] = 1; else delete m[rangeKey(lang, cat)];
-    try { localStorage.setItem(ALL_KEY, JSON.stringify(m)); } catch (e) {}
+
+  function normalizeRange(from, to, total) {
+    if (!total) return { from: 1, to: 0 };
+    from = Math.min(total, Math.max(1, parseInt(from, 10) || 1));
+    to = Math.min(total, Math.max(1, parseInt(to, 10) || total));
+    return { from: Math.min(from, to), to: Math.max(from, to) };
   }
-  function rangeAll() { try { return JSON.parse(localStorage.getItem('vocab_range_v1') || '{}') || {}; } catch (e) { return {}; } }
-  function getRange(lang, cat, total) {
-    var r = rangeAll()[rangeKey(lang, cat)];
-    if (!r) return { from: 1, to: total };
-    return { from: Math.max(1, Math.min(r.from, total)), to: Math.max(1, Math.min(r.to, total)) };
+
+  function practiceFilter(lang, cat, total) {
+    var key = rangeKey(lang, cat);
+    var saved = readFilterMap('vocab_range_v1')[key] || {};
+    var filter = normalizeRange(saved.from, saved.to, total);
+    var colors = window.WordState && window.WordState.COLORS || [];
+    if (practiceCategories.some(function (entry) { return entry[0] === saved.category; })) {
+      filter.category = saved.category;
+    } else {
+      filter.category = readFilterMap('vocab_all_mode_v1')[key] ? 'all' : 'unlearned';
+    }
+    filter.color = filter.category === 'groups' &&
+      colors.some(function (entry) { return entry.hex === saved.color; }) ? saved.color : '';
+    return filter;
   }
-  function setRange(lang, cat, from, to) {
-    var all = rangeAll(); all[rangeKey(lang, cat)] = { from: from, to: to };
-    localStorage.setItem('vocab_range_v1', JSON.stringify(all));
+
+  function savePracticeFilter(lang, cat, filter) {
+    var key = 'vocab_range_v1';
+    var all = readFilterMap(key);
+    all[rangeKey(lang, cat)] = filter;
+    localStorage.setItem(key, JSON.stringify(all));
   }
-  /* Tanlangan oraliqdagi so'zlar (asl tartibda — aralashtirilmaydi) */
+
+  function practiceCategoryLabel(filter) {
+    var name = practiceCategories.find(function (entry) { return entry[0] === filter.category; })[1];
+    var colors = window.WordState && window.WordState.COLORS || [];
+    var color = colors.find(function (entry) { return entry.hex === filter.color; });
+    return color ? name + ' · ' + color.name : name;
+  }
+
+  function practiceCategoryMatches(word, category, color) {
+    var ws = window.WordState;
+    if (category === 'all') return true;
+    if (category === 'unlearned') return !ws || !ws.isMastered(word.ru);
+    if (!ws) return false;
+    if (category === 'learned') return ws.isMastered(word.ru);
+    if (category === 'saved') return ws.isSaved(word.ru);
+    var group = ws.colorOf(word.ru);
+    return !!group && (!color || group === color);
+  }
+
   function rangedWords(lang, cat) {
     var words = V.data[cat] || [];
-    if (!words.length) return [];
-    /* ORALIQ HAR DOIM ISHLAYDI — "Hammasi" yoqilganda ham.
-
-       Ilgari ON rejimi oraliqni ham o'chirardi va bu ikki sozlamani
-       BIR-BIRIGA BOG'LAB qo'ygan edi: "1-50 ni takrorlayman, lekin
-       o'rganilganlarini ham qo'sh" deyish imkonsiz edi — ON bosilishi
-       bilan 8000 ta so'zning hammasi mashqqa tushardi.
-
-       Endi ular MUSTAQIL: oraliq — QAYSI so'zlar, ON — o'rganilganlari
-       ham qo'shiladimi. */
-    var r = getRange(lang, cat, words.length);
-    var slice = words.slice(r.from - 1, r.to);
-    if (isAllMode(lang, cat)) return slice;
-    /* "O'rgandim" deb belgilangan so'z mashqqa TUSHMAYDI. Flashcard,
-       svayp, reels, test, tinglash, juftlash — hammasi shu funksiyadan
-       so'z oladi, shuning uchun filtr shu yerda. Ilgari bu belgi faqat
-       bosh sahifadagi filtr edi va o'rganilgan so'z mashqda chiqaverardi. */
-    return window.WordState ? window.WordState.forPractice(slice) : slice;
+    var filter = practiceFilter(lang, cat, words.length);
+    return words.slice(filter.from - 1, filter.to).filter(function (word) {
+      return practiceCategoryMatches(word, filter.category, filter.color);
+    });
   }
 
   App.actions.vocabRange = function (a) {
-    var total = (V.data[a.cat] || []).length;
-    var r = getRange(a.lang, a.cat, total);
-    var html =
-      '<p class="muted" style="font-size:13px;margin:0 0 12px">Jami ' + total + ' ta so\'z. Mashqlar faqat shu oraliqda ishlaydi.</p>' +
-      '<div class="flex" style="gap:8px;margin-bottom:12px">' +
-      '<label class="field" style="flex:1;margin:0"><span>Dan</span><input class="input" type="number" id="vr-from" min="1" max="' + total + '" value="' + r.from + '"></label>' +
-      '<label class="field" style="flex:1;margin:0"><span>Gacha</span><input class="input" type="number" id="vr-to" min="1" max="' + total + '" value="' + r.to + '"></label>' +
-      '</div>' +
-      '<div class="flex" style="flex-wrap:wrap;gap:6px;margin-bottom:14px" id="vr-quick"></div>' +
-      '<button class="btn" id="vr-save">Saqlash</button>';
-    var sh = App.sheet(html, { title: 'Oraliqni tanlash' });
-    var quick = sh.querySelector('#vr-quick');
-    var chunks = '<button class="chip-btn" data-f="1" data-t="' + total + '">Barchasi</button>';
-    for (var i = 0; i < total; i += 20) {
-      chunks += '<button class="chip-btn" data-f="' + (i + 1) + '" data-t="' + Math.min(total, i + 20) + '">' + (i + 1) + '-' + Math.min(total, i + 20) + '</button>';
+    var words = V.data[a.cat] || [];
+    var total = words.length;
+    var filter = practiceFilter(a.lang, a.cat, total);
+    var colors = window.WordState && window.WordState.COLORS || [];
+    var presets = '<button type="button" class="chip-btn" data-from="1" data-to="' + total + '">Barchasi</button>';
+    for (var i = 0; total > 20 && i < total; i += 20) {
+      var end = Math.min(total, i + 20);
+      presets += '<button type="button" class="chip-btn" data-from="' + (i + 1) + '" data-to="' + end + '">' +
+        (i + 1) + '–' + end + '</button>';
     }
-    quick.innerHTML = chunks;
-    quick.querySelectorAll('button').forEach(function (b) {
+
+    var html =
+      '<div class="vf-tabs" role="group" aria-label="Filtr bo‘limlari">' +
+        '<button type="button" class="btn sec" data-filter-pane="range" aria-pressed="true" aria-controls="vf-range">Oraliq</button>' +
+        '<button type="button" class="btn sec" data-filter-pane="category" aria-pressed="false" aria-controls="vf-category">Kategoriya</button>' +
+      '</div>' +
+      '<div id="vf-range">' +
+        '<p class="muted vf-hint">Jami ' + total + ' ta so‘z. Oraliq lug‘atdagi tartib raqamlari bo‘yicha tanlanadi.</p>' +
+        '<div class="vf-fields">' +
+          '<label class="field"><span>Dan</span><input class="input" type="number" inputmode="numeric" id="vr-from" min="1" max="' + Math.max(1, total) + '" value="' + (total ? filter.from : '') + '"></label>' +
+          '<label class="field"><span>Gacha</span><input class="input" type="number" inputmode="numeric" id="vr-to" min="1" max="' + Math.max(1, total) + '" value="' + (total ? filter.to : '') + '"></label>' +
+        '</div>' +
+        '<div class="vf-presets" aria-label="Tayyor oraliqlar">' + (total ? presets : '') + '</div>' +
+      '</div>' +
+      '<div id="vf-category" hidden>' +
+        '<div class="vf-options" role="group" aria-label="So‘z kategoriyasi">' +
+          practiceCategories.map(function (entry) {
+            return '<button type="button" class="btn sec" data-category="' + entry[0] + '"><span>' +
+              entry[1] + '</span><b></b></button>';
+          }).join('') +
+        '</div>' +
+        '<div class="vf-colors" hidden><div class="vf-presets" role="group" aria-label="Guruh rangi">' +
+          '<button type="button" class="chip-btn" data-color="">Barcha ranglar</button>' +
+          colors.map(function (entry) {
+            return '<button type="button" class="chip-btn" data-color="' + entry.hex + '">' +
+              '<span class="vf-dot" style="background:' + entry.hex + '"></span>' + App.esc(entry.name) + ' <b></b></button>';
+          }).join('') +
+        '</div></div>' +
+      '</div>' +
+      '<p class="vf-count" aria-live="polite"></p>' +
+      '<button type="button" class="btn" id="vr-save">Saqlash</button>';
+    var sh = App.sheet(html, { title: 'Mashq filtri', cls: 'vocab-filter-sheet' });
+    var from = sh.querySelector('#vr-from');
+    var to = sh.querySelector('#vr-to');
+    var tabs = sh.querySelectorAll('[data-filter-pane]');
+    var presetButtons = sh.querySelectorAll('[data-from]');
+    var categoryButtons = sh.querySelectorAll('[data-category]');
+    var colorButtons = sh.querySelectorAll('[data-color]');
+
+    function setPressed(button, on) {
+      button.setAttribute('aria-pressed', String(on));
+    }
+
+    function update() {
+      var range = normalizeRange(from.value, to.value, total);
+      var selected = words.slice(range.from - 1, range.to);
+      presetButtons.forEach(function (b) {
+        setPressed(b, +b.dataset.from === range.from && +b.dataset.to === range.to);
+      });
+      categoryButtons.forEach(function (b) {
+        var category = b.dataset.category;
+        var count = selected.filter(function (word) {
+          return practiceCategoryMatches(word, category, '');
+        }).length;
+        setPressed(b, category === filter.category);
+        b.querySelector('b').textContent = count;
+      });
+      sh.querySelector('.vf-colors').hidden = filter.category !== 'groups';
+      if (filter.category === 'groups') {
+        colorButtons.forEach(function (b) {
+          setPressed(b, b.dataset.color === filter.color);
+          var count = b.querySelector('b');
+          if (count) count.textContent = selected.filter(function (word) {
+            return practiceCategoryMatches(word, 'groups', b.dataset.color);
+          }).length;
+        });
+      }
+      var matching = selected.filter(function (word) {
+        return practiceCategoryMatches(word, filter.category, filter.color);
+      }).length;
+      sh.querySelector('.vf-count').textContent = matching ? 'Mashqqa ' + matching + ' ta so‘z tushadi' : 'Filtrga mos so‘z topilmadi';
+      return range;
+    }
+
+    tabs.forEach(function (tab) {
+      tab.onclick = function () {
+        tabs.forEach(function (b) {
+          setPressed(b, b === tab);
+          sh.querySelector('#vf-' + b.dataset.filterPane).hidden = b !== tab;
+        });
+      };
+    });
+    from.oninput = to.oninput = update;
+    presetButtons.forEach(function (b) {
       b.onclick = function () {
-        sh.querySelector('#vr-from').value = b.getAttribute('data-f');
-        sh.querySelector('#vr-to').value = b.getAttribute('data-t');
+        from.value = b.dataset.from;
+        to.value = b.dataset.to;
+        update();
+      };
+    });
+    categoryButtons.forEach(function (b) {
+      b.onclick = function () {
+        filter.category = b.dataset.category;
+        if (filter.category !== 'groups') filter.color = '';
+        update();
+      };
+    });
+    colorButtons.forEach(function (b) {
+      b.onclick = function () {
+        filter.color = b.dataset.color;
+        update();
       };
     });
     sh.querySelector('#vr-save').onclick = function () {
-      var f = parseInt(sh.querySelector('#vr-from').value, 10) || 1;
-      var t = parseInt(sh.querySelector('#vr-to').value, 10) || total;
-      f = Math.max(1, Math.min(f, total)); t = Math.max(1, Math.min(t, total));
-      if (f > t) { var tmp = f; f = t; t = tmp; }
-      setRange(a.lang, a.cat, f, t);
-      App.closeSheet(); App.reload();
+      var range = update();
+      range.category = filter.category;
+      range.color = filter.color;
+      savePracticeFilter(a.lang, a.cat, range);
+      App.closeSheet();
+      App.reload();
     };
+    update();
   };
 
   /* ---------- Amaliyot tanlash ---------- */
@@ -1963,17 +2048,15 @@
         return;
       }
 
-      var loaded = hasCategory(lang, cat);
-      if (!loaded) {
-        var isRO = (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) ||
-                   App.vocabText.isTemp(lang, cat);
+      var isRO = (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) ||
+                 App.vocabText.isTemp(lang, cat);
       var rightTopHtml =
-        allSwitchHtml(lang, cat) +
         browseBtnHtml(lang, cat) +
         '<button class="icon-btn ghost" data-act="vocabExportCatMD" data-arg=\'' + App.arg({ lang: lang, cat: cat }) + '\' aria-label="MD yuklab olish" title=".md qilib yuklab olish"><span data-icon="download" data-icon-size="18"></span></button>' +
         (isRO ? '' : '<button class="icon-btn ghost" data-act="vocabCatManage" data-arg=\'' + App.arg({ lang: lang, cat: cat }) + '\' aria-label="Boshqarish" title="Kategoriyani boshqarish"><span data-icon="settings" data-icon-size="18"></span></button>');
 
-      page.innerHTML = topbar(lastSeg(cat), 'vocab', backParams, rightTopHtml) +
+      if (!hasCategory(lang, cat)) {
+        page.innerHTML = topbar(lastSeg(cat), 'vocab', backParams, rightTopHtml) +
           '<div class="load-wrap"><div class="spinner"></div></div>';
         App.icons(page);
         var loading = page.querySelector('.load-wrap');
@@ -1989,9 +2072,8 @@
       }
 
       var total = (V.data[cat] || []).length;
-      var r = getRange(lang, cat, total);
-      var full = r && r.from === 1 && r.to === total;
-      var allOn = isAllMode(lang, cat);
+      var filter = practiceFilter(lang, cat, total);
+      var rangeLabel = total ? filter.from + '–' + filter.to : '—';
 
       var practiceLeft = rangedWords(lang, cat).length;
       var prog = srsProgress(lang, cat);
@@ -2000,19 +2082,9 @@
       var srsActionHtml = '';
       if (due > 0) {
         srsActionHtml = '<button class="srs-due-btn" data-act="go" data-arg=\'' + App.arg({ v: 'vocab_flash', p: { lang: lang, cat: cat, src: 'due' } }) + '\'><span data-icon="clock" data-icon-size="13"></span>Bugun takrorlash <b>(' + due + ')</b></button>';
-      } else if (prog.total > 0) {
+      } else if (practiceLeft > 0) {
         srsActionHtml = '<span class="srs-done-tag"><span data-icon="check" data-icon-size="13"></span>Takrorlash tugagan</span>';
       }
-
-      /* Vaqtinchalik (matndan yig'ilgan) to'plamni "boshqarish" mumkin emas:
-         u serverda yo'q, nomini o'zgartirish/o'chirish amallari xato berardi. */
-      var isRO2 = (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) ||
-                  App.vocabText.isTemp(lang, cat);
-      var rightTopHtml =
-        allSwitchHtml(lang, cat) +
-        browseBtnHtml(lang, cat) +
-        '<button class="icon-btn ghost" data-act="vocabExportCatMD" data-arg=\'' + App.arg({ lang: lang, cat: cat }) + '\' aria-label="MD yuklab olish" title=".md qilib yuklab olish"><span data-icon="download" data-icon-size="18"></span></button>' +
-        (isRO2 ? '' : '<button class="icon-btn ghost" data-act="vocabCatManage" data-arg=\'' + App.arg({ lang: lang, cat: cat }) + '\' aria-label="Boshqarish" title="Kategoriyani boshqarish"><span data-icon="settings" data-icon-size="18"></span></button>');
 
       page.innerHTML = topbar(lastSeg(cat), 'vocab', backParams, rightTopHtml) +
         '<div class="srs-bar">' +
@@ -2023,19 +2095,9 @@
         '<div class="bar"><i style="width:' + (prog.total ? Math.round(prog.learned * 100 / prog.total) : 0) + '%"></i></div></div>' +
         '<button class="list-row" data-act="vocabRange" data-arg=\'' + App.arg({ lang: lang, cat: cat }) + '\' style="margin-bottom:14px">' +
         '<span class="li-ic" data-icon="list" data-icon-size="15"></span>' +
-        /* Oraliq HAR DOIM ko'rsatiladi — ON yoqilganda ham u ishlaydi. */
-        '<div class="li-main"><div class="li-title">' +
-        'Oraliq: ' + r.from + '–' + r.to + (full ? ' (barchasi)' : '') + '</div>' +
-        /* Mashqda NECHTA so'z qolganini ham ko'rsatamiz: oraliq 150 bo'lsa
-           ham, o'rganilganlar chiqarilgach 40 ta qolishi mumkin. Ilgari
-           yorliq faqat oraliq kengligini aytardi va bu chalg'itardi. */
-        '<div class="li-sub">' +
-        (r.to - r.from + 1) + ' ta so\'z' +
-        (allOn
-          ? ' · mashqda ' + practiceLeft + ' ta (o\'rganilganlar ham)'
-          : (practiceLeft < (r.to - r.from + 1) ? ' · mashqda ' + practiceLeft + ' ta' : '')) +
-        ' · jami ' + total +
-        '</div></div>' +
+        '<div class="li-main"><div class="li-title">Mashq filtri</div>' +
+        '<div class="li-sub">' + rangeLabel + ' · ' + practiceCategoryLabel(filter) +
+        ' · ' + (practiceLeft ? practiceLeft + ' ta so‘z' : 'Mos so‘z yo‘q') + '</div></div>' +
         '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>' +
         '<div class="btn-row" style="flex-direction:column;gap:10px">' +
         /* Har bir mashqning o'z rangi bor (uslublar: learn.css, `.m-*`).
@@ -2059,7 +2121,7 @@
       var lang = params.lang === 'russian' ? 'russian' : 'english', cat = params.cat;
       var start = function () {
         var words = rangedWords(lang, cat);
-        if (!words.length) { App.toast('Bu oraliqda so\'z yo\'q'); App.go('vocab_practice', { lang: lang, cat: cat }); return; }
+        if (!words.length) { App.toast('Filtrga mos so‘z yo‘q'); App.go('vocab_practice', { lang: lang, cat: cat }); return; }
         MEMO = { good: 0, bad: 0, startedAt: Date.now(), lang: lang, cat: cat, logged: false };
         page.innerHTML = topbar(cat, 'vocab_practice', { lang: lang, cat: cat }, finishBtnHtml('vocabMemoFinish')) +
           '<p class="muted" style="font-size:12.5px;margin:-6px 0 12px" id="mt-count">' + words.length + ' ta qoldi</p>' +
@@ -2164,7 +2226,7 @@
       var lang = params.lang === 'russian' ? 'russian' : 'english', cat = params.cat;
       var start = function () {
         var words = rangedWords(lang, cat);
-        if (!words.length) { App.toast('Bu oraliqda so\'z yo\'q'); App.go('vocab_practice', { lang: lang, cat: cat }); return; }
+        if (!words.length) { App.toast('Filtrga mos so‘z yo‘q'); App.go('vocab_practice', { lang: lang, cat: cat }); return; }
         SPK = { playing: false, idx: -1, timer: null, list: words, lang: lang, cat: cat, startedAt: Date.now(), logged: false };
         page.innerHTML = topbar(cat, 'vocab_practice', { lang: lang, cat: cat }, finishBtnHtml('vocabSpeakerFinish')) +
           '<div class="flex" style="gap:10px;margin-bottom:12px">' +
@@ -2258,7 +2320,7 @@
       var lang = params.lang === 'russian' ? 'russian' : 'english', cat = params.cat;
       var start = function () {
         var words = rangedWords(lang, cat);
-        if (!words.length) { App.toast('Bu oraliqda so\'z yo\'q'); App.go('vocab_practice', { lang: lang, cat: cat }); return; }
+        if (!words.length) { App.toast('Filtrga mos so‘z yo‘q'); App.go('vocab_practice', { lang: lang, cat: cat }); return; }
         var Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
         SR = { list: words, idx: 0, good: 0, bad: 0, rec: null, lang: lang, cat: cat, busy: false, startedAt: Date.now(), logged: false };
         page.innerHTML = topbar(cat, 'vocab_practice', { lang: lang, cat: cat }, finishBtnHtml('vocabSpeechFinish')) +
@@ -2678,7 +2740,7 @@
 
   function vdPaint(page, lang, cat) {
     var box = App.el('vd-list'); if (!box) return;
-    var words = V.data[cat] || [];
+    var words = rangedWords(lang, cat);
 
     var joinData = (VD.join && typeof window !== 'undefined' && window.PairCore)
       ? vdBuildJoinList(words, lang, VD.join) : null;
@@ -2785,7 +2847,7 @@
 
       box.innerHTML = App.empty({
         icon: 'list',
-        title: (rFrom || rTo) ? 'Bu oraliqda so\'z yo\'q' : (VD.filter ? 'Bu holatda so\'z yo\'q' : 'Lug\'at bo\'sh'),
+        title: (rFrom || rTo) ? 'Filtrga mos so‘z yo‘q' : (VD.filter ? 'Bu holatda so\'z yo\'q' : 'Lug\'at bo\'sh'),
         text: (rFrom || rTo)
           ? 'Tanlangan ' + (rFrom || 1) + '–' + (rTo || totalRows) + ' oralig\'ida so\'z topilmadi.'
           : (VD.filter
@@ -2890,7 +2952,7 @@
        Belgilash — bosilgan so'zga belgi QO'YADI;
        Ko'rsatish — faqat shu belgidagilarni QOLDIRADI. */
   function vdMenuSheet(page, lang, cat) {
-    var words = V.data[cat] || [];
+    var words = rangedWords(lang, cat);
     var counts = { '': words.length, learned: 0, review: 0, hard: 0, none: 0 };
     words.forEach(function (w) {
       var st = vdStatusOf(w.ru);
@@ -3294,17 +3356,18 @@
       var render = function () {
         var box = App.el('vl-items'); if (!box) return;
         var words = V.data[cat] || [];
+        var matching = rangedWords(lang, cat);
         var q = (App.el('vl-q').value || '').trim().toLowerCase();
-        var shown = q ? words.filter(function (w) {
+        var shown = q ? matching.filter(function (w) {
           return (w.ru + ' ' + w.uz).toLowerCase().indexOf(q) >= 0;
-        }) : words;
+        }) : matching;
 
         App.el('vl-count').textContent = q
-          ? shown.length + ' ta topildi (jami ' + words.length + ')'
-          : words.length + ' ta so\'z';
+          ? shown.length + ' ta topildi (filtrda ' + matching.length + ')'
+          : matching.length + ' ta so\'z';
 
         if (!shown.length) {
-          box.innerHTML = App.empty({ icon: 'list', title: q ? 'Topilmadi' : 'So\'z yo\'q', text: q ? 'Boshqa so\'z bilan qidiring.' : '+ tugmasi bilan qo\'shing.' });
+          box.innerHTML = App.empty({ icon: 'list', title: q ? 'Topilmadi' : 'So\'z yo\'q', text: q ? 'Boshqa so\'z bilan qidiring.' : (words.length ? 'Mashq filtrini tekshiring.' : '+ tugmasi bilan qo\'shing.') });
           App.icons(box);
           return;
         }
@@ -3555,7 +3618,7 @@
         // src=due — faqat bugun takrorlash kerak bo'lganlar
         var words = params.src === 'due' ? srsDue(lang, cat) : rangedWords(lang, cat);
         if (!words.length) {
-          App.toast(params.src === 'due' ? 'Bugun takrorlanadigan so\'z yo\'q' : 'Bu oraliqda so\'z yo\'q');
+          App.toast(params.src === 'due' ? 'Bugun takrorlanadigan so\'z yo\'q' : 'Filtrga mos so‘z yo‘q');
           App.go('vocab_practice', { lang: lang, cat: cat }); return;
         }
         FC = {
@@ -3617,13 +3680,10 @@
   /* Bugun takrorlash kerak bo'lgan so'zlar (hech ko'rilmaganlar ham kiradi) */
   function srsDue(lang, cat) {
     var all = srsAll(), today = dayStr(new Date());
-    var due = (V.data[cat] || []).filter(function (w) {
+    return rangedWords(lang, cat).filter(function (w) {
       var s = all[srsKey(lang, cat, w.ru)];
       return !s || !s.due || s.due <= today;
     });
-    /* Takrorlash ro'yxatiga ham tushmasin — aks holda "o'rgandim" bosilgan
-       so'z ertasiga "bugun takrorlash" bo'lib qaytib kelardi. */
-    return window.WordState ? WordState.forPractice(due) : due;
   }
 
   /* Kategoriya bo'yicha o'zlashtirish darajasi (3+ marta to'g'ri = o'zlashtirilgan) */
@@ -4352,7 +4412,7 @@
       var isFreshEntry = (PAIR_STATE.lang !== lang || PAIR_STATE.cat !== cat);
       var start = function () {
         var words = rangedWords(lang, cat);
-        if (!words.length) { App.toast('Bu oraliqda so\'z yo\'q'); App.go('vocab_practice', { lang: lang, cat: cat }); return; }
+        if (!words.length) { App.toast('Filtrga mos so‘z yo‘q'); App.go('vocab_practice', { lang: lang, cat: cat }); return; }
         var groups = buildPairGroups(words, lang);
         if (!groups.length) {
           App.toast('Bu oraliqda adashtiriladigan o\'xshash so\'zlar topilmadi');
@@ -4625,7 +4685,7 @@
       var words = rangedWords(lang, cat);
       if (!words.length) {
         page.innerHTML = topbar(cat, 'vocab_practice', { lang: lang, cat: cat }) +
-          App.empty({ icon: 'list', title: 'So\'zlar yo\'q', text: 'Bu bo\'limda hali so\'zlar mavjud emas.' });
+          App.empty({ icon: 'list', title: 'So\'zlar yo\'q', text: 'Mashq filtrini tekshiring.' });
         App.icons(page);
         return;
       }
