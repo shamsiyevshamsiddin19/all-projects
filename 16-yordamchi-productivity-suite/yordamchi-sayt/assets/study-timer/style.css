@@ -165,8 +165,8 @@
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  --timer-digits-width: 88cqw;
-  --timer-digits-height: 42cqh;
+  --timer-digits-width: 80cqw;
+  --timer-digits-height: 39cqh;
   gap: clamp(4px, calc(var(--timer-digits-width) * 0.028), 72px);
   width: 100%;
   cursor: pointer;
@@ -989,8 +989,8 @@ input[type="range"] {
 }
 
 #appBody.is-rotated-90 .digits-container {
-  --timer-digits-width: 88cqh;
-  --timer-digits-height: 42cqw;
+  --timer-digits-width: 80cqh;
+  --timer-digits-height: 39cqw;
 }
 
 #appBody.is-rotated-90 .digit-label {
