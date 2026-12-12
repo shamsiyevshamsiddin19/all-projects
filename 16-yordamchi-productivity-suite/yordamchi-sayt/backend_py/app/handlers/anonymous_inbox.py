@@ -33,7 +33,7 @@ TOKEN_FORMAT = re.compile(r"[A-Za-z0-9_-]{24,64}")
 AVATAR_LIMIT = 96 * 1024
 PROFILE = """CASE WHEN p.shared THEN json_build_object(
     'first_name', p.first_name, 'last_name', p.last_name, 'username', p.username,
-    'photo_version', CASE WHEN p.avatar IS NOT NULL THEN p.source_id END
+    'photo_version', CASE WHEN p.avatar IS NOT NULL THEN p.avatar_version END
 ) END AS profile"""
 COLUMNS = """
 m.id, m.direction, m.body, to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
@@ -78,6 +78,12 @@ SCHEMA = (
         username TEXT,
         avatar BYTEA
     )""",
+    """ALTER TABLE anon_telegram_profiles
+        ADD COLUMN IF NOT EXISTS avatar_version BIGINT NOT NULL DEFAULT 1,
+        ADD COLUMN IF NOT EXISTS avatar_checked_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS avatar_due_at TIMESTAMPTZ""",
+    """CREATE INDEX IF NOT EXISTS anon_avatar_due_idx ON anon_telegram_profiles (avatar_due_at)
+        WHERE shared AND avatar_due_at IS NOT NULL""",
     """ALTER TABLE anon_messages
         ADD COLUMN IF NOT EXISTS reply_to_id BIGINT REFERENCES anon_messages(id),
         ADD COLUMN IF NOT EXISTS telegram_source_chat BIGINT,
@@ -265,7 +271,7 @@ def admin_action(request, action, body):
     if action == "anon_profile_photo":
         avatar = db.fetch_value(
             """SELECT avatar FROM anon_telegram_profiles
-               WHERE thread_id=:thread AND source_id=:version AND shared""",
+               WHERE thread_id=:thread AND avatar_version=:version AND shared""",
             {"thread": _number(request.query_params.get("thread")),
              "version": _number(request.query_params.get("version"))},
         )
@@ -357,55 +363,99 @@ def _profile_avatar(chat_id):
         with urllib.request.urlopen(request, timeout=3) as response:
             return json.load(response)["result"]
 
-    try:
-        photos = call("getUserProfilePhotos", {"user_id": chat_id, "limit": 1}).get("photos")
-        if not photos or not photos[0]:
-            return None
-        smallest = min(photos[0], key=lambda image: image["width"] * image["height"])
-        file = call("getFile", {"file_id": smallest["file_id"]}).get("file_path", "")
-        if not re.fullmatch(r"photos/[A-Za-z0-9_.-]+\.jpg", file):
-            return None
-        with urllib.request.urlopen(f"https://api.telegram.org/file/bot{token}/{file}", timeout=3) as response:
-            data = response.read(AVATAR_LIMIT + 1)
-        return data if len(data) <= AVATAR_LIMIT and data.startswith(b"\xff\xd8\xff") else None
-    except (OSError, TypeError, ValueError, KeyError):
+    photos = call("getUserProfilePhotos", {"user_id": chat_id, "limit": 1}).get("photos")
+    if not photos or not photos[0]:
         return None
+    smallest = min(photos[0], key=lambda image: image["width"] * image["height"])
+    file = call("getFile", {"file_id": smallest["file_id"]}).get("file_path", "")
+    if not re.fullmatch(r"photos/[A-Za-z0-9_.-]+\.jpg", file):
+        return None
+    with urllib.request.urlopen(f"https://api.telegram.org/file/bot{token}/{file}", timeout=3) as response:
+        data = response.read(AVATAR_LIMIT + 1)
+    return data if len(data) <= AVATAR_LIMIT and data.startswith(b"\xff\xd8\xff") else None
 
 
-def _update_profile(chat_id, message, share):
+def _save_profile(conn, thread, chat_id, message, *, share=None):
     sender = message.get("from")
     source_id = _number(message.get("message_id"))
     if not source_id or not isinstance(sender, dict) or _number(sender.get("id")) != chat_id:
-        return _fresh({})
+        return
+    visible = share is not False
 
     def field(name, limit):
         value = sender.get(name)
-        return value.strip().replace("\x00", "")[:limit] if share and isinstance(value, str) else None
+        return value.strip().replace("\x00", "")[:limit] if visible and isinstance(value, str) else None
 
     username = field("username", 32)
     if username and not re.fullmatch(r"[A-Za-z0-9_]{1,32}", username):
         username = None
-    avatar = _profile_avatar(chat_id) if share else None
+    conn.execute(
+        text("""INSERT INTO anon_telegram_profiles
+                (thread_id,source_id,shared,first_name,last_name,username,avatar_due_at)
+                VALUES (:id,:source,:visible,:first,:last,:username,CASE WHEN :visible THEN now() END)
+                ON CONFLICT (thread_id) DO UPDATE SET source_id=excluded.source_id, shared=excluded.shared,
+                  first_name=excluded.first_name,last_name=excluded.last_name,username=excluded.username,
+                  avatar=CASE WHEN excluded.shared THEN anon_telegram_profiles.avatar END,
+                  avatar_checked_at=CASE WHEN excluded.shared THEN anon_telegram_profiles.avatar_checked_at END,
+                  avatar_due_at=CASE
+                      WHEN NOT excluded.shared THEN NULL
+                      WHEN anon_telegram_profiles.avatar_due_at IS NOT NULL THEN anon_telegram_profiles.avatar_due_at
+                      WHEN anon_telegram_profiles.avatar_checked_at IS NULL
+                          OR anon_telegram_profiles.avatar_checked_at < now()-interval '1 day' THEN now()
+                      ELSE NULL END
+                WHERE anon_telegram_profiles.source_id<excluded.source_id
+                  AND (NOT :automatic OR anon_telegram_profiles.shared)"""),
+        {"id": thread, "source": source_id, "visible": visible, "automatic": share is None,
+         "first": field("first_name", 100), "last": field("last_name", 100), "username": username},
+    )
+
+
+def _telegram_thread(conn, chat_id):
+    return conn.execute(
+        text("""INSERT INTO anon_threads (telegram_chat) VALUES (:chat)
+                ON CONFLICT (telegram_chat) DO UPDATE SET telegram_chat=excluded.telegram_chat RETURNING id"""),
+        {"chat": chat_id},
+    ).scalar_one()
+
+
+def _update_profile(chat_id, message, share):
     with db.tx() as conn:
-        thread = conn.execute(
-            text("""INSERT INTO anon_threads (telegram_chat) VALUES (:chat)
-                    ON CONFLICT (telegram_chat) DO UPDATE SET telegram_chat=excluded.telegram_chat RETURNING id"""),
-            {"chat": chat_id},
-        ).scalar_one()
-        conn.execute(
-            text("""INSERT INTO anon_telegram_profiles
-                    (thread_id,source_id,shared,first_name,last_name,username,avatar)
-                    VALUES (:id,:source,:share,:first,:last,:username,:avatar)
-                    ON CONFLICT (thread_id) DO UPDATE SET source_id=excluded.source_id, shared=excluded.shared,
-                      first_name=excluded.first_name,last_name=excluded.last_name,username=excluded.username,
-                      avatar=excluded.avatar
-                    WHERE anon_telegram_profiles.source_id<excluded.source_id"""),
-            {"id": thread, "source": source_id, "share": share, "first": field("first_name", 100),
-             "last": field("last_name", 100), "username": username, "avatar": avatar},
-        )
+        _save_profile(conn, _telegram_thread(conn, chat_id), chat_id, message, share=share)
     if share:
         return _telegram_response(chat_id, "Profilingiz admin uchun ko‘rinadi. Yashirish uchun /profil_yashir.")
     return _telegram_response(chat_id, "Profilingiz yashirildi. Suhbat anonim davom etadi.")
+
+
+def _refresh_next_avatar():
+    row = db.execute_returning(
+        """WITH next_photo AS (
+               SELECT p.thread_id, t.telegram_chat FROM anon_telegram_profiles p
+               JOIN anon_threads t ON t.id=p.thread_id
+               WHERE p.shared AND p.avatar_due_at<=now()
+               ORDER BY p.avatar_due_at LIMIT 1 FOR UPDATE OF p SKIP LOCKED
+           )
+           UPDATE anon_telegram_profiles p SET avatar_due_at=now()+interval '2 minutes'
+           FROM next_photo next WHERE p.thread_id=next.thread_id
+           RETURNING p.thread_id, p.avatar_due_at, next.telegram_chat"""
+    )
+    if not row:
+        return False
+    params = {"id": row["thread_id"], "claim": row["avatar_due_at"]}
+    try:
+        avatar = _profile_avatar(row["telegram_chat"])
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        db.execute(
+            """UPDATE anon_telegram_profiles SET avatar_due_at=now()+interval '15 minutes'
+               WHERE thread_id=:id AND shared AND avatar_due_at=:claim""", params,
+        )
+        return True
+    db.execute(
+        """UPDATE anon_telegram_profiles SET avatar=:avatar, avatar_version=avatar_version+1,
+           avatar_due_at=NULL, avatar_checked_at=now()
+           WHERE thread_id=:id AND shared AND avatar_due_at=:claim""",
+        dict(params, avatar=avatar),
+    )
+    return True
 
 
 def _telegram_target(conn, chat_id, message_id, thread_id=None):
@@ -450,11 +500,12 @@ def telegram_update(body):
     if raw in {"/profil_ulash", "/profil_yashir"}:
         return _update_profile(chat_id, message, raw == "/profil_ulash")
     if raw == "/profil":
-        return _telegram_response(chat_id, "Ism, familiya, Telegram username va mavjud profil rasmingizni "
-                                  "faqat adminga ko‘rsatish uchun /profil_ulash. Bekor qilish uchun /profil_yashir.")
+        return _telegram_response(chat_id, "Telegram profilingiz saytning admin oynasida avtomatik ko‘rinadi. "
+                                  "Yashirish uchun /profil_yashir, qayta ko‘rsatish uchun /profil_ulash.")
     if raw.startswith("/start") or raw == "/help":
-        return _telegram_response(chat_id, "Matn yozing. Suhbat anonim nom bilan yetkaziladi. "
-                                  "Profilni ixtiyoriy ulash uchun /profil.")
+        return _telegram_response(chat_id, "Matn yozing. Telegram xabarlari anonim qoladi. "
+                                  "Ism, username va mavjud rasm faqat sayt adminiga ko‘rinadi. "
+                                  "Profilni yashirish uchun /profil_yashir.")
     if not raw or len(raw) > TEXT_LIMIT or "\x00" in raw:
         return _telegram_response(chat_id, f"Xabar 1–{TEXT_LIMIT} belgi bo‘lishi kerak.")
 
@@ -470,11 +521,8 @@ def telegram_update(body):
             _append(conn, thread["thread_id"], "outgoing", raw, f"tg:{update}", thread["telegram_chat"],
                     reply_to=thread["id"], source_chat=chat_id, source_id=source_id)
         else:
-            thread_id = conn.execute(
-                text("""INSERT INTO anon_threads (telegram_chat) VALUES (:chat)
-                        ON CONFLICT (telegram_chat) DO UPDATE SET telegram_chat=excluded.telegram_chat
-                        RETURNING id"""), {"chat": chat_id},
-            ).scalar_one()
+            thread_id = _telegram_thread(conn, chat_id)
+            _save_profile(conn, thread_id, chat_id, message)
             quote = _telegram_target(conn, chat_id, reply_id, thread_id)
             _append(conn, thread_id, "incoming", raw, f"tg:{update}",
                     reply_to=quote["id"] if quote else None, source_chat=chat_id, source_id=source_id)
@@ -577,8 +625,10 @@ async def deliver_forever():
         return
     while True:
         try:
-            sent = await run_in_threadpool(_deliver, config)
+            sent, avatar = await asyncio.gather(
+                run_in_threadpool(_deliver, config), run_in_threadpool(_refresh_next_avatar),
+            )
         except Exception:
             log.exception("Anonymous Telegram delivery queue failed")
-            sent = False
-        await asyncio.sleep(0.25 if sent else 3)
+            sent = avatar = False
+        await asyncio.sleep(0.25 if sent or avatar else 3)

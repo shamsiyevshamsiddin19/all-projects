@@ -120,7 +120,7 @@
         var name = profileName(thread, profile);
         var username = profile && profile.username ? '@' + profile.username : '';
         var subtitle = username || (!profile ? (channel === 'telegram' ?
-          'Telegram · Profil ulashilmagan' : 'Sayt orqali') : 'Telegram');
+          'Telegram · Profil ko‘rinmaydi' : 'Sayt orqali') : 'Telegram');
         var markup = avatarHtml(profile, name, avatarData) + '<div><strong>' + App.esc(name) + '</strong>' +
           '<small>' + App.esc(subtitle) + '</small></div>';
         if (profileHead.innerHTML !== markup) profileHead.innerHTML = markup;
