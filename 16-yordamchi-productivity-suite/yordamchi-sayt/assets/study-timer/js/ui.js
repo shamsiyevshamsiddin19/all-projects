@@ -10,7 +10,7 @@ import {
 import {
   pad2, splitDuration, splitRemaining, splitSeconds, formatCompact
 } from './format.js';
-import { t, getLang, applyTranslations } from './i18n.js?v=timer-clean-v1';
+import { t, getLang, applyTranslations } from './i18n.js?v=timer-screen-v1';
 import { prefersReducedMotion } from './platform.js';
 
 /**
@@ -32,7 +32,7 @@ export const REQUIRED_IDS = Object.freeze([
   'eventTitleInput', 'eventTitleBanner', 'eventTitleDisplay',
   'intervalReminderSelect', 'checkPreEndWarning',
   'toggleRunBtn', 'playPauseIcon', 'playPauseText', 'resetBtn',
-  'fullscreenBtn', 'rotateTimerBtn', 'zenModeBtn',
+  'timerViewOptions', 'rotateTimerBtn',
   'langSelect', 'themeSelect', 'fontSelect',
   'alarmSoundSelect', 'volumeSlider', 'volumePercent', 'testSoundBtn',
   'ambientSoundSelect', 'ambientNote',
@@ -431,7 +431,7 @@ export class UI {
     }
   }
 
-  /* ------------------------------------------------------------------- zen */
+  /* ------------------------------------------------------- idle and fullscreen */
 
   resetIdle() {
     this.els.appBody.classList.remove('user-idle');
@@ -441,10 +441,6 @@ export class UI {
     }, IDLE_HIDE_MS);
   }
 
-  enterZen() {
-    this.els.appBody.classList.add('user-idle');
-  }
-
   setRotated(rotated) {
     this.els.appBody.classList.toggle('is-rotated-90', Boolean(rotated));
     this.els.rotateTimerBtn.classList.toggle('active', Boolean(rotated));
@@ -452,8 +448,6 @@ export class UI {
   }
 
   setFullscreenActive(active) {
-    this.els.fullscreenBtn.classList.toggle('active', Boolean(active));
-    this.els.fullscreenBtn.setAttribute('aria-pressed', String(Boolean(active)));
     const trigger = this.els.timerFullscreenTrigger;
     const label = active ? 'ctrl.exitFullscreen' : 'ctrl.fullscreen';
     trigger.setAttribute('aria-pressed', String(Boolean(active)));

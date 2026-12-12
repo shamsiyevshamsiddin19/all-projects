@@ -87,7 +87,6 @@ const DICT = {
     'ctrl.exitFullscreen': 'To‘liq ekrandan chiqish',
     'host.back': 'Tools bo‘limiga qaytish',
     'ctrl.rotate': 'Taymerni burish (90°)',
-    'ctrl.zen': 'Zen rejim',
 
 
 
@@ -220,7 +219,6 @@ const DICT = {
     'ctrl.exitFullscreen': 'Exit fullscreen',
     'host.back': 'Back to Tools',
     'ctrl.rotate': 'Rotate timer (90°)',
-    'ctrl.zen': 'Zen mode',
 
 
 

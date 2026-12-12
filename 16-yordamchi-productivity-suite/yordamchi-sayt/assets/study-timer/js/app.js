@@ -9,9 +9,9 @@ import {
 } from './constants.js';
 import { TimerEngine } from './engine/timer-engine.js';
 import { Storage, recordSession } from './storage.js';
-import { UI, queryElements } from './ui.js?v=timer-clean-v1';
+import { UI, queryElements } from './ui.js?v=timer-screen-v1';
 import { zenithAudio } from './audio.js';
-import { setLang, t } from './i18n.js?v=timer-clean-v1';
+import { setLang, t } from './i18n.js?v=timer-screen-v1';
 import { formatDurationHuman } from './format.js';
 import {
   toggleFullscreen, isFullscreen, onFullscreenChange, WakeLockManager,
@@ -245,7 +245,7 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
   function syncOrientation() {
     const mobile = isMobileViewport();
     const { autoRotatePortrait, isRotated90 } = state.settings;
-    els.rotateTimerBtn.hidden = !mobile;
+    els.timerViewOptions.hidden = !mobile;
     ui.setRotated(mobile && (autoRotatePortrait ? isPortrait() : isRotated90));
   }
 
@@ -497,18 +497,12 @@ export function mountStudyTimer(root, { notifyOutside, goBack, onFullscreen, onC
       if (!isOpen() && active) { await exitFullscreen(shell); return; }
       updateFullscreen(active);
     }
-    els.fullscreenBtn.addEventListener('click', changeFullscreen);
     els.timerFullscreenTrigger.addEventListener('click', changeFullscreen);
     els.rotateTimerBtn.addEventListener('click', () => {
       if (!isMobileViewport()) return;
       state.settings.isRotated90 = !shell.classList.contains('is-rotated-90');
       ui.setRotated(state.settings.isRotated90);
       persist();
-    });
-    els.zenModeBtn.addEventListener('click', () => {
-      ui.setPinned(false);
-      ui.closeDrawer({ force: true });
-      ui.enterZen();
     });
 
     // Klaviatura
