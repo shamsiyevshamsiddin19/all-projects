@@ -214,7 +214,7 @@ class LocalServer {
     final ct = req.headers.contentType;
 
     if (req.method == 'GET' &&
-        (action == 'userbot_avatar' || action == 'media_download')) {
+        (action == 'userbot_avatar' || action == 'media_download' || action == 'tts_audio')) {
       await _proxyBinaryGet(req);
       return;
     }
@@ -257,10 +257,12 @@ class LocalServer {
   }
 
   Future<void> _proxyBinaryGet(HttpRequest req) async {
-    final isMedia = req.uri.queryParameters['action'] == 'media_download';
+    final action = req.uri.queryParameters['action'];
+    final isMedia = action == 'media_download';
+    final isAudio = action == 'tts_audio';
     final token = store.authToken;
     if (token == null) {
-      req.response.statusCode = isMedia ? 401 : 204;
+      req.response.statusCode = isMedia || isAudio ? 401 : 204;
       return;
     }
     if (isMedia && await sendOfflineMedia(store, req)) return;
@@ -304,6 +306,17 @@ class LocalServer {
       if (isMedia && range != null)
         outReq.headers.set(HttpHeaders.rangeHeader, range);
       final up = await outReq.close().timeout(const Duration(seconds: 10));
+      if (isAudio) {
+        if (up.statusCode != 200 || up.headers.contentType?.mimeType != 'audio/mpeg') {
+          req.response.statusCode = up.statusCode == 200 ? 502 : up.statusCode;
+          return;
+        }
+        req.response.headers.contentType = ContentType('audio', 'mpeg');
+        req.response.headers.set(HttpHeaders.cacheControlHeader, 'private, no-store');
+        if (up.contentLength >= 0) req.response.contentLength = up.contentLength;
+        await req.response.addStream(up.timeout(const Duration(seconds: 20)));
+        return;
+      }
       if (up.statusCode == 200 || isMedia && up.statusCode == 206) {
         req.response.statusCode = up.statusCode;
         final ct =
@@ -342,7 +355,7 @@ class LocalServer {
       req.response.statusCode = isMedia ? up.statusCode : 204;
     } catch (_) {
       try {
-        req.response.statusCode = isMedia ? 502 : 204;
+        req.response.statusCode = isMedia || isAudio ? 502 : 204;
       } on StateError {
         // Oqim boshlanganidan keyin HTTP holatini o'zgartirib bo'lmaydi.
       }

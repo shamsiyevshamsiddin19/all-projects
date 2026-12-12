@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yordamchi_app/local_server.dart';
 import 'package:yordamchi_app/ota_updater.dart';
 import 'package:yordamchi_app/store.dart';
 import 'package:yordamchi_app/sync_engine.dart';
@@ -33,6 +34,45 @@ class DelayedSync extends SyncEngine {
 }
 
 void main() {
+  test('LocalServer forwards authenticated TTS as audio bytes', () async {
+    final dir = await Directory.systemTemp.createTemp('yordamchi-tts-');
+    final store = Store();
+    await store.init(overrideRoot: dir);
+    await store.saveAuth(token: 'test-tts-token');
+    final upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final sync = SyncEngine(store: store, remoteOrigin: 'http://127.0.0.1:${upstream.port}');
+    final server = LocalServer(store: store, sync: sync, ota: OtaUpdater(store: store));
+    final client = HttpClient();
+    final mp3 = [0x49, 0x44, 0x33, 0xff, 0x00];
+    var authorization = '';
+    var requestedText = '';
+    upstream.listen((request) async {
+      authorization = request.headers.value(HttpHeaders.authorizationHeader) ?? '';
+      requestedText = request.uri.queryParameters['text'] ?? '';
+      request.response.headers.contentType = ContentType('audio', 'mpeg');
+      request.response.add(mp3);
+      await request.response.close();
+    });
+    try {
+      await server.start();
+      final url = Uri.parse('${server.origin}/api').replace(queryParameters: {
+        'action': 'tts_audio', 'lang': 'ru', 'text': 'новый дом',
+      });
+      final response = await (await client.getUrl(url)).close();
+      expect(response.statusCode, 200);
+      expect(response.headers.contentType?.mimeType, 'audio/mpeg');
+      expect(await response.expand((chunk) => chunk).toList(), mp3);
+      expect(authorization, 'Bearer test-tts-token');
+      expect(requestedText, 'новый дом');
+    } finally {
+      client.close(force: true);
+      await server.stop();
+      sync.close();
+      await upstream.close(force: true);
+      await dir.delete(recursive: true);
+    }
+  });
+
   test('compareSemver va Zip-Slip himoyasi', () {
     expect(OtaUpdater.compareSemver('2.0.0', '1.0.0') > 0, isTrue);
     expect(OtaUpdater.compareSemver('2.0.0', '2.0.0'), 0);

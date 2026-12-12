@@ -401,6 +401,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         );
       final platform = c.platform;
       if (platform is AndroidWebViewController) {
+        await platform.setMediaPlaybackRequiresUserGesture(false);
         await platform.setOnShowFileSelector((params) async {
           try {
             final files = await _platformChannel.invokeListMethod<String>('pickUploadFiles', {

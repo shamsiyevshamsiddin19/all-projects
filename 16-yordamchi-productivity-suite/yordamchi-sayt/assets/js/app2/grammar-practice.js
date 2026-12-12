@@ -583,7 +583,7 @@
   }
 
   var STORAGE = 'russian_phrase_practice_v1';
-  var DEFAULTS = {mode: 'adjective', seconds: 12, wait: 4, speak: false};
+  var DEFAULTS = {mode: 'adjective', seconds: 12, wait: 4, speak: true};
   var SILENT_AUDIO = 'data:audio/wav;base64,UklGRjIAAABXQVZFZm10IBIAAAABAAEAQB8AAEAfAAABAAgAAABmYWN0BAAAAAAAAABkYXRhAAAAAA==';
   var MODES = [
     ['adjective', 'Ot + sifat'], ['number', 'Ot + tartib son'], ['both', 'Ot + sifat + tartib son']
@@ -640,12 +640,15 @@
       var topbar = page.querySelector('.ru-practice-topbar');
       var backButton = page.querySelector('#ru-practice-back');
       var settings = readSettings(storage, defaults);
+      if (!demonstratives && window.YordamchiShell?.platform === 'android' && !settings.speechConfigured) {
+        settings.speak = true;
+      }
       var interval = null, drawQuestion = null;
       var question = null, round = 0, phase = '', deadline = 0, remainder = 0;
       var timer = null, next = null, prompt = null;
       var timerRing = null, timerPhase = null, stage = null;
       var orders = Object.assign({}, settings.orders);
-      var voiceAudio = null, speech = null;
+      var voiceAudio = null, speech = null, speechErrorShown = false;
 
       function stopSpeech() {
         var active = speech;
@@ -720,7 +723,8 @@
           var mode = form.elements.mode.value;
           if (orderSelect) orders[mode] = orderSelect.value;
           settings = { mode: mode, seconds: form.elements.seconds.valueAsNumber,
-            wait: form.elements.wait.valueAsNumber, orders: orders, speak: form.elements.speak.checked };
+            wait: form.elements.wait.valueAsNumber, orders: orders, speak: form.elements.speak.checked,
+            speechConfigured: true };
           try { localStorage.setItem(storage, JSON.stringify(settings)); } catch (_) {}
           if (settings.speak) {
             if (window.TTS) window.TTS.prime();
@@ -860,9 +864,18 @@
         return text;
       }
 
+      function audioFailed(job) {
+        if (speech !== job) return;
+        speech = null;
+        if (!speechErrorShown) {
+          speechErrorShown = true;
+          App.toast('Javob ovozi yuklanmadi. Internet va ovoz sozlamasini tekshiring.');
+        }
+      }
+
       function playAudio(job) {
-        voiceAudio.play().catch(function () {
-          if (speech === job && deadline) speech = null;
+        voiceAudio.play().catch(function (error) {
+          if (error?.name !== 'AbortError' || deadline) audioFailed(job);
         });
       }
 
@@ -873,9 +886,10 @@
           if (speech !== job) return;
           if (job.pausedAt && window.speechSynthesis) window.speechSynthesis.resume();
           job.engine = 'audio';
-          voiceAudio.onended = voiceAudio.onerror = function () {
+          voiceAudio.onended = function () {
             if (speech === job) speech = null;
           };
+          voiceAudio.onerror = function () { audioFailed(job); };
           voiceAudio.src = '/api?action=tts_audio&lang=ru&text=' + encodeURIComponent(text);
           if (deadline) playAudio(job);
         }
