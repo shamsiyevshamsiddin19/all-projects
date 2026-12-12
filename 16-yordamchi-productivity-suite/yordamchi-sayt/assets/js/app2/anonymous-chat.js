@@ -67,6 +67,35 @@
     };
   }
 
+  function enableSwipeReply(bubble, onReply) {
+    var start = null;
+    bubble.classList.add('anon-swipeable');
+    bubble.addEventListener('pointerdown', function (event) {
+      if (event.pointerType !== 'touch' || !event.isPrimary || event.target.closest('button')) return;
+      start = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    });
+    bubble.addEventListener('pointermove', function (event) {
+      if (!start || start.id !== event.pointerId) return;
+      var dx = event.clientX - start.x;
+      var dy = event.clientY - start.y;
+      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 8) {
+        bubble.style.setProperty('--anon-swipe', Math.max(-25, Math.min(25, dx)) + 'px');
+      }
+    });
+    bubble.addEventListener('pointerup', function (event) {
+      if (!start || start.id !== event.pointerId) return;
+      var across = Math.abs(event.clientX - start.x);
+      var vertical = Math.abs(event.clientY - start.y);
+      reset();
+      if (across >= 42 && across > vertical * 1.5) onReply();
+    });
+    bubble.addEventListener('pointercancel', reset);
+    function reset() {
+      start = null;
+      bubble.style.removeProperty('--anon-swipe');
+    }
+  }
+
   function renderMessages(container, messages, options) {
     var bottom = container.scrollHeight - container.clientHeight - container.scrollTop < 80;
     var first = container.scrollHeight;
@@ -108,13 +137,14 @@
       meta.className = 'anon-bubble-meta';
       if (options.onReply) {
         meta.appendChild(button('Javob', 'anon-message-action', function () { options.onReply(message); }));
+        if (options.swipeToReply) enableSwipeReply(bubble, function () { options.onReply(message); });
       }
       if (message.delivery === 'failed' && options.onRetry) {
         meta.appendChild(button('Qayta yuborish', 'anon-message-action', function (event) {
           options.onRetry(message.id, event.currentTarget);
         }));
       }
-      if (options.showDelivery && message.answered) {
+      if ((options.showDelivery || options.showAnswered) && message.answered) {
         var answered = document.createElement('span');
         answered.className = 'anon-answered';
         answered.textContent = 'Javob berildi';

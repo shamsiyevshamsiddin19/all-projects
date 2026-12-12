@@ -20,10 +20,12 @@
   width: min(100%, 590px);
   padding: 24px 18px max(24px, env(safe-area-inset-bottom));
 }
-.anon-public-head h1 { margin: 14px 0 6px; font-size: clamp(28px, 6vw, 40px); line-height: 1.15; }
-.anon-public-head p { margin: 0 0 14px; color: var(--anon-muted); }
-.anon-public-head a { display: inline-block; margin-bottom: 10px; }
-.anon-public .anon-messages { min-height: 100px; max-height: 54dvh; margin-top: 10px; border-block: 1px solid var(--anon-line); }
+.anon-public-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 2px; }
+.anon-public-heading { flex: 1; min-width: 150px; }
+.anon-public-head h1 { margin: 0 0 3px; font-size: 20px; line-height: 1.2; }
+.anon-public-head p { margin: 0; color: var(--anon-muted); font-size: 13px; }
+.anon-public-head a { display: inline-block; font-size: 13px; }
+.anon-public .anon-messages { min-height: 160px; max-height: 62dvh; border-block: 1px solid var(--anon-line); }
 .anon-public [hidden], .anon-inbox [hidden] { display: none; }
 
 .anon-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
@@ -132,7 +134,21 @@
   cursor: pointer;
 }
 .anon-highlight { animation: anon-quote-highlight 1200ms ease-out; }
+.anon-swipeable { touch-action: pan-y; transform: translateX(var(--anon-swipe, 0px)); }
 @keyframes anon-quote-highlight {
   from { outline: 2px solid var(--anon-text); outline-offset: 2px; }
   to { outline: 2px solid transparent; outline-offset: 2px; }
+}
+
+@media (max-width: 480px) {
+  .anon-public { display: block; }
+  .anon-public-card {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding: max(10px, env(safe-area-inset-top)) 12px max(8px, env(safe-area-inset-bottom));
+  }
+  .anon-public .anon-messages { flex: 1 1 0; min-height: 140px; max-height: none; }
+  .anon-public .anon-compose { padding-inline: 0; }
+  .anon-public .anon-draft-quote { margin-inline: 0; }
 }

@@ -8,7 +8,8 @@
   var history = document.getElementById('anon-public-history');
   var telegram = document.getElementById('anon-telegram-link');
   var messages = [], older = null, busy = false, requestId = null, previousDraft = null;
-  var draft = AnonChat.composer(form, { own: 'incoming', other: 'Shamsiddin' });
+  var anonymous = 'Anonim suhbatdosh';
+  var draft = AnonChat.composer(form, { own: 'incoming', other: anonymous });
 
   async function showQuotedMessage(id) {
     while (older) {
@@ -37,8 +38,9 @@
     if (prepend || messages.length <= 50) older = result.older;
     history.hidden = !older;
     AnonChat.renderMessages(log, messages, {
-      own: 'incoming', other: 'Shamsiddin', empty: 'Suhbatni boshlash uchun xabar yuboring.',
-      prepend: prepend, scroll: scroll, onReply: draft.select, onQuote: showQuotedMessage
+      own: 'incoming', other: anonymous, empty: 'Suhbatni boshlash uchun xabar yuboring.',
+      prepend: prepend, scroll: scroll, onReply: draft.select, onQuote: showQuotedMessage,
+      showAnswered: true, swipeToReply: true
     });
     if (result.telegram_url) {
       telegram.href = result.telegram_url;
