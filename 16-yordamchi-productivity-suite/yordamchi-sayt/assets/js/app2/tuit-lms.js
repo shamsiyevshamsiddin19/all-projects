@@ -3,18 +3,19 @@
 
   var STORAGE = 'tools_tuit_lms_v1';
   var LMS = 'https://lms.tuit.uz/';
-  var syncRequest = 'yordamchi:tuit-lms:request';
-  var syncUpdate = 'yordamchi:tuit-lms:update';
-  var syncStatus = 'missing';
+  var syncStatus = 'loading';
   var imported = null;
   var authPoll = null;
+  var pagePoll = null;
+  var lastCheck = 0;
+  var checking = false;
   var syncLabels = {
-    missing: 'Avtomatik yangilash uchun Chrome’da Yordamchi · TUIT-LMS kengaytmasini yoqing.',
-    disabled: 'Sinxronlash o‘chiq. Uni Chrome kengaytmasidan yoqing.',
-    waiting: 'Birinchi sinxronlash kutilmoqda.',
-    login: 'LMS sessiyasi tugagan. OneID orqali qayta kiring.',
-    format: 'LMS jadvali o‘zgargan. Oxirgi natija ko‘rsatilmoqda.',
-    network: 'LMS bilan aloqa bo‘lmadi. Keyingi tekshiruv avtomatik bajariladi.'
+    loading: 'Serverdagi sinxronlash holati tekshirilmoqda…',
+    waiting: 'Serverga ulash uchun bir martalik OneID tasdig‘i kerak.',
+    pairing: 'Server brauzerida OneID tasdig‘i kutilmoqda.',
+    login: 'OneID sessiyasi tugagan. Server uchun kirishni yangilash kerak.',
+    format: 'LMS jadvali o‘zgargan.',
+    network: 'LMS bilan aloqa bo‘lmadi. Server qayta urinadi.'
   };
   var dateFormat = new Intl.DateTimeFormat('uz-UZ', {
     timeZone: 'Asia/Tashkent', dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23'
@@ -44,10 +45,6 @@
       tasks: manual.tasks.concat(imported.tasks),
       grades: manual.grades.concat(imported.grades)
     };
-  }
-
-  function refreshFromChrome(type) {
-    if (canImport()) window.dispatchEvent(new CustomEvent(syncRequest, {detail: type}));
   }
 
   function waitForOwnerSession() {
@@ -83,22 +80,36 @@
     });
   }
 
-  window.addEventListener(syncUpdate, function (event) {
-    var result = event.detail;
+  function applySyncResult(result) {
     if (!canImport() || !App.currentView() || !result ||
         (result.status !== 'ok' && !Object.hasOwn(syncLabels, result.status))) return;
     var prior = imported;
     var changed = syncStatus !== result.status;
     syncStatus = result.status;
-    if (syncStatus === 'disabled') imported = null;
-    else if (validSnapshot(result.snapshot) && (!imported || result.snapshot.at > imported.at)) {
+    if (validSnapshot(result.snapshot) && (!imported || result.snapshot.at > imported.at)) {
       imported = result.snapshot;
     }
     if (prior !== imported && window.Notify) Notify.syncAllReminders();
     if ((changed || prior !== imported) && App.currentView() === 'tools_lms') App.reload();
-  });
+  }
 
-  App.actions.tuitLmsSync = function () { refreshFromChrome('sync'); };
+  function refreshFromServer(force) {
+    if (!canImport() || checking || (!force && Date.now() - lastCheck < 15000)) return;
+    lastCheck = Date.now();
+    checking = true;
+    fetch(App.api + '?action=tuit_lms_snapshot', {
+      cache: 'no-store', signal: AbortSignal.timeout(8000)
+    }).then(function (response) {
+      if (!response.ok) throw new Error('LMS snapshot unavailable');
+      return response.json();
+    }).then(applySyncResult).catch(function () {
+      applySyncResult({status: 'network'});
+    }).finally(function () {
+      checking = false;
+    });
+  }
+
+  App.actions.tuitLmsSync = function () { refreshFromServer(true); };
 
   function save(data) {
     if (!editable()) return false;
@@ -183,9 +194,14 @@
 
   App.view('tools_lms', {
     title: 'TUIT-LMS', icon: 'book',
+    leave: function () {
+      clearInterval(pagePoll);
+      pagePoll = null;
+    },
     render: function (page, params) {
       waitForOwnerSession();
-      refreshFromChrome('read');
+      refreshFromServer(false);
+      if (pagePoll === null) pagePoll = setInterval(refreshFromServer, 60000);
       var data = read();
       var tab = params.tab === 'grades' ? 'grades' : 'tasks';
       var semesters = Array.from(new Set(data.tasks.concat(data.grades).map(function (item) {
@@ -204,16 +220,12 @@
         status = (syncStatus === 'ok' ? '' : status + ' ') +
           'Oxirgi yangilanish ' + dateFormat.format(new Date(imported.at)) + ' (Toshkent).';
       }
-      var canRefresh = canImport() && !['missing', 'disabled'].includes(syncStatus);
       page.innerHTML = '<section class="gpa-page lms-page"><div class="gpa-toolbar">' +
         rowButton('Tools bo‘limiga qaytish', 'arrowLeft', 'go', {v: 'tools'}) +
-        '<a class="btn sec" href="' + LMS + 'login/oneid" target="_blank" rel="noopener noreferrer">OneID orqali kirish</a></div>' +
+        '<a class="btn sec" href="' + LMS + 'dashboard/news" target="_blank" rel="noopener noreferrer">TUIT LMS’ni ochish</a></div>' +
         '<h1>TUIT-LMS</h1>' + (editable() ?
           '<p class="muted lms-status" role="status">' + App.esc(status) + '</p>' : '') +
-        (canRefresh ? '<button type="button" class="btn sec" data-act="tuitLmsSync">Hozir yangilash</button>' :
-          (editable() && syncStatus === 'missing' ?
-            '<a class="btn sec" href="https://y.shamsiyev.uz/assets/downloads/tuit-lms-extension.zip" download>' +
-            'Chrome kengaytmasini yuklash</a>' : '')) +
+        (canImport() ? '<button type="button" class="btn sec" data-act="tuitLmsSync">Holatni tekshirish</button>' : '') +
         '<div class="lms-controls"><div class="lms-tabs" aria-label="TUIT-LMS bo‘limlari">' +
         [['tasks', 'Topshiriqlar'], ['grades', 'Baholar']].map(function (choice) {
           return '<button type="button" class="btn ' + (choice[0] === tab ? '' : 'sec') + '" aria-pressed="' +
@@ -316,7 +328,9 @@
     }, {danger: true, yes: 'O‘chirish'});
   };
 
-  window.addEventListener('focus', function () { refreshFromChrome('read'); });
+  window.addEventListener('focus', function () {
+    if (App.currentView() === 'tools_lms') refreshFromServer(false);
+  });
 
   App.tuitLmsReminders = function (date) {
     if (!editable()) return [];

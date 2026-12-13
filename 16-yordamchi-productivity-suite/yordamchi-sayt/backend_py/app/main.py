@@ -18,6 +18,7 @@ from .errors import ApiError, json_response, register_exception_handlers
 from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, instagram, kun_reminders, language_topics, media, misc, quiz, reja, server_status, sport, storage, tts, userbot
 from .handlers import instagram_userbot
 from .handlers import anonymous_inbox
+from .handlers import tuit_lms
 from . import app_tokens, db, idempotency, security
 from .owner import owner_context
 
@@ -309,6 +310,8 @@ async def api_entry(request: Request):
         return await boost.proxy(request, await _read_json_body(request), boost_action)
 
     # --- Multipart / maxsus (JSON body o'qilmaydi) ---
+    if action == "tuit_lms_snapshot" and request.method == "GET":
+        return await run_in_threadpool(tuit_lms.snapshot, request)
     if action == "server_status":
         return await run_in_threadpool(server_status.status, request)
     if action == "finance_list":
