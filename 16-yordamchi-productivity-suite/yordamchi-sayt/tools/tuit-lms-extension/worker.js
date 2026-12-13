@@ -2,6 +2,8 @@
 
 const alarmName = 'tuit-lms-sync';
 const appUrl = 'https://y.shamsiyev.uz/';
+const lmsOrigin = 'https://lms.tuit.uz';
+const renewalCooldown = 60 * 60 * 1000;
 const popupUrl = chrome.runtime.getURL('popup.html');
 const parserUrl = chrome.runtime.getURL('offscreen.html');
 let running;
@@ -14,8 +16,51 @@ async function schedule() {
   }
 }
 
+function waitForLms(tabId) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => finish(false), 20000);
+    function finish(ready) {
+      clearTimeout(timer);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      chrome.tabs.onRemoved.removeListener(onRemoved);
+      resolve(ready);
+    }
+    function inspect(tab) {
+      if (tab.status !== 'complete' || !tab.url?.startsWith(lmsOrigin + '/')) return;
+      const path = new URL(tab.url).pathname;
+      if (path === '/oauth/oneid' || path.startsWith('/dashboard/') || path.startsWith('/student/')) finish(true);
+      if (path === '/auth/login') finish(false);
+    }
+    function onUpdated(id, change, tab) {
+      if (id === tabId) inspect(tab);
+    }
+    function onRemoved(id) {
+      if (id === tabId) finish(false);
+    }
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.tabs.onRemoved.addListener(onRemoved);
+    chrome.tabs.get(tabId).then(inspect, () => finish(false));
+  });
+}
+
+async function renewLmsSession(runGeneration, attemptedAt) {
+  if (runGeneration !== generation || Date.now() - attemptedAt < renewalCooldown) return false;
+  await chrome.storage.local.set({renewalAttempt: Date.now()});
+  if (runGeneration !== generation) return false;
+
+  // This top-level navigation lets OneID reuse its own browser session.
+  // The extension observes only the return to the LMS and verifies it by reading the course list.
+  const tab = await chrome.tabs.create({url: lmsOrigin + '/login/oneid', active: false});
+  try {
+    return await waitForLms(tab.id);
+  } finally {
+    await chrome.tabs.remove(tab.id).catch(() => {});
+  }
+}
+
 async function runSync(runGeneration) {
-  const {enabled, snapshot: previous, seen = {}} = await chrome.storage.local.get(['enabled', 'snapshot', 'seen']);
+  const {enabled, snapshot: previous, seen = {}, renewalAttempt = 0} =
+    await chrome.storage.local.get(['enabled', 'snapshot', 'seen', 'renewalAttempt']);
   if (!enabled) return;
   try {
     const open = await chrome.runtime.getContexts({contextTypes: ['OFFSCREEN_DOCUMENT'], documentUrls: [parserUrl]});
@@ -25,7 +70,13 @@ async function runSync(runGeneration) {
         justification: 'Read the assignment and grade tables from the signed-in TUIT LMS.'
       });
     }
-    const result = await chrome.runtime.sendMessage({type: 'collect-lms'});
+    let renewedInThisRun = false;
+    let result = await chrome.runtime.sendMessage({type: 'collect-lms'});
+    if (result?.error === 'login') {
+      renewedInThisRun = await renewLmsSession(runGeneration, renewalAttempt).catch(() => false);
+      if (runGeneration !== generation) return;
+      if (renewedInThisRun) result = await chrome.runtime.sendMessage({type: 'collect-lms'});
+    }
     if (!result?.snapshot) throw new Error(result?.error || 'network');
     if (runGeneration !== generation) return;
 
@@ -38,6 +89,7 @@ async function runSync(runGeneration) {
     await chrome.storage.local.set({
       snapshot, seen: {...seen, [snapshot.semester]: [...ids]}, status: 'ok'
     });
+    if (renewalAttempt || renewedInThisRun) await chrome.storage.local.remove('renewalAttempt');
     if (added.length && runGeneration === generation) {
       await chrome.notifications.create('tuit-lms-' + snapshot.at, {
         type: 'basic', iconUrl: 'icon.png', title: 'TUIT-LMS',
@@ -67,7 +119,7 @@ async function readState() {
   return enabled ? {snapshot, status: status || 'waiting'} : {status: 'disabled'};
 }
 
-chrome.runtime.onInstalled.addListener(schedule);
+chrome.runtime.onInstalled.addListener(() => { schedule().then(sync); });
 chrome.runtime.onStartup.addListener(() => { schedule().then(sync); });
 chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === alarmName) sync(); });
 chrome.notifications.onClicked.addListener((notificationId) => {
@@ -93,7 +145,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       await chrome.storage.local.set({enabled: false});
       await chrome.alarms.clear(alarmName);
       if (running) await running;
-      await chrome.storage.local.remove(['snapshot', 'seen', 'status']);
+      await chrome.storage.local.remove(['snapshot', 'seen', 'status', 'renewalAttempt']);
     } else if (message.type === 'sync') {
       const state = await readState();
       if (state.status !== 'disabled' && Date.now() - (state.snapshot?.at || 0) >= 60000) await sync();

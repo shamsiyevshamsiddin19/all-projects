@@ -4,7 +4,7 @@ const statusText = {
   disabled: 'Chrome’da LMS topshiriqlari va ballarini har 15 daqiqada tekshirishni yoqing.',
   waiting: 'Birinchi tekshiruv kutilmoqda.',
   ok: 'LMS ma’lumotlari yangilandi.',
-  login: 'LMS sessiyasi tugagan. OneID orqali qayta kiring.',
+  login: 'OneID’da faol sessiya topilmadi. LMS sinxronlashi kutmoqda.',
   format: 'LMS jadvali o‘zgargan. Oxirgi natija saqlandi.',
   network: 'LMS bilan aloqa bo‘lmadi. Keyingi tekshiruv avtomatik bajariladi.'
 };

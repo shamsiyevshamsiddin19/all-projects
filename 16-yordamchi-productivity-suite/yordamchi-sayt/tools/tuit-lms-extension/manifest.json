@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Yordamchi · TUIT-LMS",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "minimum_chrome_version": "116",
   "description": "TUIT-LMS topshiriqlari va ballarini Yordamchiga sinxronlaydi.",
   "permissions": ["alarms", "notifications", "offscreen", "storage"],
