@@ -467,7 +467,10 @@
         '<span class="chat-av"><span data-icon="globe" data-icon-size="20"></span></span>' +
         '<span class="chat-main"><span class="chat-title">' + App.esc(item.title) +
         '</span><span class="chat-sub">' + App.esc(url.hostname) + '</span></span></a>' +
-        (archived ? '' :
+        (archived ?
+        '<button type="button" class="icon-btn ghost" aria-label="Havolani nusxalash" title="Havolani nusxalash" ' +
+        'data-act="arxivCopyAddress" data-arg=\'' + App.arg({url: url.href}) +
+        '\'><span data-icon="copy" data-icon-size="17"></span></button>' :
         '<button type="button" class="icon-btn ghost" aria-label="Tahrirlash" data-act="mediaLinkEdit" data-arg=\'' + arg +
         '\'><span data-icon="edit" data-icon-size="17"></span></button>' +
         '<button type="button" class="icon-btn ghost" aria-label="O‘chirish" data-act="mediaLinkDelete" data-arg=\'' + arg +
