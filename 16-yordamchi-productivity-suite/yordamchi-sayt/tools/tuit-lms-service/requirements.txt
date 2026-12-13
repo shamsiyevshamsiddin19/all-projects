@@ -1,0 +1,4 @@
+beautifulsoup4==4.13.5
+playwright==1.57.0
+python-dotenv==1.1.1
+websockify==0.13.0

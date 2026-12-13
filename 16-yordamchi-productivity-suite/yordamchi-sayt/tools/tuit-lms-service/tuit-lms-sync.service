@@ -1,0 +1,14 @@
+[Unit]
+Description=Yordamchi TUIT LMS sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=opc
+Group=opc
+UMask=0077
+WorkingDirectory=/opt/yordamchi/tuit-lms
+Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/yordamchi/tuit-lms/browsers
+ExecStart=/opt/yordamchi/tuit-lms/venv/bin/python /opt/yordamchi/tuit-lms/worker.py sync
+TimeoutStartSec=180

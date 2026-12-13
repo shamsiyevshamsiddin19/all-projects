@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh TUIT LMS assignments and grades every 15 minutes
+
+[Timer]
+OnBootSec=2min
+OnCalendar=*:0/15
+Persistent=true
+
+[Install]
+WantedBy=timers.target
