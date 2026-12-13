@@ -20,6 +20,10 @@ class SessionExpired(Exception):
     """LMS requires its official login flow."""
 
 
+class AccessBlocked(Exception):
+    """LMS refused access to the server."""
+
+
 class FormatChanged(Exception):
     """A required LMS page no longer follows the expected layout."""
 
@@ -154,7 +158,9 @@ def parse_finals(document, semester):
 async def load(request, path):
     response = await request.get(ORIGIN + path, timeout=12000, max_redirects=0)
     try:
-        if response.status in (401, 403, 419):
+        if response.status == 403:
+            raise AccessBlocked()
+        if response.status in (401, 419):
             raise SessionExpired()
         if 300 <= response.status < 400:
             redirect = urlsplit(urljoin(ORIGIN, response.headers.get("location", "")))

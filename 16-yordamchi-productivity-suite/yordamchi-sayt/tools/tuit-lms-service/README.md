@@ -7,3 +7,5 @@ Serverdagi o‘rnatish katalogi `/opt/yordamchi/tuit-lms`. Shu katalogga xizmat 
 `tuit-lms-sync.timer` har 15 daqiqada joriy semestrni yangilaydi. Birinchi o‘qish boshlang‘ich ro‘yxatni saqlaydi. Keyingi yangi ochiq topshiriqlar haqida Boostday bot hisob egasining shaxsiy chatiga xabar yuboradi. Qabul qiluvchi bot sozlamasida yagona administrator bo‘lishi kerak. `worker.py check-notifications` xabar yubormasdan chat tayyorligini tekshiradi.
 
 OneID yana tasdiqlashni talab qilsa, Yordamchi oxirgi muvaffaqiyatli sinxronlash natijasini ko‘rsatadi.
+
+TATU LMS serverga 403 bilan kirishni rad etsa, avtomatik so‘rovlar to‘xtaydi. Rasmiy kirish ruxsati tiklangach, egasi `pair.sh` orqali yana ulashi mumkin.

@@ -15,7 +15,7 @@ from urllib.request import Request, urlopen
 from dotenv import dotenv_values
 from playwright.async_api import Error as BrowserError, async_playwright
 
-from lms import FormatChanged, ORIGIN, SessionExpired, collect, load, parse_courses
+from lms import AccessBlocked, FormatChanged, ORIGIN, SessionExpired, collect, load, parse_courses
 
 ROOT = Path(os.getenv("TUIT_LMS_STATE_DIR", "/opt/yordamchi/tuit-lms/state"))
 STATE = ROOT / "status.json"
@@ -131,7 +131,9 @@ async def browser_login(playwright, pairing):
     )
     try:
         page = context.pages[0] if context.pages else await context.new_page()
-        await page.goto(ORIGIN + "/login/oneid", wait_until="domcontentloaded", timeout=25000)
+        response = await page.goto(ORIGIN + "/login/oneid", wait_until="domcontentloaded", timeout=25000)
+        if response and response.status == 403:
+            raise AccessBlocked()
         wait_until = time.monotonic() + (600 if pairing else 12)
         while time.monotonic() < wait_until:
             if page.url.startswith(ORIGIN + "/dashboard/") or page.url.startswith(ORIGIN + "/student/"):
@@ -158,6 +160,8 @@ async def import_session(playwright):
 
 async def run(mode):
     state = load_state()
+    if mode == "sync" and state["status"] == "blocked":
+        return 0
     async with async_playwright() as playwright:
         try:
             if mode == "pair":
@@ -179,6 +183,9 @@ async def run(mode):
                 if not await browser_login(playwright, pairing=False):
                     raise
                 snapshot = await import_session(playwright)
+        except AccessBlocked:
+            set_status(state, "blocked")
+            return 1 if mode == "pair" else 0
         except SessionExpired:
             set_status(state, "login")
             return 1 if mode == "pair" else 0

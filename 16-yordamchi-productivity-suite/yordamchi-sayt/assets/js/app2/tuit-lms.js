@@ -14,6 +14,7 @@
     waiting: 'Serverga ulash uchun bir martalik OneID tasdig‘i kerak.',
     pairing: 'Server brauzerida OneID tasdig‘i kutilmoqda.',
     login: 'OneID sessiyasi tugagan. Server uchun kirishni yangilash kerak.',
+    blocked: 'TATU LMS serverdan kirishni chekladi (403). Sinxronlash to‘xtatildi.',
     format: 'LMS jadvali o‘zgargan.',
     network: 'LMS bilan aloqa bo‘lmadi. Server qayta urinadi.'
   };
