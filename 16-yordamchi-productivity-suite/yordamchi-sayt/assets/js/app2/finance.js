@@ -12,9 +12,10 @@
     q: '',
     data: null,
     reportMonth: '',
-    reportChart: 'area',
+    reportChart: 'flow',
     reportDay: null,
     report: null,
+    reportRecent: null,
     reportError: ''
   };
 
@@ -402,8 +403,9 @@
       '" height="' + plotHeight + '" class="fin-plot-selected"/>' + marks + xLabels + hitAreas + '</svg>';
   }
 
-  function statCard(title, body) {
-    return '<section class="fin-card"><div class="fin-card-head"><h3>' + title + '</h3></div>' + body + '</section>';
+  function statCard(title, body, name, action) {
+    return '<section class="fin-card ' + (name || '') + '"><div class="fin-card-head"><h3>' +
+      title + '</h3>' + (action || '') + '</div>' + body + '</section>';
   }
 
   function categoryBars(categories, total, kind) {
@@ -444,12 +446,12 @@
     return chart;
   }
 
-  var EXPENSE_COLORS = ['#38bdf8', '#a855f7', '#22c55e', '#f59e0b', '#ef4444', '#ec4899'];
+  var EXPENSE_COLORS = ['#a8d94d', '#f4c632', '#65a831', '#e99a29', '#6884b4', '#ae82bf'];
 
   function expenseVisuals(categories, total) {
     if (!categories.length || total <= 0) {
       var empty = '<p class="fin-empty">Bu davrda chiqimlar qayd etilmagan.</p>';
-      return {gauge: empty, waffle: empty};
+      return {gauge: empty, waffle: empty, donut: empty};
     }
     var groups = categories.slice(0, EXPENSE_COLORS.length);
     if (categories.length > EXPENSE_COLORS.length) {
@@ -462,6 +464,7 @@
     var arc = 'M28 104 A82 82 0 0 1 192 104';
     var segments = '', cells = '';
     var offset = 0;
+    var slices = [];
     var legend = groups.map(function (row, index) {
       var ratio = row.amount / total * 100;
       var color = EXPENSE_COLORS[index];
@@ -470,6 +473,7 @@
       // Running boundaries fill exactly 100 cells even when individual shares round up.
       var cellCount = Math.round(offset + ratio) - Math.round(offset);
       cells += ('<i style="background:' + color + '"></i>').repeat(cellCount);
+      slices.push(color + ' ' + offset + '% ' + (offset + ratio) + '%');
       offset += ratio;
       return '<div class="fin-gauge-item"><span><i class="fin-dot" style="background:' + color +
         '"></i>' + App.esc(row.category) + '</span><b>' + fmtSum(row.amount) + ' <small>' +
@@ -481,6 +485,9 @@
       '<text x="110" y="101" class="fin-gauge-total">' + fmtNum(total) + '</text></svg>';
     return {
       gauge: '<div class="fin-gauge-wrap">' + chart + '<div class="fin-gauge-legend">' + legend + '</div></div>',
+      donut: '<div class="fin-donut-layout"><div class="fin-donut" style="background:conic-gradient(' +
+        slices.join(',') + ')"><div><strong>' + fmtNum(total) +
+        '</strong><small>so‘m chiqim</small></div></div><div class="fin-gauge-legend">' + legend + '</div></div>',
       waffle: '<div class="fin-waffle" aria-hidden="true">' + cells + '</div>'
     };
   }
@@ -499,19 +506,72 @@
       '<i class="is-card"></i>'.repeat(ticks) + '<i class="is-cash"></i>'.repeat(50 - ticks) + '</div>';
   }
 
-  function classicSummary(summary, cards) {
-    var rate = summary.month_income > 0 ? summary.month_net / summary.month_income * 100 : null;
-    var average = summary.daily.length ? summary.month_expense / summary.daily.length : 0;
-    return '<div class="fin-kpi-row fin-classic-summary">' +
-      '<div class="fin-kpi"><span class="fin-kpi-top">Jamg‘arma darajasi</span><b class="fin-kpi-val">' +
-      (rate === null ? '—' : String(Number(rate.toFixed(1))).replace('.', ',') + '%') +
-      '</b><span class="fin-kpi-sub">Sof oqimning kirimga nisbati</span></div>' +
-      '<div class="fin-kpi"><span class="fin-kpi-top">Kunlik o‘rtacha chiqim</span><b class="fin-kpi-val">' +
-      fmtSum(average) + '</b><span class="fin-kpi-sub">' + summary.daily.length + ' kalendar kuni</span></div>' +
-      '<div class="fin-humo-card"><div class="fin-humo-top"><span>Karta balansi</span>' +
-      (cards.length === 1 ? '<span>••' + App.esc(cards[0][0]) + '</span>' : '') +
-      '</div><b class="fin-humo-bal">' + fmtSum(summary.card_balance) +
-      '</b><span class="fin-humo-foot">Naqd ' + fmtSum(summary.cash_balance) + '</span></div></div>';
+  function reportIcon(name, size) {
+    return '<span aria-hidden="true" data-icon="' + name + '" data-icon-size="' + (size || 17) + '"></span>';
+  }
+
+  function sparkline(values) {
+    if (values.length < 2 || !values.some(Boolean)) return '';
+    var min = Math.min(0, ...values);
+    var max = Math.max(0, ...values);
+    var points = values.map(function (value, index) {
+      var x = 2 + index * 236 / (values.length - 1);
+      var y = 36 - (value - min) * 32 / (max - min);
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    });
+    return '<svg class="fin-spark" viewBox="0 0 240 40" preserveAspectRatio="none" aria-hidden="true">' +
+      '<polygon points="2,40 ' + points.join(' ') + ' 238,40"/>' +
+      '<polyline points="' + points.join(' ') + '"/></svg>';
+  }
+
+  function reportKpi(label, amount, description, icon, tone, visual, signed) {
+    return '<article class="fin-kpi fin-dash-kpi ' + tone + '">' +
+      '<div class="fin-kpi-heading"><span>' + label + '</span><span class="fin-metric-icon">' +
+      reportIcon(icon) + '</span></div><div class="fin-dash-amount"><b>' +
+      (signed && amount > 0 ? '+' : '') + fmtNum(amount) +
+      '</b><span>so‘m</span></div><div class="fin-kpi-sub">' + description + '</div>' +
+      (visual || '') + '</article>';
+  }
+
+  function periodChange(amount, old, count, lowerIsBetter) {
+    if (!count) return 'Oldingi davrda yozuv yo‘q';
+    var diff = amount - old;
+    if (!diff) return 'Oldingi davr bilan teng';
+    var favorable = lowerIsBetter ? diff < 0 : diff > 0;
+    return '<b class="' + (favorable ? 'is-good' : 'is-caution') + '">' +
+      (diff > 0 ? '↑ ' : '↓ ') + (old > 0
+        ? String(Number((Math.abs(diff) / old * 100).toFixed(1))).replace('.', ',') + '%'
+        : fmtSum(Math.abs(diff))) + '</b> oldingi davrga nisbatan';
+  }
+
+  function recentRows(items) {
+    if (items === null) return '<p class="fin-empty" role="status">Amallar yuklanmoqda…</p>';
+    if (!items.length) return '<p class="fin-empty">Tanlangan oyda amal topilmadi.</p>';
+    return items.map(function (item) {
+      var income = item.kind === 'income';
+      var kind = item.is_transfer ? 'is-transfer' : income ? 'is-in' : 'is-out';
+      return '<button type="button" class="fin-dash-tx" data-fin-recent-id="' + App.esc(String(item.id)) + '">' +
+        '<span class="fin-tx-mark ' + kind + '" aria-hidden="true">' + (item.is_transfer ? '⇄' : income ? '↙' : '↗') + '</span>' +
+        '<span class="fin-tx-copy"><strong>' + App.esc(item.merchant || item.note || item.category || 'Amal') +
+        '</strong><small>' + App.esc([item.date, item.time].filter(Boolean).join(' · ')) + '</small></span>' +
+        '<b class="' + kind + '">' + (income ? '+' : '−') + fmtNum(item.amount) + '</b></button>';
+    }).join('');
+  }
+
+  function reportIndicators(summary) {
+    var income = summary.month_income, expense = summary.month_expense;
+    if (!summary.period_count) return '<p class="fin-empty">Tanlangan oyda kirim yoki chiqim yo‘q.</p>';
+    var rate = income > 0 ? Math.round(expense / income * 100) : null;
+    var total = summary.daily.length;
+    function meter(label, value, detail, tone) {
+      return '<div class="fin-dash-indicator"><div><span>' + label + '</span><b>' + detail + '</b></div>' +
+        '<div class="fin-indicator-track" aria-hidden="true"><i class="' + tone + '" style="width:' +
+        Math.max(0, Math.min(100, value)) + '%"></i></div></div>';
+    }
+    return meter('Kirimdan sarflandi', rate || 0, rate === null ? '—' : rate + '%', 'is-out') +
+      meter('Jamg‘arma ulushi', rate === null ? 0 : 100 - rate, rate === null ? '—' : (100 - rate) + '%', 'is-in') +
+      meter('Amal bo‘lgan kunlar', total ? summary.month_active_days / total * 100 : 0,
+        summary.month_active_days + ' / ' + total, '');
   }
 
   function renderStatsTab(summary) {
@@ -533,20 +593,18 @@
     var income = summary.month_income;
     var expense = summary.month_expense;
     var net = summary.month_net;
-    var priorCaption = period.previous_start + ' – ' + period.previous_end;
-    function totalCard(label, amount, old, tone) {
-      var delta = previous.count ? '<span class="fin-kpi-sub">Oldingi davrdan ' + signedSum(amount - old) + '</span>'
-        : '<span class="fin-kpi-sub">Oldingi davrda yozuv yo‘q</span>';
-      return '<div class="fin-kpi"><span class="fin-kpi-top">' + label + '</span>' +
-        '<b class="fin-kpi-val ' + tone + '">' + (label === 'Sof pul oqimi' ? signedSum(amount) : fmtSum(amount)) +
-        '</b>' + delta + '</div>';
-    }
-    var summaryHtml = '<div class="fin-report-meta"><span>' + period.start + ' – ' + period.end +
-      '</span><span>Taqqoslash davri ' + priorCaption + '</span></div>' +
-      '<div class="fin-kpi-row">' + totalCard('Kirim', income, previous.income, 'is-in') +
-      totalCard('Chiqim', expense, previous.expense, 'is-out') +
-      totalCard('Sof pul oqimi', net, previous.net, net < 0 ? 'is-out' : net > 0 ? 'is-in' : '') + '</div>';
-
+    var daily = reportSeries(summary.daily || []);
+    var periodMeta = '<div class="fin-report-meta"><span>' + App.esc(period.start + ' — ' + period.end) +
+      '</span><span>Taqqoslash davri ' + App.esc(period.previous_start + ' — ' + period.previous_end) + '</span></div>';
+    var summaryHtml = '<div class="fin-kpi-row fin-dash-kpis">' +
+      reportKpi('Jami balans', summary.total_balance, 'Hozirgi qoldiq', 'wallet', 'is-balance', balanceShare(summary)) +
+      reportKpi('Kirim', income, periodChange(income, previous.income, previous.count),
+        'download', 'is-in', sparkline(daily.map(function (day) { return day.income; }))) +
+      reportKpi('Chiqim', expense, periodChange(expense, previous.expense, previous.count, true),
+        'upload', 'is-out', sparkline(daily.map(function (day) { return day.expense; }))) +
+      reportKpi('Sof pul oqimi', net, periodChange(net, previous.net, previous.count),
+        'activity', net < 0 ? 'is-out' : 'is-in', sparkline(daily.map(function (day) { return day.running; })), true) +
+      '</div>';
     var channels = summary.channels || {};
     var split = [
       ['qr', 'QR orqali to‘lov'], ['external_transfer', 'Tashqi o‘tkazma'],
@@ -571,15 +629,27 @@
     }).join('');
 
     var visuals = expenseVisuals(summary.expense_by_category || [], expense);
-    return toolbar + summaryHtml + classicSummary(summary, cards) + statCard('Kunlar bo‘yicha pul oqimi', '<div id="fin-report-chart">' + renderReportChart(summary) + '</div>') +
+    var rangeButton = '<button type="button" class="fin-dash-link" id="fin-period-list">Barchasi ›</button>';
+    var netChart = daily.length && summary.period_count
+      ? '<div class="fin-dash-amount"><b>' + (net > 0 ? '+' : '') + fmtNum(net) + '</b><span>so‘m</span></div>' +
+        '<p class="fin-dash-sub">Kirim − chiqim · davr boshidan</p>' +
+        sparkline(daily.map(function (day) { return day.running; }))
+      : '<p class="fin-empty">Tanlangan oyda pul oqimi qayd etilmagan.</p>';
+    return '<div class="fin-dashboard">' + toolbar + periodMeta + summaryHtml +
+      '<div class="fin-dash-charts">' +
+      statCard('Kunlar bo‘yicha pul oqimi', '<div id="fin-report-chart">' + renderReportChart(summary) + '</div>', 'fin-flow-card') +
+      statCard('Chiqimlar taqsimoti', visuals.donut, 'fin-breakdown-card') + '</div>' +
+      '<div class="fin-dash-secondary">' +
+      statCard('So‘nggi amallar', '<div id="fin-report-recent">' + recentRows(state.reportRecent) + '</div>', '', rangeButton) +
+      statCard('Yig‘ilgan sof oqim', netChart, 'fin-net-card') +
+      statCard('Davr ko‘rsatkichlari', reportIndicators(summary)) + '</div>' +
+      '<div class="fin-dash-charts">' +
       statCard('QR va o‘tkazmalar', payments) +
-      '<div class="fin-stats-grid">' +
-      statCard('Asosiy xarajatlar', visuals.gauge) +
-      statCard('Xarajatlar matritsasi', visuals.waffle + balanceShare(summary)) + '</div>' +
-      '<div class="fin-stats-grid">' +
+      statCard('Hisob qoldiqlari', '<dl class="fin-report-balances">' + balance + '</dl>') +
       statCard('Xarajatlar toifalari', categoryBars(summary.expense_by_category || [], expense, 'is-out')) +
       statCard('Kirim manbalari', categoryBars(summary.income_by_category || [], income, 'is-in')) + '</div>' +
-      statCard('Hozirgi hisob qoldiqlari', '<dl class="fin-report-balances">' + balance + '</dl>');
+      '<details class="fin-card fin-dash-detail"><summary>Xarajatlar matritsasi va diagrammasi</summary>' +
+      '<div class="fin-dash-charts">' + visuals.waffle + visuals.gauge + '</div></details></div>';
   }
 
   function renderListTab(items) {
@@ -645,7 +715,8 @@
   var financeView = 0;
   App.view('finance', {
     nav: 'finance',
-    render: function (page) {
+    render: function (page, params) {
+      if (params && params.tab === 'stats') state.tab = 'stats';
       var viewId = ++financeView;
       var listRequest = 0;
       var reportRequest = 0;
@@ -655,6 +726,7 @@
         var request = ++reportRequest;
         var month = state.reportMonth;
         state.report = null;
+        state.reportRecent = null;
         state.reportError = '';
         state.reportDay = null;
         draw();
@@ -666,6 +738,26 @@
             if (viewId !== financeView || request !== reportRequest) return;
             state.report = res.summary;
             if (state.tab === 'stats') draw();
+            var period = res.summary.period;
+            var hasRecent = res.summary.period_count || res.summary.channels?.internal_transfer?.count;
+            if (!hasRecent) {
+              state.reportRecent = [];
+              var emptyPanel = page.querySelector('#fin-report-recent');
+              if (emptyPanel) emptyPanel.innerHTML = recentRows([]);
+              return;
+            }
+            var query = 'date_from=' + encodeURIComponent(period.start) +
+              '&date_to=' + encodeURIComponent(period.end) + '&limit=4';
+            App.call('finance_list', null, {query: query}).then(function (recent) {
+              if (viewId !== financeView || request !== reportRequest) return;
+              state.reportRecent = recent.items || [];
+              var recentPanel = page.querySelector('#fin-report-recent');
+              if (recentPanel) recentPanel.innerHTML = recentRows(state.reportRecent);
+            }).catch(function () {
+              if (viewId !== financeView || request !== reportRequest) return;
+              var recentPanel = page.querySelector('#fin-report-recent');
+              if (recentPanel) recentPanel.innerHTML = '<p class="fin-empty">So‘nggi amallar yuklanmadi.</p>';
+            });
           })
           .catch(function (error) {
             if (viewId !== financeView || request !== reportRequest) return;
@@ -727,11 +819,16 @@
           if (c && allCats.indexOf(c) < 0) allCats.push(c);
         });
 
+        var actions = '<div class="fin-actions">' +
+              '<button type="button" class="fin-act-btn is-out" id="fin-add-exp">− Chiqim qo\'shish</button>' +
+              '<button type="button" class="fin-act-btn is-in" id="fin-add-inc">+ Kirim qo\'shish</button>' +
+            '</div>';
+
         page.innerHTML =
-          '<section class="fin-page">' +
+          '<section class="fin-page' + (state.tab === 'stats' ? ' fin-stats-page' : '') + '">' +
             '<div class="fin-head">' +
               '<div class="fin-head-left">' +
-                '<h1>Hisob-kitob</h1>' +
+                '<h1><span class="fin-brand-mark">' + reportIcon('wallet', 19) + '</span>Hisob-kitob</h1>' +
                 '<div class="fin-tabs" id="fin-tabs">' +
                   '<button type="button" data-tab="list" class="' + (state.tab === 'list' ? 'active' : '') + '">Amallar</button>' +
                   '<button type="button" data-tab="stats" class="' + (state.tab === 'stats' ? 'active' : '') + '">Statistika</button>' +
@@ -739,6 +836,7 @@
               '</div>' +
               '<div class="fin-head-tools">' +
                 '<button type="button" class="btn sec sm" id="fin-xlsx-btn"><span data-icon="download" data-icon-size="14"></span> Excel</button>' +
+                (state.tab === 'stats' ? actions : '') +
               '</div>' +
             '</div>' +
 
@@ -765,10 +863,7 @@
               '</div>' +
             '</div>' : '') +
 
-            '<div class="fin-actions">' +
-              '<button type="button" class="fin-act-btn is-out" id="fin-add-exp">− Chiqim qo\'shish</button>' +
-              '<button type="button" class="fin-act-btn is-in" id="fin-add-inc">+ Kirim qo\'shish</button>' +
-            '</div>' +
+            (state.tab === 'list' ? actions : '') +
 
             ((s.discrepancies && s.discrepancies.length)
               ? (function () {
@@ -918,6 +1013,24 @@
         };
         var retry = page.querySelector('#fin-report-retry');
         if (retry) retry.onclick = loadReport;
+        var periodList = page.querySelector('#fin-period-list');
+        if (periodList) periodList.onclick = function () {
+          var period = state.report.period;
+          state.dateFrom = period.start;
+          state.dateTo = period.end;
+          state.kind = state.method = state.category = state.q = '';
+          state.tab = 'list';
+          state.data = null;
+          draw();
+          load();
+        };
+        var recentPanel = page.querySelector('#fin-report-recent');
+        if (recentPanel) recentPanel.onclick = function (event) {
+          var button = event.target.closest('[data-fin-recent-id]');
+          if (!button) return;
+          var item = (state.reportRecent || []).find(function (row) { return String(row.id) === button.dataset.finRecentId; });
+          if (item) openTxSheet(item, item.kind, item.method, reloadAfterEdit);
+        };
         var plotCard = page.querySelector('#fin-report-chart');
         if (plotCard) {
           function redrawPlot(focusSelector) {
