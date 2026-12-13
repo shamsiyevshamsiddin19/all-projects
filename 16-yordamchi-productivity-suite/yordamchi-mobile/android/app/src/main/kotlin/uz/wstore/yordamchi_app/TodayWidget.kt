@@ -188,10 +188,11 @@ class TodayWidget : AppWidgetProvider() {
             val cal = Calendar.getInstance()
             rv.setTextViewText(R.id.w_date, "${cal.get(Calendar.DAY_OF_MONTH)}-${MONTHS[cal.get(Calendar.MONTH)]}, ${DAYS[cal.get(Calendar.DAY_OF_WEEK) - 1]}")
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            rv.setTextViewText(R.id.w_income, "+" + money(prefs.getLong(KEY_INC, 0)))
-            rv.setTextViewText(R.id.w_expense, "−" + money(prefs.getLong(KEY_EXP, 0)))
             val owner = token(context)?.let(::balanceOwner)
-            val balance = if (owner != null && owner == prefs.getString(KEY_BALANCE_OWNER, null)) {
+            val ownFinance = owner != null && owner == prefs.getString(KEY_BALANCE_OWNER, null)
+            rv.setTextViewText(R.id.w_income, if (ownFinance) "+" + money(prefs.getLong(KEY_INC, 0)) else "—")
+            rv.setTextViewText(R.id.w_expense, if (ownFinance) "−" + money(prefs.getLong(KEY_EXP, 0)) else "—")
+            val balance = if (ownFinance) {
                 prefs.getString(KEY_BALANCE, null)
                     // Old launcher snapshots stored the labels along with the amounts.
                     ?.replace("Karta ", "")?.replace("Naqd ", "")?.replace("Jami ", "")
@@ -559,27 +560,18 @@ class TodayWidget : AppWidgetProvider() {
                         open(app, "boost_list", tok = tok)?.let { collect(it).toString() }
                     }.getOrNull() else null
                     try {
-                        val now = Date()
-                        val month = SimpleDateFormat("yyyy-MM", Locale.US).format(now)
-                        val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
-                        val finance = open(app, "finance_list&month=$month&limit=300", tok = tok)
+                        val finance = open(app, "finance_list&limit=1", tok = tok)
                         val summary = finance?.optJSONObject("summary")
-                        if (tok != null && summary != null && listOf("card_balance", "cash_balance", "total_balance").all { !summary.isNull(it) }) {
+                        if (tok != null && summary != null && finance.optBoolean("success")) {
                             val card = balanceMoney(summary.getLong("card_balance"))
                             val cash = balanceMoney(summary.getLong("cash_balance"))
                             val total = balanceMoney(summary.getLong("total_balance"))
+                            val income = summary.getLong("today_income")
+                            val expense = summary.getLong("today_expense")
                             editor.putString(KEY_BALANCE, "$card+$cash=$total")
                                 .putString(KEY_BALANCE_OWNER, balanceOwner(tok))
-                        }
-                        val arr = finance?.optJSONArray("items")
-                        if (arr != null) {
-                            var inc = 0L; var exp = 0L
-                            for (k in 0 until arr.length()) {
-                                val o = arr.getJSONObject(k)
-                                if (!o.optString("occurred_at").startsWith(day)) continue
-                                if (o.optString("kind") == "income") inc += o.optLong("amount") else exp += o.optLong("amount")
-                            }
-                            editor.putLong(KEY_INC, inc).putLong(KEY_EXP, exp)
+                                .putLong(KEY_INC, income)
+                                .putLong(KEY_EXP, expense)
                         }
                     } catch (_: Throwable) {}
                     widgetThread.execute {

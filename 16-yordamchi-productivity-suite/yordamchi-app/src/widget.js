@@ -104,22 +104,14 @@ async function refreshWeather() {
 }
 
 async function refreshFinance(tok) {
-  const day = today();
-  const f = await api(`finance_list&month=${day.slice(0, 7)}&limit=300`, undefined, tok);
-  if (!f || tok !== getToken()) return;
-  const { card_balance: card, cash_balance: cash, total_balance: total } = f.summary || {};
-  if ([card, cash, total].every(Number.isFinite)) {
-    state.balance = { card, cash, total };
-    balanceOwner = tok;
-  }
-  if (Array.isArray(f.items)) {
-    let inc = 0; let exp = 0;
-    for (const it of f.items) {
-      if (!String(it.occurred_at || '').startsWith(day)) continue;
-      if (it.kind === 'income') inc += Number(it.amount) || 0; else exp += Number(it.amount) || 0;
-    }
-    state.inc = inc; state.exp = exp;
-  }
+  const f = await api('finance_list&limit=1', undefined, tok);
+  if (!f?.success || tok !== getToken()) return;
+  const { today_income, today_expense, card_balance: card, cash_balance: cash, total_balance: total } = f.summary || {};
+  if (![today_income, today_expense, card, cash, total].every(Number.isFinite)) return;
+  state.inc = today_income;
+  state.exp = today_expense;
+  state.balance = { card, cash, total };
+  balanceOwner = tok;
 }
 
 async function refresh() {
@@ -137,7 +129,8 @@ async function refresh() {
 }
 
 function snapshot() {
-  return { ...state, balance: getToken() === balanceOwner ? state.balance : null };
+  if (getToken() === balanceOwner) return { ...state };
+  return { ...state, inc: 0, exp: 0, balance: null };
 }
 
 function push() {
