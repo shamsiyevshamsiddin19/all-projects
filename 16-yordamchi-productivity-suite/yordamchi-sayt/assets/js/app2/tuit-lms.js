@@ -7,6 +7,7 @@
   var syncUpdate = 'yordamchi:tuit-lms:update';
   var syncStatus = 'missing';
   var imported = null;
+  var authPoll = null;
   var syncLabels = {
     missing: 'Avtomatik yangilash uchun Chrome’da Yordamchi · TUIT-LMS kengaytmasini yoqing.',
     disabled: 'Sinxronlash o‘chiq. Uni Chrome kengaytmasidan yoqing.',
@@ -47,6 +48,18 @@
 
   function refreshFromChrome(type) {
     if (canImport()) window.dispatchEvent(new CustomEvent(syncRequest, {detail: type}));
+  }
+
+  function waitForOwnerSession() {
+    if (!window.Auth || !Auth.data || Auth.data.checked || canImport() || authPoll !== null) return;
+    var until = Date.now() + 11000;
+    // The app can render from remembered permissions before its session check returns.
+    authPoll = setInterval(function () {
+      if (!Auth.data.checked && Date.now() < until && App.currentView() === 'tools_lms') return;
+      clearInterval(authPoll);
+      authPoll = null;
+      if (canImport() && App.currentView() === 'tools_lms') App.reload();
+    }, 200);
   }
 
   function validRecord(record, semester) {
@@ -171,6 +184,7 @@
   App.view('tools_lms', {
     title: 'TUIT-LMS', icon: 'book',
     render: function (page, params) {
+      waitForOwnerSession();
       refreshFromChrome('read');
       var data = read();
       var tab = params.tab === 'grades' ? 'grades' : 'tasks';
@@ -194,10 +208,10 @@
       page.innerHTML = '<section class="gpa-page lms-page"><div class="gpa-toolbar">' +
         rowButton('Tools bo‘limiga qaytish', 'arrowLeft', 'go', {v: 'tools'}) +
         '<a class="btn sec" href="' + LMS + 'login/oneid" target="_blank" rel="noopener noreferrer">OneID orqali kirish</a></div>' +
-        '<h1>TUIT-LMS</h1>' + (canImport() ?
+        '<h1>TUIT-LMS</h1>' + (editable() ?
           '<p class="muted lms-status" role="status">' + App.esc(status) + '</p>' : '') +
         (canRefresh ? '<button type="button" class="btn sec" data-act="tuitLmsSync">Hozir yangilash</button>' :
-          (canImport() && syncStatus === 'missing' ?
+          (editable() && syncStatus === 'missing' ?
             '<a class="btn sec" href="https://y.shamsiyev.uz/assets/downloads/tuit-lms-extension.zip" download>' +
             'Chrome kengaytmasini yuklash</a>' : '')) +
         '<div class="lms-controls"><div class="lms-tabs" aria-label="TUIT-LMS bo‘limlari">' +
