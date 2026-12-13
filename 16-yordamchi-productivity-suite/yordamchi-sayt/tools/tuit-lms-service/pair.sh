@@ -14,7 +14,12 @@ proxy_pid=
 cleanup() {
   if [[ -n "$proxy_pid" ]]; then kill "$proxy_pid" 2>/dev/null || true; fi
   if [[ -n "$xvnc_pid" ]]; then kill "$xvnc_pid" 2>/dev/null || true; fi
-  rm -f "$pairing/passwd" "$XAUTHORITY" "$pairing/access"
+  if [[ -d "$pairing/viewer" ]]; then
+    find "$pairing/viewer" -maxdepth 1 -type l -delete
+    rm -f "$pairing/viewer/mandatory.json"
+    rmdir "$pairing/viewer"
+  fi
+  rm -f "$pairing/passwd" "$XAUTHORITY"
   rmdir "$pairing"
 }
 trap cleanup EXIT
@@ -22,14 +27,18 @@ trap 'exit 1' INT TERM HUP
 
 pair_secret=$(openssl rand -hex 4)
 printf '%s\n' "$pair_secret" | vncpasswd -f > "$pairing/passwd"
-printf '%s\n' "$pair_secret" > "$pairing/access"
+mkdir "$pairing/viewer"
+for item in "$PWD"/novnc/*; do
+  [[ ${item##*/} == mandatory.json ]] || ln -s "$item" "$pairing/viewer/"
+done
+printf '{"autoconnect":"true","resize":"scale","password":"%s"}\n' "$pair_secret" > "$pairing/viewer/mandatory.json"
 touch "$XAUTHORITY"
 xauth -f "$XAUTHORITY" add "$DISPLAY" . "$(openssl rand -hex 16)"
 Xvnc "$DISPLAY" -geometry 1152x800 -depth 24 -nolisten tcp -localhost=1 -rfbport 5984 \
   -SecurityTypes VncAuth -PasswordFile "$pairing/passwd" -AcceptCutText=0 -SendCutText=0 \
   -auth "$XAUTHORITY" &
 xvnc_pid=$!
-venv/bin/websockify --web "$PWD/novnc" 127.0.0.1:6084 127.0.0.1:5984 &
+venv/bin/websockify --web "$pairing/viewer" 127.0.0.1:6084 127.0.0.1:5984 &
 proxy_pid=$!
 printf 'OneID confirmation viewer is starting\n'
 
