@@ -29,6 +29,8 @@ def post_message(message, token):
         result = json.load(response)
         if result.get("success") is not True or (result.get("imported"), result.get("skipped")) not in ((1, 0), (0, 1)):
             raise ValueError("Unexpected finance import result")
+        if result.get("unparsed"):
+            log.warning("HUMO message %s saved for review", message.id)
         return result["imported"]
     finally:
         conn.close()

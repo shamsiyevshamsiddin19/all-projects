@@ -22,13 +22,21 @@ import androidx.core.content.ContextCompat
  */
 class KeepAliveService : Service() {
     private val handler = Handler(Looper.getMainLooper())
+    private var widgetDay = ""
     private var ticks = 0
     private val loop = object : Runnable {
         override fun run() {
             try {
                 ReminderReceiver.fireOverdue(this@KeepAliveService)
                 ticks++
-                if (ticks % 3 == 0) FinanceWatcher.check(this@KeepAliveService) // ~45 soniyada
+                val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply {
+                    timeZone = java.util.TimeZone.getTimeZone("Asia/Tashkent")
+                }.format(java.util.Date())
+                if (day != widgetDay) {
+                    widgetDay = day
+                    sendBroadcast(Intent(this@KeepAliveService, TodayWidget::class.java).setAction(TodayWidget.ACTION_TICK))
+                }
+                FinanceWatcher.check(this@KeepAliveService)
                 if (ticks % 40 == 0) ReminderReceiver.restoreScheduledAlarms(this@KeepAliveService) // ~10 daqiqada
             } catch (_: Throwable) {}
             handler.postDelayed(this, 15_000L)

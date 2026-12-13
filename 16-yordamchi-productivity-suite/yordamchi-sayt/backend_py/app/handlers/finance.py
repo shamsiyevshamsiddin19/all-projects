@@ -10,6 +10,7 @@ Imkoniyatlar:
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import io
 import re
@@ -21,6 +22,7 @@ from typing import Any
 from xml.sax.saxutils import escape as xml_esc
 
 from fastapi import Request, Response
+from starlette.concurrency import run_in_threadpool
 
 from .. import db, security
 from ..config import settings
@@ -97,6 +99,12 @@ def ensure_table() -> None:
         ON finance_transactions (user_email, occurred_at DESC)
         """
     )
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS finance_unparsed_receipts (
+            user_email TEXT NOT NULL, digest TEXT NOT NULL, receipt TEXT NOT NULL,
+            received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(user_email, digest)
+        )
+    """)
     _TABLE_READY = True
 
 
@@ -213,6 +221,13 @@ def parse_humo_message(text: str) -> dict[str, Any] | None:
     is_expense = bool(
         re.search(r"(➖|🔴|оплата|списание|покупка|перевод|снятие|to'lov|chiqim|yechish|xarid)", low)
     )
+    signed = re.search(r"(?m)^\s*([➕➖+−-])\s*[0-9]", t)
+    if signed:
+        is_income = signed[1] in ("➕", "+")
+        is_expense = not is_income
+    elif "🟢" in t or "🔴" in t:
+        is_income = "🟢" in t
+        is_expense = "🔴" in t
     if not is_income and not is_expense:
         return None
     kind = "income" if (is_income and not is_expense) else "expense"
@@ -616,6 +631,8 @@ def _summarize_rows(
         "cash_balance": cash_balance,
         "total_balance": card_balance + cash_balance,
         "cards": {("" if k == "_default" else k): v for k, v in per_card_bal.items()},
+        "last_id": max((int(r.get("id") or 0) for r in all_rows), default=0),
+        "today_date": today_key,
         "today_income": today_income,
         "today_expense": today_expense,
         "today_net": today_income - today_expense,
@@ -662,6 +679,23 @@ def _compute_summary(
         fixed_current_month=fixed_current_month,
         report_period=report_period,
     )
+
+
+async def wait_for_receipt(request: Request, q: dict[str, str]) -> None:
+    email = _user_email(request)
+    try:
+        cursor = int(q["after_id"])
+    except (KeyError, ValueError):
+        raise ApiError("Noto‘g‘ri yozuv raqami", 400)
+    for _ in range(20):
+        if q.get("day") != datetime.now(UZ_TZ).date().isoformat() or await request.is_disconnected():
+            return
+        changed = await run_in_threadpool(db.fetch_value,
+            "SELECT EXISTS(SELECT 1 FROM finance_transactions WHERE user_email=:email AND id>:cursor)",
+            {"email": email, "cursor": cursor})
+        if changed:
+            return
+        await asyncio.sleep(1)
 
 
 def list_transactions(request: Request, q: dict[str, str]):
@@ -903,9 +937,15 @@ def import_humo(request: Request, body: dict[str, Any]):
 
     imported = 0
     skipped = 0
+    unparsed = 0
     for txt in texts:
         parsed = parse_humo_message(txt)
         if not parsed:
+            db.execute("""
+                INSERT INTO finance_unparsed_receipts (user_email,digest,receipt)
+                VALUES (:email,:digest,:receipt) ON CONFLICT DO NOTHING
+            """, {"email": email, "digest": hashlib.sha256(txt.encode()).hexdigest(), "receipt": txt})
+            unparsed += 1
             skipped += 1
             continue
         res = db.execute(
@@ -923,7 +963,7 @@ def import_humo(request: Request, body: dict[str, Any]):
         else:
             skipped += 1
 
-    return success({"imported": imported, "skipped": skipped})
+    return success({"imported": imported, "skipped": skipped, "unparsed": unparsed})
 
 
 def _col_letter(idx: int) -> str:

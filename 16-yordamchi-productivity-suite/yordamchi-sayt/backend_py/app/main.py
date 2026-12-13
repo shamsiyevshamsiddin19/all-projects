@@ -315,7 +315,9 @@ async def api_entry(request: Request):
     if action == "server_status":
         return await run_in_threadpool(server_status.status, request)
     if action == "finance_list":
-        return finance.list_transactions(request, q)
+        if "after_id" in q:
+            await finance.wait_for_receipt(request, q)
+        return await run_in_threadpool(finance.list_transactions, request, q)
     if action == "finance_export_xlsx":
         return finance.export_xlsx(request, q)
     if action == "finance_add":

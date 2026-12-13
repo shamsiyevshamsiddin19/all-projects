@@ -190,8 +190,12 @@ class TodayWidget : AppWidgetProvider() {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val owner = token(context)?.let(::balanceOwner)
             val ownFinance = owner != null && owner == prefs.getString(KEY_BALANCE_OWNER, null)
-            rv.setTextViewText(R.id.w_income, if (ownFinance) "+" + money(prefs.getLong(KEY_INC, 0)) else "—")
-            rv.setTextViewText(R.id.w_expense, if (ownFinance) "−" + money(prefs.getLong(KEY_EXP, 0)) else "—")
+            val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("Asia/Tashkent")
+            }.format(Date())
+            val current = ownFinance && prefs.getString("widget_fin_day", null) == today
+            rv.setTextViewText(R.id.w_income, if (current) "+" + money(prefs.getLong(KEY_INC, 0)) else "—")
+            rv.setTextViewText(R.id.w_expense, if (current) "−" + money(prefs.getLong(KEY_EXP, 0)) else "—")
             val balance = if (ownFinance) {
                 prefs.getString(KEY_BALANCE, null)
                     // Old launcher snapshots stored the labels along with the amounts.
@@ -539,6 +543,27 @@ class TodayWidget : AppWidgetProvider() {
         private val pendingToggles = mutableSetOf<Pair<Long, Int>>()
         private var taskRevision = 0L
 
+        private fun saveFinance(editor: android.content.SharedPreferences.Editor, summary: JSONObject, tok: String) {
+            val card = balanceMoney(summary.getLong("card_balance"))
+            val cash = balanceMoney(summary.getLong("cash_balance"))
+            val total = balanceMoney(summary.getLong("total_balance"))
+            val income = summary.getLong("today_income")
+            val expense = summary.getLong("today_expense")
+            editor.putString(KEY_BALANCE, "$card+$cash=$total")
+                .putString(KEY_BALANCE_OWNER, balanceOwner(tok))
+                .putLong(KEY_INC, income)
+                .putLong(KEY_EXP, expense)
+                .putString("widget_fin_day", summary.getString("today_date"))
+        }
+
+        fun updateFinance(context: Context, summary: JSONObject, tok: String) {
+            widgetThread.execute {
+                if (token(context) != tok) return@execute
+                val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                runCatching { saveFinance(editor, summary, tok); editor.apply(); renderAll(context) }
+            }
+        }
+
         fun refreshAsync(context: Context, done: (() -> Unit)? = null) {
             val app = context.applicationContext
             widgetThread.execute {
@@ -563,15 +588,7 @@ class TodayWidget : AppWidgetProvider() {
                         val finance = open(app, "finance_list&limit=1", tok = tok)
                         val summary = finance?.optJSONObject("summary")
                         if (tok != null && summary != null && finance.optBoolean("success")) {
-                            val card = balanceMoney(summary.getLong("card_balance"))
-                            val cash = balanceMoney(summary.getLong("cash_balance"))
-                            val total = balanceMoney(summary.getLong("total_balance"))
-                            val income = summary.getLong("today_income")
-                            val expense = summary.getLong("today_expense")
-                            editor.putString(KEY_BALANCE, "$card+$cash=$total")
-                                .putString(KEY_BALANCE_OWNER, balanceOwner(tok))
-                                .putLong(KEY_INC, income)
-                                .putLong(KEY_EXP, expense)
+                            saveFinance(editor, summary, tok)
                         }
                     } catch (_: Throwable) {}
                     widgetThread.execute {

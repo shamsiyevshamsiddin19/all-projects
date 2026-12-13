@@ -14,8 +14,14 @@ let getToken = () => '';
 let origin = 'https://y.shamsiyev.uz';
 let openApp = () => {};
 let timer = null;
+let financeTimer = null;
+let watchingFinance = false;
+let financeCursor = null;
+let financeRequest = 0;
 let state = { sections: [], inc: 0, exp: 0, ok: false, balance: null, weather: null };
 let balanceOwner = '';
+let financeDay = '';
+const tashkentDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent', year: 'numeric', month: '2-digit', day: '2-digit' });
 let weatherCheckedAt = 0;
 let cfg = { visible: true, x: null, y: null, hgt: 0 };
 let cfgFile = '';
@@ -39,7 +45,7 @@ async function api(action, body, tok = getToken()) {
     method: body ? 'POST' : 'GET',
     headers: { Authorization: `Bearer ${tok}`, 'Cache-Control': 'no-store', ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(action.includes('after_id=') ? 30_000 : 10_000),
   });
   if (!res.ok) return null;
   return res.json();
@@ -103,14 +109,20 @@ async function refreshWeather() {
   state.weather = `${icon} ${Math.round(current.temperature_2m)}°C`;
 }
 
-async function refreshFinance(tok) {
-  const f = await api('finance_list&limit=1', undefined, tok);
+async function refreshFinance(tok, watch = false) {
+  const serial = ++financeRequest;
+  const wait = watch && tok === balanceOwner && financeCursor !== null
+    ? '&after_id=' + financeCursor + '&day=' + financeDay : '';
+  const f = await api('finance_list&limit=1' + wait, undefined, tok);
+  if (serial !== financeRequest) return;
   if (!f?.success || tok !== getToken()) return;
   const { today_income, today_expense, card_balance: card, cash_balance: cash, total_balance: total } = f.summary || {};
   if (![today_income, today_expense, card, cash, total].every(Number.isFinite)) return;
   state.inc = today_income;
   state.exp = today_expense;
   state.balance = { card, cash, total };
+  financeCursor = f.summary.last_id;
+  financeDay = f.summary.today_date;
   balanceOwner = tok;
 }
 
@@ -129,8 +141,9 @@ async function refresh() {
 }
 
 function snapshot() {
-  if (getToken() === balanceOwner) return { ...state };
-  return { ...state, inc: 0, exp: 0, balance: null };
+  const owned = !!balanceOwner && getToken() === balanceOwner;
+  if (owned && financeDay === tashkentDay.format(new Date())) return { ...state };
+  return { ...state, inc: null, exp: null, balance: owned ? state.balance : null };
 }
 
 function push() {
@@ -192,9 +205,19 @@ function init(opts) {
   });
   create();
   refresh();
+  watchingFinance = true;
+  async function watch() {
+    const tok = getToken();
+    let delay = 5000;
+    if (tok) {
+      try { await refreshFinance(tok, true); if (tok === balanceOwner) delay = 1000; } catch (_) {}
+    }
+    if (watchingFinance) { push(); financeTimer = setTimeout(watch, delay); }
+  }
+  financeTimer = setTimeout(watch, 1000);
   timer = setInterval(refresh, 60 * 1000);
 }
 
-function stop() { if (timer) clearInterval(timer); }
+function stop() { watchingFinance = false; clearTimeout(financeTimer); if (timer) clearInterval(timer); }
 
 module.exports = { init, stop, setVisible, isVisible, refresh };

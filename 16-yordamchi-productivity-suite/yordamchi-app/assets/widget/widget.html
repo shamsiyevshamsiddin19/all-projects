@@ -49,6 +49,7 @@ html,body{height:100%;background:transparent;font-family:system-ui,"Noto Sans",s
 const MONTHS=['yanvar','fevral','mart','aprel','may','iyun','iyul','avgust','sentabr','oktabr','noyabr','dekabr'];
 const DAYS=['Yakshanba','Dushanba','Seshanba','Chorshanba','Payshanba','Juma','Shanba'];
 const fmt=n=>String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+const signedMoney=(n,sign)=>Number.isFinite(n)?sign+fmt(n):"—";
 function balanceMoney(amount, whole = false) {
   if (!Number.isFinite(amount)) return '—';
   const thousands = amount / 1000;
@@ -56,7 +57,7 @@ function balanceMoney(amount, whole = false) {
   return value.replace('.', ',').replace('-', '−');
 }
 const balanceText=()=>`${balanceMoney(S.balance?.card, true)}+${balanceMoney(S.balance?.cash, true)}=${balanceMoney(S.balance?.total)}`;
-let S={sections:[],inc:0,exp:0};let openKey=null;let sig=null;
+let S={sections:[],inc:null,exp:null};let openKey=null;let sig=null;
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const key=o=>o.p+':'+o.o;
 function nowMin(){const d=new Date();return d.getHours()*60+d.getMinutes()}
@@ -84,7 +85,7 @@ function frame(){
   let H=190;
   if(!sec){
     openKey=null;
-    h+='<div class="fin nd" id="fin"><div class="inc">+'+fmt(S.inc)+'</div><div class="exp">−'+fmt(S.exp)+'</div></div><div class="balance nd" id="balance" title="Karta + naqd = jami (ming so‘m)">'+balanceText()+'</div><div class="row"><div class="vp" id="vp"></div></div>';
+    h+='<div class="fin nd" id="fin"><div class="inc">'+signedMoney(S.inc,"+")+'</div><div class="exp">'+signedMoney(S.exp,"−")+'</div></div><div class="balance nd" id="balance" title="Karta + naqd = jami (ming so‘m)">'+balanceText()+'</div><div class="row"><div class="vp" id="vp"></div></div>';
   }else{
     h+='<div class="back nd" id="back"><b>‹</b>'+esc((st0(sec)?st0(sec)+'  ':'')+sec.name)+'<small>'+cnt(sec)+'</small></div><div class="list nd">'+sec.tasks.map(t=>'<div class="it'+(t.s===1?' done':t.s===2?' wip':'')+'" data-p="'+sec.p+'" data-i="'+t.i+'"><div class="ck">'+(t.s===1?'✓':t.s===2?'▶':'')+'</div><span>'+esc(t.t)+'</span></div>').join('')+'</div>';
     H=Math.min(125+sec.tasks.reduce((a,t)=>a+(t.t.length>34?50:34),0),480);
@@ -123,7 +124,7 @@ function recompute(animate){
   const vp=document.getElementById('vp');const b=vp.querySelector('.blk');
   if(b&&was===ns){const k=b.querySelector('small');const o=i<0?null:S.sections[i];if(k&&o)k.textContent=cnt(o)}
   const inc=document.querySelector('.inc'),exp=document.querySelector('.exp');
-  if(inc)inc.textContent='+'+fmt(S.inc);if(exp)exp.textContent='−'+fmt(S.exp);
+  if(inc)inc.textContent=signedMoney(S.inc,"+");if(exp)exp.textContent=signedMoney(S.exp,"−");
   if(was!==ns&&animate)slideTo();
 }
 function apply(s){S=s;recompute(true)}
