@@ -8,4 +8,4 @@ Serverdagi o‘rnatish katalogi `/opt/yordamchi/tuit-lms`. Shu katalogga xizmat 
 
 OneID yana tasdiqlashni talab qilsa, Yordamchi oxirgi muvaffaqiyatli sinxronlash natijasini ko‘rsatadi.
 
-TATU LMS serverga 403 bilan kirishni rad etsa, avtomatik so‘rovlar to‘xtaydi. Rasmiy kirish ruxsati tiklangach, egasi `pair.sh` orqali yana ulashi mumkin.
+Kirish LMS sahifasidagi OneID tugmasidan boshlanadi. Yo‘naltirish 403 qaytarsa, xizmat LMS kirish sahifasidan bir marta takrorlaydi. Ikkinchi urinish ham rad etilsa, avtomatik so‘rovlar to‘xtaydi. Rasmiy kirish ruxsati tiklangach, egasi `pair.sh` orqali yana ulashi mumkin.
