@@ -120,6 +120,25 @@ async def save_session(context):
     save_json(COOKIE_STATE, await context.storage_state())
 
 
+async def open_oneid(page):
+    login_url = ORIGIN + "/auth/login"
+    oneid_link = 'a[href="/login/oneid"], a[href="https://lms.tuit.uz/login/oneid"]'
+    for attempt in range(2):
+        response = await page.goto(login_url, wait_until="domcontentloaded", timeout=25000)
+        if response and response.status == 403:
+            raise AccessBlocked()
+        if page.url.startswith((ORIGIN + "/dashboard/", ORIGIN + "/student/")):
+            return
+        async with page.expect_navigation(wait_until="domcontentloaded", timeout=25000) as navigation:
+            await page.locator(oneid_link).click(timeout=10000)
+        response = await navigation.value
+        if response is None or response.status != 403:
+            return
+        if attempt == 0:
+            print("OneID returned 403. Retrying once from the LMS login page.", flush=True)
+    raise AccessBlocked()
+
+
 async def browser_login(playwright, pairing):
     preferences = PROFILE / "Default" / "Preferences"
     if not preferences.exists():
@@ -131,9 +150,7 @@ async def browser_login(playwright, pairing):
     )
     try:
         page = context.pages[0] if context.pages else await context.new_page()
-        response = await page.goto(ORIGIN + "/login/oneid", wait_until="domcontentloaded", timeout=25000)
-        if response and response.status == 403:
-            raise AccessBlocked()
+        await open_oneid(page)
         wait_until = time.monotonic() + (600 if pairing else 12)
         while time.monotonic() < wait_until:
             if page.url.startswith(ORIGIN + "/dashboard/") or page.url.startswith(ORIGIN + "/student/"):
