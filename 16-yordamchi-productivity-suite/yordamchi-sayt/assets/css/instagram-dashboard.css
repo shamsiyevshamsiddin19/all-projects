@@ -1,0 +1,189 @@
+.ig-studio {
+  max-width: 1480px;
+  margin-inline: auto;
+  background: var(--bg);
+  color: var(--text);
+  container: ig-dashboard / inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.ig-dashboard-head, .ig-library .ig-heading {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.ig-dashboard-head {padding: 12px 0 18px; flex-wrap: wrap}
+.ig-studio .ig-dashboard-head h2 {font-size: clamp(22px, 2.1vw, 32px); letter-spacing: -.045em; font-weight: 700}
+.ig-dashboard-head [role=status] {font-size: 13px; font-weight: 600}
+.ig-dashboard-head a {display: flex; align-items: center; gap: 9px; padding: 4px 13px 4px 4px; border-radius: 24px; background: var(--card); border: 1px solid var(--border-soft); color: var(--text); text-decoration: none}
+.ig-dashboard-head .ig-thumbnail {width: 30px; height: 30px; border-radius: 50%}
+.ig-dash-grid {display: grid; grid-template-columns: repeat(24,minmax(0,1fr)); gap: 14px 0; align-items: stretch; margin-inline: -6px}
+.ig-dash-grid > * {margin-inline: 6px}
+.ig-box, .ig-kpis > div {min-width: 0; background: var(--card); border-radius: var(--radius); border: 1px solid var(--border-soft)}
+.ig-box {padding: clamp(16px, 1.6vw, 24px)}
+.ig-box h3 {margin: 0; font-size: clamp(16px, 1.35vw, 20px); letter-spacing: -.025em; line-height: 1.3}
+.ig-box > p, .ig-kpis small, .ig-event small, .ig-plot-axis, .ig-bars small, .ig-breakdowns small {font-size: 12px; color: var(--hint)}
+.ig-box > p {margin: 5px 0 14px}
+.ig-box p:empty {display: none}
+.ig-kpis {grid-area: 1 / 1 / 2 / 18; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; margin-block: 0}
+.ig-kpis > div {padding: clamp(12px,1.2vw,20px)}
+.ig-kpis dt {font-size: 13px; display: flex; gap: 7px; align-items: center; font-weight: 600}
+.ig-symbol {display: inline-flex; color: inherit; flex: none}
+.ig-kpis dd {font-size: clamp(23px,2.45vw,38px); font-weight: 700; line-height: 1.12; letter-spacing: -.045em; margin: 12px 0 5px; overflow-wrap: anywhere}
+.ig-reach {grid-area: 2 / 1 / 3 / 9}
+.ig-frequency {grid-area: 2 / 9 / 3 / 18}
+.ig-recent {grid-area: 1 / 18 / 3 / 25}
+.ig-mix {grid-area: 3 / 1 / 4 / 13}
+.ig-library {grid-area: 3 / 13 / 4 / 25}
+.ig-bars {display: flex; justify-content: space-around; gap: 3px; margin-top: 20px}
+.ig-bars > div {flex: 1; min-width: 0; display: grid; justify-items: center; gap: 8px; text-align: center}
+.ig-bars b, .ig-bars small, .ig-plot-axis {font-size: 10px}
+.ig-track {height: clamp(112px,11vw,165px); width: 60%; max-width: 30px; display: flex; align-items: flex-end; background: var(--card-2); border-radius: 20px 20px 2px 2px; overflow: hidden}
+.ig-track i, .ig-format i {background: var(--accent); border-radius: inherit; width: 100%}
+.ig-frequency svg {display: block; width: 100%; height: clamp(112px,11vw,165px); margin: 8px 0; background: repeating-linear-gradient(to top,var(--border-soft) 0 1px, transparent 1px 33%)}
+.ig-frequency polyline {fill: none; stroke: var(--accent); stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round}
+.ig-frequency circle {fill: var(--accent)}
+.ig-frequency [data-ig-frequency] > strong {font-size: 12px; color: var(--text-2)}
+.ig-plot-axis {display: flex; justify-content: space-between; gap: 2px}
+.ig-thumbnail {display: inline-grid; place-items: center; position: relative; overflow: hidden; flex: none; background: var(--accent-soft); color: var(--text-2)}
+.ig-thumbnail img, .ig-result-list .ig-thumbnail img {position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit}
+.ig-event {display: flex; align-items: center; gap: 11px; width: 100%; padding: 10px 3px; text-align: left; color: inherit; background: transparent; border: 0; border-radius: 6px; cursor: pointer}
+.ig-event .ig-thumbnail {width: 38px; height: 38px; border-radius: 50%}
+.ig-event-copy {min-width: 0}
+.ig-event strong, .ig-event small {display: block}
+.ig-event strong {overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px}
+.ig-event small {margin-top: 4px}
+.ig-breakdowns {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 22px; margin: 18px 0}
+.ig-breakdowns h4 {margin: 0 0 4px; font-size: 14px}
+.ig-breakdowns [data-ig-mix], .ig-breakdowns [data-ig-audience] {margin-top: 10px}
+.ig-format, .ig-audience-row {display: grid; align-items: center; gap: 8px; padding: 7px 0; font-size: 12px}
+.ig-format {grid-template-columns: 5ch 1fr auto}
+.ig-format span {height: 5px; border-radius: 5px; background: var(--card-2)}
+.ig-format i {display: block; height: 100%}
+.ig-format:nth-child(even) i {background: var(--text-2)}
+.ig-audience-row {grid-template-columns: 1fr auto; border-bottom: 1px solid var(--border-soft)}
+.ig-mix details {font-size: 13px; margin-bottom: 0}
+.ig-filters {display: flex; flex-wrap: wrap; gap: 4px; margin: 13px 0 6px}
+.ig-filters button,.ig-text-button {background: transparent; border: 0; color: var(--text-2); padding: 8px 11px; border-radius: 7px; cursor: pointer; font: inherit; font-size: 12px; font-weight: 600}
+.ig-ranking {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 12px}
+.ig-ranking button {border: 1px solid var(--border); padding-inline: 4px}
+.ig-studio .ig-filters [aria-pressed=true] {background: var(--accent); color: var(--accent-ink); border-color: var(--accent); outline: none}
+.ig-text-button {background: var(--card-2)}
+.ig-result-list {max-height: 345px; overflow: auto}
+.ig-result-list .ig-media-tile {width: 100%; padding: 10px 2px; flex-direction: row; align-items: center; border: 0; border-bottom: 1px solid var(--border-soft); border-radius: 0}
+.ig-result-list .ig-thumbnail {border-radius: 8px; width: 45px; height: 45px}
+.ig-result-list .ig-media-tile small {font-size: 11px; color: var(--hint); margin-top: 2px}
+.ig-result-list .ig-media-tile::after {content: '›'; color: var(--hint); font-size: 20px}
+.ig-result-title {flex: 1}
+.ig-result-stat {flex: 0 0 12%}
+.ig-result-stat b {font-size: 14px}
+.ig-detail {margin-top: 14px; overflow-wrap: anywhere}
+.ig-event:hover,.ig-result-list .ig-media-tile:hover,.ig-text-button:hover {background: var(--card-2)}
+.ig-studio :focus-visible {outline: 2px solid var(--accent); outline-offset: 2px}
+@container ig-dashboard (max-width: 960px) {
+  .ig-kpis {grid-area: 1 / 1 / 2 / -1}
+  .ig-reach {grid-area: 2 / 1 / 3 / 13}
+  .ig-frequency {grid-area: 2 / 13 / 3 / -1}
+  .ig-recent {grid-area: 3 / 1 / 4 / 12}
+  .ig-mix {grid-area: 3 / 12 / 4 / -1}
+  .ig-library {grid-area: 4 / 1 / 5 / -1}
+}
+@container ig-dashboard (max-width: 600px) {
+  .ig-dash-grid {display: flex; flex-direction: column; gap: 10px; margin: 0}
+  .ig-dash-grid > * {margin-inline: 0}
+  .ig-kpis {grid-template-columns: repeat(2,minmax(0,1fr))}
+  .ig-dashboard-head {gap: 8px}
+  .ig-kpis > div {padding: 13px}
+  .ig-breakdowns {gap: 12px}
+}
+
+.ig-work-nav {display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 0 14px; margin-bottom: 16px; border-bottom: 1px solid var(--border-soft)}
+.ig-work-nav button {border: 0; border-radius: 7px; color: var(--text); background: transparent; padding: 0 10px; min-height: 44px; font: inherit; font-size: 13px; cursor: pointer}
+.ig-work-nav button:hover {background: var(--card-2)}
+.ig-work-nav label {display: flex; gap: 8px; align-items: center; margin-inline-start: auto; font-size: 13px}
+.ig-studio select, .ig-studio input:not([type=checkbox]) {font: inherit; font-size: 14px; color: var(--text); min-height: 44px; width: 100%; min-width: 0; padding: 7px 9px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 7px}
+.ig-studio .ig-work-nav select {width: auto}
+.ig-filter-form {display: grid; grid-template-columns: minmax(0,2fr) repeat(2,minmax(0,1fr)); align-items: end; gap: 8px; margin-top: 14px}
+.ig-filter-form label, .ig-plan label {display: grid; min-width: 0; gap: 5px; font-size: 12px; color: var(--hint)}
+.ig-studio .ig-date-filters {grid-column: 1/-1; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin: 0; font-size: 13px; border-top: 0}
+.ig-date-filters summary {grid-column: 1/-1; padding-block: 8px}
+.ig-date-filters[open] summary {margin-bottom: 6px}
+.ig-date-filters [role=status] {color: var(--danger)}
+.ig-tools-grid {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; margin-top: 14px}
+.ig-box-head, .ig-work-row {display: flex; align-items: center; flex-wrap: wrap; gap: 8px}
+.ig-box-head {justify-content: space-between}
+.ig-work-list, .ig-compare-rows {margin-top: 12px; font-size: 13px; color: var(--hint)}
+.ig-work-row {padding: 8px 0; border-bottom: 1px solid var(--border-soft)}
+.ig-work-row:last-child {border-bottom: 0}
+.ig-work-row a {font-size: 13px}
+.ig-work-copy {flex: 1 1 130px; overflow-wrap: anywhere}
+.ig-work-copy strong, .ig-compare-item strong {color: var(--text); display: block; overflow-wrap: anywhere}
+.ig-work-copy small, .ig-compare-item small {display: block; margin-top: 4px}
+.ig-work-row input[type=checkbox] {width: 22px; height: 22px; flex: none; accent-color: var(--accent)}
+.ig-compare-rows {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px}
+.ig-compare-item {min-width: 0; background: var(--bg-elev); border-radius: 8px; padding: 12px}
+.ig-compare-item dl {display: grid; grid-template-columns: 1fr auto; gap: 5px; margin: 10px 0}
+.ig-compare-item dd {margin: 0; color: var(--text)}
+.ig-plan fieldset {margin: 12px 0 0; padding: 0; border: 0; min-width: 0; display: grid; grid-template-columns: minmax(0,2fr) repeat(2,minmax(0,1fr)); gap: 8px; align-items: end}
+.ig-studio .ig-text-button {min-height: 40px}
+.ig-studio button:disabled {cursor: default; opacity: .58}
+.ig-studio .ig-box {scroll-margin-top: 16px}
+.ig-studio [aria-busy=true] {opacity: .65}
+.ig-message {font-size: 13px; color: var(--text-2)}
+.ig-bars-compact b, .ig-bars-compact small {font-size: 9px; white-space: nowrap}
+.ig-bars-compact > div:not(.ig-bar-label) :is(b,small) {visibility: hidden}
+.ig-bars-compact .ig-track {width: 90%}
+.ig-result-stat b {overflow-wrap: anywhere}
+@container ig-dashboard (max-width: 980px) {
+  .ig-plan fieldset {grid-template-columns: repeat(2,minmax(0,1fr))}
+  .ig-plan label:first-of-type {grid-column: 1/-1}
+}
+@container ig-dashboard (max-width: 650px) {
+  .ig-tools-grid {grid-template-columns: 1fr}
+  .ig-filter-form {grid-template-columns: repeat(2,minmax(0,1fr))}
+  .ig-search {grid-column: 1/-1}
+  .ig-work-nav label {margin-inline-start: 0}
+  .ig-studio .ig-filters button, .ig-studio .ig-text-button {min-height: 44px}
+}
+
+.ig-post-page {max-width: 1200px}
+.ig-post-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-areas: "media info" "media stats" "comments comments";
+  gap: 14px;
+  align-items: start;
+}
+.ig-post-media {grid-area: media}
+.ig-post-info {grid-area: info}
+.ig-post-stats {grid-area: stats}
+.ig-post-comments {grid-area: comments}
+.ig-post-caption {white-space: pre-wrap; overflow-wrap: anywhere}
+.ig-post-info > .ig-post-caption {font-size: 15px; line-height: 1.55; color: var(--text); margin: 14px 0}
+.ig-post-actions {display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 0}
+.ig-post-actions a {display: inline-flex; align-items: center; text-decoration: none}
+.ig-post-actions button[aria-pressed=true] {background: var(--accent); color: var(--accent-ink); outline: 0}
+.ig-post-gallery {display: grid; gap: 10px; margin-top: 14px}
+.ig-post-album {grid-template-columns: repeat(2, minmax(0, 1fr))}
+.ig-post-gallery :is(img, video) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-height: 70vh;
+  border-radius: 8px;
+  background: var(--bg-elev);
+  object-fit: contain;
+}
+.ig-post-numbers {display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0 0}
+.ig-post-numbers > div {background: var(--bg-elev); border-radius: 8px; padding: 10px; min-width: 0}
+.ig-post-numbers dt {font-size: 12px; color: var(--hint); overflow-wrap: anywhere}
+.ig-post-numbers dd {margin: 4px 0 0; font-size: clamp(16px, 2.1vw, 24px); font-weight: 700; overflow-wrap: anywhere}
+.ig-post-comments .ig-heading {flex-wrap: wrap}
+@container ig-dashboard (max-width: 640px) {
+  .ig-post-layout {display: flex; flex-direction: column; align-items: stretch}
+  .ig-post-album {grid-template-columns: minmax(0, 1fr)}
+  .ig-post-actions .ig-text-button {min-height: 44px}
+}
+
+.ig-activity-note {margin: 8px 0; font-size: 12px; color: var(--hint)}
+.ig-activity-note strong {color: var(--text); font-size: 15px}
+.ig-activity-day {display: flex; justify-content: space-between; gap: 10px; padding: 8px 1px; border-bottom: 1px solid var(--border-soft); font-size: 13px}
+.ig-activity-day:last-child {border-bottom: 0}
+.ig-recent [data-ig-recent] {max-height: 280px; overflow-y: auto}

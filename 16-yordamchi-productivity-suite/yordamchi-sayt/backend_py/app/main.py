@@ -16,7 +16,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from .config import settings
 from .errors import ApiError, json_response, register_exception_handlers
 from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, instagram, kun_reminders, language_topics, media, misc, quiz, reja, server_status, sport, storage, tts, userbot
-from .handlers import instagram_userbot
+from .handlers import instagram_content, instagram_userbot
 from .handlers import anonymous_inbox
 from .handlers import tuit_lms
 from . import app_tokens, db, idempotency, security
@@ -335,6 +335,31 @@ async def api_entry(request: Request):
 
     if action == "instagram_overview" and request.method == "GET":
         return await instagram.overview(request)
+    if action.startswith("instagram_meta_"):
+        security.require_admin(request)
+        if request.method == "GET":
+            ticket, after = q.get("ticket", ""), q.get("after", "")
+            if action == "instagram_meta_profile":
+                return await instagram_content.profile(q.get("days", "7"))
+            if action == "instagram_meta_activity":
+                return await instagram_content.activity(q.get("kind", ""), q.get("days", "7"))
+            if action == "instagram_meta_library":
+                return await instagram_content.library(q.get("collection", "media"), after)
+            if action == "instagram_meta_detail":
+                return await instagram_content.media_detail(q.get("ref", ""))
+            if action == "instagram_meta_insights":
+                return await instagram_content.media_insights(ticket)
+            if action == "instagram_meta_children":
+                return await instagram_content.media_children(ticket)
+            if action in {"instagram_meta_comments", "instagram_meta_replies"}:
+                return await instagram_content.comments(ticket, after, replies=action.endswith("_replies"))
+        if request.method == "POST" and action == "instagram_meta_comment_action":
+            if not idempotency.key_from(request):
+                raise ApiError("Instagram amali uchun so‘rov kaliti kerak.", 422)
+            response = await _with_idempotency_async(request, action, lambda: instagram_content.moderate(request))
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        raise ApiError("Instagram amali topilmadi.", 404)
     if action == "instagram_userbot_status" and request.method == "GET":
         return await run_in_threadpool(instagram_userbot.status, request)
     if action == "instagram_userbot_connect" and request.method == "POST":

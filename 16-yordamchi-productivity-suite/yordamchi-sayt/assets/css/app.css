@@ -5833,3 +5833,14 @@ body.mlib-audio-on #page{ padding-bottom:84px; }
 .ig-userbot [hidden]{display:none}
 .ig-userbot [role=status]{color:var(--hint); margin:8px 0}
 .ig-userbot [data-ig-userbot-preview] :is(video,img){display:block; max-width:100%; max-height:65vh; border-radius:12px}
+
+.ig-studio [hidden], [data-ig-pane][hidden]{display:none}
+.ig-reach-list{margin:8px 0; padding-left:22px; color:var(--hint)}
+.ig-media-tile{display:flex; align-items:center; gap:10px; border:1px solid var(--border-soft); background:var(--card); border-radius:10px; color:inherit; text-align:left; padding:8px; min-width:0; cursor:pointer}
+.ig-media-tile img{width:65px; height:65px; object-fit:cover; border-radius:6px; flex:none}
+.ig-media-tile span{min-width:0}
+.ig-media-tile strong,.ig-media-tile small{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.ig-studio [data-ig-meta-more]{margin-top:10px}
+.ig-comment{padding:10px 0; border-bottom:1px solid var(--border-soft); overflow-wrap:anywhere}
+.ig-comment p{white-space:pre-wrap; margin:4px 0}
+.ig-comment-replies{padding-left:16px}

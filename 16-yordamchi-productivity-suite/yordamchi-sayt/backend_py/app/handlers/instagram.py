@@ -31,15 +31,17 @@ def _configured() -> bool:
     )
 
 
-async def _graph(path: str, *, payload: dict | None = None, **params):
+async def _graph(path: str, *, payload: dict | None = None, method: str | None = None,
+                 timeout: float = 4.6,
+                 rejected_message: str = "Instagram xabarni qabul qilmadi. Suhbatni yangilang.", **params):
     url = f"https://graph.instagram.com/{settings.INSTAGRAM_API_VERSION}/{path}"
     try:
-        async with httpx.AsyncClient(timeout=4.4, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=timeout - 0.2, follow_redirects=False) as client:
             response = await asyncio.wait_for(
-                client.request("GET" if payload is None else "POST", url, params=params, json=payload, headers={
+                client.request(method or ("GET" if payload is None else "POST"), url, params=params, json=payload, headers={
                     "Authorization": f"Bearer {settings.INSTAGRAM_ACCESS_TOKEN}",
                 }),
-                timeout=4.6,
+                timeout=timeout,
             )
         data = response.json()
     except (httpx.HTTPError, ValueError, asyncio.TimeoutError) as error:
@@ -54,7 +56,7 @@ async def _graph(path: str, *, payload: dict | None = None, **params):
     if response.status_code in {401, 403} or code in {10, 190, 200}:
         raise _MetaRejected("Instagram ulanishi yoki ilova ruxsatlarini tekshiring.", 503)
     if 400 <= response.status_code < 500 and response.status_code not in {408, 409}:
-        raise _MetaRejected("Instagram xabarni qabul qilmadi. Suhbatni yangilang.", 422)
+        raise _MetaRejected(rejected_message, 422)
     if not response.is_success or error:
         raise ApiError("Instagram so‘rovni bajarmadi.", 502)
     return data
