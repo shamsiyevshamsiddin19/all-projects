@@ -1,0 +1,13 @@
+.lms-page h1 { margin: 10px 0 3px; }
+.lms-status { margin: 0 0 18px; font-size: 13px; }
+.lms-controls, .lms-tabs, .lms-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.lms-controls { align-items: end; margin-bottom: 12px; }
+.lms-controls .field { flex: 1 1 150px; margin: 0; }
+.lms-tabs, .lms-actions { flex: 0 1 auto; }
+.lms-tabs .btn, .lms-actions .btn { width: auto; min-height: 42px; }
+.lms-actions { margin-bottom: 10px; }
+.lms-page .chat-row { padding-inline: 4px; color: inherit; text-decoration: none; }
+.lms-page .chat-item .icon-btn { min-width: 44px; min-height: 44px; }
+.lms-course { padding: 10px 0; border-bottom: 1px solid var(--border-soft); }
+.lms-course summary { cursor: pointer; overflow-wrap: anywhere; }
+.lms-course summary span { margin-inline-start: 10px; color: var(--text-2); font-size: 12px; }

@@ -176,7 +176,8 @@
     { k: 'languages', n: 'Til', ic: 'globe', c: '#06b6d4' },
     { k: 'fanlar', n: 'Testlar', ic: 'book', c: '#ec4899' },
     { k: 'goals', n: 'Maqsadlar', ic: 'check', c: '#14b8a6' },
-    { k: 'deadlines', n: 'Muddat', ic: 'clock', c: '#f97316' }
+    { k: 'deadlines', n: 'Muddat', ic: 'clock', c: '#f97316' },
+    { k: 'tools_lms', n: 'TUIT-LMS', ic: 'book', c: '#3b82f6' }
   ];
   function secInfo(k) {
     return SECS.find(function (s) { return s.k === (k || ''); }) || SECS[0];
@@ -776,6 +777,12 @@
             'home', 'deadlines');
         });
       } catch (e) {}
+    }
+
+    if (prefs.dlAuto && App.tuitLmsReminders) {
+      App.tuitLmsReminders(dateObj).forEach(function (reminder) {
+        addTrig(reminder.id, reminder.minute, reminder.title, reminder.body, 'tools_lms', 'tools_lms');
+      });
     }
 
     /* 6) KUNLIK ESLATMALAR: sport, til, maqsadlar, hisob-kitob */
