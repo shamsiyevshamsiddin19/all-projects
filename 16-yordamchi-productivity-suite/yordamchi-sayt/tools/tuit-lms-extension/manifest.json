@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Yordamchi · TUIT-LMS",
+  "version": "1.0.0",
+  "minimum_chrome_version": "116",
+  "description": "TUIT-LMS topshiriqlari va ballarini Yordamchiga sinxronlaydi.",
+  "permissions": ["alarms", "notifications", "offscreen", "storage"],
+  "host_permissions": ["https://lms.tuit.uz/*"],
+  "background": {"service_worker": "worker.js"},
+  "action": {"default_popup": "popup.html"},
+  "content_scripts": [{
+    "matches": ["https://y.shamsiyev.uz/*"],
+    "js": ["bridge.js"],
+    "run_at": "document_idle"
+  }]
+}
