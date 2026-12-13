@@ -3,12 +3,24 @@
 
   var STORAGE = 'tools_tuit_lms_v1';
   var LMS = 'https://lms.tuit.uz/';
+  var syncRequest = 'yordamchi:tuit-lms:request';
+  var syncUpdate = 'yordamchi:tuit-lms:update';
+  var syncStatus = 'missing';
+  var imported = null;
+  var syncLabels = {
+    missing: 'Avtomatik yangilash uchun Chrome’da Yordamchi · TUIT-LMS kengaytmasini yoqing.',
+    disabled: 'Sinxronlash o‘chiq. Uni Chrome kengaytmasidan yoqing.',
+    waiting: 'Birinchi sinxronlash kutilmoqda.',
+    login: 'LMS sessiyasi tugagan. OneID orqali qayta kiring.',
+    format: 'LMS jadvali o‘zgargan. Oxirgi natija ko‘rsatilmoqda.',
+    network: 'LMS bilan aloqa bo‘lmadi. Keyingi tekshiruv avtomatik bajariladi.'
+  };
   var dateFormat = new Intl.DateTimeFormat('uz-UZ', {
     timeZone: 'Asia/Tashkent', dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23'
   });
   var number = new Intl.NumberFormat('uz-UZ', {maximumFractionDigits: 2});
 
-  function read() {
+  function readManual() {
     try {
       var data = JSON.parse(localStorage.getItem(STORAGE));
       if (data && Array.isArray(data.tasks) && Array.isArray(data.grades)) return data;
@@ -19,6 +31,61 @@
   function editable() {
     return !(window.Auth && Auth.isReadOnly && Auth.isReadOnly());
   }
+
+  function canImport() {
+    return Boolean(window.Auth && Auth.user && editable());
+  }
+
+  function read() {
+    var manual = readManual();
+    if (!imported || !canImport()) return manual;
+    return {
+      tasks: manual.tasks.concat(imported.tasks),
+      grades: manual.grades.concat(imported.grades)
+    };
+  }
+
+  function refreshFromChrome(type) {
+    if (canImport()) window.dispatchEvent(new CustomEvent(syncRequest, {detail: type}));
+  }
+
+  function validRecord(record, semester) {
+    return record && /^lms-[a-f0-9]{32}$/.test(record.id) && record.semester === semester &&
+      typeof record.course === 'string' && record.course.length > 0 && record.course.length <= 200 &&
+      typeof record.title === 'string' && record.title.length > 0 && record.title.length <= 500;
+  }
+
+  function validSnapshot(snapshot) {
+    if (!snapshot || !Number.isSafeInteger(snapshot.at) || snapshot.at <= 0 ||
+        typeof snapshot.semester !== 'string' || !snapshot.semester || snapshot.semester.length > 80 ||
+        !Array.isArray(snapshot.tasks) || !Array.isArray(snapshot.grades) ||
+        snapshot.tasks.length > 5000 || snapshot.grades.length > 5000) return false;
+    return snapshot.tasks.every(function (task) {
+      return validRecord(task, snapshot.semester) && typeof task.done === 'boolean' &&
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(task.due) &&
+        Number.isFinite(+dueTime(task.due)) && officialUrl(task.url);
+    }) && snapshot.grades.every(function (grade) {
+      return validRecord(grade, snapshot.semester) && Number.isFinite(grade.score) && grade.score >= 0 &&
+        (grade.max === null || (Number.isFinite(grade.max) && grade.max > 0 && grade.score <= grade.max));
+    });
+  }
+
+  window.addEventListener(syncUpdate, function (event) {
+    var result = event.detail;
+    if (!canImport() || !App.currentView() || !result ||
+        (result.status !== 'ok' && !Object.hasOwn(syncLabels, result.status))) return;
+    var prior = imported;
+    var changed = syncStatus !== result.status;
+    syncStatus = result.status;
+    if (syncStatus === 'disabled') imported = null;
+    else if (validSnapshot(result.snapshot) && (!imported || result.snapshot.at > imported.at)) {
+      imported = result.snapshot;
+    }
+    if (prior !== imported && window.Notify) Notify.syncAllReminders();
+    if ((changed || prior !== imported) && App.currentView() === 'tools_lms') App.reload();
+  });
+
+  App.actions.tuitLmsSync = function () { refreshFromChrome('sync'); };
 
   function save(data) {
     if (!editable()) return false;
@@ -62,7 +129,7 @@
       return '<div class="chat-item">' +
         (url ? '<a class="chat-row" target="_blank" rel="noopener noreferrer" href="' + App.esc(url) + '">' + text + '</a>' :
           '<div class="chat-row">' + text + '</div>') +
-        (editable() ? rowButton(task.done ? 'Qayta ochish' : 'Bajarildi deb belgilash',
+        (editable() && !task.id.startsWith('lms-') ? rowButton(task.done ? 'Qayta ochish' : 'Bajarildi deb belgilash',
           task.done ? 'refresh' : 'check', 'tuitLmsToggle', {id: task.id}) +
           rowButton('Tahrirlash', 'edit', 'tuitLmsEdit', {kind: 'tasks', id: task.id}) : '') + '</div>';
     }).join('') + '</div>';
@@ -75,26 +142,28 @@
     grades.forEach(function (grade) {
       if (!courses.has(grade.course)) courses.set(grade.course, {score: 0, max: 0, items: []});
       var course = courses.get(grade.course);
-      course.score += grade.score;
-      course.max += grade.max;
       course.items.push(grade);
-      totalScore += grade.score;
-      totalMax += grade.max;
+      if (grade.max !== null) {
+        course.score += grade.score;
+        course.max += grade.max;
+        totalScore += grade.score;
+        totalMax += grade.max;
+      }
     });
-    return '<div class="gpa-summary"><div><strong>' + number.format(100 * totalScore / totalMax) +
-      '%</strong><span>Jami ball ulushi</span></div><div><strong>' + number.format(totalScore) +
+    return '<div class="gpa-summary"><div><strong>' + (totalMax ? number.format(100 * totalScore / totalMax) + '%' : '—') +
+      '</strong><span>Jami ball ulushi</span></div><div><strong>' + number.format(totalScore) +
       ' / ' + number.format(totalMax) + '</strong><span>Ball</span></div><div><strong>' + courses.size +
       '</strong><span>Fan</span></div></div>' +
       Array.from(courses, function (pair) {
         var title = pair[0], course = pair[1];
-        var percent = number.format(100 * course.score / course.max);
-        return '<details class="lms-course"><summary>' + App.esc(title) + '<span>' + percent +
-          '% · ' + number.format(course.score) + ' / ' + number.format(course.max) + '</span></summary>' +
+        var summary = course.max ? number.format(100 * course.score / course.max) +
+          '% · ' + number.format(course.score) + ' / ' + number.format(course.max) : '—';
+        return '<details class="lms-course"><summary>' + App.esc(title) + '<span>' + summary + '</span></summary>' +
           course.items.map(function (grade) {
             return '<div class="chat-item"><div class="chat-row"><span class="chat-main"><span class="chat-title">' +
-              App.esc(grade.title) + '</span><span class="chat-sub">' + number.format(grade.score) + ' / ' +
-              number.format(grade.max) + '</span></span></div>' +
-              (editable() ? rowButton('Tahrirlash', 'edit', 'tuitLmsEdit', {kind: 'grades', id: grade.id}) : '') + '</div>';
+              App.esc(grade.title) + '</span><span class="chat-sub">' + number.format(grade.score) +
+              (grade.max === null ? ' ball' : ' / ' + number.format(grade.max)) + '</span></span></div>' +
+              (editable() && !grade.id.startsWith('lms-') ? rowButton('Tahrirlash', 'edit', 'tuitLmsEdit', {kind: 'grades', id: grade.id}) : '') + '</div>';
           }).join('') + '</details>';
       }).join('');
   }
@@ -102,6 +171,7 @@
   App.view('tools_lms', {
     title: 'TUIT-LMS', icon: 'book',
     render: function (page, params) {
+      refreshFromChrome('read');
       var data = read();
       var tab = params.tab === 'grades' ? 'grades' : 'tasks';
       var semesters = Array.from(new Set(data.tasks.concat(data.grades).map(function (item) {
@@ -115,10 +185,21 @@
         return !item.done && dueTime(item.due).getTime() < now;
       }).length : 0;
       var completed = tab === 'tasks' ? items.filter(function (item) { return item.done; }).length : 0;
+      var status = syncLabels[syncStatus] || '';
+      if (imported && canImport()) {
+        status = (syncStatus === 'ok' ? '' : status + ' ') +
+          'Oxirgi yangilanish ' + dateFormat.format(new Date(imported.at)) + ' (Toshkent).';
+      }
+      var canRefresh = canImport() && !['missing', 'disabled'].includes(syncStatus);
       page.innerHTML = '<section class="gpa-page lms-page"><div class="gpa-toolbar">' +
         rowButton('Tools bo‘limiga qaytish', 'arrowLeft', 'go', {v: 'tools'}) +
         '<a class="btn sec" href="' + LMS + 'login/oneid" target="_blank" rel="noopener noreferrer">OneID orqali kirish</a></div>' +
-        '<h1>TUIT-LMS</h1><p class="muted lms-status">Ma’lumotlar qo‘lda kiritiladi. Avtomatik sinxronlash ulanmagan.</p>' +
+        '<h1>TUIT-LMS</h1>' + (canImport() ?
+          '<p class="muted lms-status" role="status">' + App.esc(status) + '</p>' : '') +
+        (canRefresh ? '<button type="button" class="btn sec" data-act="tuitLmsSync">Hozir yangilash</button>' :
+          (canImport() && syncStatus === 'missing' ?
+            '<a class="btn sec" href="https://y.shamsiyev.uz/assets/downloads/tuit-lms-extension.zip" download>' +
+            'Chrome kengaytmasini yuklash</a>' : '')) +
         '<div class="lms-controls"><div class="lms-tabs" aria-label="TUIT-LMS bo‘limlari">' +
         [['tasks', 'Topshiriqlar'], ['grades', 'Baholar']].map(function (choice) {
           return '<button type="button" class="btn ' + (choice[0] === tab ? '' : 'sec') + '" aria-pressed="' +
@@ -143,7 +224,7 @@
   });
 
   App.actions.tuitLmsToggle = function (args) {
-    var data = read();
+    var data = readManual();
     var item = data.tasks.find(function (task) { return task.id === args.id; });
     if (!item) return;
     item.done = !item.done;
@@ -153,7 +234,7 @@
   App.actions.tuitLmsEdit = function (args) {
     if (!editable() || !['tasks', 'grades'].includes(args.kind)) return;
     var tasks = args.kind === 'tasks';
-    var current = read()[args.kind].find(function (item) { return item.id === args.id; });
+    var current = readManual()[args.kind].find(function (item) { return item.id === args.id; });
     if (args.id && !current) return;
     var item = current || {semester: args.semester || ''};
     function field(name, label, type, attrs) {
@@ -198,7 +279,7 @@
           return;
         }
       }
-      var data = read();
+      var data = readManual();
       var index = data[args.kind].findIndex(function (old) { return old.id === record.id; });
       if (current && index < 0) return;
       if (index < 0) data[args.kind].push(record);
@@ -215,11 +296,13 @@
   App.actions.tuitLmsDelete = function (args) {
     if (!editable() || !['tasks', 'grades'].includes(args.kind)) return;
     App.confirm('Ushbu yozuv o‘chirilsinmi?', function () {
-      var data = read();
+      var data = readManual();
       data[args.kind] = data[args.kind].filter(function (item) { return item.id !== args.id; });
       if (save(data)) App.reload();
     }, {danger: true, yes: 'O‘chirish'});
   };
+
+  window.addEventListener('focus', function () { refreshFromChrome('read'); });
 
   App.tuitLmsReminders = function (date) {
     if (!editable()) return [];
