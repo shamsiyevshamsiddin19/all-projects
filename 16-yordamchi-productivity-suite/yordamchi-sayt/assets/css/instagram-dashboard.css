@@ -187,3 +187,74 @@
 .ig-activity-day {display: flex; justify-content: space-between; gap: 10px; padding: 8px 1px; border-bottom: 1px solid var(--border-soft); font-size: 13px}
 .ig-activity-day:last-child {border-bottom: 0}
 .ig-recent [data-ig-recent] {max-height: 280px; overflow-y: auto}
+
+/* Post tahlili */
+.ig-analytics-hero {display:grid; grid-template-columns:minmax(0, .46fr) minmax(0, 1fr); gap:14px; align-items:start}
+.ig-compact-media,.ig-analytics-header {min-width:0}
+.ig-compact-media {padding:10px}
+.ig-compact-gallery {height:clamp(150px, 24vw, 335px); display:grid; place-items:center; overflow:hidden; border-radius:8px; background:var(--bg-elev)}
+.ig-compact-gallery :is(img,video) {display:block; width:100%; height:100%; min-height:0; object-fit:contain}
+.ig-compact-gallery [hidden] {display:none}
+.ig-media-nav {display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:13px}
+.ig-media-nav:empty, .ig-analytics-note:empty {display:none}
+.ig-media-nav > button {margin-top:6px}
+.ig-analytics-topline,.ig-analytics-identity {display:flex; flex-wrap:wrap; align-items:center; gap:8px}
+.ig-analytics-topline {justify-content:space-between}
+.ig-analytics-topline .ig-post-actions {margin:0}
+.ig-analytics-identity .ig-thumbnail {width:34px; height:34px; border-radius:50%}
+.ig-analytics-identity a {font-weight:650; color:var(--text)}
+.ig-analytics-identity small,.ig-analytics-note {color:var(--hint); font-size:12px; line-height:1.45}
+.ig-studio .ig-caption-fold {border:0; padding:0; margin:12px 0}
+.ig-caption-fold summary {font-size:13px; color:var(--hint)}
+.ig-kpi-interactive {display:grid; gap:8px; grid-template-columns:repeat(4,minmax(0,1fr))}
+.ig-metric-card {
+  min-height:90px; display:flex; flex-direction:column; align-items:flex-start; gap:5px; padding:11px;
+  border-radius:9px; border:1px solid var(--border-soft); background:var(--bg-elev);
+  font:inherit; color:var(--text); cursor:pointer; min-width:0; text-align:start;
+}
+.ig-metric-card:hover {border-color:var(--hint); background:var(--card-2)}
+.ig-metric-card > span:not(.ig-symbol),.ig-metric-card small {font-size:11px; color:var(--hint); overflow-wrap:anywhere}
+.ig-metric-card strong {font-size:clamp(17px,2vw,25px); font-variant-numeric:tabular-nums; overflow-wrap:anywhere}
+.ig-analytics-panel,.ig-post-page .ig-post-comments {margin-top:10px; scroll-margin-top:16px}
+.ig-analytics-nav,.ig-comment-tools {display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:10px}
+.ig-analytics-nav select,.ig-comment-tools select {width:auto; max-width:100%}
+.ig-analytics-nav button[aria-pressed=true] {background:var(--accent); color:var(--accent-ink); outline:0}
+.ig-analytics-data {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:0 14px; margin:7px 0}
+.ig-analytics-data > div {display:flex; gap:8px; align-items:baseline; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--border-soft)}
+.ig-analytics-data dt {font-size:12px; color:var(--hint)}
+.ig-analytics-data dd {margin:0; text-align:end; font-size:13px; overflow-wrap:anywhere; font-weight:650}
+.ig-post-page .ig-comment-tools input {width:min(300px,100%)}
+.ig-post-page .ig-comment .ig-actions .btn, .ig-post-page .ig-heading .btn {width:auto; padding-inline:9px; min-height:34px}
+.ig-post-page .ig-comment p {overflow-wrap:anywhere}
+.ig-post-page .ig-comment-replies {border-inline-start:1px solid var(--border-soft); margin:6px 0}
+.ig-analytics-chart {width:100%; max-height:260px; display:block; margin:8px 0; cursor:crosshair}
+.ig-chart-gridline {stroke:var(--border-soft)}
+.ig-chart-series {fill:none; stroke:var(--purple); stroke-width:2; vector-effect:non-scaling-stroke}
+.ig-chart-dot {fill:var(--purple)}
+.ig-history-scroll {max-height:310px; overflow:auto; margin-top:9px}
+.ig-analytics-table {width:100%; border-collapse:collapse; font-size:12px}
+.ig-analytics-table :is(th,td) {text-align:start; padding:6px; border-bottom:1px solid var(--border-soft)}
+.ig-peer-row {display:flex; justify-content:space-between; gap:10px; padding:8px; width:100%; text-align:start; cursor:pointer; background:transparent; color:inherit; border:0; border-bottom:1px solid var(--border-soft); min-height:40px}
+.ig-peer-row:hover {background:var(--card-2)}
+.ig-peer-row span {min-width:0; text-overflow:ellipsis; overflow:hidden; white-space:nowrap}
+.ig-ai-text {white-space:pre-wrap; overflow-wrap:anywhere; font-family:inherit; line-height:1.55}
+.ig-analytics-skeleton {padding:14px; margin:0; border-radius:8px; color:var(--hint); background:var(--card-2); animation:ig-analytics-loading 1.6s ease-in-out infinite alternate}
+@keyframes ig-analytics-loading {from {opacity:.55} to {opacity:1}}
+@media (prefers-reduced-motion:reduce) {.ig-analytics-skeleton {animation:none}}
+@container ig-dashboard (max-width:760px) {
+  .ig-kpi-interactive {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container ig-dashboard (max-width:540px) {
+  .ig-analytics-hero {grid-template-columns:1fr; gap:8px}
+  .ig-compact-gallery {height:clamp(148px, 54vw, 230px)}
+  .ig-kpi-interactive {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ig-metric-card {min-height:72px; padding:9px}
+  .ig-post-page .ig-comment .ig-actions .btn, .ig-post-page .ig-heading .btn {min-height:44px}
+}
+@media print {
+  body:has(.ig-post-page) :is(.side,.botnav,.ig-analytics-hero,.ig-analytics-nav,.ig-print-hide,.topbar) {display:none !important}
+  .ig-post-page,.ig-post-page .ig-box {color:#111 !important;background:white !important;border-color:#bbb !important}
+}
+.ig-compact-gallery.is-unavailable {height:105px; padding:8px; text-align:center}
+.ig-post-page .ig-comment-tools > .btn {width:auto; padding-inline:10px; min-height:44px}
+.ig-comment-breakdown {margin:6px 0}

@@ -119,7 +119,7 @@ def _detail_refs():
     return URLSafeSerializer(settings.SESSION_SECRET, salt="instagram-media-detail")
 
 
-async def media_detail(ref: str):
+def detail_target(ref: str):
     account = account_id()
     try:
         if not ref or len(ref) > 500:
@@ -130,9 +130,19 @@ async def media_detail(ref: str):
     except (BadData, TypeError, ValueError):
         raise ApiError("Nashr havolasi yaroqsiz. Kontent ro‘yxatidan qayta oching.", 422) from None
 
-    is_post = collection == "media"
-    data = await _graph(media_id, fields=_MEDIA_FIELDS if is_post else _STORY_FIELDS,
-                        rejected_message="Bu nashr akkauntda mavjud emas yoki unga kirish cheklangan.")
+    return account, media_id, collection == "media"
+
+
+async def media_detail(ref: str):
+    account, media_id, is_post = detail_target(ref)
+    fields = _MEDIA_FIELDS if is_post else _STORY_FIELDS
+    message = "Bu nashr akkauntda mavjud emas yoki unga kirish cheklangan."
+    try:
+        data = await _graph(media_id, fields=fields + ",username,shortcode", rejected_message=message)
+    except ApiError as exc:
+        if exc.status != 422:
+            raise
+        data = await _graph(media_id, fields=fields, rejected_message=message)
     if data.get("id") != media_id:
         raise ApiError("Nashr ma’lumoti topilmadi.", 404)
     return _private({
@@ -177,7 +187,16 @@ async def media_children(ticket: str):
 async def comments(ticket: str, after: str, *, replies: bool = False):
     target = _target("comment" if replies else "media", ticket)
     edge = "replies" if replies else "comments"
-    data = await _graph(f"{target}/{edge}", **_query(after, fields=_COMMENT_FIELDS, limit=20))
+    fields = _COMMENT_FIELDS if replies else _COMMENT_FIELDS + ",replies.limit(1){id}"
+    used = set()
+    cursor = after
+    for _ in range(3):
+        data = await _graph(f"{target}/{edge}", **_query(cursor, fields=fields, limit=20))
+        next_cursor = _page(data)
+        used.add(cursor)
+        if _rows(data) or not next_cursor or next_cursor in used:
+            break
+        cursor = next_cursor
     items = []
     for item in _rows(data):
         comment_id = str(item.get("id", ""))
@@ -185,8 +204,10 @@ async def comments(ticket: str, after: str, *, replies: bool = False):
             continue
         timestamp = _created_time(item.get("timestamp"))
         items.append({
+            "id": comment_id,
             "ticket": _grant("comment", comment_id),
-            "username": (item.get("from") or {}).get("username", ""),
+            "username": (item.get("from") or {}).get("username") or item.get("username", ""),
+            "has_replies": bool(_rows(item["replies"])) if isinstance(item.get("replies"), dict) else None,
             "text": item.get("text", ""),
             "timestamp": item.get("timestamp"),
             "hidden": bool(item.get("hidden")),
@@ -195,7 +216,7 @@ async def comments(ticket: str, after: str, *, replies: bool = False):
                 timestamp and timedelta(0) <= datetime.now(timezone.utc) - timestamp < timedelta(days=7)
             ),
         })
-    return _private({"items": items, "after": _page(data)})
+    return _private({"items": items, "after": "" if next_cursor in used else next_cursor})
 
 
 async def moderate(request):

@@ -16,7 +16,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from .config import settings
 from .errors import ApiError, json_response, register_exception_handlers
 from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, instagram, kun_reminders, language_topics, media, misc, quiz, reja, server_status, sport, storage, tts, userbot
-from .handlers import instagram_content, instagram_userbot
+from .handlers import instagram_analytics, instagram_content, instagram_userbot
 from .handlers import anonymous_inbox
 from .handlers import tuit_lms
 from . import app_tokens, db, idempotency, security
@@ -59,13 +59,17 @@ async def lifespan(_app: FastAPI):
     """Baza tayyor bo'lgachgina API so'rovlarni qabul qiladi."""
     await run_in_threadpool(db.init_schema)
     await run_in_threadpool(anonymous_inbox.init_schema)
+    await run_in_threadpool(instagram_analytics.init_schema)
     delivery = asyncio.create_task(anonymous_inbox.deliver_forever())
+    collection = asyncio.create_task(instagram_analytics.collect_forever())
     try:
         yield
     finally:
-        delivery.cancel()
-        with suppress(asyncio.CancelledError):
-            await delivery
+        for task in (delivery, collection):
+            task.cancel()
+        for task in (delivery, collection):
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 app = FastAPI(
@@ -347,12 +351,38 @@ async def api_entry(request: Request):
                 return await instagram_content.library(q.get("collection", "media"), after)
             if action == "instagram_meta_detail":
                 return await instagram_content.media_detail(q.get("ref", ""))
+            if action == "instagram_meta_post_overview":
+                return await instagram_analytics.overview(q.get("ref", ""), refresh=q.get("refresh") == "1")
+            if action == "instagram_meta_post_history":
+                return await instagram_analytics.history(q.get("ref", ""))
+            if action == "instagram_meta_post_xlsx":
+                return await instagram_analytics.export_xlsx(q.get("ref", ""))
+            if action == "instagram_meta_post_compare":
+                return await instagram_analytics.compare(q.get("ref", ""))
             if action == "instagram_meta_insights":
                 return await instagram_content.media_insights(ticket)
             if action == "instagram_meta_children":
                 return await instagram_content.media_children(ticket)
             if action in {"instagram_meta_comments", "instagram_meta_replies"}:
                 return await instagram_content.comments(ticket, after, replies=action.endswith("_replies"))
+        if request.method == "POST" and action == "instagram_meta_comment_ai":
+            if not idempotency.key_from(request):
+                raise ApiError("Instagram amali uchun so‘rov kaliti kerak.", 422)
+            payload = await _read_json_body(request)
+            mode = payload.get("mode")
+            if not isinstance(mode, str):
+                raise ApiError("Izoh tahlili turini tanlang.", 422)
+            return await _with_idempotency_async(
+                request, action, lambda: instagram_analytics.comment_ai(payload.get("ticket", ""), mode)
+            )
+        if request.method == "POST" and action == "instagram_meta_post_ai":
+            if not idempotency.key_from(request):
+                raise ApiError("Instagram amali uchun so‘rov kaliti kerak.", 422)
+            payload = await _read_json_body(request)
+            ref = payload.get("ref")
+            if not isinstance(ref, str):
+                raise ApiError("Nashr havolasi yaroqsiz.", 422)
+            return await _with_idempotency_async(request, action, lambda: instagram_analytics.ai_analysis(ref))
         if request.method == "POST" and action == "instagram_meta_comment_action":
             if not idempotency.key_from(request):
                 raise ApiError("Instagram amali uchun so‘rov kaliti kerak.", 422)

@@ -536,7 +536,7 @@
     load(false);
   }
 
-  function showComments(media, container, active) {
+  function showComments(media, container, active, aiAvailable) {
     var header = element('div', '', 'ig-heading');
     header.appendChild(element('h3', 'Izohlar'));
     var status = element('p');
@@ -544,6 +544,26 @@
     var list = element('div', '', 'ig-comments');
     var more = button('Yana izohlar', function () { load(true); });
     var cursor = '';
+    var rows = [];
+    var replyRows = new Map();
+    var tools = element('div', '', 'ig-comment-tools');
+    var search = element('input');
+    search.type = 'search';
+    search.placeholder = 'Muallif yoki matn bo‘yicha qidirish';
+    search.setAttribute('aria-label', search.placeholder);
+    var filter = element('select');
+    filter.setAttribute('aria-label', 'Izohlarni filtrlash');
+    filter.innerHTML = '<option value="latest">Yangilari</option><option value="likes">Ko‘p layk olganlar</option>' +
+      '<option value="questions">Savollar</option><option value="duplicates">Takroriy izohlar</option>' +
+      '<option value="hidden">Yashirilgan izohlar</option>';
+    var report = element('p', '', 'ig-activity-note');
+    var breakdown = element('details', '', 'ig-comment-breakdown');
+    var findings = element('dl', '', 'ig-analytics-data');
+    breakdown.append(element('summary', 'Yuklangan izohlar tahlili'), findings);
+    breakdown.hidden = true;
+    var refresh = button('Yangilash', function () { load(false); });
+    tools.append(search, filter, refresh, button('CSV', exportComments));
+    search.oninput = filter.onchange = repaint;
     var revision = 0;
     var enabled = media.is_comment_enabled !== false;
     var busy = false;
@@ -575,47 +595,154 @@
         });
     });
     header.appendChild(toggle);
-    container.append(header, status, list, more);
+    container.append(header, tools, status, report, breakdown, list, more);
 
-    function reply(comment, privateReply) {
+    function reply(comment, privateReply, draftText) {
       var label = privateReply ? 'Izoh egasiga DM' : 'Izohga javob';
-      App.prompt({ title: label, label: 'Xabar', multiline: true, ok: 'Ko‘rib chiqish' }, function (draft) {
+      App.prompt({ title: label, label: 'Xabar', value: draftText, multiline: true, ok: 'Ko‘rib chiqish' }, function (draft) {
         mutate(privateReply ? 'private_reply' : 'reply', comment.ticket, draft, label, draft);
       });
     }
 
+    function profileLink(username) {
+      return /^[a-zA-Z0-9_.]{1,30}$/.test(username || '') ?
+        link('https://www.instagram.com/' + username + '/', '@' + username) : null;
+    }
+
     function render(comment, canReadReplies) {
       var row = element('article', '', 'ig-comment');
-      row.append(element('strong', comment.username || 'Instagram'),
-                 element('small', ' · ' + date(comment.timestamp) + (comment.hidden ? ' · Yashirilgan' : ''), 'muted'),
+      row.append(profileLink(comment.username) || element('strong', comment.username || 'Instagram'),
+                 element('small', ' · ' + date(comment.timestamp) + (comment.hidden ? ' · Yashirilgan' : '') +
+                   (Number.isFinite(comment.likes) ? ' · ' + displayNumber(comment.likes) + ' layk' : ''), 'muted'),
                  element('p', comment.text));
       var actions = element('div', '', 'ig-actions');
       actions.append(
         button('Javob', function () { reply(comment, false); }),
+        button('Nusxalash', function () {
+          if (navigator.clipboard) navigator.clipboard.writeText(comment.text || '').then(function () {
+            status.textContent = 'Izoh nusxalandi.';
+          }).catch(function () { status.textContent = 'Izohni nusxalab bo‘lmadi.'; });
+        }),
         button(comment.hidden ? 'Ko‘rsatish' : 'Yashirish', function () {
           mutate(comment.hidden ? 'show' : 'hide', comment.ticket, '', 'Izoh ko‘rinishini o‘zgartirish', comment.text);
         }),
         button('O‘chirish', function () { mutate('delete', comment.ticket, '', 'Izohni o‘chirish', comment.text); })
       );
+      if (aiAvailable) {
+        function assist(mode) {
+          var title = mode === 'translate' ? 'Tarjima' : 'AI javob qoralamasi';
+          App.confirm('Tanlangan izoh matni Gemini xizmatiga yuboriladi.', function () {
+            App.call('instagram_meta_comment_ai', { mode: mode, ticket: comment.ticket }, {timeout:35000})
+              .then(function (data) {
+                if (!active()) return;
+                if (mode === 'draft') reply(comment, false, data.text);
+                else row.appendChild(element('p', 'Tarjima · ' + data.text, 'ig-analytics-note'));
+              }).catch(function (error) { if (active()) status.textContent = error.message; });
+          }, {title:title, yes:'Davom etish'});
+        }
+        actions.append(button('Tarjima', function () { assist('translate'); }),
+          button('AI qoralama', function () { assist('draft'); }));
+      }
       if (comment.private_reply_available) {
         actions.appendChild(button('DM', function () { reply(comment, true); }));
       }
-      if (canReadReplies) {
+      row.appendChild(actions);
+      if (canReadReplies && comment.has_replies !== false) {
         var replies = element('div', '', 'ig-comment-replies');
-        actions.appendChild(button('Javoblarni ko‘rish', function () {
-          replies.textContent = 'Javoblar yuklanmoqda…';
-          App.call('instagram_meta_replies', null, query({ ticket: comment.ticket })).then(function (data) {
+        var next = '';
+        var loadingReplies = false;
+        var replyButton = button('Javoblarni ko‘rish', loadReplies);
+        function loadReplies() {
+          if (loadingReplies) return;
+          loadingReplies = true;
+          replyButton.disabled = true;
+          var first = !next;
+          App.call('instagram_meta_replies', null, query({ ticket: comment.ticket, after: next })).then(function (data) {
             if (!replies.isConnected) return;
-            replies.replaceChildren();
-            (data.items || []).forEach(function (item) { replies.appendChild(render(item, false)); });
+            var items = data.items || [];
+            if (first) replies.replaceChildren();
+            items.forEach(function (item) { replies.appendChild(render(item, false)); });
+            replyRows.set(comment.id, (first ? [] : (replyRows.get(comment.id) || [])).concat(items));
+            next = data.after || '';
+            replyButton.hidden = !next;
+            replyButton.textContent = 'Yana javoblar';
             if (!replies.childElementCount) replies.textContent = 'Javoblar yo‘q.';
-          }).catch(function (error) { replies.textContent = error.message; });
-        }));
-        row.append(actions, replies);
-      } else {
-        row.appendChild(actions);
+          }).catch(function (error) {
+            status.textContent = error.message;
+          }).finally(function () { replyButton.disabled = loadingReplies = false; });
+        }
+        actions.appendChild(replyButton);
+        row.appendChild(replies);
       }
       return row;
+    }
+
+    function exportComments() {
+      if (!rows.length) { status.textContent = 'Eksport uchun yuklangan izoh yo‘q.'; return; }
+      var values = [['ID', 'Asosiy izoh ID', 'Muallif', 'Matn', 'Vaqt', 'Layklar']];
+      rows.forEach(function (row) {
+        values.push([row.id, '', row.username, row.text, row.timestamp, row.likes]);
+        (replyRows.get(row.id) || []).forEach(function (reply) {
+          values.push([reply.id, row.id, reply.username, reply.text, reply.timestamp, reply.likes]);
+        });
+      });
+      App.instagramDownload('instagram-izohlar.csv', values, 'csv');
+    }
+
+    function showFindings() {
+      breakdown.hidden = !rows.length;
+      if (!rows.length) return;
+      var authors = new Map(), words = new Map(), emoji = new Map();
+      var byLength = [];
+      function increment(counter, key) {
+        counter.set(key, (counter.get(key) || 0) + 1);
+      }
+      function first(counter, limit) {
+        return Array.from(counter).sort(function (a,b) { return b[1] - a[1]; }).slice(0, limit)
+          .map(function (pair) { return pair[0] + ' (' + pair[1] + ')'; }).join(', ') || '—';
+      }
+      rows.forEach(function (row) {
+        var value = (row.text || '').trim();
+        if (row.username) increment(authors, '@' + row.username);
+        if (value) byLength.push(Array.from(value).length);
+        (value.toLocaleLowerCase().match(/[\p{L}\p{M}’‘']{3,}/gu) || []).forEach(function (word) { increment(words, word); });
+        (value.match(/\p{Extended_Pictographic}/gu) || []).forEach(function (mark) { increment(emoji, mark); });
+      });
+      findings.replaceChildren();
+      [['Eng faol mualliflar', first(authors, 3)], ['Takrorlangan so‘zlar', first(new Map(Array.from(words).filter(function (pair) {return pair[1] > 1;})), 5)],
+        ['Emojilar', first(emoji, 5)], ['Eng qisqa izoh', byLength.length ? Math.min(...byLength) + ' belgi' : '—'],
+        ['Eng uzun izoh', byLength.length ? Math.max(...byLength) + ' belgi' : '—']].forEach(function (pair) {
+        var row = element('div');
+        row.append(element('dt', pair[0]), element('dd', pair[1]));
+        findings.appendChild(row);
+      });
+    }
+
+    function repaint() {
+      var term = search.value.trim().toLocaleLowerCase();
+      var counts = new Map();
+      rows.forEach(function (row) {
+        var key = (row.text || '').trim().toLocaleLowerCase();
+        counts.set(key, (counts.get(key) || 0) + 1);
+      });
+      var shown = rows.filter(function (row) {
+        var value = (row.text || '').trim().toLocaleLowerCase();
+        return (!term || ((row.username || '') + ' ' + value).toLocaleLowerCase().includes(term)) &&
+          (filter.value !== 'questions' || /[?？]/u.test(value)) &&
+          (filter.value !== 'duplicates' || Boolean(value && counts.get(value) > 1)) &&
+          (filter.value !== 'hidden' || row.hidden);
+      }).sort(function (a, b) {
+        return (filter.value === 'likes' ? ((b.likes ?? -1) - (a.likes ?? -1)) : 0) ||
+          (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0);
+      });
+      list.replaceChildren();
+      shown.forEach(function (item) { list.appendChild(render(item, true)); });
+      if (rows.length && !shown.length) list.textContent = 'Filtrga mos izoh yo‘q.';
+      var authors = new Set(rows.map(function (row) { return row.username; }).filter(Boolean));
+      var questions = rows.filter(function (row) { return /[?？]/u.test(row.text || ''); }).length;
+      report.textContent = rows.length ? rows.length + ' ta yuklangan · ' + authors.size +
+        ' ta nomi ko‘rinadigan muallif · ' + questions + ' ta savol' : '';
+      showFindings();
     }
 
     function load(append) {
@@ -625,13 +752,26 @@
       App.call('instagram_meta_comments', null, query({ ticket: media.ticket, after: append ? cursor : '' }))
         .then(function (data) {
           if (!active() || current !== revision) return;
-          if (!append) list.replaceChildren();
-          (data.items || []).forEach(function (comment) { list.appendChild(render(comment, true)); });
+          if (!append) { rows = []; replyRows.clear(); }
+          var received = data.items || [];
+          var known = new Set(rows.map(function (item) { return item.id || item.ticket; }));
+          rows = rows.concat(received.filter(function (item) { return !known.has(item.id || item.ticket); }));
+          repaint();
           cursor = data.after || '';
           more.hidden = !cursor;
-          status.textContent = list.childElementCount ? '' : 'Izohlar yo‘q.';
+          var count = media.comments_count;
+          status.textContent = rows.length ? '' : count > 0 ?
+            'Instagram ' + displayNumber(count) + ' ta izoh hisoblagan. Meta API izohlar ro‘yxatini qaytarmadi.' :
+            Number.isFinite(count) && count === 0 && !cursor ? 'Izohlar yo‘q.' : 'Meta izohlar ro‘yxatini qaytarmadi.';
+          if (!rows.length && count > 0) {
+            var original = link(media.permalink, 'Instagramda tekshirish');
+            if (original) list.appendChild(original);
+          }
         }).catch(function (error) {
-          if (active() && current === revision) status.textContent = error.message;
+          if (active() && current === revision) {
+            more.hidden = !cursor;
+            status.textContent = error.message === 'OFFLINE_503' ? 'Meta izohlari yuklanmadi. Ulanishni tekshiring.' : error.message;
+          }
         });
     }
     load(false);
@@ -660,96 +800,10 @@
     gallery.appendChild(media);
   }
 
-  App.instagramDetail = function (root, ref) {
-    var status = element('p', 'Nashr yuklanmoqda…', 'muted');
-    status.setAttribute('role', 'status');
-    root.appendChild(status);
-    function load() {
-      root.replaceChildren(status);
-      status.textContent = 'Nashr yuklanmoqda…';
-      App.call('instagram_meta_detail', null, query({ ref: ref })).then(function (data) {
-        if (!root.isConnected) return;
-        var item = data.item;
-        if (!item) throw new Error('Nashr ma’lumoti topilmadi.');
-        var kind = data.is_post ? mediaKind(item) : 'Story';
-        var mediaPanel = element('section', '', 'ig-box ig-post-media');
-        var gallery = element('div', '', 'ig-post-gallery');
-        var information = element('section', '', 'ig-box ig-post-info');
-        var headline = element('h2', kind === 'Post' ? 'Post tafsilotlari' : kind + ' tafsilotlari');
-        var caption = element('p', item.caption || 'Post matni mavjud emas.', 'ig-post-caption');
-        information.append(headline, element('p', [kind, date(item.timestamp)].filter(Boolean).join(' · ')), caption);
-
-        var actions = element('div', '', 'ig-post-actions');
-        var instagram = link(item.permalink, 'Instagram’da ochish');
-        if (instagram) {
-          instagram.className = 'ig-text-button';
-          actions.appendChild(instagram);
-        }
-        var feedback = element('p', '', 'ig-post-feedback');
-        feedback.setAttribute('role', 'status');
-        if (data.is_post) App.instagramPostActions(data.account, item, kind, actions, feedback);
-        information.append(actions, feedback);
-
-        var stats = element('section', '', 'ig-box ig-post-stats');
-        var numbers = element('dl', '', 'ig-post-numbers');
-        var messages = element('p', 'Statistika yuklanmoqda…', 'muted');
-        stats.append(element('h3', 'Nashr natijalari'), numbers, messages);
-        function showStat(label, value) {
-          var row = element('div');
-          row.append(element('dt', label), element('dd', displayNumber(value)));
-          numbers.appendChild(row);
-        }
-        if (data.is_post) {
-          showStat('Layklar', item.like_count);
-          showStat('Izohlar', item.comments_count);
-        }
-        App.call('instagram_meta_insights', null, query({ ticket: item.ticket })).then(function (result) {
-          if (!root.isConnected) return;
-          var values = new Map();
-          (result.insights || []).forEach(function (row) {
-            var last = (row.values || []).find(function (entry) { return Number.isFinite(entry.value); });
-            values.set(row.name, Number.isFinite(row.value) ? row.value : last && last.value);
-          });
-          ['reach', 'views', 'saved', 'shares'].forEach(function (key) {
-            showStat(metricLabels[key], values.get(key));
-          });
-          messages.textContent = Array.from(values.values()).some(Number.isFinite) ? '' : 'Meta nashr statistikasini qaytarmadi.';
-        }).catch(function (error) {
-          if (root.isConnected) messages.textContent = error.message;
-        });
-
-        mediaPanel.append(element('h3', 'Media'), gallery);
-        function showMedia(items) {
-          if (!root.isConnected) return;
-          gallery.replaceChildren();
-          items.forEach(function (entry) { renderPreview(entry, gallery); });
-          if (!gallery.childElementCount) gallery.textContent = 'Media mavjud emas.';
-          gallery.classList.toggle('ig-post-album', gallery.childElementCount > 1);
-        }
-        if (item.media_type === 'CAROUSEL_ALBUM') {
-          gallery.textContent = 'Karusel yuklanmoqda…';
-          App.call('instagram_meta_children', null, query({ ticket: item.ticket })).then(function (result) {
-            showMedia(result.items && result.items.length ? result.items : [item]);
-          }).catch(function () { showMedia([item]); });
-        } else {
-          showMedia([item]);
-        }
-
-        var layout = element('div', '', 'ig-post-layout');
-        layout.append(information, mediaPanel, stats);
-        if (data.is_post) {
-          var comments = element('section', '', 'ig-box ig-post-comments');
-          showComments(item, comments, function () { return root.isConnected; });
-          layout.appendChild(comments);
-        }
-        root.replaceChildren(layout);
-      }).catch(function (error) {
-        if (!root.isConnected) return;
-        status.textContent = error.message === 'OFFLINE_503' ? 'Instagram bilan ulanishni tekshiring.' : error.message;
-        root.appendChild(button('Qayta urinish', load));
-      });
-    }
-    load();
+  App.instagramDetailTools = {
+    element: element, icon: icon, imageUrl: imageUrl, thumbnail: thumbnail, link: link, date: date,
+    button: button, displayNumber: displayNumber, showComments: showComments, renderPreview: renderPreview,
+    mediaKind: mediaKind, query: query
   };
 
   App.instagramPostLink = link;
