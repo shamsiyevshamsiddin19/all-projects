@@ -447,7 +447,7 @@
         vocab_mistakes: 'languages', vocab_pair: 'languages', vocab_practice: 'languages',
         vocab_quiz: 'languages', vocab_reels: 'languages', vocab_speaker: 'languages',
         vocab_speech: 'languages', vocab_md_list: 'languages', vocab_md_read: 'languages',
-        listening_practice: 'languages', practice: 'languages',
+        listening_practice: 'languages', practice: 'languages', video_dictation: 'languages',
         fanlar: 'fanlar', quiz: 'fanlar', quiz_run: 'fanlar', quiz_result: 'fanlar',
         fanlar_subject: 'fanlar', quiz_dashboard: 'fanlar', quiz_list: 'fanlar',
         quiz_manage: 'fanlar', quiz_play: 'fanlar',

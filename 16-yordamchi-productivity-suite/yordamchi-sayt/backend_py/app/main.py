@@ -311,6 +311,11 @@ async def api_entry(request: Request):
         return await boost.proxy(request, await _read_json_body(request), boost_action)
 
     # --- Multipart / maxsus (JSON body o'qilmaydi) ---
+    if action == "video_dictation_transcribe" and request.method == "POST":
+        from .handlers import video_dictation
+
+        security.require_admin(request)
+        return await video_dictation.transcribe(await _read_json_body(request))
     if action == "tuit_lms_snapshot" and request.method == "GET":
         return await run_in_threadpool(tuit_lms.snapshot, request)
     if action == "server_status":

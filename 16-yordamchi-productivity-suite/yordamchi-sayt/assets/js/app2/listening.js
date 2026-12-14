@@ -87,8 +87,12 @@
         '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({ v: backView }) + '\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
         '<h1>Mashqlar</h1></div>' +
         '<button class="list-row" data-act="go" data-arg=\'' + App.arg({ v: 'listening_practice', p: { lang: lang } }) + '\'>' +
-        '<span class="li-ic" data-icon="headphones" data-icon-size="15"></span>' +
+        '<span class="li-ic yd-practice-icon" data-icon="headphones" data-icon-size="15"></span>' +
         '<div class="li-main"><div class="li-title">' + CFG[lang].title + '</div><div class="li-sub">Eshitib yozish (TTS)</div></div>' +
+        '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>' +
+        '<button class="list-row" data-act="go" data-arg=\'' + App.arg({ v: 'video_dictation', p: { lang: lang } }) + '\'>' +
+        '<span class="li-ic yd-practice-icon" data-icon="video" data-icon-size="16"></span>' +
+        '<div class="li-main"><div class="li-title">YouTube diktanti</div><div class="li-sub">Videoni eshitib, gapma-gap yozish</div></div>' +
         '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>';
       App.icons(page);
     }
