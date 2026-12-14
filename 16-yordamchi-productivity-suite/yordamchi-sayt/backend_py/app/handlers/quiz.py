@@ -6,6 +6,7 @@ import json
 
 from fastapi import Request
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from .. import db
 from ..errors import ApiError, success
@@ -50,7 +51,21 @@ def get_structure(request: Request, body: dict):
         {"subject": r["subject_name"], "name": r["base_name"], "full": r["full_name"], "count": int(r["question_count"])}
         for r in rows
     ]
-    return success({"structure": structure})
+    subjects = {row["subject_name"] for row in db.fetch_all("SELECT subject_name FROM quiz_subjects")}
+    subjects.update(item["subject"] for item in structure)
+    return success({"structure": structure, "subjects": sorted(subjects)})
+
+
+def create_fan(request: Request, body: dict):
+    require_admin(request)
+    subject = normalize_quiz_segment(body.get("name"))
+    if not subject or len(subject) > 191:
+        raise ApiError("Fan nomi 1–191 belgidan iborat bo‘lsin.", 400)
+    db.execute(
+        "INSERT INTO quiz_subjects (subject_name) VALUES (:subject) ON CONFLICT DO NOTHING",
+        {"subject": subject},
+    )
+    return success({"subject": subject})
 
 
 def create_db(request: Request, body: dict):
@@ -70,39 +85,41 @@ def rename_fan(request: Request, body: dict):
     require_admin(request)
     old_subject = normalize_quiz_segment(body.get("old") or "")
     new_subject = normalize_quiz_segment(body.get("new") or "")
-    if old_subject == "" or new_subject == "":
-        raise ApiError("Eski yoki yangi fan nomi bo'sh.")
-
-    rows = db.fetch_all(
-        "SELECT id, base_name FROM quiz_bases WHERE subject_name = :s ORDER BY id", {"s": old_subject}
-    )
-    if not rows:
+    if not old_subject or not new_subject or len(new_subject) > 191:
+        raise ApiError("Fan nomi 1–191 belgidan iborat bo‘lsin.", 400)
+    if old_subject == new_subject:
         return success({"renamed": 0})
 
-    for row in rows:
-        new_full = f"{new_subject}__{row['base_name']}"
-        clash = db.fetch_one(
-            "SELECT id FROM quiz_bases WHERE full_name = :f AND id <> :id LIMIT 1",
-            {"f": new_full, "id": row["id"]},
-        )
-        if clash:
-            raise ApiError(f"Yangi fan nomi bilan to'qnashuv bor: {new_full}")
-
-    with db.tx() as conn:
-        for row in rows:
-            conn.execute(
-                text("UPDATE quiz_bases SET subject_name = :s, full_name = :f WHERE id = :id"),
-                {"s": new_subject, "f": f"{new_subject}__{row['base_name']}", "id": row["id"]},
-            )
-    return success({"renamed": len(rows)})
+    params = {"old": old_subject, "new": new_subject}
+    try:
+        with db.tx() as conn:
+            removed = conn.execute(text("DELETE FROM quiz_subjects WHERE subject_name = :old"), params)
+            moved = conn.execute(text(
+                "UPDATE quiz_bases SET subject_name = :new, "
+                "full_name = CAST(:new AS VARCHAR) || '__' || base_name, updated_at = CURRENT_TIMESTAMP "
+                "WHERE subject_name = :old"
+            ), params)
+            if removed.rowcount or moved.rowcount:
+                conn.execute(text(
+                    "INSERT INTO quiz_subjects (subject_name) VALUES (:new) ON CONFLICT DO NOTHING"
+                ), params)
+            renamed = moved.rowcount or removed.rowcount
+    except IntegrityError as exc:
+        if getattr(exc.orig, "pgcode", None) != "23505" and getattr(exc.orig, "sqlstate", None) != "23505":
+            raise
+        raise ApiError("Yangi fan nomi bilan to‘qnashuv bor.", 409) from exc
+    return success({"renamed": renamed})
 
 
 def delete_fan(request: Request, body: dict):
     require_admin(request)
-    subject = normalize_quiz_segment(body.get("fan") or "")
-    if subject == "":
+    subject = normalize_quiz_segment(body.get("fan"))
+    if not subject:
         raise ApiError("Fan nomi bo'sh.")
-    deleted = db.execute("DELETE FROM quiz_bases WHERE subject_name = :s", {"s": subject})
+    params = {"subject": subject}
+    with db.tx() as conn:
+        conn.execute(text("DELETE FROM quiz_subjects WHERE subject_name = :subject"), params)
+        deleted = conn.execute(text("DELETE FROM quiz_bases WHERE subject_name = :subject"), params).rowcount
     return success({"deleted": deleted})
 
 

@@ -141,6 +141,7 @@ def _dispatch_query_action(request: Request, action: str, body: dict, q):
         "sport_check_updates": lambda: sport.check_updates(request, body, q.get("last_sync", "")),
         "sport_delete_exercise": lambda: sport.delete_exercise(request, body),
         "get_structure": lambda: quiz.get_structure(request, body),
+        "create_fan": lambda: quiz.create_fan(request, body),
         "create_db": lambda: quiz.create_db(request, body),
         "rename_fan": lambda: quiz.rename_fan(request, body),
         "delete_fan": lambda: quiz.delete_fan(request, body),

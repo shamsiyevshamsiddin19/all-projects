@@ -3,6 +3,7 @@
   'use strict';
 
   var Q = {
+    subjects: [],
     structure: null,           // [{subject, name, full, count}]
     data: null,                // {questions, solved, flags} — joriy baza
     db: '',
@@ -224,7 +225,11 @@
   /* ---------- Ma'lumot yuklash ---------- */
   function loadStructure(force) {
     if (Q.structure && !force) return Promise.resolve(Q.structure);
-    return App.call('get_structure').then(function (j) { Q.structure = j.structure || []; return Q.structure; });
+    return App.call('get_structure').then(function (j) {
+      Q.subjects = Array.isArray(j.subjects) ? j.subjects : [];
+      Q.structure = j.structure || [];
+      return Q.structure;
+    });
   }
   function loadDB(full) {
     return App.call('get_data', null, { query: 'db=' + encodeURIComponent(full) }).then(function (j) {
@@ -351,9 +356,12 @@
         (isRO ? '' : '<button class="icon-btn ghost" data-act="fanAdd" aria-label="Fan qo\'shish"><span data-icon="plus" data-icon-size="20"></span></button>') + '</div>' +
         '<div id="fan-list"><div class="load-wrap"><div class="spinner"></div></div></div>';
       App.icons(page);
-      loadStructure().then(function (structure) {
+      loadStructure(true).then(function (structure) {
         var box = App.el('fan-list'); if (!box) return;
-        var bySubject = {};
+        var bySubject = Object.create(null);
+        Q.subjects.forEach(function (name) {
+          bySubject[name] = { count: 0, dbs: 0 };
+        });
         structure.forEach(function (r) {
           bySubject[r.subject] = bySubject[r.subject] || { name: r.subject, count: 0, dbs: 0 };
           bySubject[r.subject].count += r.count; bySubject[r.subject].dbs += 1;
@@ -381,7 +389,15 @@
   App.actions.fanAdd = function () {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
     App.prompt({ title: 'Yangi fan', label: 'Fan nomi (masalan: Matematika)' }, function (name) {
-      App.go('fanlar_subject', { subject: name.replace(/\s+/g, '_') });
+      App.call('create_fan', { name: name }).then(function (result) {
+        if (!result.subject) {
+          App.toast('Fan sinxronlash navbatida');
+          return;
+        }
+        Q.structure = null;
+        App.toast('Fan saqlandi');
+        App.go('fanlar_subject', { subject: result.subject });
+      }).catch(function (error) { App.toast(error.message); });
     });
   };
 
@@ -634,14 +650,14 @@
     App.closeSheet();
     App.prompt({ title: 'Fan nomini o\'zgartirish', label: 'Yangi nom', value: a.subject }, function (name) {
       App.call('rename_fan', { old: a.subject, new: name.replace(/\s+/g, '_') })
-        .then(function () { loadStructure(true); App.go('fanlar'); })
+        .then(function () { Q.structure = null; App.go('fanlar'); })
         .catch(function (e) { App.toast('⚠️ ' + e.message); });
     });
   };
   App.actions.fanDelete = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
     App.confirm('"' + a.subject + '" fani va undagi BARCHA bazalar o\'chiriladi.', function () {
-      App.call('delete_fan', { fan: a.subject }).then(function () { loadStructure(true); App.go('fanlar'); });
+      App.call('delete_fan', { fan: a.subject }).then(function () { Q.structure = null; App.go('fanlar'); });
     }, { danger: true, yes: 'O\'chirish' });
   };
 
