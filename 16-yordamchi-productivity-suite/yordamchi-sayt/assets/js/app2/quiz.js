@@ -516,10 +516,10 @@
         }
         var wb = App.el('qd-wrong-btn');
         if (wb && wrongCount) {
-          wb.innerHTML = '<div style="display:flex;gap:8px">' +
-            '<button class="btn" style="background:var(--danger);flex:1" data-act="playQuiz" data-arg=\'{"mode":"wrong"}\'>' +
+          wb.innerHTML = '<div style="display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px">' +
+            '<button type="button" class="btn" style="background:var(--danger);min-width:0" data-act="playQuiz" data-arg=\'{"mode":"wrong"}\'>' +
             '<span data-icon="alert" data-icon-size="16"></span>Xatolar ustida ishlash (' + wrongCount + ')</button>' +
-            '<button class="btn sec" style="flex:0 0 auto;padding:0 14px" data-act="qwDownload" data-arg=\'' +
+            '<button type="button" class="btn sec" style="padding:0" aria-label="Xatolarni yuklab olish" data-act="qwDownload" data-arg=\'' +
             App.arg({ db: full }) + '\' title=".md yuklab olish va versiya saqlash">' +
             '<span data-icon="download" data-icon-size="16"></span></button></div>';
           App.icons(wb);
