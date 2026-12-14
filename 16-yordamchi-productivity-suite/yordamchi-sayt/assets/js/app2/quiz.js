@@ -222,10 +222,28 @@
     catch (e) { return {}; }
   }
 
+  function quizCollectionRow(db, mode, icon, title, count, downloadAction) {
+    var disabled = count ? '' : ' disabled';
+    var downloadLabel = mode === 'wrong' ? 'Xatolarni yuklab olish' : 'Saqlanganlarni yuklab olish';
+    return '<div style="display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;align-items:center">' +
+      '<button type="button" class="list-row" data-act="playQuiz" data-arg=\'' + App.arg({ mode: mode }) + '\'' + disabled + '>' +
+      '<span class="li-ic" data-icon="' + icon + '" data-icon-size="16"></span>' +
+      '<span class="li-main"><span class="li-title" style="display:block;white-space:normal">' + title + '</span>' +
+      '<span class="li-sub" style="display:block">' + count + ' ta savol</span></span></button>' +
+      '<button type="button" class="icon-btn ghost" style="width:44px;height:44px" data-act="' + downloadAction +
+      '" data-arg=\'' + App.arg({ db: db }) + '\' aria-label="' + downloadLabel + '" title="' + downloadLabel + '"' + disabled + '>' +
+      '<span data-icon="download" data-icon-size="18"></span></button></div>';
+  }
+
+  function savedQuestions(data) {
+    return data.questions.filter(function (q) { return data.flags[q.id] === 'saved'; });
+  }
+
   App.actions.quizRange = function (a) {
     if (Q.db !== a.db || !Q.data) return App.toast('Baza yuklanmoqda, biroz kuting');
     var total = Q.data.questions.length;
     if (!total) return App.toast('Bu bazada savol yo‘q');
+    var wrongCount = Q.data.questions.filter(function (q) { return Q.data.wrong[q.id] > 0; }).length;
     var settings = rangeSettings();
     var saved = settings[a.db] || {};
     function limit(value, fallback) {
@@ -233,10 +251,14 @@
       return Number.isInteger(n) && n > 0 ? Math.min(total, n) : fallback;
     }
     var sh = App.sheet(
-      '<form class="quiz-range"><div class="flex" style="gap:8px;margin-bottom:12px">' +
+      '<form class="quiz-range"><div class="list-label" style="margin-top:0">Savol oralig‘i</div><div class="flex" style="gap:8px;margin-bottom:12px">' +
       '<label class="field" style="flex:1;min-width:0;margin:0"><span>Dan</span><input name="from" class="input" type="number" required min="1" max="' + total + '" value="' + limit(saved.from, 1) + '"></label>' +
       '<label class="field" style="flex:1;min-width:0;margin:0"><span>Gacha</span><input name="to" class="input" type="number" required min="1" max="' + total + '" value="' + limit(saved.to, total) + '"></label>' +
-      '</div><button class="btn" type="submit">Qo‘llash</button></form>', { title: 'Savollar oralig‘i' });
+      '</div><button class="btn" type="submit">Qo‘llash</button></form>' +
+      '<div class="list-label" style="margin-top:20px">Savollar to‘plami</div>' +
+      quizCollectionRow(a.db, 'wrong', 'alert', 'Xatolar ustida ishlash', wrongCount, 'qwDownload') +
+      quizCollectionRow(a.db, 'saved', 'bookmark', 'Saqlanganlar', savedQuestions(Q.data).length, 'quizSavedDownload'),
+      { title: 'Filtr' });
     var form = sh.querySelector('form');
     form.onsubmit = function (event) {
       event.preventDefault();
@@ -496,13 +518,12 @@
         '<button type="button" class="btn sec sm" style="width:auto;align-self:flex-start" data-act="quizRange" data-arg=\'' + arg + '\'>' +
         '<span data-icon="sliders" data-icon-size="16"></span>Filtr</button>' +
         '<button class="btn" data-act="playQuiz" data-arg=\'{"mode":"all"}\'>Bittalab ishlash</button>' +
-        '<div id="qd-wrong-btn"></div>' +
         '<button class="btn sec" data-act="playList" data-arg=\'{"mode":"all"}\'>Ro\'yxat (barchasi)</button>' +
         '<button class="btn sec" data-act="playList" data-arg=\'{"mode":"random"}\'>Imtihon topshirish</button>' +
-        '<button class="btn sec" data-act="playQuiz" data-arg=\'{"mode":"saved"}\'>Saqlanganlar</button>' +
         '</div>' +
-        '<div class="list-label" style="margin-top:24px">Natijalar tarixi</div>' +
-        '<div id="qd-history"><div class="load-wrap"><div class="spinner"></div></div></div>';
+        '<details class="qd-history-details" style="margin-top:16px">' +
+        '<summary style="cursor:pointer;padding:14px 2px;font-weight:700">Natijalar tarixi</summary>' +
+        '<div id="qd-history"><div class="load-wrap"><div class="spinner"></div></div></div></details>';
       App.icons(page);
       loadDB(full).then(function (d) {
         var box = App.el('qd-stats');
@@ -512,20 +533,15 @@
             '<div class="s"><div class="n">' + d.questions.length + '</div><div class="l">Jami savol</div></div>' +
             '<div class="s"><div class="n">' + d.solved.length + '</div><div class="l">Yechilgan</div></div>' +
             '<div class="s"><div class="n" style="color:' + (wrongCount ? 'var(--danger)' : 'var(--text)') + '">' + wrongCount + '</div><div class="l">Xato</div></div>' +
-            '<div class="s"><div class="n">' + Object.keys(d.flags).length + '</div><div class="l">Saqlangan</div></div>';
-        }
-        var wb = App.el('qd-wrong-btn');
-        if (wb && wrongCount) {
-          wb.innerHTML = '<div style="display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px">' +
-            '<button type="button" class="btn" style="background:var(--danger);min-width:0" data-act="playQuiz" data-arg=\'{"mode":"wrong"}\'>' +
-            '<span data-icon="alert" data-icon-size="16"></span>Xatolar ustida ishlash (' + wrongCount + ')</button>' +
-            '<button type="button" class="btn sec" style="padding:0" aria-label="Xatolarni yuklab olish" data-act="qwDownload" data-arg=\'' +
-            App.arg({ db: full }) + '\' title=".md yuklab olish va versiya saqlash">' +
-            '<span data-icon="download" data-icon-size="16"></span></button></div>';
-          App.icons(wb);
+            '<div class="s"><div class="n">' + savedQuestions(d).length + '</div><div class="l">Saqlangan</div></div>';
         }
       });
-      renderQuizHistory(full);
+      var history = page.querySelector('.qd-history-details');
+      history.addEventListener('toggle', function loadHistory() {
+        if (!history.open) return;
+        history.removeEventListener('toggle', loadHistory);
+        renderQuizHistory(full, history.querySelector('#qd-history'));
+      });
     }
   });
 
@@ -543,9 +559,8 @@
   };
 
   /* Natijalar tarixi — oxirgi sessiyalar va o'sish ko'rsatkichi */
-  function renderQuizHistory(full) {
+  function renderQuizHistory(full, box) {
     App.call('get_quiz_results', null, { query: 'db=' + encodeURIComponent(full) }).then(function (j) {
-      var box = App.el('qd-history'); if (!box) return;
       var rows = j.results || [];
       if (!rows.length) {
         box.innerHTML = '<p class="muted" style="font-size:13px;margin:2px 1px">Hali test yakunlanmagan. Birinchi natijadan keyin shu yerda o\'sish ko\'rinadi.</p>';
@@ -573,7 +588,6 @@
             '<span class="li-val" style="color:' + col + ';font-weight:800">' + r.percent + '%</span></div>';
         }).join('');
     }).catch(function () {
-      var box = App.el('qd-history');
       if (box) box.innerHTML = '<p class="muted" style="font-size:13px;margin:2px 1px">Tarixni yuklab bo\'lmadi.</p>';
     });
   }
@@ -712,14 +726,14 @@
   App.actions.playQuiz = function (a) {
     if (!Q.data) return App.toast('Baza yuklanmoqda, biroz kuting');
     Q.session = { correct: 0, wrong: 0, total: 0, startedAt: Date.now() };
-    var all = Q.data.questions, solvedIds = Q.data.solved || [], flags = Q.data.flags || {};
+    var all = Q.data.questions, solvedIds = Q.data.solved || [];
     var wrong = Q.data.wrong || {};
     var set;
     if (a.mode === 'range') {
       set = all.slice(a.from - 1, a.to);
       if (!set.length) return App.toast('Bu oraliqda savol yo‘q');
     } else if (a.mode === 'saved') {
-      set = all.filter(function (q) { return flags[q.id] === 'saved'; });
+      set = savedQuestions(Q.data);
       if (!set.length) return App.toast('Saqlangan savollar yo\'q');
     } else if (a.mode === 'wrong') {
       // Ko'p xato qilingan savol oldinroq chiqadi
@@ -1020,8 +1034,8 @@
      ========================================================= */
   function qwBaseLabel(full) { return String(full || '').split('__')[1] || full || 'Test'; }
 
-  function wrongToMd(questions, dbFull, whenLabel) {
-    var lines = ['# Xato savollar — ' + qwBaseLabel(dbFull), '',
+  function questionsToMd(questions, dbFull, whenLabel, title) {
+    var lines = ['# ' + title + ' — ' + qwBaseLabel(dbFull), '',
       '_' + whenLabel + ' · ' + questions.length + ' ta savol_', ''];
     questions.forEach(function (q, i) {
       lines.push('### ' + (i + 1) + '. ' + String(q.text || '').trim());
@@ -1064,10 +1078,20 @@
       .then(function (j) {
         var label = qwDateLabel();
         App.download('Xato savollar — ' + qwBaseLabel(full) + ' (' + label + ').md',
-          wrongToMd(j.questions || [], full, label));
+          questionsToMd(j.questions || [], full, label, 'Xato savollar'));
         App.toast('✅ Yuklandi va versiya sifatida saqlandi');
       })
       .catch(function (e) { App.toast('⚠️ ' + e.message); });
+  };
+
+  App.actions.quizSavedDownload = function (a) {
+    if (Q.db !== a.db || !Q.data) return App.toast('Baza yuklanmoqda, biroz kuting');
+    var questions = savedQuestions(Q.data);
+    if (!questions.length) return App.toast('Saqlangan savollar yo‘q');
+    var date = qwDateLabel();
+    var title = 'Saqlangan savollar';
+    App.download(title + ' — ' + qwBaseLabel(a.db) + ' (' + date + ').md',
+      questionsToMd(questions, a.db, date, title));
   };
 
   App.actions.qwVersions = function (a) {
@@ -1151,7 +1175,7 @@
       };
       body.querySelector('#qw-vo-dl').onclick = function () {
         App.download('Xato savollar — ' + qwBaseLabel(full) + ' (' + dateLabel + ').md',
-          wrongToMd(qs, full, dateLabel));
+          questionsToMd(qs, full, dateLabel, 'Xato savollar'));
       };
     }).catch(function (e) {
       var body = SHEET.querySelector('#qw-vo-body');
