@@ -446,7 +446,7 @@
     return chart;
   }
 
-  var EXPENSE_COLORS = ['#a8d94d', '#f4c632', '#65a831', '#e99a29', '#6884b4', '#ae82bf'];
+  var EXPENSE_COLORS = ['var(--purple)', 'var(--teal)', 'var(--coral)', 'var(--success)', 'var(--warn)', 'var(--hint)'];
 
   function expenseVisuals(categories, total) {
     if (!categories.length || total <= 0) {

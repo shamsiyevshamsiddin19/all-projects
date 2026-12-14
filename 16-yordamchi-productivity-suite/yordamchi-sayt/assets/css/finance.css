@@ -679,28 +679,17 @@
 
 /* Hisob-kitob panellari */
 .fin-page {
-  --fin-bg: light-dark(#f1f4ec, #080e0d);
-  --fin-surface: light-dark(#fafcf6, #0d1514);
-  --fin-elev: light-dark(#edf2e8, #121e1b);
-  --fin-edge: light-dark(#d6decf, #24312c);
-  --fin-fg: light-dark(#17241b, #f0f5eb);
-  --fin-muted: light-dark(#4b5e4d, #a4b3a7);
-  --fin-lime: light-dark(#3b7017, #a9d954);
-  --fin-gold: light-dark(#7b5503, #f6cc3f);
-  --fin-lime-fill: light-dark(#5b911f, #9acf44);
-  --fin-gold-fill: light-dark(#ba8514, #eec129);
-  --fin-active-ink: light-dark(#fff, #12160d);
   width: 100%;
   min-width: 0;
   max-width: 1400px;
-  color: var(--fin-fg);
+  color: var(--text);
   font-variant-numeric: tabular-nums;
   container: finance / inline-size;
 }
 .fin-head {
   flex-wrap: wrap;
   padding-bottom: 10px;
-  border-bottom: 1px solid var(--fin-edge);
+  border-bottom: 1px solid var(--border-soft);
 }
 .fin-head-left {flex-wrap: wrap; gap: 10px 16px}
 .fin-head h1 {display: flex; align-items: center; gap: 10px; font-size: clamp(17px, 2vw, 26px); letter-spacing: -.035em}
@@ -711,37 +700,37 @@
   width: 36px;
   height: 36px;
   border-radius: 9px;
-  color: var(--fin-active-ink);
-  background: var(--fin-lime);
+  color: var(--accent-ink);
+  background: var(--accent);
 }
 .fin-brand-mark > span, .fin-metric-icon > span {display: inline-flex}
 .fin-page .fin-tabs, .fin-page .fin-stat, .fin-page .fin-card, .fin-page .fin-kpi,
 .fin-page .fin-list, .fin-page .fin-day-group, .fin-page .fin-search-wrap,
 .fin-page .fin-filter-btn, .fin-page .fin-popover {
-  background: var(--fin-surface);
-  border-color: var(--fin-edge);
+  background: var(--card);
+  border-color: var(--border-soft);
 }
 .fin-page .fin-tabs {border-radius: 9px; padding: 3px}
 .fin-page .fin-tabs button {min-height: 34px}
-.fin-page .fin-tabs button.active {background: var(--fin-gold); color: var(--fin-active-ink)}
+.fin-page .fin-tabs button.active {background: var(--accent); color: var(--accent-ink)}
 .fin-page .fin-head-tools .btn, .fin-page .fin-act-btn, .fin-page .fin-report-tools .input {
   min-height: 38px;
-  background: var(--fin-surface);
-  border-color: var(--fin-edge);
-  color: var(--fin-fg);
+  background: var(--card);
+  border-color: var(--border-soft);
+  color: var(--text);
 }
-.fin-page .fin-act-btn:hover, .fin-page .fin-row:hover {background: var(--fin-elev)}
+.fin-page .fin-act-btn:hover, .fin-page .fin-row:hover {background: var(--card-2)}
 .fin-page .fin-act-btn.is-in, .fin-page .fin-row-amt.is-in, .fin-page .fin-stat-val.is-in,
-.fin-page .fin-day-totals .is-in {color: var(--fin-lime)}
+.fin-page .fin-day-totals .is-in {color: var(--success)}
 .fin-page .fin-act-btn.is-out, .fin-page .fin-row-amt.is-out, .fin-page .fin-stat-val.is-out,
-.fin-page .fin-day-totals .is-out {color: var(--fin-gold)}
-.fin-page .fin-row-badge.is-in, .fin-tx-mark.is-in {color: var(--fin-lime); background: color-mix(in srgb, var(--fin-lime-fill), transparent 84%)}
-.fin-page .fin-row-badge.is-out, .fin-tx-mark.is-out {color: var(--fin-gold); background: color-mix(in srgb, var(--fin-gold-fill), transparent 85%)}
-.fin-page :is(button,select,input,summary):focus-visible {outline: 2px solid var(--fin-lime); outline-offset: 2px}
+.fin-page .fin-day-totals .is-out {color: var(--danger)}
+.fin-page .fin-row-badge.is-in, .fin-tx-mark.is-in {color: var(--success); background: color-mix(in srgb, var(--success), transparent 84%)}
+.fin-page .fin-row-badge.is-out, .fin-tx-mark.is-out {color: var(--danger); background: color-mix(in srgb, var(--danger), transparent 85%)}
+.fin-page :is(button,select,input,summary):focus-visible {outline: 2px solid var(--accent); outline-offset: 2px}
 
-.fin-dashboard {display: grid; gap: 14px; min-width: 0; padding: 12px; background: var(--fin-bg); border-radius: 14px}
+.fin-dashboard {display: grid; gap: 14px; min-width: 0; padding: 12px; background: var(--bg); border-radius: 14px}
 .fin-report-tools {gap: 8px; justify-content: space-between}
-.fin-report-meta {color: var(--fin-muted); gap: 5px 16px}
+.fin-report-meta {color: var(--hint); gap: 5px 16px}
 .fin-report-tools select {width: auto; padding: 0 28px 0 12px; font-size: 13px}
 .fin-dashboard .fin-dash-kpis {grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px}
 .fin-dashboard .fin-kpi, .fin-dashboard .fin-card {
@@ -751,12 +740,13 @@
   padding: clamp(12px, 1.35vw, 20px);
 }
 .fin-dash-kpi {
-  --fin-tint: var(--fin-lime);
-  --fin-fill: var(--fin-lime-fill);
+  --fin-tint: var(--success);
+  --fin-fill: var(--success);
   grid-template-rows: auto auto minmax(2em, auto) 1fr;
   gap: 6px;
 }
-.fin-dash-kpi.is-out, .fin-dash-kpi.is-balance {--fin-tint: var(--fin-gold); --fin-fill: var(--fin-gold-fill)}
+.fin-dash-kpi.is-out {--fin-tint: var(--danger); --fin-fill: var(--danger)}
+.fin-dash-kpi.is-balance {--fin-tint: var(--accent); --fin-fill: var(--accent)}
 .fin-kpi-heading {display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 13px; font-weight: 650}
 .fin-metric-icon {
   width: 34px;
@@ -771,57 +761,57 @@
 }
 .fin-dash-amount {display: flex; align-items: baseline; flex-wrap: wrap; gap: 1px 6px; line-height: 1.15}
 .fin-dash-amount b {font-size: clamp(18px, 2.25vw, 34px); font-weight: 730; letter-spacing: -.045em; overflow-wrap: anywhere}
-.fin-dash-amount > span, .fin-dashboard small, .fin-dash-sub {font-size: 11px; color: var(--fin-muted)}
-.fin-dashboard .fin-kpi-sub, .fin-dashboard .fin-empty {color: var(--fin-muted)}
-.fin-kpi-sub .is-good {color: var(--fin-lime)}
-.fin-kpi-sub .is-caution {color: var(--fin-gold)}
+.fin-dash-amount > span, .fin-dashboard small, .fin-dash-sub {font-size: 11px; color: var(--hint)}
+.fin-dashboard .fin-kpi-sub, .fin-dashboard .fin-empty {color: var(--hint)}
+.fin-kpi-sub .is-good {color: var(--success)}
+.fin-kpi-sub .is-caution {color: var(--danger)}
 .fin-spark {width: 100%; height: 38px; display: block; align-self: end; margin-top: 5px}
-.fin-spark polygon {fill: var(--fin-fill, var(--fin-lime-fill)); opacity: .15}
-.fin-spark polyline {fill: none; stroke: var(--fin-tint, var(--fin-lime)); stroke-width: 1.7; stroke-linejoin: round; vector-effect: non-scaling-stroke}
+.fin-spark polygon {fill: var(--fin-fill, var(--success)); opacity: .15}
+.fin-spark polyline {fill: none; stroke: var(--fin-tint, var(--success)); stroke-width: 1.7; stroke-linejoin: round; vector-effect: non-scaling-stroke}
 .fin-dash-kpi .fin-ticks-head {border: 0; padding: 0; gap: 6px; font-size: 11px; align-self: end}
 .fin-dash-kpi .fin-ticks-head b {overflow-wrap: anywhere}
 .fin-dash-kpi .fin-ticks-legend {display: none}
 .fin-dash-kpi .fin-ticks {height: 12px; margin-top: 1px}
-.fin-dash-kpi .fin-ticks i.is-card {background: var(--fin-gold-fill)}
-.fin-dash-kpi .fin-ticks i.is-cash {background: var(--fin-lime-fill)}
+.fin-dash-kpi .fin-ticks i.is-card {background: var(--accent)}
+.fin-dash-kpi .fin-ticks i.is-cash {background: var(--teal)}
 
 .fin-dash-charts, .fin-dash-secondary {display: grid; gap: 12px; min-width: 0}
 .fin-dash-charts {grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr)}
 .fin-dash-secondary {grid-template-columns: repeat(3, minmax(0, 1fr))}
 .fin-dashboard .fin-card-head {display: flex; min-height: 24px; justify-content: space-between; align-items: center; gap: 10px}
 .fin-dashboard .fin-card h3 {letter-spacing: -.018em; line-height: 1.3; font-size: clamp(14px, 1.3vw, 18px)}
-.fin-dashboard .fin-plot-values {color: var(--fin-muted)}
+.fin-dashboard .fin-plot-values {color: var(--hint)}
 .fin-dashboard .fin-plot {max-height: 250px}
-.fin-dashboard .fin-plot text {fill: var(--fin-muted)}
-.fin-dashboard .fin-plot-grid {stroke: var(--fin-edge)}
-.fin-dashboard .fin-plot-grid.is-zero {stroke: var(--fin-muted)}
-.fin-dashboard .fin-plot-income {fill: var(--fin-lime-fill)}
-.fin-dashboard .fin-plot-expense {fill: var(--fin-gold-fill)}
-.fin-dashboard .fin-plot-point {fill: var(--fin-lime-fill)}
-.fin-dashboard .fin-plot-line, .fin-dashboard .fin-plot-curve.is-income {stroke: var(--fin-lime)}
-.fin-dashboard .fin-plot-curve.is-expense {stroke: var(--fin-gold)}
-.fin-dashboard .fin-plot-selected {fill: var(--fin-gold-fill)}
-.fin-dashboard .fin-plot-values .is-in, .fin-dashboard .fin-report-table .is-in {color: var(--fin-lime)}
-.fin-dashboard .fin-plot-values .is-out, .fin-dashboard .fin-report-table .is-out {color: var(--fin-gold)}
-.fin-dashboard .fin-report-toggle button {color: var(--fin-muted); border-color: var(--fin-edge); background: var(--fin-bg); min-height: 34px}
-.fin-dashboard .fin-report-toggle button[aria-pressed=true] {color: var(--fin-fg); background: var(--fin-elev); border-color: var(--fin-lime)}
-.fin-dashboard .fin-report-table th, .fin-dashboard .fin-report-table td {border-color: var(--fin-edge)}
-.fin-dashboard .fin-cat-fill.is-out {background: var(--fin-gold-fill)}
-.fin-dashboard .fin-cat-fill.is-in {background: var(--fin-lime-fill)}
+.fin-dashboard .fin-plot text {fill: var(--hint)}
+.fin-dashboard .fin-plot-grid {stroke: var(--border-soft)}
+.fin-dashboard .fin-plot-grid.is-zero {stroke: var(--hint)}
+.fin-dashboard .fin-plot-income {fill: var(--success)}
+.fin-dashboard .fin-plot-expense {fill: var(--danger)}
+.fin-dashboard .fin-plot-point {fill: var(--success)}
+.fin-dashboard .fin-plot-line, .fin-dashboard .fin-plot-curve.is-income {stroke: var(--success)}
+.fin-dashboard .fin-plot-curve.is-expense {stroke: var(--danger)}
+.fin-dashboard .fin-plot-selected {fill: var(--accent)}
+.fin-dashboard .fin-plot-values .is-in, .fin-dashboard .fin-report-table .is-in {color: var(--success)}
+.fin-dashboard .fin-plot-values .is-out, .fin-dashboard .fin-report-table .is-out {color: var(--danger)}
+.fin-dashboard .fin-report-toggle button {color: var(--hint); border-color: var(--border-soft); background: var(--bg); min-height: 34px}
+.fin-dashboard .fin-report-toggle button[aria-pressed=true] {color: var(--text); background: var(--card-2); border-color: var(--accent)}
+.fin-dashboard .fin-report-table th, .fin-dashboard .fin-report-table td {border-color: var(--border-soft)}
+.fin-dashboard .fin-cat-fill.is-out {background: var(--danger)}
+.fin-dashboard .fin-cat-fill.is-in {background: var(--success)}
 .fin-donut-layout {display: grid; grid-template-columns: minmax(116px,.88fr) minmax(0,1.4fr); align-items: center; gap: 16px; margin: 16px 0}
 .fin-donut {width: min(100%, 214px); aspect-ratio: 1; border-radius: 50%; padding: 16%; box-sizing: border-box; justify-self: center; display: grid; place-items: center; position: relative}
-.fin-donut > div {position: absolute; inset: 20%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: var(--fin-surface); border-radius: 50%; min-width: 0; gap: 3px; padding: 7px}
+.fin-donut > div {position: absolute; inset: 20%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: var(--card); border-radius: 50%; min-width: 0; gap: 3px; padding: 7px}
 .fin-donut strong {font-size: clamp(11px, 1.25vw, 18px); max-width: 100%; overflow-wrap: anywhere}
 .fin-dashboard .fin-gauge-item > span {overflow-wrap: anywhere}
-.fin-dashboard .fin-gauge-item {padding: 4px 0; border-bottom: 1px solid var(--fin-edge)}
+.fin-dashboard .fin-gauge-item {padding: 4px 0; border-bottom: 1px solid var(--border-soft)}
 .fin-dashboard .fin-gauge-item:last-child {border: 0}
 .fin-dash-link {
   flex: none;
   min-height: 34px;
-  border: 1px solid var(--fin-edge);
+  border: 1px solid var(--border-soft);
   border-radius: 6px;
-  color: var(--fin-fg);
-  background: var(--fin-elev);
+  color: var(--text);
+  background: var(--card-2);
   padding: 0 8px;
   font: inherit;
   font-size: 11px;
@@ -838,27 +828,27 @@
   text-align: start;
   background: transparent;
   border: 0;
-  border-bottom: 1px solid var(--fin-edge);
+  border-bottom: 1px solid var(--border-soft);
   color: inherit;
   font: inherit;
   cursor: pointer;
 }
 .fin-dash-tx:last-child {border-bottom: 0}
-.fin-dash-tx:hover {background: var(--fin-elev)}
-.fin-tx-mark {flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; background: var(--fin-elev)}
+.fin-dash-tx:hover {background: var(--card-2)}
+.fin-tx-mark {flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; background: var(--card-2)}
 .fin-tx-copy {flex: 1; min-width: 0}
 .fin-tx-copy strong, .fin-tx-copy small {display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis}
 .fin-tx-copy strong, .fin-dash-tx b {font-size: 12px}
 .fin-dash-tx b {max-width: 42%; text-align: end; overflow-wrap: anywhere}
-.fin-dash-tx b.is-in {color: var(--fin-lime)}
-.fin-dash-tx b.is-out {color: var(--fin-gold)}
+.fin-dash-tx b.is-in {color: var(--success)}
+.fin-dash-tx b.is-out {color: var(--danger)}
 .fin-net-card .fin-spark {height: 90px; margin-top: 16px}
 .fin-dash-indicator {margin: 9px 0 14px}
 .fin-dash-indicator > div:first-child {display: flex; justify-content: space-between; gap: 6px; font-size: 12px}
-.fin-indicator-track {height: 6px; margin-top: 7px; background: var(--fin-edge); border-radius: 4px; overflow: hidden}
-.fin-indicator-track i {display: block; height: 100%; border-radius: 4px; background: var(--fin-muted)}
-.fin-indicator-track .is-in {background: var(--fin-lime-fill)}
-.fin-indicator-track .is-out {background: var(--fin-gold-fill)}
+.fin-indicator-track {height: 6px; margin-top: 7px; background: var(--border-soft); border-radius: 4px; overflow: hidden}
+.fin-indicator-track i {display: block; height: 100%; border-radius: 4px; background: var(--hint)}
+.fin-indicator-track .is-in {background: var(--success)}
+.fin-indicator-track .is-out {background: var(--danger)}
 .fin-dash-detail summary {cursor: pointer; font-weight: 650; font-size: 14px}
 .fin-dash-detail[open] > div {margin-top: 14px; align-items: center}
 .fin-dash-detail .fin-waffle {margin-bottom: 0}
@@ -892,9 +882,9 @@
   width: auto;
   padding: 0 10px;
   font-size: 12px;
-  background: var(--fin-surface);
+  background: var(--card);
 }
-.fin-dashboard .fin-plot-controls .btn {background: var(--fin-elev); border-color: var(--fin-edge); color: var(--fin-fg)}
+.fin-dashboard .fin-plot-controls .btn {background: var(--card-2); border-color: var(--border-soft); color: var(--text)}
 @container finance (max-width: 500px) {
   .fin-stats-page .fin-head-tools {width: 100%}
   .fin-stats-page .fin-head-tools .fin-act-btn, .fin-stats-page .fin-head-tools .btn {min-height: 40px}
