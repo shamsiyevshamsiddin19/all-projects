@@ -243,6 +243,15 @@
   }
   function subjectOf(full) { return full.split('__')[0] || ''; }
 
+  function displayQuizName(name) {
+    return String(name || '').replace(/_+/g, ' ');
+  }
+
+  function quizListIcon(name, parent) {
+    return '<span class="li-ic" aria-hidden="true" style="width:28px;height:28px;background:none;border-radius:50%;overflow:hidden">' +
+      subjectIcon(name, parent) + '</span>';
+  }
+
   /* ---------- Fan/baza ikonkasi ----------
      Avval maktab/universitet fanlari uchun emoji jadvali, so'ng texnologiya
      logolari (Learn'dagi 138 talik baza, `TechIcon` orqali — jadval bitta
@@ -378,8 +387,8 @@
         box.innerHTML = subjects.map(function (s) {
           var d = bySubject[s];
           return '<button class="list-row" data-act="go" data-arg=\'' + App.arg({ v: 'fanlar_subject', p: { subject: s } }) + '\'>' +
-            '<span class="li-ic" style="background:none;padding:0">' + subjectIcon(s) + '</span>' +
-            '<div class="li-main"><div class="li-title">' + App.esc(s) + '</div><div class="li-sub">' + d.dbs + ' baza · ' + d.count + ' savol</div></div>' +
+            quizListIcon(s) +
+            '<div class="li-main"><div class="li-title">' + App.esc(displayQuizName(s)) + '</div><div class="li-sub">' + d.dbs + ' baza · ' + d.count + ' savol</div></div>' +
             '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>';
         }).join('');
         App.icons(box);
@@ -413,7 +422,7 @@
         '<button type="button" class="icon-btn ghost" data-act="fanActions" data-arg=\'' +
         App.arg({ subject: subject }) + '\' aria-label="Fan amallari" aria-haspopup="dialog">' +
         '<span data-icon="moreH" data-icon-size="20" style="display:inline-flex;transform:rotate(90deg)"></span></button>';
-      page.innerHTML = topbar(subject, 'fanlar', {}, menu) +
+      page.innerHTML = topbar(displayQuizName(subject), 'fanlar', {}, menu) +
         '<div id="db-list"><div class="load-wrap"><div class="spinner"></div></div></div>';
       App.icons(page);
       loadStructure().then(function (structure) {
@@ -429,9 +438,9 @@
         }
         box.innerHTML = dbs.map(function (d) {
           return '<div class="list-row">' +
-            '<span class="li-ic" style="background:none;padding:0">' + subjectIcon(d.name, subject) + '</span>' +
+            quizListIcon(d.name, subject) +
             '<button class="li-main li-btn" data-act="go" data-arg=\'' + App.arg({ v: 'quiz_dashboard', p: { db: d.full } }) + '\'>' +
-            '<div class="li-title">' + App.esc(d.name) + '</div><div class="li-sub">' + d.count + ' savol</div></button>' +
+            '<div class="li-title">' + App.esc(displayQuizName(d.name)) + '</div><div class="li-sub">' + d.count + ' savol</div></button>' +
             '<button class="icon-btn ghost" style="width:30px;height:30px" data-act="dbManage" data-arg=\'' + App.arg({ full: d.full, name: d.name }) + '\'><span data-icon="edit" data-icon-size="14"></span></button></div>';
         }).join('');
         App.icons(box);
@@ -559,7 +568,7 @@
       '<label class="field"><span>Savollar matni</span><textarea class="textarea" id="db-text" rows="9" placeholder="1. Savol matni&#10;A) Variant&#10;B) Variant&#10;Javob: A&#10;&#10;yoki&#10;&#10;#Savol&#10;- Noto\'g\'ri&#10;+ To\'g\'ri"></textarea></label>' +
       uploadGuide() +
       '<button class="btn" id="db-save">Saqlash</button>';
-    var sh = App.sheet(html, { title: 'Yangi baza — ' + a.subject });
+    var sh = App.sheet(html, { title: 'Yangi baza — ' + displayQuizName(a.subject) });
     attachTxtPicker(sh, 'db-file', 'db-text', 'db-file-info', 'db-name');
     var validate = setupQuizUpload(sh, 'db-text');
     sh.querySelector('#db-save').onclick = function () {
@@ -586,12 +595,12 @@
       '<button class="list-row" data-act="dbRename" data-arg=\'' + App.arg(a) + '\'><span class="li-ic" data-icon="edit" data-icon-size="15"></span><div class="li-main"><div class="li-title">Nomini o\'zgartirish</div></div></button>' +
       '<button class="list-row" data-act="dbReplace" data-arg=\'' + App.arg(a) + '\'><span class="li-ic" data-icon="upload" data-icon-size="15"></span><div class="li-main"><div class="li-title">Savollarni yangilash</div></div></button>' +
       '<button class="list-row" data-act="dbDelete" data-arg=\'' + App.arg(a) + '\' style="color:var(--danger)"><span class="li-ic" style="background:var(--danger-soft);color:var(--danger)" data-icon="trash" data-icon-size="15"></span><div class="li-main"><div class="li-title" style="color:var(--danger)">Bazani o\'chirish</div></div></button>';
-    App.sheet(html, { title: a.name });
+    App.sheet(html, { title: displayQuizName(a.name) });
   };
   App.actions.dbRename = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
     App.closeSheet();
-    App.prompt({ title: 'Nomini o\'zgartirish', label: 'Yangi nom', value: a.name }, function (name) {
+    App.prompt({ title: 'Nomini o\'zgartirish', label: 'Yangi nom', value: displayQuizName(a.name) }, function (name) {
       var subject = subjectOf(a.full);
       App.call('rename_db', { old: a.full, new: subject + '__' + name.replace(/\s+/g, '_') })
         .then(function () { loadStructure(true).then(App.reload); })
@@ -621,7 +630,7 @@
   };
   App.actions.dbDelete = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
-    App.confirm('"' + a.name + '" bazasi butunlay o\'chiriladi.', function () {
+    App.confirm('"' + displayQuizName(a.name) + '" bazasi butunlay o\'chiriladi.', function () {
       App.call('delete_db', { name: a.full }).then(function () { loadStructure(true).then(App.reload); });
     }, { danger: true, yes: 'O\'chirish' });
   };
@@ -636,19 +645,19 @@
       '<button type="button" class="list-row" data-act="fanManage" data-arg=\'' + arg + '\'>' +
       '<span class="li-ic" data-icon="settings" data-icon-size="16"></span>' +
       '<div class="li-main"><div class="li-title">Fanni boshqarish</div></div></button>';
-    App.sheet(html, { title: a.subject });
+    App.sheet(html, { title: displayQuizName(a.subject) });
   };
   App.actions.fanManage = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
     var html =
       '<button class="list-row" data-act="fanRename" data-arg=\'' + App.arg(a) + '\'><span class="li-ic" data-icon="edit" data-icon-size="15"></span><div class="li-main"><div class="li-title">Nomini o\'zgartirish</div></div></button>' +
       '<button class="list-row" data-act="fanDelete" data-arg=\'' + App.arg(a) + '\'><span class="li-ic" style="background:var(--danger-soft);color:var(--danger)" data-icon="trash" data-icon-size="15"></span><div class="li-main"><div class="li-title" style="color:var(--danger)">Fanni (barcha bazalari bilan) o\'chirish</div></div></button>';
-    App.sheet(html, { title: a.subject });
+    App.sheet(html, { title: displayQuizName(a.subject) });
   };
   App.actions.fanRename = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
     App.closeSheet();
-    App.prompt({ title: 'Fan nomini o\'zgartirish', label: 'Yangi nom', value: a.subject }, function (name) {
+    App.prompt({ title: 'Fan nomini o\'zgartirish', label: 'Yangi nom', value: displayQuizName(a.subject) }, function (name) {
       App.call('rename_fan', { old: a.subject, new: name.replace(/\s+/g, '_') })
         .then(function () { Q.structure = null; App.go('fanlar'); })
         .catch(function (e) { App.toast('⚠️ ' + e.message); });
@@ -656,7 +665,7 @@
   };
   App.actions.fanDelete = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
-    App.confirm('"' + a.subject + '" fani va undagi BARCHA bazalar o\'chiriladi.', function () {
+    App.confirm('"' + displayQuizName(a.subject) + '" fani va undagi BARCHA bazalar o\'chiriladi.', function () {
       App.call('delete_fan', { fan: a.subject }).then(function () { Q.structure = null; App.go('fanlar'); });
     }, { danger: true, yes: 'O\'chirish' });
   };
@@ -672,7 +681,7 @@
       var rightHtml =
         '<button type="button" class="icon-btn ghost" data-act="quizActions" data-arg=\'' + arg + '\' ' +
         'aria-label="Baza amallari" aria-haspopup="dialog"><span data-icon="moreH" data-icon-size="20" style="display:inline-flex;transform:rotate(90deg)"></span></button>';
-      page.innerHTML = topbar(full.split('__')[1] || full, 'fanlar_subject', { subject: subjectOf(full) }, rightHtml) +
+      page.innerHTML = topbar(qwBaseLabel(full), 'fanlar_subject', { subject: subjectOf(full) }, rightHtml) +
         '<div class="stat-strip" id="qd-stats"></div>' +
         '<div class="btn-row" style="flex-direction:column;gap:10px">' +
         '<button type="button" class="btn sec sm" style="width:auto;align-self:flex-start" data-act="quizRange" data-arg=\'' + arg + '\'>' +
@@ -1193,7 +1202,7 @@
      umuman tahrirlansa ham, eski versiyada o'sha paytdagi holicha
      qoladi (savol matni va variantlari nusxaga yozilgan).
      ========================================================= */
-  function qwBaseLabel(full) { return String(full || '').split('__')[1] || full || 'Test'; }
+  function qwBaseLabel(full) { return displayQuizName(String(full || '').split('__')[1] || full || 'Test'); }
 
   function questionsToMd(questions, dbFull, whenLabel, title) {
     var lines = ['# ' + title + ' — ' + qwBaseLabel(dbFull), '',
