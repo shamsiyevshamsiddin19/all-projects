@@ -23,7 +23,7 @@
   }
 
   function timestamp(value) {
-    const match = /^(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})$/.exec(value);
+    const match = /^(?:(\d+):)?(\d{1,3}):(\d{2})[.,](\d{3})$/.exec(value);
     if (!match || +match[3] > 59 || (match[1] && +match[2] > 59)) return NaN;
     return (+match[1] || 0) * 3600 + +match[2] * 60 + +match[3] + +match[4] / 1000;
   }
@@ -49,6 +49,42 @@
         text: captionText(lines.slice(i + 1).join(' ')) });
     }
     return buildSegments(cues, true);
+  }
+
+  function parseYoutubeTranscript(text) {
+    const entries = [];
+    let start = NaN;
+    let parts = [];
+    const flush = () => {
+      const caption = captionText(parts.join(' '));
+      if (Number.isFinite(start) && caption && !/^\[[^\]]+\]$/.test(caption)) {
+        entries.push({ start, text: caption });
+      }
+    };
+
+    for (const raw of text.replace(/[\u200e\u200f\u202a-\u202e]/g, '').split(/\r?\n/)) {
+      const line = raw.trim();
+      const match = /^((?:\d+:)?\d{1,3}:\d{2})(?:\s+([\s\S]+))?$/.exec(line);
+      if (match) {
+        const next = timestamp(match[1] + '.000');
+        if (!Number.isFinite(next) || next < start) continue;
+        if (next !== start) {
+          flush();
+          start = next;
+          parts = [];
+        }
+        if (match[2]) parts.push(match[2]);
+      } else if (Number.isFinite(start) && line) {
+        parts.push(line);
+      }
+    }
+    flush();
+    return buildSegments(entries.map((entry, i) => {
+      const next = entries[i + 1]?.start;
+      const estimate = entry.start + Math.min(9, Math.max(1.3, words(entry.text).length / 2 + 0.35));
+      const end = next !== undefined && next - entry.start <= 12 ? next : Math.min(next ?? Infinity, estimate);
+      return { ...entry, end };
+    }), true);
   }
 
   // Adjacent caption cues often contain fragments of the same sentence.
@@ -118,9 +154,16 @@
         '<section class="yd">' +
         '<form class="yd-source"><label class="field"><span>YouTube havolasi</span>' +
         '<input class="input" name="url" type="url" inputmode="url" placeholder="https://youtu.be/…" maxlength="500" required></label>' +
-        '<div class="yd-actions"><button type="submit" class="btn"><span data-icon="video" data-icon-size="16"></span>Subtitrni avtomatik olish</button>' +
+        '<div class="yd-actions"><button type="button" class="btn" data-yd="open-youtube"><span data-icon="video" data-icon-size="16"></span>YouTube’da ochish</button>' +
+        '<button type="submit" class="btn sec">Gemini bilan olish</button></div></form>' +
+        '<details class="yd-transcript" open style="margin-top:16px">' +
+        '<summary style="cursor:pointer;font-weight:700;padding-block:6px">YouTube transkripti</summary>' +
+        '<p class="muted" style="margin:4px 0 9px">YouTube’da «Transkriptni ko‘rsatish»ni oching va matnni vaqt belgilari bilan shu yerga joylang.</p>' +
+        '<textarea class="textarea" name="transcript" rows="4" maxlength="' + MAX_TRACK + '" aria-label="YouTube transkripti" style="width:100%" placeholder="0:03&#10;Good to meet you.&#10;0:06&#10;How are you?"></textarea>' +
+        '<button class="btn" type="button" data-yd="load-transcript" style="margin-top:8px">Transkript bilan boshlash</button></details>' +
+        '<details style="margin-top:12px"><summary style="cursor:pointer;padding-block:6px">Subtitr fayli</summary>' +
         '<label class="btn sec yd-file"><span data-icon="upload" data-icon-size="16"></span>SRT / VTT yuklash' +
-        '<input type="file" name="subtitles" aria-label="SRT yoki VTT faylini yuklash" accept=".srt,.vtt,text/vtt"></label></div></form>' +
+        '<input type="file" name="subtitles" aria-label="SRT yoki VTT faylini yuklash" accept=".srt,.vtt,text/vtt"></label></details>' +
         '<p class="yd-status muted" role="status"></p>' +
         (native ? '<p class="yd-browser"><a rel="noopener noreferrer" target="_blank" href="' + browser.href + '">Brauzerda ochish</a></p>' : '') +
         '<div class="yd-practice" hidden><div class="yd-viewer"></div>' +
@@ -218,7 +261,7 @@
       }
 
       function openVideo(id, cues) {
-        if (!cues.length) throw new Error('Faylda vaqt belgilari bilan yozilgan subtitr topilmadi.');
+        if (!cues.length) throw new Error('Vaqt belgilari bilan yozilgan subtitr topilmadi.');
         select('.yd-browser-note')?.remove();
         select('.yd-viewer').removeAttribute('aria-label');
         attempts.clear();
@@ -246,7 +289,28 @@
         return id;
       }
 
-      const file = source.elements.subtitles;
+      select('[data-yd="open-youtube"]').onclick = () => {
+        const id = getId();
+        if (!id) return;
+        const url = 'https://www.youtube.com/watch?v=' + id;
+        if (App.openSavedLink) App.openSavedLink(url);
+        else window.open(url, '_blank', 'noopener,noreferrer');
+      };
+
+      select('[data-yd="load-transcript"]').onclick = () => {
+        const id = getId();
+        if (!id) return;
+        const text = select('[name="transcript"]').value.trim();
+        if (!text) return writeStatus('YouTube transkriptini vaqt belgilari bilan joylang.');
+        const cues = parseYoutubeTranscript(text);
+        if (!cues.length) return writeStatus('Vaqt belgilari topilmadi. YouTube transkriptida 0:15 kabi vaqtlar ko‘rinib tursin.');
+        generation++;
+        if (controller) controller.abort();
+        openVideo(id, cues);
+        practice.insertAdjacentHTML('afterbegin', '<p class="muted yd-browser-note">Manba — YouTube transkripti</p>');
+      };
+
+      const file = select('[name="subtitles"]');
       file.onchange = async () => {
         const selected = file.files[0], id = getId();
         file.value = '';
