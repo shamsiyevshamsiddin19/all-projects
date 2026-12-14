@@ -217,96 +217,37 @@
       App.esc((name || '?').charAt(0).toUpperCase()) + '</span>';
   }
 
-  /* ---------- Ro'yxat sozlamasi (oraliq / bo'lak) — bazaga bog'liq, localStorage'da saqlanadi ---------- */
-  function listCfgAll() { try { return JSON.parse(localStorage.getItem('quiz_list_cfg_v1') || '{}') || {}; } catch (e) { return {}; } }
-  function loadListCfg(db) { return listCfgAll()[db] || null; }
-  function saveListCfg(db, cfg) { var all = listCfgAll(); all[db] = cfg; localStorage.setItem('quiz_list_cfg_v1', JSON.stringify(all)); }
-  function clampNum(v, min, max, fallback) {
-    var n = parseInt(v, 10);
-    if (isNaN(n)) return fallback;
-    return Math.max(min, Math.min(max, n));
+  function rangeSettings() {
+    try { return JSON.parse(localStorage.getItem('quiz_list_cfg_v1') || '{}') || {}; }
+    catch (e) { return {}; }
   }
-  function startRangeQuiz(from, to) {
-    Q.session = { correct: 0, wrong: 0, total: 0, startedAt: Date.now() };
-    var set = Q.data.questions.slice(from - 1, to);
-    if (!set.length) return App.toast('Bu oraliqda savol yo\'q');
-    Q.list = { active: set.map(shuffleOptions), rendered: 0, chunkSize: set.length, title: 'Ro\'yxat (' + from + '-' + to + ')' };
-    Q.session.total = set.length;
-    App.go('quiz_list', { db: Q.db });
-  }
-  function defaultListCfg(total) { return { mode: 'range', from: 1, to: Math.min(20, total), chunk: Math.min(25, total) }; }
 
-  function openListConfig() {
-    if (!Q.data) return App.toast('Baza yuklanmoqda, biroz kuting');
+  App.actions.quizRange = function (a) {
+    if (Q.db !== a.db || !Q.data) return App.toast('Baza yuklanmoqda, biroz kuting');
     var total = Q.data.questions.length;
-    var chunkMin = Math.min(10, total || 1);
-    var cfg = loadListCfg(Q.db) || defaultListCfg(total);
-    if (cfg.to > total) cfg.to = total;
-    if (cfg.chunk > total) cfg.chunk = total || 1;
-    if (cfg.chunk < chunkMin) cfg.chunk = chunkMin;
-
-    var html =
-      '<div class="seg" style="margin-bottom:14px">' +
-      '<button class="' + (cfg.mode === 'range' ? 'active' : '') + '" data-act="qlSetMode" data-arg=\'{"mode":"range"}\'>Oraliq</button>' +
-      '<button class="' + (cfg.mode === 'chunk' ? 'active' : '') + '" data-act="qlSetMode" data-arg=\'{"mode":"chunk"}\'>Bo\'laklarga bo\'lib</button>' +
-      '</div>' +
-      (cfg.mode === 'range'
-        ? '<div class="flex" style="gap:8px;margin-bottom:10px">' +
-          '<label class="field" style="flex:1;margin:0"><span>Dan (1-' + total + ')</span><input class="input" type="number" id="ql-from" min="1" max="' + total + '" value="' + cfg.from + '"></label>' +
-          '<label class="field" style="flex:1;margin:0"><span>Gacha</span><input class="input" type="number" id="ql-to" min="1" max="' + total + '" value="' + cfg.to + '"></label>' +
-          '</div>' +
-          '<button class="btn" id="ql-range-start" style="width:100%">Boshlash</button>'
-        : '<label class="field"><span>Necha tadan bo\'lak (kamida ' + chunkMin + ', jami ' + total + ' savol)</span><input class="input" type="number" id="ql-chunk" min="' + chunkMin + '" max="' + total + '" value="' + cfg.chunk + '"></label>' +
-          '<div id="ql-chunks" class="flex" style="flex-wrap:wrap;gap:8px;margin-top:4px"></div>');
-
-    var sh = App.sheet(html, { title: 'Tanlab ishlash' });
-
-    if (cfg.mode === 'range') {
-      sh.querySelector('#ql-from').oninput = function () { cfg.from = clampNum(this.value, 1, total, cfg.from); saveListCfg(Q.db, cfg); };
-      sh.querySelector('#ql-to').oninput = function () { cfg.to = clampNum(this.value, 1, total, cfg.to); saveListCfg(Q.db, cfg); };
-      sh.querySelector('#ql-range-start').onclick = function () {
-        var from = clampNum(sh.querySelector('#ql-from').value, 1, total, cfg.from);
-        var to = clampNum(sh.querySelector('#ql-to').value, 1, total, cfg.to);
-        if (from > to) { var t = from; from = to; to = t; }
-        cfg.from = from; cfg.to = to; saveListCfg(Q.db, cfg);
-        App.closeSheet();
-        startRangeQuiz(from, to);
-      };
-    } else {
-      var renderBlocks = function (size) {
-        var cbox = sh.querySelector('#ql-chunks'); if (!cbox) return;
-        var blocksHtml = '';
-        for (var i = 0; i < total; i += size) {
-          var from = i + 1, to = Math.min(total, i + size);
-          blocksHtml += '<button class="chip-btn" data-from="' + from + '" data-to="' + to + '">' + from + '-' + to + '</button>';
-        }
-        cbox.innerHTML = blocksHtml || '<p class="muted" style="font-size:13px;margin:2px">Savol yo\'q</p>';
-        cbox.querySelectorAll('button').forEach(function (b) {
-          b.onclick = function () {
-            var from = +this.getAttribute('data-from'), to = +this.getAttribute('data-to');
-            App.closeSheet();
-            startRangeQuiz(from, to);
-          };
-        });
-      };
-      sh.querySelector('#ql-chunk').oninput = function () {
-        var n = parseInt(this.value, 10);
-        renderBlocks(isNaN(n) || n < 1 ? chunkMin : Math.min(n, total));
-      };
-      sh.querySelector('#ql-chunk').onchange = function () {
-        var size = clampNum(this.value, chunkMin, total, cfg.chunk);
-        this.value = size; cfg.chunk = size; saveListCfg(Q.db, cfg);
-        renderBlocks(size);
-      };
-      renderBlocks(cfg.chunk);
+    if (!total) return App.toast('Bu bazada savol yo‘q');
+    var settings = rangeSettings();
+    var saved = settings[a.db] || {};
+    function limit(value, fallback) {
+      var n = Number(value);
+      return Number.isInteger(n) && n > 0 ? Math.min(total, n) : fallback;
     }
-  }
-  App.actions.qlOpen = function () { openListConfig(); };
-  App.actions.qlSetMode = function (a) {
-    var cfg = loadListCfg(Q.db) || defaultListCfg(Q.data.questions.length);
-    cfg.mode = a.mode;
-    saveListCfg(Q.db, cfg);
-    openListConfig();
+    var sh = App.sheet(
+      '<form class="quiz-range"><div class="flex" style="gap:8px;margin-bottom:12px">' +
+      '<label class="field" style="flex:1;min-width:0;margin:0"><span>Dan</span><input name="from" class="input" type="number" required min="1" max="' + total + '" value="' + limit(saved.from, 1) + '"></label>' +
+      '<label class="field" style="flex:1;min-width:0;margin:0"><span>Gacha</span><input name="to" class="input" type="number" required min="1" max="' + total + '" value="' + limit(saved.to, total) + '"></label>' +
+      '</div><button class="btn" type="submit">Qo‘llash</button></form>', { title: 'Savollar oralig‘i' });
+    var form = sh.querySelector('form');
+    form.onsubmit = function (event) {
+      event.preventDefault();
+      var from = form.elements.from.valueAsNumber;
+      var to = form.elements.to.valueAsNumber;
+      if (from > to) return App.toast('Boshlang‘ich savol oxirgi savoldan katta bo‘lmasin');
+      settings[a.db] = { from: from, to: to };
+      try { localStorage.setItem('quiz_list_cfg_v1', JSON.stringify(settings)); } catch (e) {}
+      App.closeSheet();
+      App.actions.playQuiz({ mode: 'range', from: from, to: to });
+    };
   };
 
   /* =========================================================
@@ -545,24 +486,23 @@
     nav: 'fanlar',
     render: function (page, params) {
       var full = params.db || '';
+      var arg = App.arg({ db: full });
       var rightHtml =
-        '<button class="icon-btn ghost" data-act="qwVersions" data-arg=\'' + App.arg({ db: full }) + '\' ' +
-        'aria-label="Xatolar versiyalari" title="Xatolar versiyalari"><span data-icon="clock" data-icon-size="18"></span></button>';
+        '<button type="button" class="icon-btn ghost" data-act="quizActions" data-arg=\'' + arg + '\' ' +
+        'aria-label="Baza amallari" aria-haspopup="dialog"><span data-icon="moreH" data-icon-size="20" style="display:inline-flex;transform:rotate(90deg)"></span></button>';
       page.innerHTML = topbar(full.split('__')[1] || full, 'fanlar_subject', { subject: subjectOf(full) }, rightHtml) +
         '<div class="stat-strip" id="qd-stats"></div>' +
         '<div class="btn-row" style="flex-direction:column;gap:10px">' +
+        '<button type="button" class="btn sec sm" style="width:auto;align-self:flex-start" data-act="quizRange" data-arg=\'' + arg + '\'>' +
+        '<span data-icon="sliders" data-icon-size="16"></span>Filtr</button>' +
         '<button class="btn" data-act="playQuiz" data-arg=\'{"mode":"all"}\'>Bittalab ishlash</button>' +
         '<div id="qd-wrong-btn"></div>' +
         '<button class="btn sec" data-act="playList" data-arg=\'{"mode":"all"}\'>Ro\'yxat (barchasi)</button>' +
-        '<button class="btn sec" data-act="playList" data-arg=\'{"mode":"random"}\'>Tasodifiy 25 ta</button>' +
-        '<button class="btn sec" data-act="qlOpen">Tanlab ishlash (oraliq / bo\'lak)</button>' +
+        '<button class="btn sec" data-act="playList" data-arg=\'{"mode":"random"}\'>Imtihon topshirish</button>' +
         '<button class="btn sec" data-act="playQuiz" data-arg=\'{"mode":"saved"}\'>Saqlanganlar</button>' +
         '</div>' +
-        '<button class="btn ghost" style="margin-top:14px" data-act="go" data-arg=\'' +
-        App.arg({ v: 'quiz_manage', p: { db: full } }) + '\'><span data-icon="edit" data-icon-size="16"></span>Savollarni boshqarish</button>' +
         '<div class="list-label" style="margin-top:24px">Natijalar tarixi</div>' +
-        '<div id="qd-history"><div class="load-wrap"><div class="spinner"></div></div></div>' +
-        '<button class="btn ghost" style="margin-top:22px;color:var(--danger);border-color:var(--danger-soft)" data-act="resetHistory">Tarixni tozalash</button>';
+        '<div id="qd-history"><div class="load-wrap"><div class="spinner"></div></div></div>';
       App.icons(page);
       loadDB(full).then(function (d) {
         var box = App.el('qd-stats');
@@ -588,6 +528,19 @@
       renderQuizHistory(full);
     }
   });
+
+  App.actions.quizActions = function (a) {
+    var dbArg = App.arg(a);
+    var manageArg = App.arg({ v: 'quiz_manage', p: { db: a.db } });
+    App.sheet(
+      '<button type="button" class="list-row" data-act="qwVersions" data-arg=\'' + dbArg + '\'>' +
+      '<span class="li-ic" data-icon="clock" data-icon-size="16"></span><span class="li-main">Xatolar versiyalari</span></button>' +
+      '<button type="button" class="list-row" data-act="go" data-arg=\'' + manageArg + '\'>' +
+      '<span class="li-ic" data-icon="edit" data-icon-size="16"></span><span class="li-main">Savollarni boshqarish</span></button>' +
+      '<button type="button" class="list-row" data-act="resetHistory" data-arg=\'' + dbArg + '\' style="color:var(--danger)">' +
+      '<span class="li-ic" data-icon="trash" data-icon-size="16"></span><span class="li-main">Tarixni tozalash</span></button>',
+      { title: 'Baza amallari' });
+  };
 
   /* Natijalar tarixi — oxirgi sessiyalar va o'sish ko'rsatkichi */
   function renderQuizHistory(full) {
@@ -742,10 +695,11 @@
     }
   }
 
-  App.actions.resetHistory = function () {
+  App.actions.resetHistory = function (a) {
+    var db = a.db;
     App.confirm('Bu bazadagi barcha yechilgan/saqlangan belgilar o\'chadi. Bu amalni ortga qaytarib bo\'lmaydi.', function () {
       App.confirm('Rostdan ham ishonchingiz komilmi? Progress butunlay yo\'qoladi.', function () {
-        App.call('reset_history', null, { query: 'db=' + encodeURIComponent(Q.db) }).then(function () {
+        App.call('reset_history', null, { query: 'db=' + encodeURIComponent(db) }).then(function () {
           App.toast('✅ Tozalandi'); App.reload();
         });
       }, { danger: true, yes: 'Ha, albatta o\'chirilsin', title: 'So\'nggi tasdiq' });
@@ -756,11 +710,15 @@
      Bitta-bitta o'ynash (quiz_play)
      ========================================================= */
   App.actions.playQuiz = function (a) {
+    if (!Q.data) return App.toast('Baza yuklanmoqda, biroz kuting');
     Q.session = { correct: 0, wrong: 0, total: 0, startedAt: Date.now() };
     var all = Q.data.questions, solvedIds = Q.data.solved || [], flags = Q.data.flags || {};
     var wrong = Q.data.wrong || {};
     var set;
-    if (a.mode === 'saved') {
+    if (a.mode === 'range') {
+      set = all.slice(a.from - 1, a.to);
+      if (!set.length) return App.toast('Bu oraliqda savol yo‘q');
+    } else if (a.mode === 'saved') {
       set = all.filter(function (q) { return flags[q.id] === 'saved'; });
       if (!set.length) return App.toast('Saqlangan savollar yo\'q');
     } else if (a.mode === 'wrong') {
@@ -952,7 +910,7 @@
     var avail = all.filter(function (q) { return solvedIds.indexOf(q.id) === -1; });
     if (!avail.length) return App.toast('Barcha savollar yechilgan!');
     var set, chunk = 50, title = 'Ro\'yxat (Barchasi)';
-    if (a.mode === 'random') { set = avail.slice().sort(function () { return .5 - Math.random(); }).slice(0, 25); chunk = 25; title = 'Tasodifiy 25 ta'; }
+    if (a.mode === 'random') { set = avail.slice().sort(function () { return .5 - Math.random(); }).slice(0, 25); chunk = 25; title = 'Imtihon topshirish'; }
     else { set = avail; }
     Q.list = { active: set.map(shuffleOptions), rendered: 0, chunkSize: chunk, title: title };
     Q.session.total = set.length;
