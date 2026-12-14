@@ -361,15 +361,25 @@
     nav: 'fanlar',
     render: function (page, params) {
       var subject = params.subject || '';
-      page.innerHTML = topbar(subject, 'fanlar') +
-        '<div id="db-list"><div class="load-wrap"><div class="spinner"></div></div></div>' +
-        '<button class="btn sec" data-act="dbAdd" data-arg=\'' + App.arg({ subject: subject }) + '\' style="margin-top:14px"><span data-icon="plus" data-icon-size="16"></span>Yangi baza</button> ' +
-        '<button class="btn ghost" data-act="fanManage" data-arg=\'' + App.arg({ subject: subject }) + '\' style="margin-top:10px">Fanni boshqarish</button>';
+      var isRO = window.Auth && Auth.isReadOnly && Auth.isReadOnly();
+      var menu = isRO ? '' :
+        '<button type="button" class="icon-btn ghost" data-act="fanActions" data-arg=\'' +
+        App.arg({ subject: subject }) + '\' aria-label="Fan amallari" aria-haspopup="dialog">' +
+        '<span data-icon="moreH" data-icon-size="20" style="display:inline-flex;transform:rotate(90deg)"></span></button>';
+      page.innerHTML = topbar(subject, 'fanlar', {}, menu) +
+        '<div id="db-list"><div class="load-wrap"><div class="spinner"></div></div></div>';
       App.icons(page);
       loadStructure().then(function (structure) {
         var box = App.el('db-list'); if (!box) return;
         var dbs = structure.filter(function (r) { return r.subject === subject; });
-        if (!dbs.length) { box.innerHTML = App.empty({ icon: 'file', title: 'Baza yo\'q', text: 'Pastdagi tugma bilan birinchi bazani qo\'shing.' }); return; }
+        if (!dbs.length) {
+          box.innerHTML = App.empty({
+            icon: 'file',
+            title: 'Baza yo‘q',
+            text: isRO ? '' : '⋮ menyusidan «Yangi baza»ni tanlang.'
+          });
+          return;
+        }
         box.innerHTML = dbs.map(function (d) {
           return '<div class="list-row">' +
             '<span class="li-ic" style="background:none;padding:0">' + subjectIcon(d.name, subject) + '</span>' +
@@ -493,6 +503,18 @@
     }, { danger: true, yes: 'O\'chirish' });
   };
 
+  App.actions.fanActions = function (a) {
+    if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) return;
+    var arg = App.arg(a);
+    var html =
+      '<button type="button" class="list-row" data-act="dbAdd" data-arg=\'' + arg + '\'>' +
+      '<span class="li-ic" data-icon="plus" data-icon-size="16"></span>' +
+      '<div class="li-main"><div class="li-title">Yangi baza</div></div></button>' +
+      '<button type="button" class="list-row" data-act="fanManage" data-arg=\'' + arg + '\'>' +
+      '<span class="li-ic" data-icon="settings" data-icon-size="16"></span>' +
+      '<div class="li-main"><div class="li-title">Fanni boshqarish</div></div></button>';
+    App.sheet(html, { title: a.subject });
+  };
   App.actions.fanManage = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
     var html =
