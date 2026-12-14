@@ -82,6 +82,7 @@
     let report;
     let activeTab = 'overview';
     let history = null;
+    let timelineSummary = {};
     let peers = null;
     let aiText = '';
     let activeLoad = 0;
@@ -156,7 +157,11 @@
     }
     function loadHistory() {
       if (history) return Promise.resolve(history);
-      return App.call('instagram_meta_post_history', null, query({ref})).then(data => history = data.snapshots || []);
+      return App.call('instagram_meta_post_history', null, query({ref})).then(data => {
+        timelineSummary = data.summary || {};
+        history = data.snapshots || [];
+        return history;
+      });
     }
     function loadPeers() {
       if (peers) return Promise.resolve(peers);
@@ -177,7 +182,7 @@
       const options = element('div', '', 'ig-comment-tools');
       const metric = element('select');
       metric.setAttribute('aria-label', 'Grafik ko‘rsatkichi');
-      historyMetrics.forEach(key => {
+      [...historyMetrics, 'engagement'].forEach(key => {
         const option = element('option', labels[key]);
         option.value = key;
         metric.appendChild(option);
@@ -225,6 +230,20 @@
         });
         grid.appendChild(table);
         body.replaceChildren(caption);
+        if (!maxAge && timelineSummary[key]) {
+          const stats = timelineSummary[key];
+          const peak = stats.peak_interval;
+          const milestones = Object.entries(stats.milestones || {});
+          if (peak || milestones.length) {
+            const details = [];
+            if (peak) details.push(['Eng tez kuzatilgan o‘sish', '+' + format.format(peak.per_hour) + ' / soat']);
+            if (peak) details.push(['Ikki kuzatuv oralig‘i', time(peak.from) + ' — ' + time(peak.to)]);
+            milestones.forEach(([threshold, interval]) => details.push([threshold + ' chegarasi',
+              interval.before ? time(interval.before) + ' — ' + time(interval.observed) :
+                time(interval.observed) + ' gacha · birinchi kuzatuv']));
+            body.appendChild(summary('Kuzatuvlardan chiqarilgan tahlil', details));
+          }
+        }
         if (!tableOnly) {
           const chart = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
           function mark(name, attributes) {
@@ -303,7 +322,7 @@
       const size = element('select');
       size.setAttribute('aria-label', 'Taqqoslash namunasi');
       for (const [key, label] of [['previous','Oldingi post'],['5','Oxirgi 5 ta'],['10','Oxirgi 10 ta'],
-        ['30','Oxirgi 30 ta'],['same','Bir xil format'],['best','Eng yaxshi'],['worst','Eng past']]) {
+        ['30','Oxirgi 30 ta'],['same','Bir xil format'],['same_age','Bir xil yosh'],['best','Eng yaxshi'],['worst','Eng past']]) {
         const option = element('option', label);
         option.value = key;
         size.appendChild(option);
@@ -330,6 +349,9 @@
           ['O‘rtachadan farq', valueText('change_rate', breakdown.change)],
           ['Reyting · namuna ichida', breakdown.rank ? breakdown.rank + ' / ' + (breakdown.count + 1) : '—']
         ]));
+        if (size.value === 'same_age') {
+          output.appendChild(info('Post e’lon qilinganidan keyingi teng vaqtga yaqin saqlangan kuzatuvlar. Eng katta oraliq 6 soat.'));
+        }
         if (!items.length) { output.appendChild(info('Mos postlar yoki qiymatlar mavjud emas.')); return; }
         items.forEach((item) => {
           const row = quick('', () => App.go('manage/instagram-userbot', { post:item.ref, section:'library' }));

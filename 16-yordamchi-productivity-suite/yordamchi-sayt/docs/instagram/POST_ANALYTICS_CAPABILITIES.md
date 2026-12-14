@@ -171,13 +171,13 @@ Manbalar: [Meta Media Insights](https://developers.facebook.com/documentation/in
 | 163 | Saqlashlar dinamikasi | Tarix yig‘ilgandan keyin ishlaydi | Kuzatuvlar bo‘yicha | Faqat real kuzatuvlar. E’lon qilinganidan keyingi ilgari yozilmagan vaqtlar bo‘sh. |
 | 164 | Ulashishlar dinamikasi | Tarix yig‘ilgandan keyin ishlaydi | Kuzatuvlar bo‘yicha | Faqat real kuzatuvlar. E’lon qilinganidan keyingi ilgari yozilmagan vaqtlar bo‘sh. |
 | 165 | Obunalar dinamikasi | Tarix yig‘ilgandan keyin ishlaydi | Kuzatuvlar bo‘yicha | Faqat real kuzatuvlar. E’lon qilinganidan keyingi ilgari yozilmagan vaqtlar bo‘sh. |
-| 166 | Faollik dinamikasi | Tarix yig‘ilgandan keyin ishlaydi | Kuzatuv bazasi tayyor. Ushbu hosila alohida chiqmaydi | Faqat real kuzatuvlar. E’lon qilinganidan keyingi ilgari yozilmagan vaqtlar bo‘sh. |
+| 166 | Faollik dinamikasi | Tarix yig‘ilgandan keyin ishlaydi | Kuzatuvlar bo‘yicha | Jami faollik barcha asosiy metrikalar berilgan nuqtalarda hisoblanadi. |
 | 167 | Eng faol soat | Tarix yig‘ilgandan keyin ishlaydi | Kuzatuv bazasi tayyor. Ushbu hosila alohida chiqmaydi | Faqat real kuzatuvlar. E’lon qilinganidan keyingi ilgari yozilmagan vaqtlar bo‘sh. |
 | 168 | Eng faol kun | Tarix yig‘ilgandan keyin ishlaydi | Kuzatuv bazasi tayyor. Ushbu hosila alohida chiqmaydi | Faqat real kuzatuvlar. E’lon qilinganidan keyingi ilgari yozilmagan vaqtlar bo‘sh. |
-| 169 | Birinchi 10 laykgacha vaqt | Tarix yig‘ilgandan keyin ishlaydi | Kuzatuv bazasi tayyor. Ushbu hosila alohida chiqmaydi | Yetarli tez-tez olingan kuzatuvlar bo‘lsa vaqt oralig‘i aniqlanadi. Aniq hodisa vaqti mavjud emas. |
-| 170 | Birinchi 100 ko‘rishgacha vaqt | Tarix yig‘ilgandan keyin ishlaydi | Kuzatuv bazasi tayyor. Ushbu hosila alohida chiqmaydi | Yetarli tez-tez olingan kuzatuvlar bo‘lsa vaqt oralig‘i aniqlanadi. Aniq hodisa vaqti mavjud emas. |
-| 171 | Birinchi izohgacha vaqt | Hisoblab chiqariladi | Joriy panelda hisoblanmagan | Yetarli kirish ma’lumotlari mavjud bo‘lsa. |
-| 172 | Eng katta o‘sish tezligi | Tarix yig‘ilgandan keyin ishlaydi | Kuzatuv bazasi tayyor. Ushbu hosila alohida chiqmaydi | Faqat real kuzatuvlar. E’lon qilinganidan keyingi ilgari yozilmagan vaqtlar bo‘sh. |
+| 169 | Birinchi 10 laykgacha vaqt | Tarix yig‘ilgandan keyin ishlaydi | Kuzatuvlar bo‘yicha | 10 ta layk chegarasiga oid avvalgi va keyingi o‘lchov yoki ma’lum eng kech vaqt beriladi. |
+| 170 | Birinchi 100 ko‘rishgacha vaqt | Tarix yig‘ilgandan keyin ishlaydi | Kuzatuvlar bo‘yicha | 100 ta ko‘rish chegarasiga oid avvalgi va keyingi o‘lchov yoki ma’lum eng kech vaqt beriladi. |
+| 171 | Birinchi izohgacha vaqt | Tarix yig‘ilgandan keyin ishlaydi | Kuzatuvlar bo‘yicha | Birinchi hisoblangan izoh chegarasi kuzatuvlar orasidagi vaqt bilan ifodalanadi. |
+| 172 | Eng katta o‘sish tezligi | Tarix yig‘ilgandan keyin ishlaydi | Kuzatuvlar bo‘yicha | Tanlangan metrika uchun o‘sishi eng tez bo‘lgan ikki o‘lchov oralig‘i va soatlik tezlik chiqariladi. |
 | 173 | Faollik pasayishni boshlagan vaqt | Tarix yig‘ilgandan keyin ishlaydi | Kuzatuv bazasi tayyor. Ushbu hosila alohida chiqmaydi | Faqat real kuzatuvlar. E’lon qilinganidan keyingi ilgari yozilmagan vaqtlar bo‘sh. |
 | 174 | Faol bo‘lish davomiyligi | Tarix yig‘ilgandan keyin ishlaydi | Kuzatuv bazasi tayyor. Ushbu hosila alohida chiqmaydi | Faqat real kuzatuvlar. E’lon qilinganidan keyingi ilgari yozilmagan vaqtlar bo‘sh. |
 | 175 | Video davomiyligi | Bevosita olinadi | Media turi va maydonga bog‘liq | Meta qaytargan qiymat. Maydon berilmasa —. |
@@ -223,7 +223,7 @@ Manbalar: [Meta Media Insights](https://developers.facebook.com/documentation/in
 | 215 | Eng yaxshi post bilan | Hisoblab chiqariladi | Amalda | Yetarli kirish ma’lumotlari mavjud bo‘lsa. |
 | 216 | Eng past natija bilan | Hisoblab chiqariladi | Amalda | Yetarli kirish ma’lumotlari mavjud bo‘lsa. |
 | 217 | Bir xil turdagi postlar bilan | Hisoblab chiqariladi | Amalda | Format mosligi bo‘yicha. Nashrlarning yoshi har xil bo‘lishi mumkin. |
-| 218 | Bir xil yoshdagi postlar bilan | Tarix yig‘ilgandan keyin ishlaydi | Kuzatuv bazasi tayyor. Ushbu hosila alohida chiqmaydi | Aynan teng yoshdagi kuzatuvlar yetarli yig‘ilishi kerak. Hozir umr bo‘yi qiymatlar taqqoslanadi. |
+| 218 | Bir xil yoshdagi postlar bilan | Tarix yig‘ilgandan keyin ishlaydi | Kuzatuvlar bo‘yicha | Teng yoshga eng yaqin haqiqiy kuzatuv tanlanadi. Ruxsat etilgan eng katta farq 6 soat. |
 | 219 | Layk bo‘yicha reyting | Hisoblab chiqariladi | Amalda | Yetarli kirish ma’lumotlari mavjud bo‘lsa. |
 | 220 | Izoh bo‘yicha reyting | Hisoblab chiqariladi | Amalda | Yetarli kirish ma’lumotlari mavjud bo‘lsa. |
 | 221 | Qamrov bo‘yicha reyting | Hisoblab chiqariladi | Amalda | Yetarli kirish ma’lumotlari mavjud bo‘lsa. |

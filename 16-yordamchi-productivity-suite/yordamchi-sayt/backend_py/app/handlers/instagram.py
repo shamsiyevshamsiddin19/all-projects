@@ -113,7 +113,8 @@ def _require_conversation(conversation_id: str) -> None:
 
 def _created_time(value):
     try:
-        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        timestamp = re.sub(r"([+-][0-9]{2})([0-9]{2})$", r"\1:\2", str(value).replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(timestamp)
         return parsed if parsed.tzinfo else None
     except ValueError:
         return None

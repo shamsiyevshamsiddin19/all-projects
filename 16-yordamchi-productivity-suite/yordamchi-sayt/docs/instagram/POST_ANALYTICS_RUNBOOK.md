@@ -12,7 +12,7 @@ Meta Post Insights qiymatlari umumiy yig‘indi. «Tarix» ularning tizim haqiqa
 - PostgreSQL jadvallari `instagram_post_watches`, `instagram_post_snapshots` va `instagram_analytics_scans`. Faol Meta ulanishida server ishga tushganda jadvallar yaratiladi. Eski jadvallar va yozuvlar saqlanadi.
 - Kuzatuvchi har daqiqada navbatni tekshiradi, har besh daqiqada eng yangi sakkizta postni qidiradi. Bir siklda ko‘pi bilan beshta post olinadi. Baza blokirovkasi bir nechta ishchining ayni yozuvni birga olishiga yo‘l qo‘ymaydi. Bir post uchun har besh daqiqada bitta kuzatuv saqlanadi. Tarix API eng so‘nggi 400 yozuvni qaytaradi.
 - Metodlar mavjud `/api?action=instagram_meta_post_overview`, `instagram_meta_post_history`, `instagram_meta_post_compare`, `instagram_meta_post_xlsx`, `instagram_meta_post_ai` va `instagram_meta_comment_ai` orqali ishlaydi.
-- Excel, CSV va JSON haqiqiy raqamlar asosida yaratiladi. PDF brauzerning chop etish oynasi orqali saqlanadi. PNG grafik uchun kamida bitta yozuv kerak.
+- Excel ikkita varaqda joriy statistika va kuzatuvlarni beradi. CSV va JSON ham haqiqiy kuzatuv yozuvlarini oladi. PDF brauzerning chop etish oynasi orqali saqlanadi. PNG grafik uchun kamida bitta yozuv kerak.
 - AI ixtiyoriy. Serverga `INSTAGRAM_ANALYSIS_GEMINI_KEY` va `INSTAGRAM_ANALYSIS_GEMINI_MODEL` qo‘yilganda tugma ishlaydi. Post tahliliga matn va yig‘indi raqamlar yuboriladi. Izoh tarjimasi yoki qoralamasi uchun yuborishdan oldin tasdiq olinadi. AI dan olingan javob ko‘rib chiqish va tasdiqlashdan keyin jo‘natiladi.
 
 ## Qamrov va sinov

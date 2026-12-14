@@ -159,7 +159,9 @@ def _save(account, item, metrics, now):
         conn.execute(text("""
             INSERT INTO instagram_post_watches (account_id, media_id, published_at, next_check)
             VALUES (:account,:id,:published,:next)
-            ON CONFLICT (account_id, media_id) DO UPDATE SET next_check=excluded.next_check
+            ON CONFLICT (account_id, media_id) DO UPDATE SET
+                published_at=COALESCE(excluded.published_at, instagram_post_watches.published_at),
+                next_check=excluded.next_check
         """), params)
 
 
@@ -207,11 +209,54 @@ async def overview(ref, refresh=False):
 
 
 
+def history_analysis(rows, published):
+    series = {}
+    for key in ("likes", "comments", "views", "reach", "saved", "shares", "follows", "engagement"):
+        points = []
+        for row in rows:
+            values = row["metrics"]
+            value = formulas(values)["engagement"] if key == "engagement" else _number(values.get(key))
+            if value is not None:
+                points.append((row["fetched_at"], value))
+        if not points:
+            continue
+        additions = []
+        for (previous, old), (current, value) in zip(points, points[1:]):
+            hours = (current - previous).total_seconds() / 3600
+            if hours > 0 and value > old:
+                additions.append({"from": previous.isoformat(), "to": current.isoformat(),
+                                  "delta": value - old, "per_hour": round((value - old) / hours, 2)})
+        stats = {"samples": len(points), "change": points[-1][1] - points[0][1] if len(points) > 1 else None,
+                 "peak_interval": max(additions, key=lambda row: row["per_hour"], default=None),
+                 "milestones": {}}
+        goals = {"likes": 10, "views": 100, "comments": 1}
+        threshold = goals.get(key)
+        if threshold is not None:
+            for index, (observed, value) in enumerate(points):
+                if value < threshold:
+                    continue
+                stats["milestones"][str(threshold)] = {
+                    "before": points[index-1][0].isoformat() if index else None,
+                    "observed": observed.isoformat(),
+                    "since_post_seconds": max(0, int((observed - published).total_seconds())) if published else None,
+                }
+                break
+        series[key] = stats
+    return series
+
+
 async def history(ref):
     account, media_id, _ = content.detail_target(ref)
     rows = await run_in_threadpool(_history, account, media_id)
-    return _private({"snapshots": [{"fetched_at": row["fetched_at"].isoformat(), "metrics": row["metrics"]}
-                                   for row in rows]})
+    watch = await run_in_threadpool(db.fetch_one, """
+        SELECT published_at FROM instagram_post_watches WHERE account_id=:account AND media_id=:id
+    """, {"account": account, "id": media_id})
+    return _private({
+        "snapshots": [{"fetched_at": row["fetched_at"].isoformat(),
+                       "metrics": {**row["metrics"], "engagement": formulas(row["metrics"])["engagement"]}}
+                      for row in rows],
+        "summary": history_analysis(rows, watch["published_at"] if watch else None),
+    })
 
 
 def _peer_metrics(account, ids):
@@ -223,6 +268,26 @@ def _peer_metrics(account, ids):
         ORDER BY media_id, fetched_at DESC
     """, {"account": account, "ids": ids})
     return {row["media_id"]: row["metrics"] for row in rows}
+
+
+def _same_age_metrics(account, ids, age):
+    if not ids or age <= 0:
+        return {}
+    tolerance = min(21600, max(300, age * .12))
+    observations = db.fetch_all("""
+        SELECT w.media_id, sample.metrics
+        FROM instagram_post_watches w
+        JOIN LATERAL (
+            SELECT s.metrics FROM instagram_post_snapshots s
+            WHERE s.account_id = w.account_id AND s.media_id = w.media_id
+              AND s.fetched_at BETWEEN w.published_at + make_interval(secs => :low)
+                                   AND w.published_at + make_interval(secs => :high)
+            ORDER BY abs(extract(epoch FROM (s.fetched_at - w.published_at)) - :age)
+            LIMIT 1
+        ) sample ON true
+        WHERE w.account_id=:account AND w.media_id=ANY(:ids) AND w.published_at IS NOT NULL
+    """, {"account": account, "ids": ids, "age": age, "low": max(0, age - tolerance), "high": age + tolerance})
+    return {row["media_id"]: row["metrics"] for row in observations}
 
 
 async def compare(ref):
@@ -251,6 +316,10 @@ async def compare(ref):
     previous = [p for p in ordered if published and _created_time(p["timestamp"]) and
                 _created_time(p["timestamp"]) < published][:1]
 
+    age = (datetime.now(timezone.utc) - published).total_seconds() if published else 0
+    close = await run_in_threadpool(_same_age_metrics, account, [row["id"] for row in ordered], age)
+    same_age = [{**row, "metrics": close[row["id"]]} for row in ordered if row["id"] in close]
+
     def group(items):
         stats = {}
         for key in ("likes", "comments", "views", "reach", "saved", "shares", "follows"):
@@ -266,6 +335,7 @@ async def compare(ref):
     return _private({"groups": {**{str(n): group(ordered[:n]) for n in (5, 10, 30)},
                                 "previous": group(previous),
                                 "same": group([row for row in ordered if row["kind"] == kind(current)]),
+                                "same_age": group(same_age),
                                 "best": group(ordered), "worst": group(ordered)}})
 
 
@@ -287,7 +357,9 @@ def _watch_new(account, items):
                 continue
             conn.execute(text("""
                 INSERT INTO instagram_post_watches (account_id,media_id,published_at)
-                VALUES (:account,:id,:published) ON CONFLICT DO NOTHING
+                VALUES (:account,:id,:published)
+                ON CONFLICT (account_id,media_id) DO UPDATE SET published_at=excluded.published_at
+                WHERE instagram_post_watches.published_at IS NULL
             """), {"account": account, "id": item["id"], "published": published})
 
 
@@ -403,24 +475,35 @@ async def export_xlsx(ref):
     rows.extend([key, value] for key, value in {**data["metrics"], **data["derived"]}.items())
     rows = [[re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", value) if isinstance(value, str) else value
              for value in row] for row in rows]
+    samples = await run_in_threadpool(_history, data["account"], item["id"])
+    keys = (*COUNTS, "engagement", "engagement_rate")
+    timeline = [["Kuzatuv vaqti", *keys, "Manba"]]
+    for sample in samples:
+        values = {**sample["metrics"], **formulas(sample["metrics"])}
+        timeline.append([sample["fetched_at"].isoformat(), *(values.get(key) for key in keys), "Meta"])
+    sheets = [("Post tahlili", rows), ("Kuzatuvlar", timeline)]
     ns = "http://schemas.openxmlformats.org"
     rel = f"{ns}/officeDocument/2006/relationships"
     package = f"{ns}/package/2006"
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as workbook:
-        workbook.writestr("[Content_Types].xml", f'<Types xmlns="{package}/content-types">'
-                          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-                          '<Default Extension="xml" ContentType="application/xml"/>'
-                          '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-                          '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
-                          '</Types>')
+        types = [f'<Types xmlns="{package}/content-types">',
+                 '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
+                 '<Default Extension="xml" ContentType="application/xml"/>',
+                 '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>']
+        book = [f'<workbook xmlns="{ns}/spreadsheetml/2006/main" xmlns:r="{rel}"><sheets>']
+        links = [f'<Relationships xmlns="{package}/relationships">']
+        for index, (name, data_rows) in enumerate(sheets, 1):
+            filename = f"worksheets/sheet{index}.xml"
+            types.append(f'<Override PartName="/xl/{filename}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>')
+            book.append(f'<sheet name="{name}" sheetId="{index}" r:id="rId{index}"/>')
+            links.append(f'<Relationship Id="rId{index}" Type="{rel}/worksheet" Target="{filename}"/>')
+            workbook.writestr(f"xl/{filename}", _sheet_xml(data_rows))
+        workbook.writestr("[Content_Types].xml", "".join(types) + "</Types>")
         workbook.writestr("_rels/.rels", f'<Relationships xmlns="{package}/relationships">'
                           f'<Relationship Id="rId1" Type="{rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>')
-        workbook.writestr("xl/workbook.xml", f'<workbook xmlns="{ns}/spreadsheetml/2006/main" xmlns:r="{rel}">'
-                          '<sheets><sheet name="Post tahlili" sheetId="1" r:id="rId1"/></sheets></workbook>')
-        workbook.writestr("xl/_rels/workbook.xml.rels", f'<Relationships xmlns="{package}/relationships">'
-                          f'<Relationship Id="rId1" Type="{rel}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
-        workbook.writestr("xl/worksheets/sheet1.xml", _sheet_xml(rows))
+        workbook.writestr("xl/workbook.xml", "".join(book) + "</sheets></workbook>")
+        workbook.writestr("xl/_rels/workbook.xml.rels", "".join(links) + "</Relationships>")
     return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="instagram-{item["id"]}.xlsx"',
                              "Cache-Control": "no-store"})
