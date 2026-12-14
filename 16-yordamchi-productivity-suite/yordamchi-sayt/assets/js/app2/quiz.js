@@ -18,37 +18,52 @@
       '<h1>' + App.esc(title) + '</h1>' + (rightHtml || '') + '</div>';
   }
 
-  /* ---------- Matn/LaTeX render (MathJax mavjud bo'lsa) ---------- */
+  /* LaTeX chegaralari ichida yangi qator saqlanadi. Oddiy matn HTML sifatida bajarilmaydi. */
+  var mathPattern = /(\[tex\]([\s\S]*?)\[\/tex\]|\\\[([\s\S]*?)\\\]|\$\$([\s\S]*?)\$\$|\\\(([\s\S]*?)\\\)|(?<![\\$])\$(?![\s$])([^$\n]+?)\$(?![\d$]))/gi;
   function mathHtml(text) {
-    var t = App.esc(String(text == null ? '' : text));
-    t = t.replace(/\[tex\]([\s\S]*?)\[\/tex\]/g, function (_, e) { return '\\(' + e + '\\)'; });
-    return t.replace(/\n/g, '<br>');
+    var parts = String(text == null ? '' : text).split(mathPattern);
+    var html = App.esc(parts[0]).replace(/\n/g, '<br>');
+    for (var i = 1; i < parts.length; i += 7) {
+      var display = parts[i + 2] !== undefined || parts[i + 3] !== undefined;
+      var body = parts.slice(i + 1, i + 6).find(function (value) { return value !== undefined; });
+      html += '<span style="display:' + (display ? 'block' : 'inline-block') +
+        ';max-width:100%;overflow-x:auto;vertical-align:middle">' +
+        (display ? '\\[' : '\\(') + App.esc(body) + (display ? '\\]' : '\\)') + '</span>';
+      html += App.esc(parts[i + 6]).replace(/\n/g, '<br>');
+    }
+    return html;
   }
-  /* MathJax faqat matnda LaTeX bo'lsa yuklanadi (bir marta) — har sahifada CDN'ga
-     so'rov ketmasin. `\(...\)`, `$...$` yoki `[tex]` uchrasa ishga tushadi. */
-  var mjState = 0; // 0=yuklanmagan, 1=yuklanmoqda, 2=tayyor
-  function needsMath(el) {
-    var t = el ? (el.textContent || '') : '';
-    return t.indexOf('\\(') >= 0 || t.indexOf('\\[') >= 0 || /\$[^$]+\$/.test(t);
+
+  var mathReady;
+  var mathQueue = Promise.resolve();
+  function loadMathJax() {
+    if (mathReady) return mathReady;
+    if (window.MathJax && window.MathJax.typesetPromise) return Promise.resolve(window.MathJax);
+    window.MathJax = {
+      loader: { load: ['ui/safe'] },
+      startup: { typeset: false },
+      options: { safeOptions: { allow: { URLs: 'none', classes: 'none', cssIDs: 'none', styles: 'none' } } }
+    };
+    mathReady = new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js';
+      script.onload = function () {
+        window.MathJax.startup.promise.then(function () { resolve(window.MathJax); }, reject);
+      };
+      script.onerror = function () { script.remove(); reject(new Error('MathJax yuklanmadi')); };
+      document.head.appendChild(script);
+    }).catch(function (error) { mathReady = null; throw error; });
+    return mathReady;
   }
-  function loadMathJax(cb) {
-    if (mjState === 2) return cb();
-    if (mjState === 1) { setTimeout(function () { loadMathJax(cb); }, 300); return; }
-    mjState = 1;
-    var s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js';
-    s.async = true;
-    s.onload = function () { mjState = 2; cb(); };
-    s.onerror = function () { mjState = 0; };
-    document.head.appendChild(s);
-  }
+
   function typeset(el) {
-    if (!el || !needsMath(el)) return;
-    loadMathJax(function () {
-      if (window.MathJax && MathJax.typesetPromise) {
-        try { MathJax.typesetPromise([el]); } catch (e) {}
-      }
-    });
+    if (!el || !/\\[([]/.test(el.textContent)) return;
+    mathQueue = mathQueue.then(function () {
+      if (!el.isConnected) return;
+      return loadMathJax().then(function (mj) {
+        if (el.isConnected) return mj.typesetPromise([el]);
+      });
+    }).catch(function () {});
   }
   // Grammar mavzu testlari ham shu render/LaTeX yordamchilaridan foydalanadi
   App.mathHtml = mathHtml;
@@ -72,6 +87,15 @@
     if (b) b.classList.remove('hidden');
   }
 
+  function showWrongFeedback(feed, q) {
+    feed.setAttribute('aria-live', 'polite');
+    feed.innerHTML = '<div class="qfeed wrong">To‘g‘ri javob: ' + App.esc(q.correct) + ') ' +
+      mathHtml(q.options[q.correct]) + '</div>' +
+      (hasExpl(q) ? '<div class="qexpl-t" style="padding:12px 13px;border-left:2px solid var(--accent);margin:10px 0">' +
+        '<strong>Izoh</strong><div>' + mathHtml(q.explanation) + '</div></div>' : '');
+    typeset(feed);
+  }
+
   App.actions.showExpl = function (a) {
     var list = (Q.data && Q.data.questions) || [];
     var q = list.find(function (x) { return String(x.id) === String(a.id); });
@@ -82,13 +106,31 @@
   };
 
   /* ---------- Test matnini parslash (raqamli/#/A)-B)/+- formatlar) ---------- */
-  function parseTests(text) {
-    var lines = String(text || '').replace(/\r/g, '').split('\n');
+  function parseTests(text, issues) {
+    var lines = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
     var questions = [], cur = null, lastOption = null, inExpl = false;
+    var blockEnd = '', explicitQuestion = false;
+    function report(message) {
+      if (issues) issues.errors.push(cur.line + '-qator: ' + message);
+    }
+    function append(line) {
+      if (inExpl) cur.explanation += '\n' + line;
+      else if (lastOption) cur.options[lastOption] += '\n' + line;
+      else cur.text += '\n' + line;
+    }
+    function watchMath(line) {
+      var block = line.match(/^\s*(\[tex\]|\\\[|\$\$)/i);
+      if (!block) return;
+      var opener = block[1].toLowerCase();
+      var closer = opener === '[tex]' ? '[/tex]' : (opener === '$$' ? '$$' : '\\]');
+      if (!line.slice(block.index + block[0].length).toLowerCase().includes(closer)) blockEnd = closer;
+    }
 
-    function startQuestion(t) {
+    function startQuestion(t, line, explicit) {
       finishQuestion();
-      cur = { text: String(t || '').trim(), options: {}, correct: '', idx: 0, explanation: '' };
+      cur = { text: String(t || '').trim(), options: {}, correct: '', idx: 0, explanation: '', line: line };
+      explicitQuestion = explicit;
+      watchMath(cur.text);
       lastOption = null; inExpl = false;
     }
     function finishQuestion() {
@@ -97,6 +139,11 @@
       Object.keys(cur.options).forEach(function (k) { var v = String(cur.options[k] || '').trim(); if (v) cleaned[k] = v; });
       var keys = Object.keys(cleaned);
       var correct = String(cur.correct || '').trim().toUpperCase();
+      if (blockEnd) report('formula yopilmagan.');
+      if (!cur.text.trim()) report('savol matni bo‘sh.');
+      if (keys.length < 2) report('kamida ikkita variant kiriting.');
+      if (correct && !cleaned[correct]) report('Javob: ' + correct + ' variantlarda yo‘q.');
+      if (!correct && keys.length && issues) issues.defaults += 1;
       if (cur.text.trim() && keys.length) {
         questions.push({
           text: cur.text.trim(),
@@ -105,35 +152,56 @@
           explanation: String(cur.explanation || '').trim()
         });
       }
-      cur = null; lastOption = null; inExpl = false;
+      cur = null; lastOption = null; inExpl = false; blockEnd = '';
     }
 
-    lines.forEach(function (raw) {
+    lines.forEach(function (raw, index) {
       var line = raw.trim(); var m;
-      // Bo'sh qator izohni to'xtatmaydi — izoh bir necha xatboshi bo'lishi mumkin
-      if (!line) { if (!inExpl) lastOption = null; return; }
-      if ((m = line.match(/^(?:savol|question|q)\s*[:.)-]\s*(.*)$/i))) { startQuestion(m[1]); return; }
-      if ((m = line.match(/^#\s*(.*)$/))) { startQuestion(m[1]); return; }
-      if ((m = line.match(/^\d+[.)]\s*(.*)$/))) { startQuestion(m[1]); return; }
-      if (!cur) { startQuestion(line); return; }
+      if (blockEnd) {
+        append(raw);
+        if (line.toLowerCase().includes(blockEnd)) blockEnd = '';
+        return;
+      }
+      if (!line) {
+        if (cur) append('');
+        return;
+      }
+      if (/^---+$/.test(line)) { finishQuestion(); return; }
+      if ((m = line.match(/^(?:savol|question|q)\s*[:.)-]\s*(.*)$/i))) { startQuestion(m[1], index + 1, true); return; }
+      if ((m = line.match(/^#\s*(.*)$/))) { startQuestion(m[1], index + 1, true); return; }
+      if ((!inExpl || !explicitQuestion) && (m = line.match(/^\d+[.)]\s*(.*)$/))) { startQuestion(m[1], index + 1, false); return; }
+      if (!cur) { startQuestion(line, index + 1, false); return; }
+      if ((m = line.match(/^(?:javob|answer|correct)\s*[:-]\s*([A-H])\b/i))) {
+        var answer = m[1].toUpperCase();
+        if (cur.correct && cur.correct !== answer) report('bir nechta to‘g‘ri javob belgilangan.');
+        cur.correct = answer; lastOption = null; return;
+      }
+      if (/^(?:javob|answer|correct)\s*[:-]/i.test(line)) { report('javob harfini A–H orasidan kiriting.'); return; }
+      if (inExpl) { watchMath(line); append(line); return; }
+      watchMath(line);
+      if (/^(?:\[tex\]|\\\[|\$\$)/i.test(line)) { append(raw); return; }
       // IXTIYORIY izoh — "Izoh: ...", "Tushuntirish: ...", "Explanation: ..."
       // Javobdan keyin ko'rsatiladi. Bir necha qator bo'lishi mumkin.
       if ((m = line.match(/^(?:izoh|izox|tushuntirish|explanation|expl|note)\s*[:.-]\s*(.*)$/i))) {
-        cur.explanation = m[1].trim(); lastOption = null; inExpl = true; return;
-      }
-      if ((m = line.match(/^(?:javob|answer|correct)\s*[:-]\s*([A-H])/i))) {
-        cur.correct = m[1].toUpperCase(); lastOption = null; inExpl = false; return;
+        cur.explanation = m[1].trim(); watchMath(cur.explanation); lastOption = null; inExpl = true; return;
       }
       if ((m = line.match(/^([A-H])[).:-]\s*(.*)$/i))) {
-        var key = m[1].toUpperCase(); cur.options[key] = m[2].trim();
+        var key = m[1].toUpperCase();
+        if (key in cur.options) report(key + ' varianti takrorlangan.');
+        cur.options[key] = m[2].trim(); watchMath(cur.options[key]);
         cur.idx = Math.max(cur.idx, key.charCodeAt(0) - 64); lastOption = key; inExpl = false; return;
       }
       if (/^[+-]\s*/.test(line)) {
-        var k2 = String.fromCharCode(65 + cur.idx++); cur.options[k2] = line.substring(1).trim();
-        if (line.charAt(0) === '+') cur.correct = k2; lastOption = k2; inExpl = false; return;
+        if (cur.idx >= 8) { report('ko‘pi bilan sakkizta variant kiriting.'); return; }
+        var k2 = String.fromCharCode(65 + cur.idx++); cur.options[k2] = line.substring(1).trim(); watchMath(cur.options[k2]);
+        if (line.charAt(0) === '+') {
+          if (cur.correct) report('bir nechta to‘g‘ri javob belgilangan.');
+          cur.correct = k2;
+        }
+        lastOption = k2;
+        return;
       }
-      // Izoh boshlangan bo'lsa — keyingi oddiy qatorlar ham izohga qo'shiladi
-      if (inExpl) { cur.explanation = [cur.explanation, line].filter(Boolean).join('\n'); return; }
+
       if (lastOption) { cur.options[lastOption] = [cur.options[lastOption], line].filter(Boolean).join('\n'); return; }
       cur.text = [cur.text, line].filter(Boolean).join('\n');
     });
@@ -366,7 +434,9 @@
       var reader = new FileReader();
       reader.onload = function () {
         var text = String(reader.result || '');
-        sh.querySelector('#' + textId).value = text;
+        var input = sh.querySelector('#' + textId);
+        input.value = text;
+        input.dispatchEvent(new Event('input'));
         var found = parseTests(text).length;
         if (info) {
           info.textContent = found
@@ -394,32 +464,103 @@
       '<p class="muted" id="' + infoId + '" style="font-size:12px;margin:-4px 1px 12px"></p>';
   }
 
+  var quizTemplate = [
+    'Savol: [tex]\\frac{2}{3}+\\frac{1}{6}[/tex] ni hisoblang.',
+    'A) [tex]\\frac{3}{9}[/tex]',
+    'B) [tex]\\frac{5}{6}[/tex]',
+    'C) 1',
+    'Javob: B',
+    'Izoh: Umumiy maxraj 6 bo‘ladi.',
+    '$$',
+    '\\frac{4}{6}+\\frac{1}{6}=\\frac{5}{6}',
+    '$$',
+    '---',
+    'Savol: [tex]x^2=9[/tex] tenglamaning musbat yechimi qaysi?',
+    'A) 3',
+    'B) 9',
+    'Javob: A',
+    'Izoh: [tex]3^2=9[/tex].'
+  ].join('\n');
+
+  function uploadGuide() {
+    return '<details style="margin:0 0 12px">' +
+      '<summary style="cursor:pointer;padding:6px 0">Test formati va formulalar</summary>' +
+      '<p class="muted">Har bir savolni «Savol:» bilan boshlang. Variantlarni A), B), C) shaklida yozing. ' +
+      '«Javob: B» to‘g‘ri variantni belgilaydi. «Izoh:»dan keyin yechimni bir necha qatorda yozish mumkin.</p>' +
+      '<p class="muted"><code>[tex]…[/tex]</code> — satr ichidagi formula. Alohida formula uchun ' +
+      'ikki tomondan <code>$$</code> qo‘ying. Savollar orasiga <code>---</code> yozishingiz mumkin.</p>' +
+      '<pre style="white-space:pre-wrap;overflow-wrap:anywhere">' + App.esc(quizTemplate) + '</pre>' +
+      '<button class="btn sec sm" type="button" data-quiz-template>Namuna .txt</button></details>' +
+      '<p class="muted" data-quiz-validation role="status"></p>' +
+      '<details style="margin:0 0 12px"><summary style="cursor:pointer;padding:6px 0">Oldindan ko‘rish</summary>' +
+      '<div data-quiz-preview></div></details>';
+  }
+
+  function setupQuizUpload(sh, textId) {
+    var input = sh.querySelector('#' + textId);
+    var status = sh.querySelector('[data-quiz-validation]');
+    var preview = sh.querySelector('[data-quiz-preview]');
+    var details = preview.parentElement;
+    var timer;
+    sh.querySelector('[data-quiz-template]').onclick = function () {
+      App.download('test-namuna.txt', quizTemplate, 'text/plain');
+    };
+
+    function validate() {
+      var issues = { errors: [], defaults: 0 };
+      var questions = parseTests(input.value, issues);
+      status.style.color = issues.errors.length ? 'var(--danger)' : '';
+      status.textContent = issues.errors.length
+        ? issues.errors.slice(0, 3).join(' ') + (issues.errors.length > 3 ? ' Yana ' + (issues.errors.length - 3) + ' ta xato.' : '')
+        : (questions.length ? questions.length + ' ta savol · ' + questions.filter(hasExpl).length + ' ta izoh' +
+          (issues.defaults ? ' · ' + issues.defaults + ' ta savolda birinchi variant javob sifatida olindi' : '') : '');
+      if (details.open) {
+        preview.innerHTML = questions.slice(0, 3).map(function (q, i) {
+          return '<div class="qcard" style="margin-bottom:8px"><strong>' + (i + 1) + '. </strong>' + mathHtml(q.text) +
+            Object.keys(q.options).map(function (k) {
+              return '<div style="margin-top:4px;color:' + (k === q.correct ? 'var(--success)' : 'var(--text)') +
+                '">' + k + ') ' + mathHtml(q.options[k]) + (k === q.correct ? ' ✓' : '') + '</div>';
+            }).join('') + (hasExpl(q) ? '<p class="qexpl-t"><strong>Izoh:</strong> ' + mathHtml(q.explanation) + '</p>' : '') + '</div>';
+        }).join('') + (questions.length > 3 ? '<p class="muted">Birinchi 3 ta savol ko‘rsatildi.</p>' : '');
+        typeset(preview);
+      }
+      return issues.errors.length ? [] : questions;
+    }
+
+    input.addEventListener('input', function () {
+      clearTimeout(timer);
+      timer = setTimeout(validate, 180);
+    });
+    details.addEventListener('toggle', function () { if (details.open) validate(); });
+    return validate;
+  }
+
   App.actions.dbAdd = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
     var html =
       '<label class="field"><span>Baza nomi</span><input class="input" id="db-name" placeholder="Masalan: 1-variant"></label>' +
       txtPickerHtml('db-file', 'db-file-info') +
       '<label class="field"><span>Savollar matni</span><textarea class="textarea" id="db-text" rows="9" placeholder="1. Savol matni&#10;A) Variant&#10;B) Variant&#10;Javob: A&#10;&#10;yoki&#10;&#10;#Savol&#10;- Noto\'g\'ri&#10;+ To\'g\'ri"></textarea></label>' +
-      '<p class="muted" style="font-size:11.5px;margin:-6px 1px 12px">' +
-      'Izoh (ixtiyoriy): javob qatoridan keyin <code>Izoh: ...</code> yozing — ' +
-      'javob berilgach ko\'rsatiladi. Yozmasangiz ham bo\'ladi.<br>' +
-      'LaTeX: <code>[tex]...[/tex]</code> yoki <code>\\(...\\)</code></p>' +
+      uploadGuide() +
       '<button class="btn" id="db-save">Saqlash</button>';
     var sh = App.sheet(html, { title: 'Yangi baza — ' + a.subject });
     attachTxtPicker(sh, 'db-file', 'db-text', 'db-file-info', 'db-name');
+    var validate = setupQuizUpload(sh, 'db-text');
     sh.querySelector('#db-save').onclick = function () {
       var name = sh.querySelector('#db-name').value.trim();
-      var text = sh.querySelector('#db-text').value;
       if (!name) return App.toast('Baza nomini kiriting');
-      var qs = parseTests(text);
+      var qs = validate();
       if (!qs.length) return App.toast('Savol topilmadi — formatni tekshiring');
       var full = a.subject + '__' + name.replace(/\s+/g, '_');
+      var saveButton = this;
+      saveButton.disabled = true;
       App.call('create_db', { name: full }).then(function () {
         return App.call('upload_base', { questions: qs }, { query: 'db=' + encodeURIComponent(full) });
       }).then(function (res) {
         App.closeSheet(); App.toast('✅ ' + res.count + ' ta savol saqlandi');
         loadStructure(true).then(App.reload);
-      }).catch(function (e) { App.toast('⚠️ ' + e.message); });
+      }).catch(function (e) { App.toast('⚠️ ' + e.message); })
+        .finally(function () { saveButton.disabled = false; });
     };
   };
 
@@ -446,17 +587,20 @@
     App.closeSheet();
     var html = txtPickerHtml('db-file2', 'db-file2-info') +
       '<label class="field"><span>Yangi savollar matni (eskisi almashadi)</span><textarea class="textarea" id="db-text2" rows="9"></textarea></label>' +
-      '<p class="muted" style="font-size:11.5px;margin:-6px 1px 12px">' +
-      'Izoh (ixtiyoriy): javob qatoridan keyin <code>Izoh: ...</code> yozing.</p>' +
+      uploadGuide() +
       '<button class="btn" id="db-save2">Saqlash</button>';
     var sh = App.sheet(html, { title: 'Savollarni yangilash' });
     attachTxtPicker(sh, 'db-file2', 'db-text2', 'db-file2-info', null);
+    var validate = setupQuizUpload(sh, 'db-text2');
     sh.querySelector('#db-save2').onclick = function () {
-      var qs = parseTests(sh.querySelector('#db-text2').value);
-      if (!qs.length) return App.toast('Savol topilmadi');
+      var qs = validate();
+      if (!qs.length) return App.toast('Savollar matni va formatini tekshiring');
+      var saveButton = this;
+      saveButton.disabled = true;
       App.call('upload_base', { questions: qs }, { query: 'db=' + encodeURIComponent(a.full) })
         .then(function (res) { App.closeSheet(); App.toast('✅ ' + res.count + ' ta savol saqlandi'); loadStructure(true).then(App.reload); })
-        .catch(function (e) { App.toast('⚠️ ' + e.message); });
+        .catch(function (e) { App.toast('⚠️ ' + e.message); })
+        .finally(function () { saveButton.disabled = false; });
     };
   };
   App.actions.dbDelete = function (a) {
@@ -785,7 +929,7 @@
       '<div class="qprog"><div class="bar"><i style="width:' + pct + '%"></i></div></div>' +
       '<div class="qtext" id="q-text"></div>' +
       '<div id="q-opts"></div>' +
-      '<div id="q-feed"></div>' +
+      '<div id="q-feed" aria-live="polite"></div>' +
       '<button class="btn hidden" id="q-next" data-act="nextQuestion">Keyingi savol</button>' +
       '<button class="btn ghost" id="q-skip" data-act="skipQuestion">O\'tkazib yuborish</button>';
     var textEl = App.el('q-text'); textEl.innerHTML = mathHtml(q.text); typeset(textEl);
@@ -856,7 +1000,7 @@
       Q.data.wrong[q.id] = (Q.data.wrong[q.id] || 0) + 1;
       App.call('mark_wrong', { id: q.id }, { query: 'db=' + encodeURIComponent(Q.db) }).catch(function () {});
       var correctBtn = opts.querySelector('[data-key="' + q.correct + '"]'); if (correctBtn) correctBtn.classList.add('correct');
-      feed.innerHTML = '<div class="qfeed wrong">✗ Xato. To\'g\'ri javob: ' + q.correct + '</div>';
+      showWrongFeedback(feed, q);
     }
     // Izohi bor savolda — yuqoridagi lampa belgisi paydo bo'ladi
     revealLamp(page, q);
@@ -960,7 +1104,7 @@
         lampHtml(q.id) +
         '<button class="qsave ' + (saved ? 'saved' : '') + '" data-act="toggleFlag" data-arg=\'' + App.arg({ id: q.id }) + '\'>' + (saved ? 'Saqlangan' : 'Saqlash') + '</button></div>' +
         '<div class="qtext qtext-l"></div>' +
-        '<div class="q-opts-l"></div></div>';
+        '<div class="q-opts-l"></div><div class="q-feed-l" aria-live="polite"></div></div>';
     }
     box.insertAdjacentHTML('beforeend', html);
     for (var j = start; j < end; j++) {
@@ -1008,6 +1152,7 @@
       Q.data.wrong[q.id] = (Q.data.wrong[q.id] || 0) + 1;
       App.call('mark_wrong', { id: q.id }, { query: 'db=' + encodeURIComponent(Q.db) }).catch(function () {});
       var c = card.querySelector('[data-key="' + q.correct + '"]'); if (c) c.classList.add('correct');
+      showWrongFeedback(card.querySelector('.q-feed-l'), q);
     }
     // Izohi bor savolda — kartaning yuqorisidagi lampa belgisi paydo bo'ladi
     revealLamp(card, q);
