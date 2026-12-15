@@ -61,7 +61,9 @@ function cleanEntries(entries) {
   if (!Array.isArray(entries) || entries.length > 4000) return [];
   return entries.filter((entry) => entry && Number.isFinite(entry.start) &&
     entry.start >= 0 && entry.start <= 86400 && typeof entry.text === 'string')
-    .map(({ start, text }) => ({ start, text: text.replace(/\s+/g, ' ').trim().slice(0, 700) }))
+    .map(({ start, text, end, boundary }) => ({ start, text: text.replace(/\s+/g, ' ').trim().slice(0, 700),
+      ...(Number.isFinite(end) && end > start && end <= 86400 ? { end } : {}),
+      ...(boundary === true ? { boundary: true } : {}) }))
     .filter(({ text }) => text.length > 0);
 }
 

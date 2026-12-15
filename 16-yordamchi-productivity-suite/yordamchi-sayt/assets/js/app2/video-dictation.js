@@ -22,56 +22,91 @@
     } catch (_) { return ''; }
   }
 
-  function transcriptSegments(entries, duration) {
-    return buildSegments(entries.map((entry, i) => {
-      const next = entries[i + 1]?.start;
-      const estimate = entry.start + Math.min(9, Math.max(1.3, words(entry.text).length / 2 + 0.35));
-      const boundary = next ?? (Number.isFinite(duration) ? duration : Infinity);
-      const end = next !== undefined && next - entry.start <= 12 ? next : Math.min(boundary, estimate);
-      return { ...entry, end };
-    }), true);
-  }
+  const isSoundMarker = text => /^\s*\[[^\]]+\]\s*$/.test(text);
 
-  // Adjacent caption cues often contain fragments of the same sentence.
-  function buildSegments(cues, merge) {
-    const segments = [];
-    const available = cues.filter(cue => Number.isFinite(cue.start) && Number.isFinite(cue.end) &&
-      cue.start >= 0 && cue.end > cue.start && /[\p{L}\p{N}]/u.test(cue.text))
-      .sort((a, b) => a.start - b.start);
-    for (const cue of available.slice(0, 4000)) {
-      const previous = segments[segments.length - 1];
-      let snippet = cue.text.trim().slice(0, 700);
-      if (previous && cue.start < previous.end) {
-        if (previous.text === snippet) {
-          previous.end = Math.max(previous.end, cue.end);
-          continue;
+  // Vaqtlar YouTube transkriptidan olinadi. Musiqa/qarsak qatorlari mashq
+  // bo‘lmaydi, lekin gapni to‘xtatish chegarasi bo‘lib qoladi.
+  function transcriptSegments(entries, duration) {
+    const rows = entries.filter(entry => entry && Number.isFinite(entry.start) &&
+      entry.start >= 0 && typeof entry.text === 'string' && entry.text.trim())
+      .map(entry => ({ ...entry, text: entry.text.replace(/\s+/g, ' ').trim(),
+        boundary: entry.boundary === true || isSoundMarker(entry.text) }))
+      .sort((a, b) => a.start - b.start).slice(0, 4000);
+    const distinct = [];
+    for (const row of rows) {
+      const previous = distinct.at(-1);
+      if (previous?.start === row.start) {
+        if (previous.boundary && !row.boundary) distinct[distinct.length - 1] = row;
+        else if (!previous.boundary && !row.boundary && previous.text !== row.text) {
+          previous.text += ' ' + row.text;
+          if (Number.isFinite(row.end)) previous.end = Math.max(previous.end || 0, row.end);
         }
-        if (merge && snippet.startsWith(previous.text + ' ')) snippet = snippet.slice(previous.text.length + 1);
-      }
-      if (previous && merge && cue.start <= previous.end + 0.8 &&
-          cue.end - previous.start <= 15 && previous.text.length + snippet.length < 280 &&
-          !/[.!?…][”"»’)]*$/.test(previous.text)) {
-        previous.text += ' ' + snippet;
-        previous.end = Math.max(previous.end, cue.end);
-      } else {
-        // Avoid replaying overlap between separate subtitle segments.
-        if (previous && cue.start > previous.start) previous.end = Math.min(previous.end, cue.start);
-        segments.push({ start: cue.start, end: cue.end, text: snippet });
-      }
+      } else distinct.push(row);
     }
-    return segments;
+
+    // Yaqin, og‘zaki subtitr qatorlaridan videoning odatiy nutq tezligi.
+    const rates = [];
+    distinct.forEach((row, i) => {
+      const next = distinct[i + 1];
+      if (row.boundary || !next) return;
+      const count = words(row.text).length;
+      const span = next.start - row.start;
+      const rate = count / span;
+      if (count >= 3 && span >= 1 && span <= 10 && rate >= 1.35 && rate <= 4.6) rates.push(rate);
+    });
+    rates.sort((a, b) => a - b);
+    const pace = rates.length ? rates[Math.floor(rates.length / 2)] : 2.45;
+    const cues = [];
+    for (let i = 0; i < distinct.length; i++) {
+      const row = distinct[i];
+      if (row.boundary || !words(row.text).length) continue;
+      const next = distinct[i + 1];
+      const cap = Math.min(next?.start ?? Infinity, Number.isFinite(duration) && duration > 0 ? duration : Infinity);
+      if (cap <= row.start) continue;
+      const exact = Number.isFinite(row.end) && row.end > row.start && row.end - row.start <= 60;
+      const count = words(row.text).length;
+      // Uzun jimlikda navbatdagi gapgacha kutmaymiz. So‘nggi bo‘g‘in uchun
+      // ozgina vaqt qoldiriladi va keyingi subtitr chegarasi kesib o‘tilmaydi.
+      const estimate = Math.max(1.15, count / pace + (count <= 2 ? 0.85 : 0.5));
+      const gap = cap - row.start;
+      let end;
+      if (exact) end = Math.min(cap, row.end + 0.10);
+      else if (Number.isFinite(cap) && gap <= Math.max(2.2, Math.min(13, estimate * 1.45 + 0.65))) end = cap;
+      else end = Math.min(cap, row.start + Math.min(15, estimate + 0.15));
+      if (!Number.isFinite(end) || end <= row.start + 0.08) continue;
+      cues.push({ start: row.start, end, text: row.text, estimated: !exact,
+        separated: next?.boundary === true || gap > estimate * 1.45 + 0.65 });
+    }
+
+    // Faqat aniq grammatik davom bo‘lsa, yaqin qismlarni birlashtiramiz.
+    // Tinish belgisi yo‘q avtomatik subtitrlarni 15 soniyalik blokka yig‘maymiz.
+    const result = [];
+    const continuation = /(?:[,;:—-]|\b(?:and|or|but|because|that|to|the|a|of|in|with|for|is|are|was|were)|(?:^|\s)(?:и|или|но|что|чтобы|в|на|с|для|от|к|по|без))$/iu;
+    for (const cue of cues) {
+      const previous = result.at(-1);
+      if (previous && !previous.separated && continuation.test(previous.text.trim()) &&
+          cue.start - previous.end <= 0.35 && cue.end - previous.start <= 11 &&
+          words(previous.text + ' ' + cue.text).length <= 20) {
+        previous.text += ' ' + cue.text;
+        previous.end = cue.end;
+        previous.estimated ||= cue.estimated;
+        previous.separated = cue.separated;
+      } else result.push({ ...cue });
+    }
+    return result;
   }
 
   function splitSentences(cues, language) {
     const segmenter = new Intl.Segmenter(language, { granularity: 'sentence' });
-    return cues.flatMap((cue) => {
+    return cues.flatMap(cue => {
       const sentences = Array.from(segmenter.segment(cue.text), ({ segment }) => segment.trim())
-        .filter((sentence) => words(sentence).length);
-      if (sentences.length < 2) return [cue];
-      const weights = sentences.map((sentence) => Math.max(5, sentence.length));
+        .filter(sentence => words(sentence).length);
+      if (sentences.length < 2 || cue.end - cue.start < sentences.length * 0.65) return [cue];
+      // Qator ichida bir nechta gap bo‘lsa, alohida vaqt berilmagan.
+      // So‘zlar va talaffuz uzunligi bo‘yicha oqilona taxmin qilinadi.
+      const weights = sentences.map(sentence => words(sentence).length + sentence.length / 14 + 0.35);
       const total = weights.reduce((sum, weight) => sum + weight, 0);
-      let start = cue.start;
-      let elapsedWeight = 0;
+      let start = cue.start, elapsedWeight = 0;
       return sentences.map((text, i) => {
         elapsedWeight += weights[i];
         const end = i === sentences.length - 1 ? cue.end :
@@ -157,7 +192,7 @@
 
   const ENTRY = 'video_dictation';
   const PRACTICE = 'languages_video_dictation';
-  const SESSION_KEY = 'yd-practice-session-v2';
+  const SESSION_KEY = 'yd-practice-session-v3';
   let activeSession = null;
 
   function header(back, lang) {
@@ -198,7 +233,7 @@
         '<input class="input" name="yd-video-link" type="url" inputmode="url" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="https://youtu.be/…" maxlength="500" required></label>' +
         '<div class="yd-actions"><button type="submit" class="btn" data-yd="import"><span data-icon="download" data-icon-size="16"></span>Mashqni boshlash</button>' +
         '<button type="button" class="btn sec" data-yd="cancel" hidden>Bekor qilish</button></div></form>' +
-        (!native ? '<div class="yd-extension-help" hidden><a href="/downloads/yordamchi-youtube-diktanti.zip?v=1.1.0" download>Kengaytmani yuklab olish</a>' +
+        (!native ? '<div class="yd-extension-help" hidden><a href="/downloads/yordamchi-youtube-diktanti.zip?v=1.2.0" download>Kengaytmani yuklab olish</a>' +
           '<p class="muted">Chrome kengaytmasini yoqing va sahifani yangilang.</p></div>' :
           '<p class="yd-browser"><a rel="noopener noreferrer" target="_blank" href="' + browser.href + '">Chrome brauzerida ochish</a></p>') +
         '<p class="yd-status muted" role="status"></p></section>';
@@ -331,11 +366,6 @@
         '<span class="yd-caption-matched"></span><span class="yd-caption-wrong"></span><span class="yd-caption-caret"></span><span class="yd-caption-remaining"></span></span>' +
         '<textarea name="answer" rows="1" maxlength="700" aria-label="Subtitrni shu yerga yozing" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>' +
         '<div class="yd-feedback" aria-live="polite"></div></div>' +
-        '<div class="yd-actions yd-navigation">' +
-        '<button class="btn sec" type="button" data-yd="previous" aria-label="Oldingi gap (Q)"><span data-icon="arrowLeft" data-icon-size="18"></span><kbd>Q</kbd></button>' +
-        '<button class="btn sec" type="button" data-yd="replay" aria-label="Hozirgi gapni qayta eshitish (W)"><span data-icon="refresh" data-icon-size="18"></span><kbd>W</kbd></button>' +
-        '<button class="btn" type="button" data-yd="play" disabled><span class="yd-play-label">Ijro etish</span><kbd>Space</kbd></button>' +
-        '<button class="btn sec" type="button" data-yd="next" aria-label="Keyingi gap (E)"><span data-icon="arrowLeft" data-icon-size="18" style="display:inline-flex;transform:rotate(180deg)"></span><kbd>E</kbd></button></div>' +
         '<small class="yd-keyboard-hint muted">Enter — keyingi gap · Esc — klaviatura boshqaruvi · yozayotganda Alt+Q/W/E/Space</small></section>';
 
       const view = page.querySelector('.yd-practice');
@@ -343,9 +373,8 @@
       const input = select('[name="answer"]');
       const feedback = select('.yd-feedback');
       const status = select('.yd-status');
-      const playButton = select('[data-yd="play"]');
       const attempts = new Map();
-      const player = new URL('/assets/js/video-dictation/player.html?v=sentence-mode-2', location.origin);
+      const player = new URL('/assets/js/video-dictation/player.html?v=precise-pause-2', location.origin);
       player.searchParams.set('video', id);
       player.searchParams.set('parent', location.origin);
       let index = 0, ready = false, playing = false, finished = false, active = false, token = 0;
@@ -362,13 +391,6 @@
         iframe.contentWindow?.postMessage({ channel: CHANNEL, type, ...detail }, player.origin);
       }
       function writeStatus(text) { if (alive) status.textContent = text; }
-      function playLabel() {
-        select('.yd-play-label').textContent = playing ? 'Pauza' : 'Ijro etish';
-        playButton.disabled = !ready;
-        select('[data-yd="replay"]').disabled = !ready;
-        select('[data-yd="previous"]').disabled = !ready || index === 0;
-        select('[data-yd="next"]').disabled = !ready || index === segments.length - 1;
-      }
       function updateTimeline() {
         select('progress').max = Math.max(duration, segments.at(-1).end);
         select('progress').value = currentTime;
@@ -386,12 +408,12 @@
       }
       function renderSegment() {
         select('.yd-position').textContent = (index + 1) + ' / ' + segments.length + ' gap';
+        select('.yd-position').title = segments[index].estimated ? 'Gap chegarasi YouTube transkriptidan taxminiy aniqlangan.' : 'Gap chegarasi subtitr vaqtidan olingan.';
         const saved = attempts.get(index);
         input.value = saved?.text || '';
         renderCaption();
         showFeedback(saved?.percentage);
         updateTimeline();
-        playLabel();
       }
       function saveInput(check = false) {
         const expected = segments[index].text;
@@ -418,8 +440,7 @@
         writeStatus('');
         playbackTimer = setTimeout(() => {
           playing = false;
-          playLabel();
-          writeStatus('Ijro etish tugmasini bosing.');
+          writeStatus('Ijro etish uchun Esc, so‘ng Space bosing.');
         }, 9000);
         (focusWriting ? input : view).focus({ preventScroll: true });
       }
@@ -436,7 +457,6 @@
           send('play', { token });
           playing = true;
         }
-        playLabel();
         focusWriting = focusInput;
         (focusWriting ? input : view).focus({ preventScroll: true });
       }
@@ -453,7 +473,6 @@
             send('pause', { token });
             playing = false;
             finished = true;
-            playLabel();
             writeStatus('Mashq yakunlandi.');
           }
         }
@@ -473,7 +492,6 @@
         if (data.type === 'ready') {
           clearTimeout(timer);
           ready = true;
-          playLabel();
           startSegment(0);
           return;
         }
@@ -482,7 +500,6 @@
           clearTimeout(playbackTimer);
           ready = false;
           playing = false;
-          playLabel();
           writeStatus('YouTube bu videoni ichki pleyerda ocholmadi.');
           return;
         }
@@ -498,22 +515,17 @@
           playing = false;
           finished = data.type === 'finished';
           if (finished) {
-            currentTime = segments[index].end;
+            if (Number.isFinite(data.time)) currentTime = Math.max(segments[index].start, Math.min(duration || Infinity, data.time));
             updateTimeline();
             (focusWriting ? input : view).focus({ preventScroll: true });
           }
-          if (data.type === 'blocked') writeStatus('Ijro etish tugmasini bosing.');
+          if (data.type === 'blocked') writeStatus('Ijro etish uchun Esc, so‘ng Space bosing.');
         }
-        playLabel();
       }
       input.addEventListener('input', () => saveInput());
       input.addEventListener('compositionend', () => saveInput());
       input.addEventListener('focus', () => { focusWriting = true; });
       input.addEventListener('click', () => input.setSelectionRange(input.value.length, input.value.length));
-      select('[data-yd="previous"]').onclick = () => action('previous');
-      select('[data-yd="next"]').onclick = () => action('next');
-      select('[data-yd="replay"]').onclick = () => action('replay');
-      playButton.onclick = () => action('toggle');
       window.addEventListener('keydown', keydown);
       window.addEventListener('message', receive);
       renderSegment();

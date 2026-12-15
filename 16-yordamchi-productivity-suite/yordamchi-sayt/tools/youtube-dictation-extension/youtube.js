@@ -26,15 +26,27 @@
       const stamp = row.querySelector('.segment-timestamp, [class*="egment"][class*="imestamp"]')?.textContent;
       const text = row.querySelector('.segment-text, :scope > [role="text"], .ytAttributedStringHost')?.textContent;
       const parts = stamp?.replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim().split(':');
-      if (!text?.trim() || /^\s*\[[^\]]+\]\s*$/.test(text) || !parts || parts.length < 2 || parts.length > 3 ||
-          !parts.every((part) => /^\d+$/.test(part)) || parts.slice(1).some((part) => +part >= 60)) continue;
-      const start = parts.reduce((seconds, part) => seconds * 60 + Number(part), 0);
-      const next = text.replace(/\s+/g, ' ').trim();
+      if (!text?.trim() || !parts || parts.length < 2 || parts.length > 3 ||
+          !parts.every(part => /^\d+$/.test(part)) || parts.slice(1).some(part => +part >= 60)) continue;
+      const displayedStart = parts.reduce((seconds, part) => seconds * 60 + Number(part), 0);
+      const startMs = row.getAttribute('data-start-ms');
+      const endMs = row.getAttribute('data-end-ms');
+      const start = startMs !== null && Number.isFinite(Number(startMs)) &&
+        Math.abs(Number(startMs) / 1000 - displayedStart) < 1.1 ? Number(startMs) / 1000 : displayedStart;
+      const end = endMs !== null && Number.isFinite(Number(endMs)) && Number(endMs) / 1000 > start
+        ? Number(endMs) / 1000 : undefined;
+      const value = text.replace(/\s+/g, ' ').trim();
+      const boundary = /^\[[^\]]+\]$/.test(value);
       const previous = entries.get(start);
-      if (previous !== next) entries.set(start, previous ? previous + ' ' + next : next);
+      const item = { start, text: value, boundary, ...(end ? { end } : {}) };
+      if (!previous || (previous.boundary && !boundary)) entries.set(start, item);
+      else if (!previous.boundary && !boundary && previous.text !== value) {
+        previous.text += ' ' + value;
+        if (end) previous.end = Math.max(previous.end || 0, end);
+      }
       if (entries.size === 4000) break;
     }
-    return Array.from(entries, ([start, text]) => ({ start, text })).sort((a, b) => a.start - b.start);
+    return Array.from(entries.values()).sort((a, b) => a.start - b.start);
   }
 
   function transcriptButton() {
@@ -119,7 +131,7 @@
           }
           const entries = readRows(activeRows);
           if (!knownLanguage.test(label || '') && entries.length) {
-            const sample = entries.slice(0, 20).map(({ text }) => text).join(' ');
+            const sample = entries.filter(entry => !entry.boundary).slice(0, 20).map(({ text }) => text).join(' ');
             const latin = (sample.match(/\p{Script=Latin}/gu) || []).length;
             const cyrillic = (sample.match(/\p{Script=Cyrillic}/gu) || []).length;
             needsLanguage = job.lang === 'ru' ? latin > cyrillic : cyrillic > latin;
@@ -129,7 +141,7 @@
             stableAt = Date.now();
             previousSignature = signature;
           }
-          if ((manual || !needsLanguage) && entries.length && Date.now() - stableAt >= 500 &&
+          if ((manual || !needsLanguage) && entries.some(entry => !entry.boundary) && Date.now() - stableAt >= 500 &&
               Date.now() - clickedAt >= 1000) {
             const result = await message('captions', { entries, duration: player?.duration });
             if (!result?.ok) throw new Error('transfer');
