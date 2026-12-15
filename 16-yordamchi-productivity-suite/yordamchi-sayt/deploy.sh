@@ -133,8 +133,8 @@ for f in "${FILES[@]}"; do upload "$f"; done
 # index.html ENG OXIRIDA — yangi `?v=` manzillari faqat fayllar joyiga
 # yetgandan keyin e'lon qilinsin, aks holda oradagi lahzada 404 bo'lardi.
 upload service-worker.js
-upload version.json
 upload index.html
+upload version.json
 
 # ---------- 4. Serverdan qaytarib tekshirish ----------
 echo "== Tasdiqlash =="
