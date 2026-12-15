@@ -64,6 +64,7 @@ assert.equal(shortcutAction({ code: 'ArrowRight' }, true), 'next');
 assert.equal(shortcutAction({ code: 'ArrowLeft' }, true), 'previous');
 assert.equal(shortcutAction({ code: 'ArrowUp' }, true), 'volumeUp');
 assert.equal(shortcutAction({ code: 'ArrowDown' }, true), 'volumeDown');
+assert.equal(shortcutAction({ code: 'Tab' }, true), 'hint');
 
 const { transcriptSegments, splitSentences } = new Function(
   source.slice(source.indexOf('  const isSoundMarker'), source.indexOf('  // Matnning to‘g‘ri')) +
