@@ -69,7 +69,10 @@
     if (!cache.groups) cache.groups = readMap(K_GROUPS);
     return cache.groups;
   }
-  function invalidate() { cache.mastered = cache.saved = cache.groups = null; }
+  function invalidate() {
+    cache.mastered = cache.saved = cache.groups = null;
+    if (root.Lexicon && typeof root.Lexicon.clearCache === 'function') root.Lexicon.clearCache();
+  }
 
   function toggleInList(key, cacheName, word) {
     var list = readList(key);
@@ -77,6 +80,9 @@
     if (i >= 0) list.splice(i, 1); else list.push(word);
     writeList(key, list);
     cache[cacheName] = null;
+    if (cacheName === 'mastered' && root.Lexicon && typeof root.Lexicon.clearCache === 'function') {
+      root.Lexicon.clearCache();
+    }
     return i < 0;   // true = qo'shildi
   }
 

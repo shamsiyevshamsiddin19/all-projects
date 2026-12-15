@@ -268,6 +268,16 @@
       }
       return normalizeDict(lang, raw);
     }).catch(function () {
+      if (window.Lexicon && String(cat || '').indexOf('1-8000/') === 0) {
+        return window.Lexicon.load(lang).then(function () {
+          var entries = window.Lexicon.getBlock(lang, cat);
+          if (!entries.length) return { unavailable: true };
+          return normalizeDict(lang, {
+            order: [cat],
+            items: entries.map(function (e) { return { cat: cat, ru: e.word, uz: e.uz }; })
+          });
+        }).catch(function () { return { unavailable: true }; });
+      }
       return { unavailable: true };
     }).finally(function () {
       if (categoryRequests.get(key) === request) categoryRequests.delete(key);
@@ -1295,12 +1305,28 @@
     ]
   };
 
+  function lexiconBookSpec(mdId) {
+    if (mdId === 'Rus_tili_8000_soz_TARJIMA') return { lang: 'russian', tr: true };
+    if (mdId === 'Rus_tili_8000_soz') return { lang: 'russian', tr: false };
+    if (mdId === 'Ingliz_tili_8000_soz_TARJIMA') return { lang: 'english', tr: true };
+    if (mdId === 'Ingliz_tili_8000_soz') return { lang: 'english', tr: false };
+    return null;
+  }
+
   App.actions.vocabDownloadMDFile = function (a) {
     if (a.isSys) {
-      fetch('assets/md_books/' + a.file).then(function (r) {
-        if (!r.ok) throw new Error('Faylni yuklab bo\'lmadi');
-        return r.text();
-      }).then(function (txt) {
+      var spec = lexiconBookSpec(a.mdId);
+      var loader = spec && window.Lexicon
+        ? window.Lexicon.load(spec.lang).then(function () {
+            var md = window.Lexicon.toMarkdown(spec.lang, spec.tr);
+            if (!md) throw new Error('Faylni yuklab bo\'lmadi');
+            return md;
+          })
+        : fetch('assets/md_books/' + a.file).then(function (r) {
+            if (!r.ok) throw new Error('Faylni yuklab bo\'lmadi');
+            return r.text();
+          });
+      loader.then(function (txt) {
         App.download(a.file, txt);
         App.toast('✅ ' + a.file + ' yuklab olindi');
       }).catch(function (e) {
@@ -1426,10 +1452,14 @@
       }
 
       if (isSys && file) {
-        fetch('assets/md_books/' + file).then(function (r) {
-          if (!r.ok) throw new Error('Fayl topilmadi');
-          return r.text();
-        }).then(function (txt) {
+        var spec = lexiconBookSpec(fname);
+        var loader = spec && window.Lexicon
+          ? window.Lexicon.load(spec.lang).then(function () { return window.Lexicon.toMarkdown(spec.lang, spec.tr); })
+          : fetch('assets/md_books/' + file).then(function (r) {
+              if (!r.ok) throw new Error('Fayl topilmadi');
+              return r.text();
+            });
+        loader.then(function (txt) {
           showContent(txt);
         }).catch(function (e) {
           showContent('Fayl yuklashda xatolik: ' + e.message);

@@ -307,182 +307,20 @@
   const SESSION_KEY = 'yd-practice-session-v3';
   const HISTORY_KEY = 'yd-history-v1';
   const CUES_CACHE_KEY = 'yd-cues-cache-v1';
-  const LEXICON_CACHE = {};
-  const STEM_CACHE = {};
-  const LOOKUP_CACHE = {};
-  const LEXICON_PROMISES = {};
   let activeSession = null;
 
-  const EN_IRREGULAR = {
-    went: 'go', gone: 'go', saw: 'see', seen: 'see', made: 'make', took: 'take', taken: 'take',
-    came: 'come', knew: 'know', known: 'know', thought: 'think', found: 'find', told: 'tell',
-    felt: 'feel', became: 'become', left: 'leave', brought: 'bring', began: 'begin', begun: 'begin',
-    kept: 'keep', held: 'hold', wrote: 'write', written: 'write', stood: 'stand', heard: 'hear',
-    meant: 'mean', met: 'meet', paid: 'pay', sat: 'sit', spoke: 'speak', spoken: 'speak',
-    ran: 'run', sent: 'send', built: 'build', fell: 'fall', fallen: 'fall', caught: 'catch',
-    fought: 'fight', taught: 'teach', bought: 'buy', sold: 'sell', broke: 'break', broken: 'break',
-    chose: 'choose', chosen: 'choose', drove: 'drive', driven: 'drive', ate: 'eat', eaten: 'eat',
-    flew: 'fly', flown: 'fly', forgot: 'forget', forgotten: 'forget', forgave: 'forgive',
-    gave: 'give', given: 'give', grew: 'grow', grown: 'grow', hid: 'hide', hidden: 'hide',
-    lost: 'lose', rode: 'ride', ridden: 'ride', rose: 'rise', risen: 'rise', shook: 'shake',
-    slept: 'sleep', spent: 'spend', stole: 'steal', stolen: 'steal', swam: 'swim', threw: 'throw',
-    thrown: 'throw', understood: 'understand', woke: 'wake', woken: 'wake', wore: 'wear',
-    worn: 'wear', won: 'win', said: 'say', did: 'do', done: 'do', had: 'have', been: 'be',
-    was: 'be', were: 'be', got: 'get', gotten: 'get', put: 'put', read: 'read',
-  };
-  const EN_CONTRACTIONS = {
-    "i'm": 'be', "you're": 'be', "we're": 'be', "they're": 'be', "he's": 'be', "she's": 'be',
-    "it's": 'be', "that's": 'that', "there's": 'there', "what's": 'what', "who's": 'who',
-    "don't": 'do', "doesn't": 'do', "didn't": 'do', "can't": 'can', "cannot": 'can',
-    "won't": 'will', "wouldn't": 'would', "couldn't": 'could', "shouldn't": 'should',
-    "haven't": 'have', "hasn't": 'have', "hadn't": 'have', "isn't": 'be', "aren't": 'be',
-    "wasn't": 'be', "weren't": 'be', "let's": 'let', "i've": 'have', "you've": 'have',
-    "we've": 'have', "they've": 'have', "i'll": 'will', "you'll": 'will', "he'll": 'will',
-    "she'll": 'will', "we'll": 'will', "they'll": 'will', "i'd": 'would', "you'd": 'would',
-  };
-  const RU_ENDINGS = [
-    'ами', 'ями', 'ыми', 'ими', 'ого', 'его', 'ому', 'ему', 'лась', 'лись',
-    'ать', 'ять', 'ить', 'еть', 'ах', 'ях', 'ом', 'ем', 'ой', 'ей',
-    'ую', 'юю', 'ые', 'ие', 'ый', 'ий', 'ое', 'ее', 'ая', 'яя',
-    'ов', 'ев', 'ам', 'ям', 'ло', 'ла', 'ли', 'ет', 'ут', 'ют', 'ит', 'ат', 'ят',
-    'а', 'я', 'у', 'ю', 'ы', 'и', 'е', 'о', 'ь',
-  ];
-
-  function ruStem(word) {
-    if (word.length < 4) return word;
-    for (const end of RU_ENDINGS) {
-      if (word.endsWith(end) && word.length - end.length >= 3) {
-        return word.slice(0, -end.length);
-      }
-    }
-    return word;
-  }
-
-  function clearLookupCache() {
-    for (const k of Object.keys(LOOKUP_CACHE)) delete LOOKUP_CACHE[k];
-  }
-  try { window.addEventListener('remote-storage:refreshed', clearLookupCache); } catch (_) {}
-
   function loadLexicon(lang) {
-    if (LEXICON_CACHE[lang]) return Promise.resolve(LEXICON_CACHE[lang]);
-    if (LEXICON_PROMISES[lang]) return LEXICON_PROMISES[lang];
-    const file = lang === 'russian' ? '/assets/md_books/Rus_tili_8000_soz_TARJIMA.md' : '/assets/md_books/Ingliz_tili_8000_soz_TARJIMA.md';
-    LEXICON_PROMISES[lang] = fetch(file)
-      .then(res => res.ok ? res.text() : '')
-      .then(text => {
-        const normalized = text.replaceAll('\\n', '\n');
-        const map = new Map();
-        const stems = lang === 'russian' ? new Map() : null;
-        const re = /^-\s+\*\*([^*]+)\*\*\s+[—–-]\s+(.+)$/gm;
-        let m;
-        while ((m = re.exec(normalized)) !== null) {
-          const key = m[1].trim().toLowerCase().replaceAll('ё', 'е');
-          const val = m[2].trim();
-          if (key && val && !map.has(key)) {
-            map.set(key, val);
-            if (stems && key.length >= 4) {
-              const st = ruStem(key);
-              if (st.length >= 3 && !stems.has(st)) stems.set(st, key);
-            }
-          }
-        }
-        LEXICON_CACHE[lang] = map;
-        if (stems) STEM_CACHE[lang] = stems;
-        delete LOOKUP_CACHE[lang];
-        return map;
-      })
-      .catch(() => {
-        LEXICON_CACHE[lang] = new Map();
-        return LEXICON_CACHE[lang];
-      });
-    return LEXICON_PROMISES[lang];
+    return window.Lexicon ? window.Lexicon.load(lang) : Promise.resolve(null);
   }
 
   function cleanLookupWord(raw) {
+    if (window.Lexicon && typeof window.Lexicon.cleanWord === 'function') return window.Lexicon.cleanWord(raw);
     return String(raw || '').normalize('NFC').toLowerCase().replaceAll('ё', 'е').replace(/[’‘]/g, "'")
       .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
   }
 
-  function wordCandidates(clean, lang) {
-    if (!clean) return [];
-    const list = [clean];
-    if (lang === 'english') {
-      if (EN_CONTRACTIONS[clean]) list.push(EN_CONTRACTIONS[clean]);
-      if (EN_IRREGULAR[clean]) list.push(EN_IRREGULAR[clean]);
-      if (clean.endsWith("'s")) list.push(clean.slice(0, -2));
-      if (clean.length > 4 && clean.endsWith('ies')) list.push(clean.slice(0, -3) + 'y');
-      if (clean.length > 4 && clean.endsWith('ing')) {
-        list.push(clean.slice(0, -3), clean.slice(0, -3) + 'e');
-        if (clean.length > 5 && clean[clean.length - 4] === clean[clean.length - 5]) list.push(clean.slice(0, -4));
-      }
-      if (clean.length > 3 && clean.endsWith('ed')) {
-        list.push(clean.slice(0, -2), clean.slice(0, -1));
-        if (clean.length > 4 && clean[clean.length - 3] === clean[clean.length - 4]) list.push(clean.slice(0, -3));
-      }
-      if (clean.length > 4 && clean.endsWith('ly')) list.push(clean.slice(0, -2));
-      if (clean.length > 3 && clean.endsWith('es')) list.push(clean.slice(0, -2));
-      if (clean.length > 2 && clean.endsWith('s')) list.push(clean.slice(0, -1));
-    } else if (lang === 'russian') {
-      const stems = STEM_CACHE[lang];
-      const st = ruStem(clean);
-      if (st !== clean) list.push(st);
-      if (stems && stems.has(st)) list.push(stems.get(st));
-      if (clean.length >= 5 && clean.endsWith('ен')) {
-        const b = clean.slice(0, -2);
-        for (const alt of [b + 'ьн', b + 'н', b + 'йн']) {
-          if (stems && stems.has(alt)) list.push(stems.get(alt));
-        }
-      } else if (clean.length >= 5 && clean.endsWith('ин')) {
-        const alt = clean.slice(0, -2) + 'йн';
-        if (stems && stems.has(alt)) list.push(stems.get(alt));
-      } else if (clean.length >= 5 && clean.endsWith('ок')) {
-        const alt = clean.slice(0, -2) + 'к';
-        if (stems && stems.has(alt)) list.push(stems.get(alt));
-      }
-    }
-    return list;
-  }
-
-  function isWordKnown(raw, lang, matchedLemma = '') {
-    const ws = window.WordState;
-    if (!ws || typeof ws.isMastered !== 'function') return false;
-    const clean = cleanLookupWord(raw);
-    if (!clean) return true;
-    const rawTrim = String(raw || '').trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
-    if (ws.isMastered(rawTrim) || ws.isMastered(clean)) return true;
-    if (matchedLemma && ws.isMastered(matchedLemma)) return true;
-    for (const cand of wordCandidates(clean, lang)) {
-      if (ws.isMastered(cand)) return true;
-    }
-    return false;
-  }
-
   function lookupWordTranslation(raw, lang) {
-    const map = LEXICON_CACHE[lang];
-    if (!map || !map.size) return '';
-    const clean = cleanLookupWord(raw);
-    if (!clean || clean.length < 2 || /^\d+$/.test(clean)) return '';
-    const memo = (LOOKUP_CACHE[lang] ||= new Map());
-    if (memo.has(clean)) return memo.get(clean);
-    let result = '';
-    if (!isWordKnown(raw, lang)) {
-      for (const cand of wordCandidates(clean, lang)) {
-        const hit = map.get(cand);
-        if (!hit) continue;
-        if (isWordKnown(raw, lang, cand)) { result = ''; break; }
-        const first = window.WordState && typeof window.WordState.firstMeaning === 'function'
-          ? window.WordState.firstMeaning(hit)
-          : hit.split(/[\/,;|]/)[0].trim();
-        const firstClean = cleanLookupWord(first);
-        if (first && firstClean && firstClean !== clean && firstClean !== cand) {
-          result = first;
-          break;
-        }
-      }
-    }
-    if (memo.size > 4000) memo.clear();
-    memo.set(clean, result);
-    return result;
+    return window.Lexicon ? window.Lexicon.translate(raw, lang, { skipMastered: true }) : '';
   }
 
   function spokenWordIndex(cueText, currentTime, start, end) {
