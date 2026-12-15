@@ -427,6 +427,18 @@
       const st = ruStem(clean);
       if (st !== clean) list.push(st);
       if (stems && stems.has(st)) list.push(stems.get(st));
+      if (clean.length >= 5 && clean.endsWith('ен')) {
+        const b = clean.slice(0, -2);
+        for (const alt of [b + 'ьн', b + 'н', b + 'йн']) {
+          if (stems && stems.has(alt)) list.push(stems.get(alt));
+        }
+      } else if (clean.length >= 5 && clean.endsWith('ин')) {
+        const alt = clean.slice(0, -2) + 'йн';
+        if (stems && stems.has(alt)) list.push(stems.get(alt));
+      } else if (clean.length >= 5 && clean.endsWith('ок')) {
+        const alt = clean.slice(0, -2) + 'к';
+        if (stems && stems.has(alt)) list.push(stems.get(alt));
+      }
     }
     return list;
   }
