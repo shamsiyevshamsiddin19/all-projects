@@ -307,7 +307,90 @@
   const SESSION_KEY = 'yd-practice-session-v3';
   const HISTORY_KEY = 'yd-history-v1';
   const CUES_CACHE_KEY = 'yd-cues-cache-v1';
+  const LEXICON_CACHE = {};
+  const LEXICON_PROMISES = {};
   let activeSession = null;
+
+  function loadLexicon(lang) {
+    if (LEXICON_CACHE[lang]) return Promise.resolve(LEXICON_CACHE[lang]);
+    if (LEXICON_PROMISES[lang]) return LEXICON_PROMISES[lang];
+    const file = lang === 'russian' ? '/assets/md_books/Rus_tili_8000_soz_TARJIMA.md' : '/assets/md_books/Ingliz_tili_8000_soz_TARJIMA.md';
+    LEXICON_PROMISES[lang] = fetch(file)
+      .then(res => res.ok ? res.text() : '')
+      .then(text => {
+        const map = new Map();
+        const re = /^-\s+\*\*([^*]+)\*\*\s+[—–-]\s+(.+)$/gm;
+        let m;
+        while ((m = re.exec(text)) !== null) {
+          const key = m[1].trim().toLowerCase().replaceAll('ё', 'е');
+          const val = m[2].trim();
+          if (key && val && !map.has(key)) map.set(key, val);
+        }
+        LEXICON_CACHE[lang] = map;
+        return map;
+      })
+      .catch(() => {
+        LEXICON_CACHE[lang] = new Map();
+        return LEXICON_CACHE[lang];
+      });
+    return LEXICON_PROMISES[lang];
+  }
+
+  function cleanLookupWord(raw) {
+    return String(raw || '').normalize('NFC').toLowerCase().replaceAll('ё', 'е').replace(/[’‘]/g, "'")
+      .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  }
+
+  function wordCandidates(clean, lang) {
+    if (!clean) return [];
+    const list = [clean];
+    if (lang === 'english') {
+      if (clean.endsWith("'s")) list.push(clean.slice(0, -2));
+      if (clean.length > 4 && clean.endsWith('ies')) list.push(clean.slice(0, -3) + 'y');
+      if (clean.length > 4 && clean.endsWith('ing')) {
+        list.push(clean.slice(0, -3), clean.slice(0, -3) + 'e');
+        if (clean.length > 5 && clean[clean.length - 4] === clean[clean.length - 5]) list.push(clean.slice(0, -4));
+      }
+      if (clean.length > 3 && clean.endsWith('ed')) {
+        list.push(clean.slice(0, -2), clean.slice(0, -1));
+        if (clean.length > 4 && clean[clean.length - 3] === clean[clean.length - 4]) list.push(clean.slice(0, -3));
+      }
+      if (clean.length > 3 && clean.endsWith('es')) list.push(clean.slice(0, -2));
+      if (clean.length > 2 && clean.endsWith('s')) list.push(clean.slice(0, -1));
+    }
+    return list;
+  }
+
+  function isWordKnown(raw, lang) {
+    const ws = window.WordState;
+    if (!ws || typeof ws.isMastered !== 'function') return false;
+    const clean = cleanLookupWord(raw);
+    if (!clean) return true;
+    const rawTrim = String(raw || '').trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+    if (ws.isMastered(rawTrim) || ws.isMastered(clean)) return true;
+    for (const cand of wordCandidates(clean, lang)) {
+      if (ws.isMastered(cand)) return true;
+    }
+    return false;
+  }
+
+  function lookupWordTranslation(raw, lang) {
+    const map = LEXICON_CACHE[lang];
+    if (!map || !map.size) return '';
+    if (isWordKnown(raw, lang)) return '';
+    const clean = cleanLookupWord(raw);
+    if (!clean || clean.length < 2) return '';
+    for (const cand of wordCandidates(clean, lang)) {
+      const hit = map.get(cand);
+      if (hit) {
+        if (window.WordState && typeof window.WordState.firstMeaning === 'function') {
+          return window.WordState.firstMeaning(hit);
+        }
+        return hit.split(/[\/,;|]/)[0].trim();
+      }
+    }
+    return '';
+  }
 
   function readStorageJson(key, fallback) {
     try {
@@ -739,6 +822,7 @@
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="next" aria-label="Keyingi gap" title="Keyingi (→)">' + ICO_NEXT + '</button>' +
         '<span class="yd-ctrl-sep" aria-hidden="true"></span>' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic yd-ctrl-ghost" data-yd-act="mask" aria-pressed="false" aria-label="Yashirin rejim" title="Yashirin rejim">' + ICO_EYE + '</button>' +
+        '<button type="button" class="btn sec yd-ctrl yd-ctrl-ghost" data-yd-act="trans" aria-pressed="true" aria-label="So‘z tarjimasini ko‘rsatish" title="Tarjima (on/off)">Uz</button>' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ghost" data-yd-act="rate" aria-label="Ijro tezligi" title="Ijro tezligi">1x</button></div></section>';
 
       const view = page.querySelector('.yd-practice');
@@ -751,16 +835,22 @@
       const toggleBtn = select('[data-yd-act="toggle"]');
       const fullBtn = select('[data-yd-act="full"]');
       const maskBtn = select('[data-yd-act="mask"]');
+      const transBtn = select('[data-yd-act="trans"]');
       const rateBtn = select('[data-yd-act="rate"]');
       const nextBtn = select('[data-yd-act="next"]');
       const RATES = [1, 0.75, 1.25];
       let maskMode = false;
+      let transMode = true;
+      let spokenWordIdx = -1;
       let rate = 1;
       try {
         maskMode = localStorage.getItem('yd-mask-mode') === '1';
+        const savedTrans = localStorage.getItem('yd-trans-mode');
+        if (savedTrans !== null) transMode = savedTrans === '1';
         const savedRate = Number(localStorage.getItem('yd-playback-rate'));
         if (RATES.includes(savedRate)) rate = savedRate;
       } catch (_) {}
+      void loadLexicon(lang).then(() => { if (alive) renderCaption(); });
       const attempts = new Map();
       if (session.attempts && typeof session.attempts === 'object') {
         for (const [k, v] of Object.entries(session.attempts)) {
@@ -813,6 +903,8 @@
         maskBtn.innerHTML = maskMode ? ICO_EYE_OFF : ICO_EYE;
         maskBtn.setAttribute('aria-pressed', String(maskMode));
         maskBtn.classList.toggle('is-active', maskMode);
+        transBtn.setAttribute('aria-pressed', String(transMode));
+        transBtn.classList.toggle('is-active', transMode);
         rateBtn.textContent = rate + 'x';
         rateBtn.classList.toggle('is-active', rate !== 1);
       }
@@ -826,11 +918,24 @@
         select('.yd-time').textContent = timeLabel(currentTime) + (duration > 0 ? ' / ' + timeLabel(duration) : '');
       }
       function renderCaption() {
-        const model = monkeytypeModel(input.value, segments[index].text);
+        const expected = segments[index].text;
+        const model = monkeytypeModel(input.value, expected);
+        const expWords = expected.normalize('NFC').trim().split(/\s+/).filter(Boolean);
         const frag = document.createDocumentFragment();
+        const useSpoken = !input.value.trim() && spokenWordIdx >= 0;
         model.words.forEach((word, wIdx) => {
+          const isFocusWord = useSpoken ? (wIdx === spokenWordIdx) : word.active;
           const span = document.createElement('span');
-          span.className = 'yd-mt-word' + (word.active ? ' is-active' : '') + (word.error ? ' is-error' : '');
+          span.className = 'yd-mt-word' + (isFocusWord ? ' is-active' : '') + (word.error ? ' is-error' : '');
+          if (transMode && isFocusWord && !maskMode) {
+            const tr = lookupWordTranslation(expWords[wIdx], lang);
+            if (tr) {
+              const pop = document.createElement('span');
+              pop.className = 'yd-mt-pop';
+              pop.textContent = tr;
+              span.append(pop);
+            }
+          }
           for (const item of word.chars) {
             if (item.state === 'caret') {
               const caret = document.createElement('span');
@@ -972,6 +1077,13 @@
           updateControls();
           return;
         }
+        if (name === 'trans') {
+          transMode = !transMode;
+          try { localStorage.setItem('yd-trans-mode', transMode ? '1' : '0'); } catch (_) {}
+          renderCaption();
+          updateControls();
+          return;
+        }
         if (name === 'hint') { revealHint(); return; }
         if (!ready) return;
         if (name === 'rate') {
@@ -1047,10 +1159,23 @@
             }
             if (liveIdx !== index) {
               index = liveIdx;
+              spokenWordIdx = 0;
               renderSegment();
             }
           } else {
             currentTime = Math.max(segments[index].start, Math.min(segments[index].end, data.time));
+          }
+          if (transMode && !maskMode && !input.value.trim()) {
+            const cue = segments[index];
+            const wCount = cue.text.trim().split(/\s+/).filter(Boolean).length;
+            if (wCount > 0) {
+              const ratio = Math.max(0, Math.min(0.999, (currentTime - cue.start) / Math.max(0.25, cue.end - cue.start)));
+              const nextWord = Math.floor(ratio * wCount);
+              if (nextWord !== spokenWordIdx) {
+                spokenWordIdx = nextWord;
+                renderCaption();
+              }
+            }
           }
           updateTimeline();
         }
