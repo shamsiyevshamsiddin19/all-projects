@@ -258,7 +258,7 @@
         '<input class="input" name="yd-video-link" type="url" inputmode="url" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="https://youtu.be/…" maxlength="500" required></label>' +
         '<div class="yd-actions"><button type="submit" class="btn" data-yd="import"><span data-icon="download" data-icon-size="16"></span>Mashqni boshlash</button>' +
         '<button type="button" class="btn sec" data-yd="cancel" hidden>Bekor qilish</button></div></form>' +
-        (!native ? '<div class="yd-extension-help" hidden><a href="/downloads/yordamchi-youtube-diktanti.zip?v=1.2.1" download>Kengaytmani yuklab olish</a>' +
+        (!native ? '<div class="yd-extension-help" hidden><a href="/downloads/yordamchi-youtube-diktanti.zip?v=1.3.0" download>Kengaytmani yuklab olish</a>' +
           '<p class="muted">Chrome kengaytmasini yoqing va sahifani yangilang.</p></div>' :
           '<p class="yd-browser"><a rel="noopener noreferrer" target="_blank" href="' + browser.href + '">Chrome brauzerida ochish</a></p>') +
         '<p class="yd-status muted" role="status"></p></section>';
@@ -303,7 +303,8 @@
         if (!request || data?.channel !== EXTENSION || data.request !== request) return;
         if (data.type === 'available') {
           clearTimeout(extensionTimer);
-          extensionTimer = setTimeout(() => { resetImport(true); writeStatus('YouTube oynasi ochilmadi. Qayta urinib ko‘ring.'); }, 12000);
+          extensionTimer = setTimeout(() => { resetImport(true); writeStatus('YouTube subtitrlari olinmadi. Qayta urinib ko‘ring.'); }, 20000);
+          writeStatus('YouTube subtitrlari orqa fonda olinmoqda…');
           extensionMessage('start', { video: requestedVideo, lang: code });
         } else if (data.type === 'opened') {
           clearTimeout(extensionTimer);

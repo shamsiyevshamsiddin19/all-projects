@@ -22,6 +22,58 @@ async function tell(job, request, type, detail = {}) {
   await chrome.tabs.sendMessage(job.siteTab, { channel: CHANNEL, request, type, ...detail }, { frameId: 0 });
 }
 
+function pickCaptionTrack(tracks, lang) {
+  if (!Array.isArray(tracks) || !tracks.length) return null;
+  const matching = tracks.filter((t) => {
+    const code = String(t?.languageCode || '').toLowerCase();
+    return code === lang || code.startsWith(lang + '-');
+  });
+  if (!matching.length) return null;
+  return matching.find((t) => t.kind !== 'asr' && t.baseUrl) || matching.find((t) => t.baseUrl) || null;
+}
+
+async function fetchCaptionsDirect(video, lang) {
+  const playerRes = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+    method: 'POST',
+    credentials: 'omit',
+    signal: AbortSignal.timeout(8000),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      context: { client: { clientName: 'ANDROID', clientVersion: '20.10.38', hl: 'en', gl: 'US' } },
+      videoId: video,
+    }),
+  });
+  if (!playerRes.ok) return null;
+  const player = await playerRes.json();
+  if (player?.playabilityStatus?.status !== 'OK') return null;
+  const tracks = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+  const track = pickCaptionTrack(tracks, lang);
+  if (!track?.baseUrl) return null;
+
+  const url = new URL(track.baseUrl);
+  url.searchParams.set('fmt', 'json3');
+  const captionRes = await fetch(url.href, { credentials: 'omit', signal: AbortSignal.timeout(8000) });
+  if (!captionRes.ok) return null;
+  const payload = await captionRes.json();
+  const events = Array.isArray(payload?.events) ? payload.events : [];
+  const raw = [];
+  for (const ev of events) {
+    if (!Array.isArray(ev?.segs) || !Number.isFinite(ev?.tStartMs) || ev.tStartMs < 0) continue;
+    const text = ev.segs.map((s) => (typeof s?.utf8 === 'string' ? s.utf8 : '')).join('').replace(/\s+/g, ' ').trim();
+    if (!text) continue;
+    const start = ev.tStartMs / 1000;
+    const end = Number.isFinite(ev.dDurationMs) && ev.dDurationMs > 0 ? (ev.tStartMs + ev.dDurationMs) / 1000 : undefined;
+    const boundary = /^\[[^\]]+\]$/.test(text);
+    raw.push({ start, text, boundary, ...(end ? { end } : {}) });
+    if (raw.length === 4000) break;
+  }
+  const entries = cleanEntries(raw);
+  if (!entries.some((entry) => !entry.boundary)) return null;
+  const len = Number(player?.videoDetails?.lengthSeconds);
+  const duration = Number.isFinite(len) && len > 0 ? len : null;
+  return { entries, duration };
+}
+
 async function fromSite(data, tabId) {
   if (data.type === 'ping') return { type: 'available', request: data.request };
   if (data.type === 'cancel') {
@@ -45,6 +97,19 @@ async function fromSite(data, tabId) {
     }
   }
 
+  // 1-bosqich: YouTube tabini ochmasdan, orqa fonda subtitrni bevosita olish.
+  const direct = await fetchCaptionsDirect(data.video, data.lang).catch(() => null);
+  if (direct?.entries?.length) {
+    return {
+      type: 'captions',
+      request: data.request,
+      video: data.video,
+      entries: direct.entries,
+      duration: direct.duration,
+    };
+  }
+
+  // 2-bosqich (zaxira): YouTube tabini orqa fonda (active: false) ochish.
   // Tab ID tayinlangach YouTube ochiladi. Shu tariqa faqat shu tab natija yubora oladi.
   const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
   const job = { siteTab: tabId, youtubeTab: tab.id, video: data.video, lang: data.lang, started: Date.now() };
@@ -54,7 +119,7 @@ async function fromSite(data, tabId) {
     url.searchParams.set('v', job.video);
     url.searchParams.set('hl', 'en');
     url.hash = 'yordamchi-diktant=' + data.request;
-    await chrome.tabs.update(tab.id, { url: url.href, active: true });
+    await chrome.tabs.update(tab.id, { url: url.href, active: false });
   } catch (error) {
     await chrome.storage.session.remove(key(data.request));
     await chrome.tabs.remove(tab.id).catch(() => {});
@@ -91,6 +156,8 @@ async function fromYoutube(data, tab, url) {
     return { ok: true };
   }
   if (data.type === 'progress' && ['manual', 'language'].includes(data.status)) {
+    // 3-bosqich: faqat qo‘lda til/transkript tanlash shart bo‘lgandagina tabni ko‘rsatamiz.
+    await chrome.tabs.update(job.youtubeTab, { active: true }).catch(() => {});
     await tell(job, data.request, 'progress', { status: data.status });
     return { ok: true };
   }
