@@ -60,6 +60,10 @@ assert.equal(shortcutAction({ code: 'KeyW', altKey: true }, true), 'replay');
 assert.equal(shortcutAction({ code: 'Escape' }, true), 'blur');
 assert.equal(shortcutAction({ code: 'Enter', isComposing: true }, true), '');
 assert.equal(shortcutAction({ code: 'KeyE', repeat: true }, false), '');
+assert.equal(shortcutAction({ code: 'ArrowRight' }, true), 'next');
+assert.equal(shortcutAction({ code: 'ArrowLeft' }, true), 'previous');
+assert.equal(shortcutAction({ code: 'ArrowUp' }, true), 'volumeUp');
+assert.equal(shortcutAction({ code: 'ArrowDown' }, true), 'volumeDown');
 
 const { transcriptSegments, splitSentences } = new Function(
   source.slice(source.indexOf('  const isSoundMarker'), source.indexOf('  // Matnning to‘g‘ri')) +

@@ -259,7 +259,12 @@
 
   // Klaviatura boshqaruvi matn yozish bilan aralashib ketmasin.
   function shortcutAction(event, typing) {
-    if (event.isComposing || event.repeat || event.metaKey || event.ctrlKey) return '';
+    if (event.isComposing || event.metaKey || event.ctrlKey) return '';
+    if (event.code === 'ArrowUp') return 'volumeUp';
+    if (event.code === 'ArrowDown') return 'volumeDown';
+    if (event.repeat) return '';
+    if (event.code === 'ArrowRight') return 'next';
+    if (event.code === 'ArrowLeft') return 'previous';
     if (event.code === 'Escape' && typing) return 'blur';
     if (event.code === 'Enter' && !event.altKey && !event.shiftKey) return 'next';
     if (typing && !event.altKey) return '';
@@ -471,7 +476,7 @@
       page.innerHTML = floatingBack(ENTRY, lang) + '<section class="yd yd-practice" tabindex="-1">' +
         '<div class="yd-progress"><span class="yd-position"></span><span class="yd-time muted"></span></div>' +
         '<progress aria-label="Mashq jarayoni"></progress>' +
-        '<div class="yd-viewer"></div>' +
+        '<div class="yd-viewer"><div class="yd-viewer-shield" aria-hidden="true"></div><span class="yd-vol-pill" aria-live="polite" hidden></span></div>' +
         '<p class="yd-status muted" role="status"></p>' +
         '<div class="yd-typing" lang="' + code + '"><label class="yd-caption"><span class="yd-caption-display" aria-hidden="true"></span>' +
         '<textarea name="answer" rows="1" maxlength="700" aria-label="Subtitrni shu yerga yozing" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>' +
@@ -502,18 +507,19 @@
           }
         }
       }
-      const player = new URL('/assets/js/video-dictation/player.html?v=precise-pause-4', location.origin);
+      const player = new URL('/assets/js/video-dictation/player.html?v=precise-pause-5', location.origin);
       player.searchParams.set('video', id);
       player.searchParams.set('parent', location.origin);
       let index = savedIndex, ready = false, playing = false, finished = false, active = false, fullMode = false, token = 0;
       let currentTime = segments[index].start, duration = Number(session.duration) || 0;
       let focusWriting = true;
-      let alive = true, timer, playbackTimer;
+      let alive = true, timer, playbackTimer, volTimer;
+      const volPill = select('.yd-vol-pill');
       const iframe = document.createElement('iframe');
       iframe.title = 'YouTube diktanti pleyeri';
       iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
       iframe.src = player.href;
-      select('.yd-viewer').append(iframe);
+      select('.yd-viewer').prepend(iframe);
 
       function persistProgress() {
         const serialized = {};
@@ -664,6 +670,8 @@
       function action(name, focusInput = true) {
         if (name === 'blur') { focusWriting = false; input.blur(); view.focus({ preventScroll: true }); return; }
         if (!ready) return;
+        if (name === 'volumeUp') { send('volume', { delta: 10 }); return; }
+        if (name === 'volumeDown') { send('volume', { delta: -10 }); return; }
         if (name === 'previous') startSegment(index - 1, focusInput);
         if (name === 'replay') startSegment(index, focusInput);
         if (name === 'toggle') toggle(focusInput);
@@ -709,13 +717,23 @@
           writeStatus('YouTube bu videoni ichki pleyerda ocholmadi.');
           return;
         }
+        if (data.type === 'volume' && Number.isFinite(data.volume)) {
+          volPill.textContent = data.volume + '%';
+          volPill.hidden = false;
+          clearTimeout(volTimer);
+          volTimer = setTimeout(() => { if (alive) volPill.hidden = true; }, 1100);
+          return;
+        }
         if (data.token !== token) return;
         if (data.type === 'time' && Number.isFinite(data.time)) {
           if (Number.isFinite(data.duration) && data.duration > 0) duration = data.duration;
           if (fullMode) {
             currentTime = Math.max(0, Math.min(duration || Infinity, data.time));
-            const liveIdx = segments.findIndex((seg, i) => currentTime >= seg.start && (currentTime < seg.end || i === segments.length - 1));
-            if (liveIdx >= 0 && liveIdx !== index) {
+            let liveIdx = 0;
+            for (let i = segments.length - 1; i >= 0; i--) {
+              if (currentTime + 0.12 >= segments[i].start) { liveIdx = i; break; }
+            }
+            if (liveIdx !== index) {
               index = liveIdx;
               renderSegment();
             }
@@ -739,6 +757,7 @@
           if (data.type === 'blocked') writeStatus('Ijro etish uchun «Ijro» tugmasini bosing (yoki Esc → Space).');
         }
       }
+      select('.yd-viewer-shield').addEventListener('click', () => action('toggle', false));
       select('.yd-controls').addEventListener('click', event => {
         const btn = event.target.closest('[data-yd-act]');
         if (!btn || btn.disabled) return;
@@ -756,6 +775,7 @@
         alive = false;
         clearTimeout(timer);
         clearTimeout(playbackTimer);
+        clearTimeout(volTimer);
         window.removeEventListener('keydown', keydown);
         window.removeEventListener('message', receive);
         iframe.remove();

@@ -90,6 +90,14 @@
     if (!ready || !data || data.channel !== 'yd-player') return;
     if (data.type === 'segment') { segment(data); return; }
     if (data.type === 'full') { fullPlayback(data); return; }
+    if (data.type === 'volume' && Number.isFinite(data.delta)) {
+      const cur = typeof player.getVolume === 'function' ? player.getVolume() : 100;
+      const next = Math.max(0, Math.min(100, Math.round(cur + data.delta)));
+      if (next > 0 && typeof player.isMuted === 'function' && player.isMuted()) player.unMute();
+      if (typeof player.setVolume === 'function') player.setVolume(next);
+      send('volume', { volume: next });
+      return;
+    }
     if (!active || data.token !== active.token || active.finished) return;
     if (data.type === 'play') { active.paused = false; if (!active.started) pendingSeek = { until: Date.now() + 8000 }; player.playVideo(); }
     if (data.type === 'pause') { active.paused = true; player.pauseVideo(); tell('paused'); }
@@ -101,7 +109,7 @@
       width: '100%',
       height: '100%',
       // Standart YouTube boshqaruvlari o‘rniga sahifadagi mashq tugmalari.
-      playerVars: { origin: location.origin, playsinline: 1, rel: 0, cc_load_policy: 0, controls: 0, disablekb: 1, fs: 0 },
+      playerVars: { origin: location.origin, playsinline: 1, rel: 0, cc_load_policy: 0, iv_load_policy: 3, modestbranding: 1, controls: 0, disablekb: 1, fs: 0 },
       events: {
         onReady(event) {
           ready = true;
