@@ -820,9 +820,9 @@
         '<progress aria-label="Mashq jarayoni"></progress>' +
         '<div class="yd-viewer"><div class="yd-viewer-shield" aria-hidden="true"></div><span class="yd-vol-pill" aria-live="polite" hidden></span></div>' +
         '<p class="yd-status muted" role="status"></p>' +
-        '<div class="yd-typing" lang="' + code + '"><label class="yd-caption"><span class="yd-caption-display" aria-hidden="true"></span>' +
+        '<div class="yd-typing" lang="' + code + '"><div class="yd-dual" aria-hidden="true"></div>' +
+        '<label class="yd-caption"><span class="yd-caption-display" aria-hidden="true"></span>' +
         '<textarea name="answer" rows="1" maxlength="700" aria-label="Subtitrni shu yerga yozing" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>' +
-        '<div class="yd-dual" aria-hidden="true"></div>' +
         '<div class="yd-feedback" aria-live="polite"></div></div>' +
         '<div class="yd-controls" role="group" aria-label="Mashq boshqaruvi">' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ghost" data-yd-act="full" aria-pressed="false" aria-label="To‘liq ko‘rish" title="Full (Alt+F)">Full</button>' +
