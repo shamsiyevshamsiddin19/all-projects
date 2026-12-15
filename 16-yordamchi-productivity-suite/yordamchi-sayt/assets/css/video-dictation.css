@@ -42,15 +42,9 @@
 @keyframes yd-caret-blink{0%,49%{opacity:1}50%,100%{opacity:0}}
 .yd-typing .yd-feedback{margin:0;font-size:12px;min-height:17px;text-align:center}
 .yd-typing .yd-feedback:empty{visibility:hidden}
-.yd-navigation{display:flex;justify-content:center;align-items:center;gap:8px;margin:0 auto 7px}
-.yd-navigation .btn{width:auto;flex:0 1 auto;min-width:42px;padding:0 16px;min-height:39px}
-.yd-navigation .btn[data-yd="play"]{min-width:108px}
 .yd-keyboard-hint{display:block;text-align:center;margin:0 0 16px}
 @media(max-width:620px){
  .yd-caption{min-height:46px;padding:10px 5px 9px}
- .yd-navigation{gap:6px;flex-wrap:nowrap}
- .yd-navigation .btn{min-width:36px;padding-inline:10px}
- .yd-navigation .btn[data-yd="play"]{min-width:87px}
 }
 @media(prefers-reduced-motion:reduce){.yd-caption:focus-within .yd-caption-caret{animation:none}}
 /* Alohida kirish sahifasi va mashq ekrani. */
@@ -58,8 +52,6 @@
 .yd-practice{outline:none;padding:3px 0 20px}
 .yd-practice .yd-viewer{background:#000;isolation:isolate}
 .yd-practice .yd-status{text-align:center}
-.yd-practice .yd-navigation .btn{display:inline-flex;gap:6px;align-items:center;justify-content:center}
-.yd-navigation kbd{font-size:10px;font-weight:600;line-height:1.2;opacity:.65;padding:2px 4px;border:1px solid currentColor;border-radius:4px}
 .yd-typing .yd-caption{min-height:54px;border-color:transparent;background:transparent;padding-block:12px}
 .yd-typing .yd-caption:focus-within{border-color:transparent;background:transparent}
-@media(max-width:600px){.yd-navigation kbd{display:none}.yd-keyboard-hint{display:none}}
+@media(max-width:600px){.yd-keyboard-hint{display:none}}

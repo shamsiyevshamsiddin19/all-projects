@@ -25,22 +25,34 @@
     if (!active || active.finished) return;
     active.finished = true;
     active.started = false;
+    pendingSeek = null;
+    const actual = player.getCurrentTime();
     player.pauseVideo();
-    tell('time', { time: active.end, duration: player.getDuration() });
-    tell('finished');
+    const time = Number.isFinite(actual) ? actual : active.end;
+    tell('time', { time, duration: player.getDuration() });
+    tell('finished', { time, boundary: active.end });
   }
 
-  // Pleyer vaqti har 75 ms tekshiriladi; faqat joriy gap chegarasida pauza.
+  // Rasmiy endSeconds cheklovi asosiy himoya. 40 ms nazorat esa
+  // pleyerni aynan gap oxirida pauza holatida qoldiradi.
   function publishTime() {
     if (!ready || !player || !active || active.finished) return;
     const time = player.getCurrentTime();
     if (!Number.isFinite(time) || time < 0) return;
     if (pendingSeek) {
-      if (Math.abs(time - pendingSeek.time) > 1.2 && Date.now() < pendingSeek.until) return;
+      const aligned = time >= active.start - 0.3 && time <= active.end + 0.15;
+      if (!aligned || !active.started) {
+        if (Date.now() < pendingSeek.until) return;
+        pendingSeek = null;
+        active.paused = true;
+        player.pauseVideo();
+        tell('blocked');
+        return;
+      }
       pendingSeek = null;
-      if (active.started) tell('playing');
+      if (!active.paused) tell('playing');
     }
-    if (active.started && !active.paused && time >= active.end - 0.06) {
+    if (active.started && !active.paused && time >= active.end - 0.025) {
       finish();
       return;
     }
@@ -51,10 +63,13 @@
     if (!Number.isFinite(data.start) || !Number.isFinite(data.end) || data.start < 0 ||
         data.end <= data.start || !Number.isInteger(data.token)) return;
     active = { token: data.token, start: data.start, end: data.end, started: false, paused: false, finished: false };
-    pendingSeek = { time: data.start, until: Date.now() + 1800 };
-    player.seekTo(data.start, true);
+    pendingSeek = { until: Date.now() + 8000 };
+    // seekTo ishlatilmaydi: u YouTube'ning rasmiy endSeconds chegarasini bekor qiladi.
+    // Pleyer tabiiy pauzada qolishi uchun himoya chegarasi 250 ms keyin:
+    // odatdagi 40 ms nazorat aynan data.end nuqtasida to‘xtatadi.
+    const safetyEnd = Math.min(player.getDuration() || Infinity, data.end + 0.25);
+    player.loadVideoById({ videoId: id, startSeconds: data.start, endSeconds: safetyEnd });
     tell('time', { time: data.start, duration: player.getDuration() });
-    player.playVideo();
   }
 
   window.addEventListener('message', event => {
@@ -63,7 +78,7 @@
     if (!ready || !data || data.channel !== 'yd-player') return;
     if (data.type === 'segment') { segment(data); return; }
     if (!active || data.token !== active.token || active.finished) return;
-    if (data.type === 'play') { active.paused = false; player.playVideo(); }
+    if (data.type === 'play') { active.paused = false; if (!active.started) pendingSeek = { until: Date.now() + 8000 }; player.playVideo(); }
     if (data.type === 'pause') { active.paused = true; player.pauseVideo(); tell('paused'); }
   });
 
@@ -80,7 +95,7 @@
           hideInitialCaptions(event.target);
           event.target.getIframe().title = 'YouTube video';
           send('ready');
-          timer = setInterval(publishTime, 75);
+          timer = setInterval(publishTime, 40);
         },
         onApiChange(event) { hideInitialCaptions(event.target); },
         onStateChange(event) {
@@ -93,13 +108,13 @@
             }
             if (active && !active.finished) {
               active.started = true;
-              active.paused = false;
+              if (active.paused) { player.pauseVideo(); return; }
               if (!pendingSeek) tell('playing');
             }
           } else if (event.data === YT.PlayerState.PAUSED && active && !active.finished && !pendingSeek) {
             active.paused = true;
             tell('paused');
-          } else if (event.data === YT.PlayerState.ENDED) finish();
+          } else if (event.data === YT.PlayerState.ENDED && active?.started && !pendingSeek) finish();
           publishTime();
         },
         onError(event) {
@@ -111,6 +126,13 @@
       },
     });
   };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && ready && active && !active.finished && !active.paused) {
+      active.paused = true;
+      player.pauseVideo();
+      tell('paused');
+    }
+  });
   window.addEventListener('pagehide', () => clearInterval(timer));
   const script = document.createElement('script');
   script.src = 'https://www.youtube.com/iframe_api';

@@ -48,9 +48,36 @@ assert.equal(shortcutAction({ code: 'Escape' }, true), 'blur');
 assert.equal(shortcutAction({ code: 'Enter', isComposing: true }, true), '');
 assert.equal(shortcutAction({ code: 'KeyE', repeat: true }, false), '');
 
+const { transcriptSegments, splitSentences } = new Function(
+  source.slice(source.indexOf('  const isSoundMarker'), source.indexOf('  // Matnning to‘g‘ri')) +
+  '\nreturn {transcriptSegments, splitSentences};')();
+const sample = transcriptSegments([
+  { start: 0, text: '[Music]', boundary: true },
+  { start: 4, text: 'Hello.' },
+  { start: 6, text: '[Music]', boundary: true },
+  { start: 47, text: 'How are you today?' },
+  { start: 50, text: 'Great.', end: 50.75 },
+  { start: 66, text: '[Applause]', boundary: true },
+], 80);
+assert.equal(sample.length, 3, 'Musiqa mashq qilinmaydi');
+assert.equal(sample[0].start, 4);
+assert(sample[0].end <= 6 && sample[0].end > 4);
+assert.equal(sample[1].end, 50);
+assert(Math.abs(sample[2].end - 50.85) < .001);
+assert.equal(sample[2].estimated, false);
+const old = transcriptSegments([{ start: 4, text: 'Hello.' }, { start: 47, text: 'How are you?' }], 60);
+assert(old[0].end < 7, 'Eski kengaytmada ham 43 soniyalik jimlik ijro qilinmaydi');
+const unpunctuated = transcriptSegments([{ start: 0, text: 'first idea' }, { start: 2, text: 'second idea' }, { start: 4, text: 'third idea' }], 9);
+assert.equal(unpunctuated.length, 3, 'Tinish belgisi yo‘q bo‘lsa ham alohida qatorlarni majburan birlashtirmaslik');
+const multi = splitSentences([{ start: 0, end: 7, text: 'Hello. How are you today?' }], 'en');
+assert.equal(multi.length, 2);
+assert.equal(multi[0].end, multi[1].start);
+assert.equal(multi[1].end, 7);
+assert(multi.every(cue => cue.estimated));
+
 // Har bir gap faqat o‘z vaqt oralig‘ida ijro qilinadi.
 let options, modules = ['captions'], hidden = 0, handlers = {}, tick, time = 0;
-let pauses = 0, plays = 0, seeks = [];
+let pauses = 0, plays = 0, loaded = [];
 const messages = [];
 const parent = { postMessage(data) { messages.push(data); } };
 const target = {
@@ -59,7 +86,7 @@ const target = {
   getIframe: () => ({}),
   getCurrentTime: () => time,
   getDuration: () => 90,
-  seekTo(value) { seeks.push(value); time = value; },
+  loadVideoById(data) { loaded.push([data.startSeconds, data.endSeconds]); time = data.startSeconds; plays++; },
   playVideo() { plays++; },
   pauseVideo() { pauses++; },
 };
@@ -68,7 +95,7 @@ const context = {
   window, parent, location: { origin: 'https://example.test',
     search: '?video=abcdefghijk&parent=https%3A%2F%2Fexample.test' },
   URLSearchParams, Date, clearInterval() {}, setInterval(fn) { tick = fn; },
-  document: { createElement: () => ({}), head: { append() {} } },
+  document: { createElement: () => ({}), head: { append() {} }, addEventListener() {} },
   YT: { Player: function (_, value) { options = value; return target; },
     PlayerState: { PLAYING: 1, PAUSED: 2, ENDED: 0 } },
 };
@@ -82,18 +109,20 @@ assert.equal(hidden, 1);
 const command = (type, detail = {}) => handlers.message({ source: parent, origin: 'https://example.test',
   data: { channel: 'yd-player', type, ...detail } });
 command('segment', { start: 3, end: 6, token: 1 });
-assert.deepEqual(seeks, [3]);
+assert.deepEqual(loaded, [[3, 6.25]]);
 assert.equal(plays, 1);
 options.events.onStateChange({ data: 1, target });
 time = 4.5; tick();
 assert.equal(pauses, 0);
 time = 5.96; tick();
+assert.equal(pauses, 0, 'Gapni oldin kesib qo‘ymaslik');
+time = 5.98; tick();
 assert.equal(pauses, 1);
 assert(messages.some(m => m.type === 'finished' && m.token === 1));
 time = 7; tick();
 assert.equal(pauses, 1, 'Gap tugaganda avtomatik keyingi gapga o‘tmasin');
 command('segment', { start: 8, end: 10, token: 2 });
-assert.deepEqual(seeks, [3, 8]);
+assert.deepEqual(loaded, [[3, 6.25], [8, 10.25]]);
 assert.equal(plays, 2);
 command('pause', { token: 2 });
 assert.equal(pauses, 2);
@@ -101,8 +130,9 @@ command('play', { token: 2 });
 assert.equal(plays, 3);
 assert(!source.includes('yd-transcript'));
 assert(!source.includes('name="subtitles"'));
+assert(!source.includes('yd-navigation'));
 assert(source.includes('App.view(ENTRY'));
 assert(source.includes('App.view(PRACTICE'));
 assert(source.includes('autocomplete="off"'));
 assert(source.includes('navigator.clipboard.readText()'));
-console.log('YouTube diktanti: clipboard, klaviatura, alohida sahifa va gap chegarasi tekshiruvlari o‘tdi.');
+console.log('YouTube diktanti: subtitr va jimlik chegaralari, aniq vaqt, tugmasiz boshqaruv va pauza testlari o‘tdi.');
