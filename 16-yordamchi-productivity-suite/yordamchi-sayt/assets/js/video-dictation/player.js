@@ -76,11 +76,20 @@
     tell('time', { time: data.start, duration: player.getDuration() });
   }
 
+  function fullPlayback(data) {
+    if (!Number.isFinite(data.start) || data.start < 0 || !Number.isInteger(data.token)) return;
+    active = { token: data.token, start: data.start, end: Infinity, started: false, paused: false, finished: false, full: true };
+    pendingSeek = { until: Date.now() + 8000 };
+    player.loadVideoById({ videoId: id, startSeconds: data.start });
+    tell('time', { time: data.start, duration: player.getDuration() });
+  }
+
   window.addEventListener('message', event => {
     if (event.origin !== parentOrigin || event.source !== parent) return;
     const data = event.data;
     if (!ready || !data || data.channel !== 'yd-player') return;
     if (data.type === 'segment') { segment(data); return; }
+    if (data.type === 'full') { fullPlayback(data); return; }
     if (!active || data.token !== active.token || active.finished) return;
     if (data.type === 'play') { active.paused = false; if (!active.started) pendingSeek = { until: Date.now() + 8000 }; player.playVideo(); }
     if (data.type === 'pause') { active.paused = true; player.pauseVideo(); tell('paused'); }

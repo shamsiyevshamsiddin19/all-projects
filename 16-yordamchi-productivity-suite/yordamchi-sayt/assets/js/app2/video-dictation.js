@@ -190,6 +190,73 @@
     return captionMatch(typed, expected);
   }
 
+  // Monkeytype uslubidagi so‘zma-so‘z va harfma-harf tahlil:
+  // to‘g‘ri harf -> correct, noto‘g‘ri -> wrong, ortiqcha -> extra, yozilmagan -> pending.
+  // Bo‘sh joy keyingi so‘zga o‘tkazadi; xato qoldirilgan so‘z hasError: true bo‘ladi.
+  function monkeytypeModel(typed, expected) {
+    const normChar = (ch) => ch.normalize('NFC').toLowerCase().replaceAll('ё', 'е').replace(/[’‘]/g, "'");
+    const isAlphaNum = (ch) => /[\p{L}\p{N}]/u.test(ch);
+    const expWords = expected.normalize('NFC').trim().split(/\s+/).filter(Boolean);
+    const rawTyped = typed.normalize('NFC').replace(/^\s+/, '');
+    const typedWords = rawTyped.length ? rawTyped.split(/ +/) : [''];
+    const activeIdx = Math.min(typedWords.length - 1, Math.max(expWords.length - 1, 0));
+    let allComplete = expWords.length > 0 && typedWords.length >= expWords.length;
+
+    const list = expWords.map((word, wIdx) => {
+      const entered = typedWords[wIdx] ?? '';
+      const isPast = wIdx < activeIdx;
+      const isActive = wIdx === activeIdx;
+      const expChars = Array.from(word);
+      // Solishtirish uchun: foydalanuvchi tinish belgisi/apostrofni tashlab ketsa ham
+      // harflar bir-biriga to‘g‘ri kelishi uchun alfanumerik indekslar bilan yuriladi.
+      const enteredNorm = Array.from(entered).filter((ch) => isAlphaNum(ch));
+      const chars = [];
+      let ePos = 0;
+      let wordError = false;
+      let caretPlaced = false;
+
+      for (let i = 0; i < expChars.length; i++) {
+        const ch = expChars[i];
+        if (!isAlphaNum(ch)) {
+          const state = ePos > 0 ? 'correct' : 'pending';
+          chars.push({ ch, state });
+          continue;
+        }
+        if (ePos < enteredNorm.length) {
+          const ok = normChar(ch) === normChar(enteredNorm[ePos]);
+          if (!ok) wordError = true;
+          chars.push({ ch, state: ok ? 'correct' : 'wrong' });
+          ePos++;
+        } else {
+          if (isActive && !caretPlaced) {
+            chars.push({ ch: '', state: 'caret' });
+            caretPlaced = true;
+          }
+          if (isPast) wordError = true;
+          chars.push({ ch, state: 'pending' });
+        }
+      }
+
+      if (ePos < enteredNorm.length) {
+        wordError = true;
+        for (let k = ePos; k < enteredNorm.length; k++) {
+          chars.push({ ch: enteredNorm[k], state: 'extra' });
+        }
+      }
+      if (isActive && !caretPlaced) {
+        chars.push({ ch: '', state: 'caret' });
+      }
+      const typedAllExp = ePos >= expChars.filter(isAlphaNum).length && ePos === enteredNorm.length;
+      if (wordError || !typedAllExp) allComplete = false;
+      return { chars, active: isActive, error: isPast ? wordError : (wordError && ePos > 0) };
+    });
+
+    if (typedWords.length > expWords.length && typedWords.slice(expWords.length).some(Boolean)) {
+      allComplete = false;
+    }
+    return { words: list, complete: allComplete };
+  }
+
   // Klaviatura boshqaruvi matn yozish bilan aralashib ketmasin.
   function shortcutAction(event, typing) {
     if (event.isComposing || event.repeat || event.metaKey || event.ctrlKey) return '';
@@ -406,24 +473,26 @@
         '<progress aria-label="Mashq jarayoni"></progress>' +
         '<div class="yd-viewer"></div>' +
         '<p class="yd-status muted" role="status"></p>' +
-        '<div class="yd-typing" lang="' + code + '"><label class="yd-caption"><span class="yd-caption-display" aria-hidden="true">' +
-        '<span class="yd-caption-matched"></span><span class="yd-caption-wrong"></span><span class="yd-caption-caret"></span><span class="yd-caption-remaining"></span></span>' +
+        '<div class="yd-typing" lang="' + code + '"><label class="yd-caption"><span class="yd-caption-display" aria-hidden="true"></span>' +
         '<textarea name="answer" rows="1" maxlength="700" aria-label="Subtitrni shu yerga yozing" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>' +
         '<div class="yd-feedback" aria-live="polite"></div></div>' +
         '<div class="yd-controls" role="group" aria-label="Mashq boshqaruvi">' +
         '<button type="button" class="btn sec yd-ctrl" data-yd-act="previous" aria-label="Oldingi gap">Oldingi</button>' +
         '<button type="button" class="btn sec yd-ctrl" data-yd-act="replay" aria-label="Gapni qayta eshitish">Qayta</button>' +
         '<button type="button" class="btn sec yd-ctrl" data-yd-act="toggle" aria-label="Ijro etish yoki pauza">Ijro</button>' +
+        '<button type="button" class="btn sec yd-ctrl" data-yd-act="full" aria-pressed="false" aria-label="Videoni to‘xtamasdan to‘liq ko‘rish">To‘liq</button>' +
         '<button type="button" class="btn sec yd-ctrl" data-yd-act="next" aria-label="Keyingi gap">Keyingi</button></div>' +
         '<small class="yd-keyboard-hint muted">Enter — keyingi gap · Esc — klaviatura boshqaruvi · yozayotganda Alt+Q/W/E/Space</small></section>';
 
       const view = page.querySelector('.yd-practice');
       const select = selector => view.querySelector(selector);
       const input = select('[name="answer"]');
+      const captionDisplay = select('.yd-caption-display');
       const feedback = select('.yd-feedback');
       const status = select('.yd-status');
       const prevBtn = select('[data-yd-act="previous"]');
       const toggleBtn = select('[data-yd-act="toggle"]');
+      const fullBtn = select('[data-yd-act="full"]');
       const nextBtn = select('[data-yd-act="next"]');
       const attempts = new Map();
       if (session.attempts && typeof session.attempts === 'object') {
@@ -434,10 +503,10 @@
           }
         }
       }
-      const player = new URL('/assets/js/video-dictation/player.html?v=precise-pause-3', location.origin);
+      const player = new URL('/assets/js/video-dictation/player.html?v=precise-pause-4', location.origin);
       player.searchParams.set('video', id);
       player.searchParams.set('parent', location.origin);
-      let index = savedIndex, ready = false, playing = false, finished = false, active = false, token = 0;
+      let index = savedIndex, ready = false, playing = false, finished = false, active = false, fullMode = false, token = 0;
       let currentTime = segments[index].start, duration = Number(session.duration) || 0;
       let focusWriting = true;
       let alive = true, timer, playbackTimer;
@@ -456,8 +525,11 @@
         prevBtn.disabled = !ready || index <= 0;
         select('[data-yd-act="replay"]').disabled = !ready;
         toggleBtn.disabled = !ready;
+        fullBtn.disabled = !ready;
         nextBtn.disabled = !ready;
         toggleBtn.textContent = playing ? 'Pauza' : 'Ijro';
+        fullBtn.setAttribute('aria-pressed', String(fullMode));
+        fullBtn.classList.toggle('is-active', fullMode);
         nextBtn.textContent = index + 1 < segments.length ? 'Keyingi' : 'Yakunlash';
       }
       function send(type, detail = {}) {
@@ -470,10 +542,27 @@
         select('.yd-time').textContent = timeLabel(currentTime) + (duration > 0 ? ' / ' + timeLabel(duration) : '');
       }
       function renderCaption() {
-        const progress = typingPresentation(input.value, segments[index].text);
-        select('.yd-caption-matched').textContent = progress.matched;
-        select('.yd-caption-wrong').textContent = progress.wrong;
-        select('.yd-caption-remaining').textContent = progress.remaining;
+        const model = monkeytypeModel(input.value, segments[index].text);
+        const frag = document.createDocumentFragment();
+        model.words.forEach((word, wIdx) => {
+          const span = document.createElement('span');
+          span.className = 'yd-mt-word' + (word.active ? ' is-active' : '') + (word.error ? ' is-error' : '');
+          for (const item of word.chars) {
+            if (item.state === 'caret') {
+              const caret = document.createElement('span');
+              caret.className = 'yd-caption-caret';
+              span.append(caret);
+            } else {
+              const letter = document.createElement('span');
+              letter.className = 'yd-mt-ch is-' + item.state;
+              letter.textContent = item.ch;
+              span.append(letter);
+            }
+          }
+          frag.append(span);
+          if (wIdx < model.words.length - 1) frag.append(' ');
+        });
+        captionDisplay.replaceChildren(frag);
       }
       function showFeedback(percentage) {
         feedback.textContent = Number.isFinite(percentage) ? (percentage === 100 ? 'To‘g‘ri' : percentage + '% moslik') : '';
@@ -491,8 +580,8 @@
       }
       function saveInput(check = false) {
         const expected = segments[index].text;
-        const progress = typingPresentation(input.value, expected);
-        const complete = input.value.trim() && !progress.remaining && !progress.wrong;
+        const model = monkeytypeModel(input.value, expected);
+        const complete = Boolean(input.value.trim()) && model.complete;
         const percentage = (check || complete) && input.value.trim() ? score(input.value, expected) : undefined;
         attempts.set(index, { text: input.value, percentage });
         renderCaption();
@@ -502,6 +591,7 @@
       function startSegment(next, focusInput = true) {
         if (!ready || next < 0 || next >= segments.length) return;
         clearTimeout(playbackTimer);
+        fullMode = false;
         index = next;
         focusWriting = focusInput;
         const cue = segments[index];
@@ -520,6 +610,27 @@
           writeStatus('Ijro etish uchun «Ijro» tugmasini bosing (yoki Esc → Space).');
         }, 9000);
         (focusWriting ? input : view).focus({ preventScroll: true });
+      }
+      function toggleFull() {
+        if (!ready) return;
+        if (fullMode) {
+          startSegment(index, false);
+          return;
+        }
+        clearTimeout(playbackTimer);
+        fullMode = true;
+        finished = false;
+        active = true;
+        playing = true;
+        token++;
+        updateControls();
+        writeStatus('To‘liq ko‘rish rejimi (to‘xtamasdan ijro)');
+        send('full', { start: currentTime, token });
+        playbackTimer = setTimeout(() => {
+          playing = false;
+          updateControls();
+          writeStatus('Ijro etish uchun «Ijro» tugmasini bosing.');
+        }, 9000);
       }
       function toggle(focusInput = true) {
         if (!ready) return;
@@ -557,10 +668,12 @@
         if (name === 'previous') startSegment(index - 1, focusInput);
         if (name === 'replay') startSegment(index, focusInput);
         if (name === 'toggle') toggle(focusInput);
+        if (name === 'full') toggleFull();
         if (name === 'next') {
           saveInput(true);
           if (index + 1 < segments.length) startSegment(index + 1, focusInput);
           else {
+            fullMode = false;
             send('pause', { token });
             playing = false;
             finished = true;
@@ -592,21 +705,32 @@
           clearTimeout(playbackTimer);
           ready = false;
           playing = false;
+          fullMode = false;
           updateControls();
           writeStatus('YouTube bu videoni ichki pleyerda ocholmadi.');
           return;
         }
         if (data.token !== token) return;
         if (data.type === 'time' && Number.isFinite(data.time)) {
-          currentTime = Math.max(segments[index].start, Math.min(segments[index].end, data.time));
           if (Number.isFinite(data.duration) && data.duration > 0) duration = data.duration;
+          if (fullMode) {
+            currentTime = Math.max(0, Math.min(duration || Infinity, data.time));
+            const liveIdx = segments.findIndex((seg, i) => currentTime >= seg.start && (currentTime < seg.end || i === segments.length - 1));
+            if (liveIdx >= 0 && liveIdx !== index) {
+              index = liveIdx;
+              renderSegment();
+            }
+          } else {
+            currentTime = Math.max(segments[index].start, Math.min(segments[index].end, data.time));
+          }
           updateTimeline();
         }
-        if (data.type === 'playing') { clearTimeout(playbackTimer); playing = true; updateControls(); writeStatus(''); }
+        if (data.type === 'playing') { clearTimeout(playbackTimer); playing = true; updateControls(); if (!fullMode) writeStatus(''); }
         if (data.type === 'paused' || data.type === 'finished' || data.type === 'blocked') {
           clearTimeout(playbackTimer);
           playing = false;
           finished = data.type === 'finished';
+          if (finished) fullMode = false;
           updateControls();
           if (finished) {
             if (Number.isFinite(data.time)) currentTime = Math.max(segments[index].start, Math.min(duration || Infinity, data.time));
