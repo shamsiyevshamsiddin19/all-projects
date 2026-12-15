@@ -1,7 +1,10 @@
 .list-row .yd-practice-icon{width:36px;height:36px;border-radius:50%;background:#fff;color:#151515}
 .yd{max-width:860px;margin:0 auto}
 .yd-entry{padding-top:4px}
-.yd-practice{outline:none;display:flex;flex-direction:column;min-height:calc(100dvh - 96px);padding:4px 0 18px}
+.page:has(.yd-practice),#page:has(.yd-practice){position:relative;padding-top:10px}
+.yd-floating-back{position:absolute;top:12px;left:14px;z-index:5;display:inline-flex;align-items:center;gap:6px;color:color-mix(in srgb,var(--text,#f5f5f5) 72%,transparent);font-size:14px;font-weight:600;line-height:1}
+.yd-floating-back .icon-btn{width:32px;height:32px;padding:0}
+.yd-practice{outline:none;display:flex;flex-direction:column;min-height:calc(100dvh - 28px);padding:2px 0 18px}
 .yd-source{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end;margin:0 0 16px}
 .yd-source .field{margin:0}
 .yd-source .yd-actions{flex-wrap:nowrap}
@@ -12,10 +15,10 @@
 .yd-practice .yd-status{text-align:center}
 .yd-status:empty{display:none}
 .yd-browser a{color:var(--text);text-decoration:underline}
-.yd-viewer{width:100%;max-width:calc(52dvh * 16 / 9);aspect-ratio:16/9;overflow:hidden;border-radius:14px;background:#000;margin:12px auto 0;isolation:isolate;box-shadow:0 16px 40px rgba(0,0,0,.38)}
+.yd-viewer{width:100%;max-width:calc(58dvh * 16 / 9);aspect-ratio:16/9;overflow:hidden;border-radius:14px;background:#000;margin:8px auto 0;isolation:isolate;box-shadow:0 16px 40px rgba(0,0,0,.38)}
 .yd-viewer iframe{display:block;width:100%;height:100%;border:0}
-.yd-progress{display:flex;justify-content:space-between;gap:8px;width:100%;max-width:calc(52dvh * 16 / 9);margin:4px auto 6px;font-size:13px;font-variant-numeric:tabular-nums}
-.yd progress{display:block;width:100%;max-width:calc(52dvh * 16 / 9);height:3px;margin:0 auto;border:0;accent-color:var(--accent);border-radius:20px}
+.yd-progress{display:flex;justify-content:space-between;gap:8px;width:100%;max-width:calc(58dvh * 16 / 9);margin:0 auto 5px;font-size:12px;font-variant-numeric:tabular-nums}
+.yd progress{display:block;width:100%;max-width:calc(58dvh * 16 / 9);height:3px;margin:0 auto;border:0;accent-color:var(--accent);border-radius:20px}
 .yd-typing{position:relative;width:100%;max-width:740px;margin:34px auto 12px;text-align:center}
 .yd-caption{position:relative;display:block;min-height:58px;margin:0;padding:16px 14px 12px;border:1px solid transparent;border-radius:12px;text-align:center;font-size:clamp(18px,2.2vw,25px);font-style:italic;font-weight:580;letter-spacing:.012em;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;transform:perspective(960px) rotateX(5deg) skewX(-2deg);transform-origin:center top;transition:border-color .18s ease,background .18s ease}
 .yd-caption:focus-within{border-color:color-mix(in srgb,var(--text,#f5f5f5) 11%,transparent);background:color-mix(in srgb,var(--text,#f5f5f5) 2.5%,transparent)}
@@ -41,6 +44,10 @@
 .yd-extension-help{margin-top:10px;padding:11px 13px;border:1px solid var(--border);border-radius:10px}
 .yd-extension-help a{color:var(--text);font-weight:650;text-decoration:underline}
 .yd-extension-help p{margin:5px 0 0;font-size:13px}
+@media(max-width:1180px){
+ .yd-floating-back{position:static;margin:0 0 6px}
+ .yd-practice{min-height:calc(100dvh - 64px)}
+}
 @media(max-width:620px){
  .yd-practice{min-height:calc(100dvh - 80px)}
  .yd-source{grid-template-columns:1fr;gap:7px;margin-bottom:13px}
