@@ -123,6 +123,27 @@
     return segments;
   }
 
+  function splitSentences(cues, language) {
+    const segmenter = new Intl.Segmenter(language, { granularity: 'sentence' });
+    return cues.flatMap((cue) => {
+      const sentences = Array.from(segmenter.segment(cue.text), ({ segment }) => segment.trim())
+        .filter((sentence) => words(sentence).length);
+      if (sentences.length < 2) return [cue];
+      const weights = sentences.map((sentence) => Math.max(5, sentence.length));
+      const total = weights.reduce((sum, weight) => sum + weight, 0);
+      let start = cue.start;
+      let elapsedWeight = 0;
+      return sentences.map((text, i) => {
+        elapsedWeight += weights[i];
+        const end = i === sentences.length - 1 ? cue.end :
+          cue.start + (cue.end - cue.start) * elapsedWeight / total;
+        const segment = { text, start, end, estimated: true };
+        start = end;
+        return segment;
+      });
+    });
+  }
+
   function words(text) {
     return text.toLowerCase().normalize('NFC').replaceAll('ё', 'е').replace(/[’‘]/g, "'")
       .match(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu) || [];
@@ -259,7 +280,7 @@
           const cues = transcriptSegments(data.entries.slice(0, 4000).filter((entry) =>
             entry && Number.isFinite(entry.start) && entry.start >= 0 && typeof entry.text === 'string'), data.duration);
           if (!cues.length) return writeStatus('YouTube transkriptida mashq qilish uchun gaplar topilmadi.');
-          openVideo(id, cues);
+          openVideo(id, splitSentences(cues, code));
           practice.insertAdjacentHTML('afterbegin', '<p class="muted yd-browser-note">Manba · YouTube subtitri</p>');
         } else if (data.type === 'error') {
           resetImport();
@@ -293,7 +314,9 @@
         playLabel();
         const current = segments[index];
         select('.yd-position').textContent = (index + 1) + ' / ' + segments.length + ' gap';
-        select('.yd-time').textContent = timeLabel(current.start) + ' – ' + timeLabel(current.end);
+        const time = select('.yd-time');
+        time.textContent = (current.estimated ? '≈ ' : '') + timeLabel(current.start) + ' – ' + timeLabel(current.end);
+        time.title = current.estimated ? 'YouTube bu qator ichidagi gaplar uchun alohida vaqt belgilari bermagan.' : '';
         const bar = select('progress');
         bar.max = segments.length;
         bar.value = index + 1;

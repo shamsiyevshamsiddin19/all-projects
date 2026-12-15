@@ -20,6 +20,6 @@ Chrome panelidagi kengaytma ikonkasidan ham mashqni ochish mumkin. YouTube video
 
 ## Qanday ishlaydi
 
-Kengaytma YouTube’ning ko‘rinadigan transkript panelidan boshlanish vaqti va matnni o‘qiydi. Segment oxiri keyingi subtitr boshlangan vaqtdan yoki qisqa taxmindan olinadi. Pleyer Yordamchida gap tugaganida to‘xtaydi. Transkript yopiq yoki video joylashga ruxsat bermagan holatlarda sahifa tegishli sababni ko‘rsatadi. Matn brauzer oynalari orasida uzatiladi. Serverga subtitr yuklanmaydi va Gemini chaqirilmaydi.
+Kengaytma YouTube’ning ko‘rinadigan transkript panelidan boshlanish vaqti va matnni o‘qiydi. Segment oxiri keyingi subtitr boshlangan vaqtdan yoki qisqa taxmindan olinadi. Bitta subtitr qatorida bir nechta gap bo‘lsa, ular ajratiladi va taxminiy vaqtlar ≈ bilan ko‘rsatiladi. Pleyer Yordamchida joriy gap tugaganida to‘xtaydi. Transkript yopiq yoki video joylashga ruxsat bermagan holatlarda sahifa tegishli sababni ko‘rsatadi. Matn brauzer oynalari orasida uzatiladi. Serverga subtitr yuklanmaydi va Gemini chaqirilmaydi.
 
 Arxivni qayta yig‘ish uchun `python3 tools/build_youtube_dictation_extension.py` buyrug‘ini sayt jildida ishga tushiring.
