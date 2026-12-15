@@ -384,6 +384,67 @@
       .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
   }
 
+  function wordSimilarity(a, b) {
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+    const len = Math.max(a.length, b.length);
+    let col = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 0; i < a.length; i++) {
+      const next = [i + 1];
+      for (let j = 0; j < b.length; j++) {
+        next[j + 1] = Math.min(col[j + 1] + 1, next[j] + 1, col[j] + (a[i] === b[j] ? 0 : 1));
+      }
+      col = next;
+    }
+    return Math.max(0, 1 - col[b.length] / len);
+  }
+
+  function shadowMatchModel(spoken, expected) {
+    const expRaw = String(expected || '').normalize('NFC').trim().split(/\s+/).filter(Boolean);
+    const spkRaw = String(spoken || '').normalize('NFC').trim().split(/\s+/).filter(Boolean);
+    const expNorm = expRaw.map(cleanLookupWord);
+    const spkNorm = spkRaw.map(cleanLookupWord);
+    const words = [];
+    let j = 0, matched = 0, totalSim = 0;
+    for (let i = 0; i < expRaw.length; i++) {
+      const ew = expNorm[i];
+      if (!ew) { words.push({ text: expRaw[i], state: 'ok', heard: '' }); continue; }
+      if (j >= spkNorm.length) {
+        words.push({ text: expRaw[i], state: 'pending', heard: '' });
+        continue;
+      }
+      let bestK = -1, bestSim = 0;
+      const limit = Math.min(spkNorm.length, j + 4);
+      for (let k = j; k < limit; k++) {
+        const sim = wordSimilarity(ew, spkNorm[k]);
+        if (sim > bestSim) { bestSim = sim; bestK = k; }
+      }
+      if (bestSim >= 0.85) {
+        words.push({ text: expRaw[i], state: 'ok', heard: '' });
+        matched++; totalSim += 1;
+        j = bestK + 1;
+      } else if (bestSim >= 0.52) {
+        words.push({ text: expRaw[i], state: 'accent', heard: spkRaw[bestK] });
+        matched++; totalSim += bestSim;
+        j = bestK + 1;
+      } else {
+        let skipped = false;
+        for (let f = i + 1; f < Math.min(expNorm.length, i + 3); f++) {
+          if (wordSimilarity(expNorm[f], spkNorm[j]) >= 0.8) { skipped = true; break; }
+        }
+        if (skipped) {
+          words.push({ text: expRaw[i], state: 'wrong', heard: '' });
+        } else {
+          words.push({ text: expRaw[i], state: 'wrong', heard: spkRaw[j] });
+          j++;
+        }
+      }
+    }
+    const pct = spkRaw.length && expRaw.length ? Math.round((totalSim / expRaw.length) * 100) : undefined;
+    const hasIssues = words.some(w => w.state === 'accent' || w.state === 'wrong');
+    return { words, pct, matched, hasIssues };
+  }
+
   function spokenWordIndex(cueText, currentTime, start, end) {
     const expWords = cueText.normalize('NFC').trim().split(/\s+/).filter(Boolean);
     if (expWords.length <= 1) return 0;
@@ -825,20 +886,24 @@
       const ICO_REPLAY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
       const ICO_EYE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
       const ICO_EYE_OFF = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
-      page.innerHTML = floatingBack(ENTRY, { lang, ...(mode === 'shadowing' ? { mode } : {}) }, title) + '<section class="yd yd-practice" tabindex="-1">' +
+      const isShadowing = mode === 'shadowing';
+      const ICO_MIC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>';
+      page.innerHTML = floatingBack(ENTRY, { lang, ...(isShadowing ? { mode } : {}) }, title) + '<section class="yd yd-practice" tabindex="-1">' +
         '<div class="yd-progress"><span class="yd-position"></span><span class="yd-time muted"></span></div>' +
         '<progress aria-label="Mashq jarayoni"></progress>' +
         '<div class="yd-viewer"><div class="yd-viewer-shield" aria-hidden="true"></div><span class="yd-vol-pill" aria-live="polite" hidden></span></div>' +
         '<p class="yd-status muted" role="status"></p>' +
         '<div class="yd-typing" lang="' + code + '"><div class="yd-dual" aria-hidden="true"></div>' +
         '<label class="yd-caption"><span class="yd-caption-display" aria-hidden="true"></span>' +
-        '<textarea name="answer" rows="1" maxlength="700" aria-label="Subtitrni shu yerga yozing" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>' +
+        '<textarea name="answer" rows="1" maxlength="700" aria-label="Subtitrni shu yerga yozing" autocomplete="off" autocapitalize="off" spellcheck="false"' + (isShadowing ? ' readonly tabindex="-1"' : '') + '></textarea></label>' +
+        '<div class="yd-accent-tip" aria-live="polite"></div>' +
         '<div class="yd-feedback" aria-live="polite"></div></div>' +
         '<div class="yd-controls" role="group" aria-label="Mashq boshqaruvi">' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ghost" data-yd-act="full" aria-pressed="false" aria-label="To‘liq ko‘rish" title="Full (Alt+F)">Full</button>' +
         '<span class="yd-ctrl-sep" aria-hidden="true"></span>' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="previous" aria-label="Oldingi gap" title="Oldingi (←)">' + ICO_PREV + '</button>' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic yd-ctrl-play" data-yd-act="toggle" aria-label="Ijro yoki pauza" title="Pauza / Ijro">' + ICO_PLAY + '</button>' +
+        (isShadowing ? '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic yd-ctrl-mic" data-yd-act="mic" aria-pressed="false" aria-label="Mikrofon" title="Mikrofon (Space)">' + ICO_MIC + '</button>' : '') +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="replay" aria-label="Qayta eshitish" title="Qayta (Tab)">' + ICO_REPLAY + '</button>' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="next" aria-label="Keyingi gap" title="Keyingi (→)">' + ICO_NEXT + '</button>' +
         '<span class="yd-ctrl-sep" aria-hidden="true"></span>' +
@@ -851,10 +916,12 @@
       const input = select('[name="answer"]');
       const captionDisplay = select('.yd-caption-display');
       const dualEl = select('.yd-dual');
+      const accentTipEl = select('.yd-accent-tip');
       const feedback = select('.yd-feedback');
       const status = select('.yd-status');
       const prevBtn = select('[data-yd-act="previous"]');
       const toggleBtn = select('[data-yd-act="toggle"]');
+      const micBtn = select('[data-yd-act="mic"]');
       const fullBtn = select('[data-yd-act="full"]');
       const maskBtn = select('[data-yd-act="mask"]');
       const transBtn = select('[data-yd-act="trans"]');
@@ -888,7 +955,118 @@
       let index = savedIndex, ready = false, playing = false, finished = false, active = false, fullMode = false, token = 0;
       let currentTime = segments[index].start, duration = Number(session.duration) || 0;
       let focusWriting = true;
-      let alive = true, timer, playbackTimer, volTimer;
+      let alive = true, timer, playbackTimer, volTimer, shadowTipTimer, shadowRestartTimer;
+      let shadowRec = null, shadowMicOn = false, shadowMicManualOff = false;
+      let shadowFinal = '', shadowInterim = '', shadowTipKey = '';
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+      function updateMicBtn() {
+        if (!micBtn) return;
+        micBtn.classList.toggle('is-live', shadowMicOn);
+        micBtn.setAttribute('aria-pressed', String(shadowMicOn));
+        micBtn.disabled = !SpeechRec;
+      }
+
+      function resetShadowCue() {
+        shadowFinal = '';
+        shadowInterim = '';
+        shadowTipKey = '';
+        clearTimeout(shadowTipTimer);
+        if (accentTipEl) accentTipEl.textContent = '';
+      }
+
+      function scheduleAccentTip() {
+        if (!isShadowing || !accentTipEl) return;
+        clearTimeout(shadowTipTimer);
+        const cueIdx = index;
+        const expected = segments[cueIdx]?.text || '';
+        const spoken = (shadowFinal + ' ' + shadowInterim).trim();
+        if (!spoken) return;
+        const res = shadowMatchModel(spoken, expected);
+        if (!res.hasIssues || (res.pct !== undefined && res.pct >= 96)) {
+          accentTipEl.textContent = '';
+          return;
+        }
+        const key = cueIdx + ':' + spoken.toLowerCase();
+        if (key === shadowTipKey) return;
+        shadowTipTimer = setTimeout(() => {
+          if (!alive || index !== cueIdx) return;
+          shadowTipKey = key;
+          App.call('accent_feedback', { lang, expected, spoken }, { timeout: 9000 })
+            .then(r => {
+              if (!alive || index !== cueIdx) return;
+              const tip = r && typeof r.tip === 'string' ? r.tip.trim() : '';
+              if (tip) accentTipEl.textContent = tip;
+            })
+            .catch(() => {});
+        }, 1050);
+      }
+
+      function stopShadowMic(manual = false) {
+        if (manual) shadowMicManualOff = true;
+        shadowMicOn = false;
+        clearTimeout(shadowRestartTimer);
+        if (shadowRec) {
+          try { shadowRec.onend = null; shadowRec.stop(); } catch (_) {}
+          shadowRec = null;
+        }
+        updateMicBtn();
+      }
+
+      function startShadowMic(manual = false) {
+        if (!isShadowing || !SpeechRec || !alive) return;
+        if (manual) shadowMicManualOff = false;
+        if (shadowMicOn && shadowRec) return;
+        try {
+          const rec = new SpeechRec();
+          rec.lang = lang === 'russian' ? 'ru-RU' : 'en-US';
+          rec.continuous = true;
+          rec.interimResults = true;
+          rec.maxAlternatives = 1;
+          rec.onresult = ev => {
+            if (!alive) return;
+            let fin = '', inter = '';
+            for (let i = ev.resultIndex; i < ev.results.length; i++) {
+              const t = ev.results[i][0]?.transcript || '';
+              if (ev.results[i].isFinal) fin += ' ' + t;
+              else inter += ' ' + t;
+            }
+            if (fin.trim()) shadowFinal = (shadowFinal + ' ' + fin).trim();
+            shadowInterim = inter.trim();
+            const combined = (shadowFinal + ' ' + shadowInterim).trim();
+            const res = shadowMatchModel(combined, segments[index].text);
+            attempts.set(index, { text: combined, percentage: res.pct });
+            renderCaption();
+            showFeedback(res.pct);
+            persistProgress();
+            scheduleAccentTip();
+          };
+          rec.onerror = ev => {
+            if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed' || ev.error === 'audio-capture') {
+              stopShadowMic(true);
+              writeStatus('Mikrofon ruxsati berilmagan.');
+            }
+          };
+          rec.onend = () => {
+            if (!alive || !shadowMicOn || shadowMicManualOff) return;
+            clearTimeout(shadowRestartTimer);
+            shadowRestartTimer = setTimeout(() => {
+              if (!alive || !shadowMicOn || shadowMicManualOff) return;
+              shadowRec = null;
+              shadowMicOn = false;
+              startShadowMic(false);
+            }, 180);
+          };
+          shadowRec = rec;
+          shadowMicOn = true;
+          rec.start();
+          updateMicBtn();
+        } catch (_) {
+          shadowMicOn = false;
+          shadowRec = null;
+          updateMicBtn();
+        }
+      }
       const controlsEl = select('.yd-controls');
       const volPill = select('.yd-vol-pill');
       const iframe = document.createElement('iframe');
@@ -929,6 +1107,7 @@
         transBtn.classList.toggle('is-active', transMode);
         rateBtn.textContent = rate + 'x';
         rateBtn.classList.toggle('is-active', rate !== 1);
+        updateMicBtn();
       }
       function send(type, detail = {}) {
         iframe.contentWindow?.postMessage({ channel: CHANNEL, type, ...detail }, player.origin);
@@ -962,8 +1141,30 @@
       }
       function renderCaption() {
         const expected = segments[index].text;
-        const model = monkeytypeModel(input.value, expected);
         const frag = document.createDocumentFragment();
+        if (isShadowing) {
+          const combined = (shadowFinal + ' ' + shadowInterim).trim();
+          const sm = shadowMatchModel(combined, expected);
+          sm.words.forEach((w, wIdx) => {
+            const span = document.createElement('span');
+            span.className = 'yd-sh-word is-' + w.state;
+            const main = document.createElement('span');
+            main.textContent = w.text;
+            span.append(main);
+            if (w.heard && (w.state === 'accent' || w.state === 'wrong')) {
+              const h = document.createElement('span');
+              h.className = 'yd-sh-heard';
+              h.textContent = '«' + w.heard + '»';
+              span.append(h);
+            }
+            frag.append(span);
+            if (wIdx < sm.words.length - 1) frag.append(' ');
+          });
+          captionDisplay.replaceChildren(frag);
+          renderDual();
+          return;
+        }
+        const model = monkeytypeModel(input.value, expected);
         const useSpoken = !input.value.trim() && spokenWordIdx >= 0;
         model.words.forEach((word, wIdx) => {
           const isFocusWord = useSpoken ? (wIdx === spokenWordIdx) : word.active;
@@ -996,6 +1197,10 @@
         select('.yd-position').textContent = (index + 1) + ' / ' + segments.length + ' gap';
         select('.yd-position').title = segments[index].estimated ? 'Gap chegarasi YouTube transkriptidan taxminiy aniqlangan.' : 'Gap chegarasi subtitr vaqtidan olingan.';
         const saved = attempts.get(index);
+        if (isShadowing) {
+          resetShadowCue();
+          if (saved?.text) shadowFinal = saved.text;
+        }
         input.value = saved?.text || '';
         if (!input.value.trim()) spokenWordIdx = 0;
         renderCaption();
@@ -1119,7 +1324,12 @@
           updateControls();
           return;
         }
-        if (name === 'hint') { revealHint(); return; }
+        if (name === 'mic') {
+          if (shadowMicOn) stopShadowMic(true);
+          else startShadowMic(true);
+          return;
+        }
+        if (name === 'hint') { if (!isShadowing) revealHint(); return; }
         if (!ready) return;
         if (name === 'rate') {
           rate = RATES[(RATES.indexOf(rate) + 1) % RATES.length];
@@ -1131,7 +1341,10 @@
         if (name === 'volumeUp') { send('volume', { delta: 10 }); return; }
         if (name === 'volumeDown') { send('volume', { delta: -10 }); return; }
         if (name === 'previous') startSegment(index - 1, focusInput);
-        if (name === 'replay') startSegment(index, focusInput);
+        if (name === 'replay') {
+          if (isShadowing) attempts.delete(index);
+          startSegment(index, focusInput);
+        }
         if (name === 'toggle') toggle(focusInput);
         if (name === 'full') toggleFull();
         if (name === 'next') {
@@ -1210,7 +1423,13 @@
           }
           updateTimeline();
         }
-        if (data.type === 'playing') { clearTimeout(playbackTimer); playing = true; updateControls(); writeStatus(''); }
+        if (data.type === 'playing') {
+          clearTimeout(playbackTimer);
+          playing = true;
+          updateControls();
+          writeStatus('');
+          if (isShadowing && !shadowMicManualOff) startShadowMic(false);
+        }
         if (data.type === 'paused' || data.type === 'finished' || data.type === 'blocked') {
           clearTimeout(playbackTimer);
           playing = false;
@@ -1268,9 +1487,12 @@
       timer = setTimeout(() => writeStatus('YouTube pleyeri javob bermadi.'), 12000);
       dispose = () => {
         alive = false;
+        stopShadowMic(true);
         clearTimeout(timer);
         clearTimeout(playbackTimer);
         clearTimeout(volTimer);
+        clearTimeout(shadowTipTimer);
+        clearTimeout(shadowRestartTimer);
         window.removeEventListener('keydown', keydown);
         window.removeEventListener('message', receive);
         iframe.remove();

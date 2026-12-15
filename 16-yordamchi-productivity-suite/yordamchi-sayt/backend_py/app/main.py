@@ -373,6 +373,8 @@ async def api_entry(request: Request):
         return await tts.handle_tts_audio(request, q)
     if action == "translate_sentences":
         return await translate.handle_translate_sentences(request, await _read_json_body(request), q)
+    if action == "accent_feedback":
+        return await translate.handle_accent_feedback(request, await _read_json_body(request), q)
     if action == "db_export":
         return await misc.db_export(request)
     if action == "db_import":
