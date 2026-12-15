@@ -264,9 +264,11 @@
       if (!event.altKey && !event.repeat && event.code === 'KeyH') return 'hint';
       return '';
     }
+    if (event.code === 'Fn' || event.key === 'Fn') return 'full';
     if (event.code === 'ArrowUp') return 'volumeUp';
     if (event.code === 'ArrowDown') return 'volumeDown';
     if (event.repeat) return '';
+    if (event.altKey && event.code === 'KeyF') return 'full';
     if (event.code === 'Tab' && !event.altKey) return 'replay';
     if (event.code === 'ArrowRight') return 'next';
     if (event.code === 'ArrowLeft') return 'previous';
@@ -478,6 +480,13 @@
       }
       const segments = session.cues;
       const savedIndex = Number.isInteger(session.index) && session.index >= 0 && session.index < segments.length ? session.index : 0;
+      const ICO_PLAY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
+      const ICO_PAUSE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+      const ICO_PREV = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
+      const ICO_NEXT = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+      const ICO_REPLAY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
+      const ICO_EYE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+      const ICO_EYE_OFF = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
       page.innerHTML = floatingBack(ENTRY, lang) + '<section class="yd yd-practice" tabindex="-1">' +
         '<div class="yd-progress"><span class="yd-position"></span><span class="yd-time muted"></span></div>' +
         '<progress aria-label="Mashq jarayoni"></progress>' +
@@ -487,13 +496,15 @@
         '<textarea name="answer" rows="1" maxlength="700" aria-label="Subtitrni shu yerga yozing" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>' +
         '<div class="yd-feedback" aria-live="polite"></div></div>' +
         '<div class="yd-controls" role="group" aria-label="Mashq boshqaruvi">' +
-        '<button type="button" class="btn sec yd-ctrl" data-yd-act="previous" aria-label="Oldingi gap">Oldingi</button>' +
-        '<button type="button" class="btn sec yd-ctrl" data-yd-act="replay" aria-label="Gapni qayta eshitish">Qayta</button>' +
-        '<button type="button" class="btn sec yd-ctrl" data-yd-act="toggle" aria-label="Ijro etish yoki pauza">Ijro</button>' +
-        '<button type="button" class="btn sec yd-ctrl" data-yd-act="full" aria-pressed="false" aria-label="Videoni to‘xtamasdan to‘liq ko‘rish">To‘liq</button>' +
-        '<button type="button" class="btn sec yd-ctrl" data-yd-act="mask" aria-pressed="false" aria-label="Matnni chiziqchalar bilan yashirish">Yashirin</button>' +
-        '<button type="button" class="btn sec yd-ctrl" data-yd-act="rate" aria-label="Ijro tezligi">1x</button>' +
-        '<button type="button" class="btn sec yd-ctrl" data-yd-act="next" aria-label="Keyingi gap">Keyingi</button></div></section>';
+        '<button type="button" class="btn sec yd-ctrl yd-ctrl-sm" data-yd-act="rate" aria-label="Ijro tezligi" title="Ijro tezligi">1x</button>' +
+        '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="mask" aria-pressed="false" aria-label="Yashirin rejim" title="Yashirin rejim">' + ICO_EYE + '</button>' +
+        '<span class="yd-ctrl-sep" aria-hidden="true"></span>' +
+        '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="previous" aria-label="Oldingi gap" title="Oldingi (←)">' + ICO_PREV + '</button>' +
+        '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic yd-ctrl-play" data-yd-act="toggle" aria-label="Ijro yoki pauza" title="Pauza / Ijro">' + ICO_PLAY + '</button>' +
+        '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="replay" aria-label="Qayta eshitish" title="Qayta (Tab)">' + ICO_REPLAY + '</button>' +
+        '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="next" aria-label="Keyingi gap" title="Keyingi (→)">' + ICO_NEXT + '</button>' +
+        '<span class="yd-ctrl-sep" aria-hidden="true"></span>' +
+        '<button type="button" class="btn sec yd-ctrl yd-ctrl-sm" data-yd-act="full" aria-pressed="false" aria-label="To‘liq ko‘rish" title="Full (Alt+F)">Full</button></div></section>';
 
       const view = page.querySelector('.yd-practice');
       const select = selector => view.querySelector(selector);
@@ -550,14 +561,15 @@
         fullBtn.disabled = !ready;
         rateBtn.disabled = !ready;
         nextBtn.disabled = !ready;
-        toggleBtn.textContent = playing ? 'Pauza' : 'Ijro';
+        toggleBtn.innerHTML = playing ? ICO_PAUSE : ICO_PLAY;
+        toggleBtn.setAttribute('aria-label', playing ? 'Pauza' : 'Ijro etish');
         fullBtn.setAttribute('aria-pressed', String(fullMode));
         fullBtn.classList.toggle('is-active', fullMode);
+        maskBtn.innerHTML = maskMode ? ICO_EYE_OFF : ICO_EYE;
         maskBtn.setAttribute('aria-pressed', String(maskMode));
         maskBtn.classList.toggle('is-active', maskMode);
         rateBtn.textContent = rate + 'x';
         rateBtn.classList.toggle('is-active', rate !== 1);
-        nextBtn.textContent = index + 1 < segments.length ? 'Keyingi' : 'Yakunlash';
       }
       function send(type, detail = {}) {
         iframe.contentWindow?.postMessage({ channel: CHANNEL, type, ...detail }, player.origin);
@@ -812,6 +824,33 @@
           if (data.type === 'blocked') writeStatus('Ijro etish uchun «Ijro» tugmasini bosing (yoki Esc → Space).');
         }
       }
+      function seekToRatio(clientX) {
+        if (!ready) return;
+        const bar = select('progress');
+        const rect = bar.getBoundingClientRect();
+        if (!rect.width) return;
+        const max = Math.max(duration, segments.at(-1).end);
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const target = ratio * max;
+        let targetIdx = 0;
+        for (let i = segments.length - 1; i >= 0; i--) {
+          if (target + 0.12 >= segments[i].start) { targetIdx = i; break; }
+        }
+        if (fullMode) {
+          clearTimeout(playbackTimer);
+          currentTime = target;
+          index = targetIdx;
+          finished = false;
+          active = true;
+          playing = true;
+          token++;
+          renderSegment();
+          send('full', { start: target, token });
+        } else {
+          startSegment(targetIdx, false);
+        }
+      }
+      select('progress').addEventListener('click', event => seekToRatio(event.clientX));
       select('.yd-viewer-shield').addEventListener('click', () => action('toggle', false));
       select('.yd-controls').addEventListener('click', event => {
         const btn = event.target.closest('[data-yd-act]');
