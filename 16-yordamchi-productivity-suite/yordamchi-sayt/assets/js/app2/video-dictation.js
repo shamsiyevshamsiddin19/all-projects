@@ -407,7 +407,7 @@
         '<button type="button" class="btn sec yd-ctrl" data-yd-act="previous" aria-label="Oldingi gap">Oldingi</button>' +
         '<button type="button" class="btn sec yd-ctrl" data-yd-act="replay" aria-label="Gapni qayta eshitish">Qayta</button>' +
         '<button type="button" class="btn sec yd-ctrl" data-yd-act="toggle" aria-label="Ijro etish yoki pauza">Ijro</button>' +
-        '<button type="button" class="btn yd-ctrl" data-yd-act="next" aria-label="Keyingi gap">Keyingi</button></div>' +
+        '<button type="button" class="btn sec yd-ctrl" data-yd-act="next" aria-label="Keyingi gap">Keyingi</button></div>' +
         '<small class="yd-keyboard-hint muted">Enter — keyingi gap · Esc — klaviatura boshqaruvi · yozayotganda Alt+Q/W/E/Space</small></section>';
 
       const view = page.querySelector('.yd-practice');
