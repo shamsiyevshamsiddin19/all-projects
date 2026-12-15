@@ -83,51 +83,6 @@
       '<h1>' + App.esc(title) + '</h1>' + (right || '') + '</div>';
   }
 
-  function pinnedToolsHtml(sec) {
-    var item = null;
-    if (sec === 'en_listening') {
-      item = {
-        v: 'video_dictation',
-        p: { lang: 'english', from: 'en_listening' },
-        ic: 'video',
-        title: 'YouTube diktanti',
-        sub: 'Videoni eshitib, gapma-gap yozish'
-      };
-    } else if (sec === 'ru_listening') {
-      item = {
-        v: 'video_dictation',
-        p: { lang: 'russian', from: 'ru_listening' },
-        ic: 'video',
-        title: 'YouTube диктант',
-        sub: 'Прослушивание видео и запись по предложениям'
-      };
-    } else if (sec === 'en_writing') {
-      item = {
-        v: 'listening_practice',
-        p: { lang: 'english', from: 'en_writing' },
-        ic: 'edit',
-        title: 'Spelling',
-        sub: 'Raqam, harf, ism eshitib yozish (TTS)'
-      };
-    } else if (sec === 'ru_writing') {
-      item = {
-        v: 'listening_practice',
-        p: { lang: 'russian', from: 'ru_writing' },
-        ic: 'edit',
-        title: 'Правописание и диктант',
-        sub: 'Числа, буквы, имена и номера на слух (TTS)'
-      };
-    }
-    if (!item) return '';
-    return '<div style="margin-bottom:12px">' +
-      '<button class="list-row" data-act="go" data-arg=\'' + App.arg({ v: item.v, p: item.p }) + '\'>' +
-      '<span class="li-ic yd-practice-icon" data-icon="' + item.ic + '" data-icon-size="16"></span>' +
-      '<div class="li-main"><div class="li-title">' + App.esc(item.title) + '</div>' +
-      '<div class="li-sub">' + App.esc(item.sub) + '</div></div>' +
-      '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>' +
-      '</div>';
-  }
-
   /* =========================================================
      VIEW: library — papka brauzeri
      ========================================================= */
@@ -147,7 +102,6 @@
 
       page.innerHTML = topbar(path ? lastSeg(path) : si.n, back, backP, rightBtn) +
         (path ? '<div class="lib-crumb">' + crumbHtml(sec, path) + '</div>' : '') +
-        (!path ? pinnedToolsHtml(sec) : '') +
         '<div id="lib-list"><div class="load-wrap"><div class="spinner"></div></div></div>' +
         '<input type="file" id="lib-files" hidden multiple accept=".md,.markdown,.txt,text/markdown,text/plain">' +
         '<input type="file" id="lib-dir" hidden webkitdirectory directory multiple>';

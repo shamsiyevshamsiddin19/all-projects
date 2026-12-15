@@ -106,12 +106,11 @@
       var c = CFG[L.lang];
       var savedTopic = ls('listening_topic_' + L.lang, c.topics[0].v);
 
-      var defaultSec = L.lang === 'russian' ? 'ru_writing' : 'en_writing';
       var backArg = params.from === 'listening_hub'
         ? App.arg({ v: 'listening_hub', p: { sec: L.lang === 'russian' ? 'ru_listening' : 'en_listening' } })
-        : App.arg({ v: 'library', p: { sec: (params.from === 'en_writing' || params.from === 'ru_writing') ? params.from : defaultSec } });
+        : App.arg({ v: L.lang === 'russian' ? 'russian' : 'english' });
 
-      var pageTitle = L.lang === 'russian' ? 'Правописание и диктант' : 'Spelling';
+      var pageTitle = L.lang === 'russian' ? 'Письмо · Правописание' : 'Writing · Spelling';
 
       page.innerHTML =
         '<div class="topbar" style="margin:-16px -15px 12px">' +
