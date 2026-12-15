@@ -565,8 +565,20 @@
         const delBtn = event.target.closest('[data-del]');
         if (delBtn) {
           event.stopPropagation();
-          saveHistory(loadHistory().filter(x => !(x.id === delBtn.dataset.del && x.lang === lang)));
-          renderHistory();
+          const vid = delBtn.dataset.del;
+          const target = loadHistory().find(x => x.id === vid && x.lang === lang);
+          const label = target?.title ? '“' + target.title + '” tarixdan o‘chirilsinmi?' : 'Ushbu video tarixdan o‘chirilsinmi?';
+          const remove = () => {
+            saveHistory(loadHistory().filter(x => !(x.id === vid && x.lang === lang)));
+            try {
+              const cache = JSON.parse(localStorage.getItem(CUES_CACHE_KEY) || '{}');
+              delete cache[lang + ':' + vid];
+              localStorage.setItem(CUES_CACHE_KEY, JSON.stringify(cache));
+            } catch (_) {}
+            renderHistory();
+          };
+          if (typeof App.confirm === 'function') App.confirm(label, remove);
+          else if (window.confirm(label)) remove();
           return;
         }
         const row = event.target.closest('.yd-hist-item');
