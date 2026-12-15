@@ -307,7 +307,72 @@
   const SESSION_KEY = 'yd-practice-session-v3';
   const HISTORY_KEY = 'yd-history-v1';
   const CUES_CACHE_KEY = 'yd-cues-cache-v1';
+  const SENT_TRANS_KEY = 'yd-sent-trans-v1';
   let activeSession = null;
+  const sentTransPending = new Set();
+
+  function readSentTransCache() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SENT_TRANS_KEY) || '{}');
+      return raw && typeof raw === 'object' ? raw : {};
+    } catch (_) { return {}; }
+  }
+
+  function writeSentTransCache(map) {
+    try {
+      const keys = Object.keys(map);
+      if (keys.length > 600) {
+        const trimmed = {};
+        for (const k of keys.slice(-500)) trimmed[k] = map[k];
+        localStorage.setItem(SENT_TRANS_KEY, JSON.stringify(trimmed));
+      } else {
+        localStorage.setItem(SENT_TRANS_KEY, JSON.stringify(map));
+      }
+    } catch (_) {}
+  }
+
+  function getCachedSentenceTranslation(lang, text) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    const map = readSentTransCache();
+    return map[lang + ':' + clean] || '';
+  }
+
+  function requestSentenceTranslations(lang, texts, onReady) {
+    const cache = readSentTransCache();
+    const missing = [];
+    for (const raw of texts) {
+      const clean = String(raw || '').replace(/\s+/g, ' ').trim();
+      if (!clean) continue;
+      const key = lang + ':' + clean;
+      if (cache[key] || sentTransPending.has(key)) continue;
+      sentTransPending.add(key);
+      missing.push(clean);
+      if (missing.length >= 12) break;
+    }
+    if (!missing.length) return;
+    App.call('translate_sentences', { lang, texts: missing }, { timeout: 9000 })
+      .then(res => {
+        const dict = res && res.translations && typeof res.translations === 'object' ? res.translations : null;
+        if (!dict) return;
+        const fresh = readSentTransCache();
+        let updated = false;
+        for (const [src, dst] of Object.entries(dict)) {
+          if (typeof dst === 'string' && dst.trim()) {
+            fresh[lang + ':' + src] = dst.trim();
+            updated = true;
+          }
+        }
+        if (updated) {
+          writeSentTransCache(fresh);
+          if (onReady) onReady();
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        for (const t of missing) sentTransPending.delete(lang + ':' + t);
+      });
+  }
 
   function loadLexicon(lang) {
     return window.Lexicon ? window.Lexicon.load(lang) : Promise.resolve(null);
@@ -317,10 +382,6 @@
     if (window.Lexicon && typeof window.Lexicon.cleanWord === 'function') return window.Lexicon.cleanWord(raw);
     return String(raw || '').normalize('NFC').toLowerCase().replaceAll('ё', 'е').replace(/[’‘]/g, "'")
       .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
-  }
-
-  function lookupWordTranslation(raw, lang) {
-    return window.Lexicon ? window.Lexicon.translate(raw, lang, { skipMastered: true }) : '';
   }
 
   function spokenWordIndex(cueText, currentTime, start, end) {
@@ -868,48 +929,34 @@
         select('progress').value = currentTime;
         select('.yd-time').textContent = timeLabel(currentTime) + (duration > 0 ? ' / ' + timeLabel(duration) : '');
       }
-      function renderDual(expWords, focusIdx) {
+      function renderDual() {
         if (!transMode) {
           dualEl.hidden = true;
-          dualEl.replaceChildren();
+          dualEl.textContent = '';
           return;
         }
-        const pairs = [];
-        for (let i = 0; i < expWords.length; i++) {
-          const tr = lookupWordTranslation(expWords[i], lang);
-          if (tr) pairs.push({ wIdx: i, tr });
-        }
-        if (!pairs.length) {
-          dualEl.hidden = true;
-          dualEl.replaceChildren();
-          return;
-        }
+        const cueText = segments[index]?.text || '';
+        const cached = getCachedSentenceTranslation(lang, cueText);
         dualEl.hidden = false;
-        const frag = document.createDocumentFragment();
-        pairs.forEach((p, idx) => {
-          const span = document.createElement('span');
-          span.className = 'yd-dual-w' + (p.wIdx === focusIdx ? ' is-lit' : '');
-          span.textContent = p.tr;
-          frag.append(span);
-          if (idx < pairs.length - 1) {
-            const sep = document.createElement('span');
-            sep.className = 'yd-dual-sep';
-            sep.textContent = '·';
-            frag.append(sep);
-          }
+        dualEl.textContent = cached;
+        const batch = [];
+        for (let i = index; i < Math.min(segments.length, index + 12); i++) {
+          if (segments[i]?.text) batch.push(segments[i].text);
+        }
+        requestSentenceTranslations(lang, batch, () => {
+          if (!alive || !transMode) return;
+          const nowText = segments[index]?.text || '';
+          const tr = getCachedSentenceTranslation(lang, nowText);
+          if (tr) dualEl.textContent = tr;
         });
-        dualEl.replaceChildren(frag);
       }
       function renderCaption() {
         const expected = segments[index].text;
         const model = monkeytypeModel(input.value, expected);
-        const expWords = expected.normalize('NFC').trim().split(/\s+/).filter(Boolean);
         const frag = document.createDocumentFragment();
         const useSpoken = !input.value.trim() && spokenWordIdx >= 0;
-        let focusIdx = -1;
         model.words.forEach((word, wIdx) => {
           const isFocusWord = useSpoken ? (wIdx === spokenWordIdx) : word.active;
-          if (isFocusWord) focusIdx = wIdx;
           const span = document.createElement('span');
           span.className = 'yd-mt-word' + (isFocusWord ? ' is-active' : '') + (word.error ? ' is-error' : '');
           for (const item of word.chars) {
@@ -929,7 +976,7 @@
           if (wIdx < model.words.length - 1) frag.append(' ');
         });
         captionDisplay.replaceChildren(frag);
-        renderDual(expWords, focusIdx);
+        renderDual();
       }
       function showFeedback(percentage) {
         feedback.textContent = Number.isFinite(percentage) ? (percentage === 100 ? 'To‘g‘ri' : percentage + '% moslik') : '';

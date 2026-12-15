@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from logging.handlers import RotatingFileHandler
 
 from fastapi import FastAPI, Request
@@ -15,9 +14,8 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .config import settings
 from .errors import ApiError, json_response, register_exception_handlers
-from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, instagram, kun_reminders, language_topics, media, misc, quiz, reja, server_status, sport, storage, tts, userbot
-from .handlers import instagram_analytics, instagram_content, instagram_publish, instagram_userbot, tuit_lms
-from .handlers import anonymous_inbox
+from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, instagram, kun_reminders, language_topics, media, misc, quiz, reja, server_status, sport, storage, translate, tts, userbot
+from .handlers import instagram_userbot
 from . import app_tokens, db, idempotency, security
 from .owner import owner_context
 
@@ -57,18 +55,7 @@ _security_logger.addHandler(
 async def lifespan(_app: FastAPI):
     """Baza tayyor bo'lgachgina API so'rovlarni qabul qiladi."""
     await run_in_threadpool(db.init_schema)
-    await run_in_threadpool(anonymous_inbox.init_schema)
-    await run_in_threadpool(instagram_analytics.init_schema)
-    delivery = asyncio.create_task(anonymous_inbox.deliver_forever())
-    collection = asyncio.create_task(instagram_analytics.collect_forever())
-    try:
-        yield
-    finally:
-        for task in (delivery, collection):
-            task.cancel()
-        for task in (delivery, collection):
-            with suppress(asyncio.CancelledError):
-                await task
+    yield
 
 
 app = FastAPI(
@@ -144,7 +131,6 @@ def _dispatch_query_action(request: Request, action: str, body: dict, q):
         "sport_check_updates": lambda: sport.check_updates(request, body, q.get("last_sync", "")),
         "sport_delete_exercise": lambda: sport.delete_exercise(request, body),
         "get_structure": lambda: quiz.get_structure(request, body),
-        "create_fan": lambda: quiz.create_fan(request, body),
         "create_db": lambda: quiz.create_db(request, body),
         "rename_fan": lambda: quiz.rename_fan(request, body),
         "delete_fan": lambda: quiz.delete_fan(request, body),
@@ -284,24 +270,16 @@ def _with_idempotency(request: Request, action: str, run):
     return response
 
 
-@app.api_route("/api", methods=["GET", "HEAD", "POST"])
+@app.api_route("/api", methods=["GET", "POST"])
 async def api_entry(request: Request):
     q = request.query_params
     action = (q.get("action") or "").strip()
-    # Meta mediaga faqat muddati cheklangan, imzolangan havola bilan kira oladi.
-    if action == "instagram_meta_asset" and request.method in {"GET", "HEAD"}:
-        return await run_in_threadpool(instagram_publish.asset, q.get("ticket", ""))
-    if request.method == "HEAD":
-        raise ApiError("So‘rov usuli qo‘llanmaydi.", 405)
 
     # So'rov toshqinidan himoya (kichik serverni yiqilishdan saqlaydi).
     security.check_request_rate(request)
 
     # Mobil/Desktop Bearer tokeni bo'lsa sessiya kontekstini ochamiz.
     app_tokens.authenticate_bearer(request)
-
-    if action.startswith("anon_"):
-        return await anonymous_inbox.dispatch(request, action)
 
     # Auth gate: yozuv ham, o'qish ham himoyalangan (faqat PUBLIC_ACTIONS ochiq).
     if action == "finance_import_humo" and (request.headers.get("X-Userbot-Auth") or "").strip():
@@ -319,14 +297,10 @@ async def api_entry(request: Request):
         return await boost.proxy(request, await _read_json_body(request), boost_action)
 
     # --- Multipart / maxsus (JSON body o'qilmaydi) ---
-    if action == "tuit_lms_snapshot" and request.method == "GET":
-        return await run_in_threadpool(tuit_lms.snapshot, request)
     if action == "server_status":
         return await run_in_threadpool(server_status.status, request)
     if action == "finance_list":
-        if "after_id" in q:
-            await finance.wait_for_receipt(request, q)
-        return await run_in_threadpool(finance.list_transactions, request, q)
+        return finance.list_transactions(request, q)
     if action == "finance_export_xlsx":
         return finance.export_xlsx(request, q)
     if action == "finance_add":
@@ -344,64 +318,6 @@ async def api_entry(request: Request):
 
     if action == "instagram_overview" and request.method == "GET":
         return await instagram.overview(request)
-    if action.startswith("instagram_meta_"):
-        security.require_admin(request)
-        if request.method == "GET":
-            ticket, after = q.get("ticket", ""), q.get("after", "")
-            if action == "instagram_meta_profile":
-                return await instagram_content.profile(q.get("days", "7"))
-            if action == "instagram_meta_activity":
-                return await instagram_content.activity(q.get("kind", ""), q.get("days", "7"))
-            if action == "instagram_meta_library":
-                return await instagram_content.library(q.get("collection", "media"), after)
-            if action == "instagram_meta_detail":
-                return await instagram_content.media_detail(q.get("ref", ""))
-            if action == "instagram_meta_post_overview":
-                return await instagram_analytics.overview(q.get("ref", ""), refresh=q.get("refresh") == "1")
-            if action == "instagram_meta_post_history":
-                return await instagram_analytics.history(q.get("ref", ""))
-            if action == "instagram_meta_post_xlsx":
-                return await instagram_analytics.export_xlsx(q.get("ref", ""))
-            if action == "instagram_meta_post_compare":
-                return await instagram_analytics.compare(q.get("ref", ""))
-            if action == "instagram_meta_insights":
-                return await instagram_content.media_insights(ticket)
-            if action == "instagram_meta_children":
-                return await instagram_content.media_children(ticket)
-            if action in {"instagram_meta_comments", "instagram_meta_replies"}:
-                return await instagram_content.comments(ticket, after, replies=action.endswith("_replies"))
-            if action == "instagram_meta_jobs":
-                return await run_in_threadpool(instagram_publish.jobs)
-        if request.method == "POST" and action == "instagram_meta_comment_ai":
-            if not idempotency.key_from(request):
-                raise ApiError("Instagram amali uchun so‘rov kaliti kerak.", 422)
-            payload = await _read_json_body(request)
-            mode = payload.get("mode")
-            if not isinstance(mode, str):
-                raise ApiError("Izoh tahlili turini tanlang.", 422)
-            return await _with_idempotency_async(
-                request, action, lambda: instagram_analytics.comment_ai(payload.get("ticket", ""), mode)
-            )
-        if request.method == "POST" and action == "instagram_meta_post_ai":
-            if not idempotency.key_from(request):
-                raise ApiError("Instagram amali uchun so‘rov kaliti kerak.", 422)
-            payload = await _read_json_body(request)
-            ref = payload.get("ref")
-            if not isinstance(ref, str):
-                raise ApiError("Nashr havolasi yaroqsiz.", 422)
-            return await _with_idempotency_async(request, action, lambda: instagram_analytics.ai_analysis(ref))
-        operations = {
-            "instagram_meta_publish_start": instagram_publish.start,
-            "instagram_meta_publish_finish": instagram_publish.advance,
-            "instagram_meta_comment_action": instagram_content.moderate,
-        }
-        if request.method == "POST" and action in operations:
-            if not idempotency.key_from(request):
-                raise ApiError("Instagram amali uchun so‘rov kaliti kerak.", 422)
-            response = await _with_idempotency_async(request, action, lambda: operations[action](request))
-            response.headers["Cache-Control"] = "no-store"
-            return response
-        raise ApiError("Instagram amali topilmadi.", 404)
     if action == "instagram_userbot_status" and request.method == "GET":
         return await run_in_threadpool(instagram_userbot.status, request)
     if action == "instagram_userbot_connect" and request.method == "POST":
@@ -455,6 +371,8 @@ async def api_entry(request: Request):
         return await tts.handle_tts_download(request, await _read_json_body(request), q)
     if action == "tts_audio":
         return await tts.handle_tts_audio(request, q)
+    if action == "translate_sentences":
+        return await translate.handle_translate_sentences(request, await _read_json_body(request), q)
     if action == "db_export":
         return await misc.db_export(request)
     if action == "db_import":
