@@ -10,6 +10,7 @@
   let ready = false;
   let active;
   let timer;
+  let hideCaptionsOnLoad = true;
   const send = (type, detail = {}) => parent.postMessage({ channel: 'yd-player', type, ...detail }, parentOrigin);
   function finish() {
     if (!active) return;
@@ -20,11 +21,25 @@
     send('finished', { token });
   }
 
+  // Har bir yuklashda ichki CC'ni boshida o‘chiramiz; foydalanuvchi
+  // zarur bo‘lsa YouTube'ning o‘z CC tugmasi bilan yana yoqishi mumkin.
+  function hideInitialCaptions(target) {
+    if (!hideCaptionsOnLoad || !target) return;
+    try {
+      if (typeof target.unloadModule === 'function' &&
+          target.getOptions?.().includes('captions')) {
+        hideCaptionsOnLoad = false;
+        target.unloadModule('captions');
+      }
+    } catch (_) { /* YouTube CC tugmasi doim mavjud qoladi. */ }
+  }
+
   function play(data) {
     if (!ready || !Number.isFinite(data.start) || !Number.isFinite(data.end) ||
         data.start < 0 || data.end <= data.start || !Number.isInteger(data.token)) return;
     clearInterval(timer);
     active = { ...data, started: false };
+    hideCaptionsOnLoad = true;
     player.loadVideoById({ videoId: id, startSeconds: data.start, endSeconds: data.end });
     timer = setInterval(() => {
       if (!active || !active.started) return;
@@ -49,14 +64,17 @@
       videoId: id,
       width: '100%',
       height: '100%',
-      playerVars: { origin: location.origin, playsinline: 1, rel: 0 },
+      playerVars: { origin: location.origin, playsinline: 1, rel: 0, cc_load_policy: 0 },
       events: {
         onReady(event) {
           ready = true;
+          hideInitialCaptions(event.target);
           event.target.getIframe().title = 'YouTube video';
           send('ready');
         },
+        onApiChange(event) { hideInitialCaptions(event.target); },
         onStateChange(event) {
+          if (event.data === YT.PlayerState.PLAYING) hideInitialCaptions(event.target);
           if (event.data === YT.PlayerState.PLAYING && active) {
             active.started = true;
             send('playing', { token: active.token });

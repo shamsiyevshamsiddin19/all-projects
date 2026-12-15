@@ -26,3 +26,9 @@
 .yd-display label{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:5px;font-size:13px}
 .yd-display input{width:min(190px,100%);accent-color:var(--accent)}
 .yd-feedback{background:color-mix(in srgb,var(--bg-2,var(--button-secondary)) var(--yd-caption-opacity,80%),transparent)}
+
+/* Video tagidagi jonli subtitr: hali yozilmagan qism kulrang, mos qism asosiy rangda. */
+.yd-caption{margin:0;padding:15px 12px 5px;text-align:center;font-size:clamp(17px,2.2vw,24px);font-weight:650;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}
+.yd-caption-matched{color:var(--text,#f5f5f5)}
+.yd-caption-remaining{color:color-mix(in srgb,var(--text,#f5f5f5) 48%,transparent)}
+.yd-caption-matched,.yd-caption-remaining{transition:color .14s ease}

@@ -149,6 +149,32 @@
       .match(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu) || [];
   }
 
+  // Matnning to‘g‘ri yozilgan qismini jonli ajratamiz. Tinish belgilari
+  // baholashdagi kabi ixtiyoriy, katta-kichik harflar va ё/е teng.
+  function captionProgress(typed, expected) {
+    const normalize = (value) => value.normalize('NFC').toLowerCase().replaceAll('ё', 'е');
+    const key = (char) => /[\p{L}\p{N}]/u.test(char) ? normalize(char) :
+      /\s/u.test(char) ? ' ' : '';
+    const entered = Array.from(normalize(typed).replace(/\s+/g, ' ').trimStart(), key).filter(Boolean);
+    const reference = Array.from(expected.normalize('NFC'));
+    let count = 0;
+    let boundary = 0;
+    for (let i = 0; i < reference.length; i++) {
+      const char = key(reference[i]);
+      if (!char) {
+        if (count > 0 && count <= entered.length) boundary = i + 1;
+        continue;
+      }
+      if (count >= entered.length || char !== entered[count]) break;
+      count++;
+      boundary = i + 1;
+    }
+    return {
+      matched: reference.slice(0, boundary).join(''),
+      remaining: reference.slice(boundary).join(''),
+    };
+  }
+
   function score(typed, expected) {
     const a = words(typed), b = words(expected);
     let column = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -197,6 +223,7 @@
         '<p class="yd-status muted" role="status"></p>' +
         (native ? '<p class="yd-browser"><a rel="noopener noreferrer" target="_blank" href="' + browser.href + '">Brauzerda ochish</a></p>' : '') +
         '<div class="yd-practice" hidden><div class="yd-viewer"></div>' +
+        '<div class="yd-caption" lang="' + code + '"><span class="yd-caption-matched"></span><span class="yd-caption-remaining"></span></div>' +
         '<div class="yd-progress"><span class="yd-position"></span><span class="yd-time muted"></span></div>' +
         '<progress aria-label="Mashq jarayoni"></progress>' +
         '<div class="yd-actions yd-navigation">' +
@@ -223,7 +250,7 @@
       let iframe, segments = [], index = 0, ready = false, playing = false, token = 0;
       let disposed = false, generation = 0, timer, playbackTimer;
       let request, extensionTimer;
-      const player = new URL('/assets/js/video-dictation/player.html', native ? SITE : location.origin);
+      const player = new URL('/assets/js/video-dictation/player.html?v=caption-guide-1', native ? SITE : location.origin);
 
       if (params.url && videoId(params.url)) source.elements.url.value = params.url;
       const importButton = select('[data-yd="import"]');
@@ -324,9 +351,21 @@
         select('[data-yd="next"]').disabled = index === segments.length - 1;
         const saved = attempts.get(index);
         input.value = saved ? saved.text : '';
+        renderCaption();
         feedback.hidden = !saved;
         if (saved) showFeedback(saved.label);
       }
+
+      function renderCaption() {
+        const current = segments[index];
+        if (!current) return;
+        const progress = captionProgress(input.value, current.text);
+        select('.yd-caption-matched').textContent = progress.matched;
+        select('.yd-caption-remaining').textContent = progress.remaining;
+      }
+
+      input.addEventListener('input', renderCaption);
+      select('.yd-caption').addEventListener('click', () => input.focus());
 
       function showFeedback(label) {
         feedback.querySelector('small').textContent = label;
@@ -353,6 +392,7 @@
           playing = false;
           playLabel();
           writeStatus('Eshitgan gapingizni yozing.');
+          input.focus({ preventScroll: true });
         }
         if (data.type === 'playing' && data.token === token) {
           clearTimeout(playbackTimer);
