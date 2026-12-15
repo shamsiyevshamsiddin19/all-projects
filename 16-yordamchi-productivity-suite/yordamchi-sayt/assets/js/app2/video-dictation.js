@@ -235,6 +235,13 @@
       '<h1>YouTube diktanti</h1></div>';
   }
 
+  function floatingBack(back, lang) {
+    return '<div class="yd-floating-back">' +
+      '<button type="button" class="icon-btn ghost" data-act="go" data-arg=\'' +
+      App.arg({ v: back, p: { lang } }) + '\' aria-label="Orqaga"><span data-icon="arrowLeft" data-icon-size="18"></span></button>' +
+      '<span>YouTube diktanti</span></div>';
+  }
+
   function storeSession(session) {
     activeSession = session;
     try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch (_) {}
@@ -394,7 +401,7 @@
       }
       const segments = session.cues;
       const savedIndex = Number.isInteger(session.index) && session.index >= 0 && session.index < segments.length ? session.index : 0;
-      page.innerHTML = header(ENTRY, lang) + '<section class="yd yd-practice" tabindex="-1">' +
+      page.innerHTML = floatingBack(ENTRY, lang) + '<section class="yd yd-practice" tabindex="-1">' +
         '<div class="yd-progress"><span class="yd-position"></span><span class="yd-time muted"></span></div>' +
         '<progress aria-label="Mashq jarayoni"></progress>' +
         '<div class="yd-viewer"></div>' +
