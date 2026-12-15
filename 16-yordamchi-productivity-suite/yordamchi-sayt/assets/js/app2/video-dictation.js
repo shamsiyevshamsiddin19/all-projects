@@ -909,7 +909,7 @@
         '<progress aria-label="Mashq jarayoni"></progress>' +
         '<div class="yd-viewer"><div class="yd-viewer-shield" aria-hidden="true"></div><span class="yd-vol-pill" aria-live="polite" hidden></span></div>' +
         '<p class="yd-status muted" role="status"></p>' +
-        '<div class="yd-typing" lang="' + code + '"><label class="yd-caption"><span class="yd-caption-display" aria-hidden="true"></span>' +
+        '<div class="yd-typing" lang="' + code + '"><label class="yd-caption"><span class="yd-mt-pop" aria-hidden="true"><span class="yd-mt-pop-text"></span></span><span class="yd-caption-display" aria-hidden="true"></span>' +
         '<textarea name="answer" rows="1" maxlength="700" aria-label="Subtitrni shu yerga yozing" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>' +
         '<div class="yd-feedback" aria-live="polite"></div></div>' +
         '<div class="yd-controls" role="group" aria-label="Mashq boshqaruvi">' +
@@ -927,7 +927,11 @@
       const view = page.querySelector('.yd-practice');
       const select = selector => view.querySelector(selector);
       const input = select('[name="answer"]');
+      const captionEl = select('.yd-caption');
+      const popEl = select('.yd-mt-pop');
+      const popTextEl = select('.yd-mt-pop-text');
       const captionDisplay = select('.yd-caption-display');
+      let popVisible = false, popWordIdx = -1, popText = '', popSegIdx = -1;
       const feedback = select('.yd-feedback');
       const status = select('.yd-status');
       const prevBtn = select('[data-yd-act="previous"]');
@@ -1016,25 +1020,78 @@
         select('progress').value = currentTime;
         select('.yd-time').textContent = timeLabel(currentTime) + (duration > 0 ? ' / ' + timeLabel(duration) : '');
       }
+      function hidePop() {
+        popEl.classList.remove('is-visible');
+        popVisible = false;
+        popWordIdx = -1;
+        popText = '';
+      }
+      function positionPopOn(wordEl, instant) {
+        const cw = captionEl.clientWidth || 300;
+        const pw = popEl.offsetWidth || 60;
+        const ph = popEl.offsetHeight || 22;
+        const rawX = wordEl.offsetLeft + wordEl.offsetWidth / 2;
+        const minX = pw / 2 + 6;
+        const maxX = Math.max(minX, cw - pw / 2 - 6);
+        const x = Math.max(minX, Math.min(maxX, rawX));
+        const tx = Math.round(x - pw / 2);
+        const ty = Math.round(wordEl.offsetTop - ph - 6);
+        if (instant) {
+          popEl.classList.add('is-instant');
+          popEl.style.transform = 'translate3d(' + tx + 'px,' + ty + 'px,0)';
+          void popEl.offsetWidth;
+          popEl.classList.remove('is-instant');
+        } else {
+          popEl.style.transform = 'translate3d(' + tx + 'px,' + ty + 'px,0)';
+        }
+        popEl.classList.add('is-visible');
+      }
+      function updatePop(expWords, focusIdx) {
+        if (!transMode) { hidePop(); return; }
+        let targetIdx = -1;
+        let tr = focusIdx >= 0 && focusIdx < expWords.length ? lookupWordTranslation(expWords[focusIdx], lang) : '';
+        if (tr) {
+          targetIdx = focusIdx;
+        } else if (popSegIdx === index && popVisible && popWordIdx >= 0 && popWordIdx < expWords.length) {
+          targetIdx = popWordIdx;
+          tr = popText;
+        }
+        if (targetIdx < 0 || !tr) { hidePop(); return; }
+        const wordEl = captionDisplay.querySelector('[data-widx="' + targetIdx + '"]');
+        if (!wordEl) { hidePop(); return; }
+        const wasVisible = popVisible;
+        if (tr !== popText) {
+          popTextEl.textContent = tr;
+          if (wasVisible && popText) {
+            popTextEl.classList.remove('is-swap');
+            void popTextEl.offsetWidth;
+            popTextEl.classList.add('is-swap');
+          }
+          popText = tr;
+        }
+        positionPopOn(wordEl, !wasVisible);
+        popVisible = true;
+        popWordIdx = targetIdx;
+        popSegIdx = index;
+      }
+      function repositionPop() {
+        if (!popVisible || popWordIdx < 0) return;
+        const wordEl = captionDisplay.querySelector('[data-widx="' + popWordIdx + '"]');
+        if (wordEl) positionPopOn(wordEl, true);
+      }
       function renderCaption() {
         const expected = segments[index].text;
         const model = monkeytypeModel(input.value, expected);
         const expWords = expected.normalize('NFC').trim().split(/\s+/).filter(Boolean);
         const frag = document.createDocumentFragment();
         const useSpoken = !input.value.trim() && spokenWordIdx >= 0;
+        let focusIdx = -1;
         model.words.forEach((word, wIdx) => {
           const isFocusWord = useSpoken ? (wIdx === spokenWordIdx) : word.active;
+          if (isFocusWord) focusIdx = wIdx;
           const span = document.createElement('span');
           span.className = 'yd-mt-word' + (isFocusWord ? ' is-active' : '') + (word.error ? ' is-error' : '');
-          if (transMode && isFocusWord) {
-            const tr = lookupWordTranslation(expWords[wIdx], lang);
-            if (tr) {
-              const pop = document.createElement('span');
-              pop.className = 'yd-mt-pop';
-              pop.textContent = tr;
-              span.append(pop);
-            }
-          }
+          span.dataset.widx = String(wIdx);
           for (const item of word.chars) {
             if (item.state === 'caret') {
               const caret = document.createElement('span');
@@ -1052,6 +1109,7 @@
           if (wIdx < model.words.length - 1) frag.append(' ');
         });
         captionDisplay.replaceChildren(frag);
+        updatePop(expWords, focusIdx);
       }
       function showFeedback(percentage) {
         feedback.textContent = Number.isFinite(percentage) ? (percentage === 100 ? 'To‘g‘ri' : percentage + '% moslik') : '';
@@ -1328,6 +1386,7 @@
       input.addEventListener('focus', () => { focusWriting = true; });
       window.addEventListener('keydown', keydown);
       window.addEventListener('message', receive);
+      window.addEventListener('resize', repositionPop);
       renderSegment();
       writeStatus('Video yuklanmoqda…');
       timer = setTimeout(() => writeStatus('YouTube pleyeri javob bermadi.'), 12000);
@@ -1338,6 +1397,7 @@
         clearTimeout(volTimer);
         window.removeEventListener('keydown', keydown);
         window.removeEventListener('message', receive);
+        window.removeEventListener('resize', repositionPop);
         iframe.remove();
       };
     },
