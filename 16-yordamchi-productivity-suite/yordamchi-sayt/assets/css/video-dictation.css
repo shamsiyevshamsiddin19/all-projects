@@ -1,7 +1,7 @@
 .list-row .yd-practice-icon{width:36px;height:36px;border-radius:50%;background:#fff;color:#151515}
 .yd{max-width:860px;margin:0 auto}
 .yd-source{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end;margin:0 0 16px}
-.yd-source .field,.yd-answer .field{margin:0}
+.yd-source .field{margin:0}
 .yd-source .yd-actions{flex-wrap:nowrap}
 .yd-source .btn{white-space:nowrap;flex:0 0 auto}
 .yd-actions{display:flex;gap:8px;flex-wrap:wrap}
@@ -13,20 +13,11 @@
 .yd-viewer iframe{display:block;width:100%;height:100%;border:0}
 .yd-progress{display:flex;justify-content:space-between;gap:8px;margin:4px 0 6px;font-size:13px;font-variant-numeric:tabular-nums}
 .yd progress{display:block;width:100%;height:4px;border:0;accent-color:var(--accent);border-radius:20px}
-.yd-navigation{margin:8px 0 14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr)}
-.yd-navigation .btn{width:100%;padding-inline:8px;min-height:42px}
 .yd-practice .yd-browser-note{font-size:12px;margin:0 0 8px}
 .yd-caption{margin:0;padding:13px 8px 4px;text-align:center;font-size:clamp(17px,2.2vw,24px);font-weight:650;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}
 .yd-caption-matched{color:var(--text,#f5f5f5)}
 .yd-caption-remaining{color:color-mix(in srgb,var(--text,#f5f5f5) 48%,transparent)}
 .yd-caption-matched,.yd-caption-remaining{transition:color .14s ease}
-.yd-answer-field{display:block}
-.yd-answer-label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
-.yd-answer .textarea{min-height:60px;line-height:1.5;padding:11px 13px;resize:vertical;width:100%;text-align:center;font-size:16px}
-.yd-answer .textarea::placeholder{opacity:.62}
-.yd-answer-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 16px}
-.yd-answer-footer .btn{flex:0 0 auto;min-width:136px;width:auto}
-.yd-answer-meta{min-width:0;line-height:1.4}
 .yd-feedback{font-size:13px;font-weight:650;margin:0 0 3px}
 .yd-feedback[data-quality="correct"]{color:var(--text)}
 .yd-feedback[data-quality="retry"]{color:var(--muted)}
@@ -38,9 +29,27 @@
 @media(max-width:620px){
  .yd-source{grid-template-columns:1fr;gap:7px;margin-bottom:13px}
  .yd-source .yd-actions .btn{flex:1 1 auto}
- .yd-navigation{gap:6px;margin:6px 0 10px;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr)}
- .yd-navigation .btn{font-size:12px;padding-inline:5px;white-space:normal}
- .yd-caption{padding:11px 4px 3px}
- .yd-answer-footer .btn{min-width:115px}
- .yd-keyboard-hint{display:none}
 }
+
+.yd-typing{position:relative;margin:8px 0 5px;text-align:center}
+.yd-caption{position:relative;display:block;min-height:52px;padding:13px 8px 10px;margin:0;border:1px solid transparent;border-radius:10px;cursor:text;transition:border-color .15s,background .15s}
+.yd-caption:focus-within{border-color:color-mix(in srgb,var(--text) 15%,transparent);background:color-mix(in srgb,var(--text) 3%,transparent)}
+.yd-caption-display{display:block;pointer-events:none}
+.yd-caption textarea{position:absolute;inset:0;width:100%;height:100%;resize:none;border:0;opacity:0;cursor:text;outline:0;font-size:16px}
+.yd-caption-wrong{color:#e67c7c;text-decoration:underline;text-underline-offset:.13em}
+.yd-caption-caret{display:inline-block;width:0;height:1em;vertical-align:-.12em;border-left:1.5px solid transparent;margin-right:-1.5px}
+.yd-caption:focus-within .yd-caption-caret{border-color:var(--text);animation:yd-caret-blink 1s steps(1,end) infinite}
+@keyframes yd-caret-blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+.yd-typing .yd-feedback{margin:0;font-size:12px;min-height:17px;text-align:center}
+.yd-typing .yd-feedback:empty{visibility:hidden}
+.yd-navigation{display:flex;justify-content:center;align-items:center;gap:8px;margin:0 auto 7px}
+.yd-navigation .btn{width:auto;flex:0 1 auto;min-width:42px;padding:0 16px;min-height:39px}
+.yd-navigation .btn[data-yd="play"]{min-width:108px}
+.yd-keyboard-hint{display:block;text-align:center;margin:0 0 16px}
+@media(max-width:620px){
+ .yd-caption{min-height:46px;padding:10px 5px 9px}
+ .yd-navigation{gap:6px;flex-wrap:nowrap}
+ .yd-navigation .btn{min-width:36px;padding-inline:10px}
+ .yd-navigation .btn[data-yd="play"]{min-width:87px}
+}
+@media(prefers-reduced-motion:reduce){.yd-caption:focus-within .yd-caption-caret{animation:none}}

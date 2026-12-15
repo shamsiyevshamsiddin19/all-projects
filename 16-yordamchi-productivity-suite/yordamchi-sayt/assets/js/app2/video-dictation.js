@@ -114,6 +114,25 @@
     };
   }
 
+  // Yozilgan xato belgilar ham ko‘rinadi; kulrang asl gap o‘z joyida qoladi.
+  function typingPresentation(typed, expected) {
+    const progress = captionProgress(typed, expected);
+    const letters = (text) => Array.from(text.normalize('NFC').replace(/\s+/g, ' ').trimStart())
+      .filter(char => /[\p{L}\p{N}\s]/u.test(char));
+    return { ...progress, wrong: letters(typed).slice(letters(progress.matched).length).join('') };
+  }
+
+  // Joriy subtitr video vaqtiga bog‘liq, pauza yoki gap oxiri uni to‘xtatmaydi.
+  function segmentIndexAt(segments, time) {
+    let lo = 0, hi = segments.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (segments[mid].start <= time + 0.08) lo = mid + 1;
+      else hi = mid;
+    }
+    return Math.max(0, Math.min(segments.length - 1, lo - 1));
+  }
+
   function score(typed, expected) {
     const a = words(typed), b = words(expected);
     let column = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -157,16 +176,17 @@
         '<div class="yd-progress"><span class="yd-position"></span><span class="yd-time muted"></span></div>' +
         '<progress aria-label="Mashq jarayoni"></progress>' +
         '<div class="yd-viewer"></div>' +
-        '<div class="yd-caption" lang="' + code + '"><span class="yd-caption-matched"></span><span class="yd-caption-remaining"></span></div>' +
+        '<div class="yd-typing" lang="' + code + '">' +
+        '<label class="yd-caption"><span class="yd-caption-display" aria-hidden="true">' +
+        '<span class="yd-caption-matched"></span><span class="yd-caption-wrong"></span><span class="yd-caption-caret"></span><span class="yd-caption-remaining"></span></span>' +
+        '<textarea name="answer" rows="1" maxlength="700" aria-label="Subtitrni shu yerga yozing" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>' +
+        '<div class="yd-feedback" aria-live="polite"></div></div>' +
         '<div class="yd-actions yd-navigation">' +
-        '<button class="btn sec" type="button" data-yd="previous">Oldingi</button>' +
-        '<button class="btn" type="button" data-yd="play" disabled><span data-icon="play" data-icon-size="16"></span><span class="yd-play-label">Gapni eshitish</span></button>' +
-        '<button class="btn sec" type="button" data-yd="next">Keyingi</button></div>' +
-        '<form class="yd-answer"><label class="field yd-answer-field"><span class="yd-answer-label">Eshitgan gapingiz</span>' +
-        '<textarea class="textarea" name="answer" rows="2" maxlength="700" lang="' + code + '" autocomplete="off" spellcheck="false" placeholder="Gapni shu yerga yozing…"></textarea></label>' +
-        '<div class="yd-answer-footer"><div class="yd-answer-meta"><div class="yd-feedback" aria-live="polite" hidden></div>' +
-        '<small class="yd-keyboard-hint muted">Enter · tekshirish / keyingi &nbsp; Ctrl+Enter · qayta eshitish</small></div>' +
-        '<button class="btn" type="submit">Tekshirish</button></div></form></div></section>';
+        '<button class="btn sec" type="button" data-yd="previous" aria-label="Oldingi gap"><span data-icon="arrowLeft" data-icon-size="18"></span></button>' +
+        '<button class="btn" type="button" data-yd="play" disabled><span data-icon="play" data-icon-size="16"></span><span class="yd-play-label">Ijro etish</span></button>' +
+        '<button class="btn sec" type="button" data-yd="replay" aria-label="Gapni qayta eshitish">Qayta</button>' +
+        '<button class="btn sec" type="button" data-yd="next" aria-label="Keyingi gap"><span data-icon="arrowLeft" data-icon-size="18" style="display:inline-flex;transform:rotate(180deg)"></span></button></div>' +
+        '<small class="yd-keyboard-hint muted">Subtitrning ustiga bosing va yozing · Ctrl+Enter — qayta eshitish</small></div></section>';
 
       const view = page.querySelector('.yd');
       const select = (selector) => view.querySelector(selector);
@@ -177,10 +197,11 @@
       const playButton = select('[data-yd="play"]');
       const feedback = select('.yd-feedback');
       const attempts = new Map();
-      let iframe, segments = [], index = 0, ready = false, playing = false, token = 0;
+      let iframe, segments = [], index = 0, ready = false, playing = false;
+      let currentTime = 0, duration = 0, composing = false, pendingIndex = null;
       let disposed = false, timer, playbackTimer;
       let request, extensionTimer;
-      const player = new URL('/assets/js/video-dictation/player.html?v=caption-guide-1', native ? SITE : location.origin);
+      const player = new URL('/assets/js/video-dictation/player.html?v=continuous-typing-1', native ? SITE : location.origin);
 
       if (params.url && videoId(params.url)) source.elements.url.value = params.url;
       const importButton = select('[data-yd="import"]');
@@ -246,72 +267,95 @@
       }
 
       function playLabel() {
-        select('.yd-play-label').textContent = playing ? 'To‘xtatish' : 'Gapni eshitish';
+        select('.yd-play-label').textContent = playing ? 'Pauza' : 'Ijro etish';
         playButton.disabled = !ready;
+        select('[data-yd="replay"]').disabled = !ready;
       }
 
       function writeStatus(text) { if (!disposed) status.textContent = text; }
-      function renderSegment() {
-        send('pause');
-        clearTimeout(playbackTimer);
-        token++;
-        playing = false;
-        playLabel();
-        const current = segments[index];
-        select('.yd-position').textContent = (index + 1) + ' / ' + segments.length + ' gap';
-        const time = select('.yd-time');
-        time.textContent = (current.estimated ? '≈ ' : '') + timeLabel(current.start) + ' – ' + timeLabel(current.end);
-        time.title = current.estimated ? 'YouTube bu qator ichidagi gaplar uchun alohida vaqt belgilari bermagan.' : '';
+
+      function updateTimeline() {
         const bar = select('progress');
-        bar.max = segments.length;
-        bar.value = index + 1;
+        bar.max = Math.max(duration, segments.at(-1)?.end || 1);
+        bar.value = Math.min(currentTime, bar.max);
+        select('.yd-time').textContent = timeLabel(currentTime) + (duration > 0 ? ' / ' + timeLabel(duration) : '');
+      }
+
+      function renderSegment() {
+        const current = segments[index];
+        if (!current) return;
+        select('.yd-position').textContent = (index + 1) + ' / ' + segments.length + ' gap';
         select('[data-yd="previous"]').disabled = index === 0;
         select('[data-yd="next"]').disabled = index === segments.length - 1;
         const saved = attempts.get(index);
-        input.value = saved ? saved.text : '';
+        input.value = saved?.text || '';
         renderCaption();
-        feedback.hidden = true;
-        if (saved && Number.isFinite(saved.percentage)) showFeedback(saved.percentage);
-        updateFeedbackButton();
+        showFeedback(saved?.percentage);
+        updateTimeline();
       }
 
       function renderCaption() {
         const current = segments[index];
         if (!current) return;
-        const progress = captionProgress(input.value, current.text);
+        const progress = typingPresentation(input.value, current.text);
         select('.yd-caption-matched').textContent = progress.matched;
+        select('.yd-caption-wrong').textContent = progress.wrong;
         select('.yd-caption-remaining').textContent = progress.remaining;
       }
 
-      input.addEventListener('input', () => {
-        const saved = attempts.get(index);
-        if (segments[index] && (!saved || saved.text !== input.value)) {
-          attempts.set(index, { text: input.value });
-          feedback.hidden = true;
-        }
-        renderCaption();
-        updateFeedbackButton();
-      });
-      select('.yd-caption').addEventListener('click', () => input.focus());
-
       function showFeedback(percentage) {
-        feedback.textContent = percentage === 100 ? 'To‘g‘ri' : percentage + '% moslik · qayta urinib ko‘ring';
+        feedback.textContent = Number.isFinite(percentage)
+          ? (percentage === 100 ? 'To‘g‘ri' : percentage + '% moslik') : '';
         feedback.dataset.quality = percentage === 100 ? 'correct' : 'retry';
-        feedback.hidden = false;
       }
 
-      function updateFeedbackButton() {
-        const saved = attempts.get(index);
-        const complete = saved?.percentage === 100 && saved.text === input.value;
-        select('.yd-answer button[type="submit"]').textContent =
-          complete && index + 1 < segments.length ? 'Keyingi gap' : 'Tekshirish';
+      function saveInput(check = false) {
+        const current = segments[index];
+        if (!current) return;
+        const progress = typingPresentation(input.value, current.text);
+        const complete = input.value.trim() && !progress.remaining && !progress.wrong;
+        const percentage = (check || complete) && input.value.trim() ? score(input.value, current.text) : undefined;
+        attempts.set(index, { text: input.value, percentage });
+        renderCaption();
+        showFeedback(percentage);
       }
 
-      function moveSegment(delta) {
-        const next = index + delta;
-        if (next < 0 || next >= segments.length) return;
+      input.addEventListener('input', () => saveInput());
+      input.addEventListener('compositionstart', () => { composing = true; });
+      input.addEventListener('compositionend', () => {
+        composing = false;
+        saveInput();
+        if (pendingIndex !== null) {
+          index = pendingIndex;
+          pendingIndex = null;
+          renderSegment();
+        }
+      });
+      input.addEventListener('click', () => input.setSelectionRange(input.value.length, input.value.length));
+
+      function followTime(time, total) {
+        if (!segments.length || !Number.isFinite(time) || time < 0) return;
+        currentTime = time;
+        if (Number.isFinite(total) && total > 0) duration = total;
+        const next = segmentIndexAt(segments, time);
+        if (next !== index) {
+          if (composing) pendingIndex = next;
+          else {
+            index = next;
+            pendingIndex = null;
+            renderSegment();
+          }
+        }
+        updateTimeline();
+      }
+
+      function seekSegment(next, resume = playing) {
+        if (!ready || next < 0 || next >= segments.length) return;
+        pendingIndex = null;
         index = next;
+        currentTime = segments[index].start;
         renderSegment();
+        send('seek', { time: currentTime, resume });
         input.focus({ preventScroll: true });
       }
 
@@ -329,20 +373,25 @@
           playLabel();
           writeStatus('');
         }
-        if (data.type === 'finished' && data.token === token) {
+        if (data.type === 'time') followTime(data.time, data.duration);
+        if (data.type === 'finished' || data.type === 'paused') {
           clearTimeout(playbackTimer);
           playing = false;
           playLabel();
           writeStatus('');
-          input.focus({ preventScroll: true });
         }
-        if (data.type === 'playing' && data.token === token) {
+        if (data.type === 'playing') {
           clearTimeout(playbackTimer);
           playing = true;
           playLabel();
           writeStatus('');
         }
-        if (data.type === 'blocked') writeStatus('Video ichidagi ijro tugmasini bosing.');
+        if (data.type === 'blocked') {
+          clearTimeout(playbackTimer);
+          playing = false;
+          playLabel();
+          writeStatus('Video ichidagi ijro tugmasini bosing.');
+        }
         if (data.type === 'error') {
           clearTimeout(timer);
           clearTimeout(playbackTimer);
@@ -360,7 +409,13 @@
         attempts.clear();
         segments = cues;
         index = 0;
+        currentTime = 0;
+        duration = 0;
+        composing = false;
+        pendingIndex = null;
         ready = false;
+        playing = false;
+        playLabel();
         practice.hidden = false;
         renderSegment();
         iframe = document.createElement('iframe');
@@ -391,7 +446,6 @@
         }
         if (playing) {
           send('pause');
-          token++;
           clearTimeout(playbackTimer);
           playing = false;
           playLabel();
@@ -418,53 +472,25 @@
         if (!ready) return;
         if (playing) {
           send('pause');
-          token++;
           clearTimeout(playbackTimer);
-          playing = false;
-          playLabel();
-          return;
+        } else {
+          send('play');
+          writeStatus('');
+          clearTimeout(playbackTimer);
+          playbackTimer = setTimeout(() => {
+            if (!playing) writeStatus('Video ichidagi ijro tugmasini bosing.');
+          }, 9000);
         }
-        const segment = segments[index];
-        send('play', { start: segment.start, end: segment.end, token: ++token });
-        playing = true;
-        playLabel();
-        writeStatus('');
-        playbackTimer = setTimeout(() => {
-          playing = false;
-          playLabel();
-          writeStatus('Ijro boshlanmadi. Video ichidagi ijro tugmasini bosing.');
-        }, 9000);
+        input.focus({ preventScroll: true });
       };
-      select('[data-yd="previous"]').onclick = () => moveSegment(-1);
-      select('[data-yd="next"]').onclick = () => moveSegment(1);
-      select('.yd-answer').onsubmit = (event) => {
-        event.preventDefault();
-        if (!words(input.value).length || !segments[index]) {
-          feedback.textContent = 'Avval javobingizni yozing.';
-          feedback.dataset.quality = 'retry';
-          feedback.hidden = false;
-          input.focus();
-          return;
-        }
-        const previous = attempts.get(index);
-        if (previous?.percentage === 100 && previous.text === input.value && index + 1 < segments.length) {
-          moveSegment(1);
-          return;
-        }
-        const percentage = score(input.value, segments[index].text);
-        attempts.set(index, { text: input.value, percentage });
-        showFeedback(percentage);
-        updateFeedbackButton();
-        writeStatus('');
-      };
+      select('[data-yd="previous"]').onclick = () => seekSegment(index - 1);
+      select('[data-yd="next"]').onclick = () => seekSegment(index + 1);
+      select('[data-yd="replay"]').onclick = () => seekSegment(index, true);
       input.addEventListener('keydown', (event) => {
-        if (event.key !== 'Enter' || event.isComposing || event.shiftKey) return;
+        if (event.key !== 'Enter' || event.isComposing) return;
         event.preventDefault();
-        if (event.ctrlKey || event.metaKey) {
-          if (ready && !playing) playButton.click();
-          return;
-        }
-        select('.yd-answer').requestSubmit();
+        if (event.ctrlKey || event.metaKey) seekSegment(index, true);
+        else saveInput(true);
       });
       window.addEventListener('message', receive);
       dispose = () => {

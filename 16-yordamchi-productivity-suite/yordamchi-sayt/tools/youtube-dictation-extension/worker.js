@@ -26,7 +26,10 @@ async function fromSite(data, tabId) {
   if (data.type === 'ping') return { type: 'available', request: data.request };
   if (data.type === 'cancel') {
     const job = await lookup(data.request);
-    if (job?.siteTab === tabId) await chrome.storage.session.remove(key(data.request));
+    if (job?.siteTab === tabId) {
+      await chrome.storage.session.remove(key(data.request));
+      await chrome.tabs.remove(job.youtubeTab).catch(() => {});
+    }
     return { type: 'cancelled', request: data.request };
   }
   if (data.type !== 'start' || !validId(data.video) || !['en', 'ru'].includes(data.lang)) return;
@@ -88,8 +91,11 @@ async function fromYoutube(data, tab, url) {
     duration: Number.isFinite(data.duration) && data.duration > 0 ? data.duration : null
   });
   await chrome.storage.session.remove(key(data.request));
-  const youtube = await chrome.tabs.get(tab.id).catch(() => null);
+  const youtube = await chrome.tabs.get(job.youtubeTab).catch(() => null);
   if (youtube?.active) await chrome.tabs.update(job.siteTab, { active: true }).catch(() => {});
+  // Natija Yordamchiga yetgach, aynan kengaytma ochgan yordamchi tab yopiladi.
+  // Job oldindan o‘chirilgan: onRemoved muvaffaqiyatni xato deb yubormaydi.
+  await chrome.tabs.remove(job.youtubeTab).catch(() => {});
   return { ok: true };
 }
 
