@@ -1054,75 +1054,109 @@
         if (manual) {
           shadowMicManualOff = false;
           try { localStorage.setItem('yd-shadow-mic-off', '0'); } catch (_) {}
+          writeStatus('');
         }
         if (shadowMicOn && shadowRec) return;
         clearTimeout(shadowRestartTimer);
         detachShadowRec(shadowRec);
         shadowRec = null;
         const myToken = ++shadowRecToken;
-        try {
-          const rec = new SpeechRec();
-          rec.lang = lang === 'russian' ? 'ru-RU' : 'en-US';
-          rec.continuous = true;
-          rec.interimResults = true;
-          rec.maxAlternatives = 1;
-          rec.onstart = () => {
-            if (!alive || myToken !== shadowRecToken) return;
+
+        const beginRec = () => {
+          if (!alive || myToken !== shadowRecToken) return;
+          try {
+            const rec = new SpeechRec();
+            rec.lang = lang === 'russian' ? 'ru-RU' : 'en-US';
+            rec.continuous = true;
+            rec.interimResults = true;
+            rec.maxAlternatives = 1;
+            rec.onstart = () => {
+              if (!alive || myToken !== shadowRecToken) return;
+              shadowMicOn = true;
+              writeStatus('');
+              updateMicBtn();
+            };
+            rec.onresult = ev => {
+              if (!alive || myToken !== shadowRecToken || !shadowMicOn) return;
+              if (Date.now() < shadowSkipUntil) return;
+              let fin = '', inter = '';
+              for (let i = ev.resultIndex; i < ev.results.length; i++) {
+                const t = ev.results[i][0]?.transcript || '';
+                if (ev.results[i].isFinal) fin += ' ' + t;
+                else inter += ' ' + t;
+              }
+              if (fin.trim()) shadowFinal = (shadowFinal + ' ' + fin).trim();
+              shadowInterim = inter.trim();
+              const combined = (shadowFinal + ' ' + shadowInterim).trim();
+              if (!combined) return;
+              const res = shadowMatchModel(combined, segments[index].text);
+              attempts.set(index, { text: combined, percentage: res.pct });
+              renderCaption();
+              showFeedback(res.pct);
+              persistProgress();
+              scheduleAccentTip();
+            };
+            rec.onerror = ev => {
+              if (myToken !== shadowRecToken) return;
+              if (ev.error === 'no-speech' || ev.error === 'aborted') return;
+              stopShadowMic(false);
+              if (ev.error === 'audio-capture') {
+                writeStatus('Mikrofon qurilmasi topilmadi — tizim ovoz sozlamasidan Input (Mikrofon) ni tekshiring.');
+              } else if (ev.error === 'network') {
+                writeStatus('Ovoz tanish xizmatiga ulanib bo‘lmadi (internet yoki VPN ni tekshiring).');
+              } else if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+                writeStatus('Mikrofonni yoqish uchun pastdagi 🎤 tugmasini bosing (yoki ruxsatni tekshiring).');
+              } else {
+                writeStatus('Mikrofon xatosi: ' + ev.error);
+              }
+            };
+            rec.onend = () => {
+              if (!alive || myToken !== shadowRecToken) return;
+              shadowRec = null;
+              if (!shadowMicOn || shadowMicManualOff || document.hidden) {
+                shadowMicOn = false;
+                updateMicBtn();
+                return;
+              }
+              clearTimeout(shadowRestartTimer);
+              shadowRestartTimer = setTimeout(() => {
+                if (!alive || myToken !== shadowRecToken || shadowMicManualOff || document.hidden) return;
+                shadowMicOn = false;
+                startShadowMic(false);
+              }, 160);
+            };
+            shadowRec = rec;
             shadowMicOn = true;
             updateMicBtn();
-          };
-          rec.onresult = ev => {
-            if (!alive || myToken !== shadowRecToken || !shadowMicOn) return;
-            if (Date.now() < shadowSkipUntil) return;
-            let fin = '', inter = '';
-            for (let i = ev.resultIndex; i < ev.results.length; i++) {
-              const t = ev.results[i][0]?.transcript || '';
-              if (ev.results[i].isFinal) fin += ' ' + t;
-              else inter += ' ' + t;
-            }
-            if (fin.trim()) shadowFinal = (shadowFinal + ' ' + fin).trim();
-            shadowInterim = inter.trim();
-            const combined = (shadowFinal + ' ' + shadowInterim).trim();
-            if (!combined) return;
-            const res = shadowMatchModel(combined, segments[index].text);
-            attempts.set(index, { text: combined, percentage: res.pct });
-            renderCaption();
-            showFeedback(res.pct);
-            persistProgress();
-            scheduleAccentTip();
-          };
-          rec.onerror = ev => {
+            rec.start();
+          } catch (_) {
             if (myToken !== shadowRecToken) return;
-            if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed' || ev.error === 'audio-capture') {
-              stopShadowMic(true);
-              writeStatus('Mikrofon ruxsati berilmagan.');
-            }
-          };
-          rec.onend = () => {
-            if (!alive || myToken !== shadowRecToken) return;
+            shadowMicOn = false;
             shadowRec = null;
-            if (!shadowMicOn || shadowMicManualOff || document.hidden) {
-              shadowMicOn = false;
-              updateMicBtn();
-              return;
-            }
-            clearTimeout(shadowRestartTimer);
-            shadowRestartTimer = setTimeout(() => {
-              if (!alive || myToken !== shadowRecToken || shadowMicManualOff || document.hidden) return;
-              shadowMicOn = false;
-              startShadowMic(false);
-            }, 160);
-          };
-          shadowRec = rec;
-          shadowMicOn = true;
-          updateMicBtn();
-          rec.start();
-        } catch (_) {
-          if (myToken !== shadowRecToken) return;
-          shadowMicOn = false;
-          shadowRec = null;
-          updateMicBtn();
+            updateMicBtn();
+          }
+        };
+
+        if (manual && navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
+          navigator.mediaDevices.getUserMedia({ audio: true })
+            .then(stream => {
+              try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+              beginRec();
+            })
+            .catch(err => {
+              if (!alive || myToken !== shadowRecToken) return;
+              const code = err && err.name ? err.name : '';
+              if (code === 'NotFoundError' || code === 'DevicesNotFoundError') {
+                writeStatus('Mikrofon qurilmasi topilmadi — tizim ovoz sozlamasidan Input ni tanlang.');
+              } else if (code === 'NotAllowedError' || code === 'PermissionDeniedError') {
+                writeStatus('Mikrofon ruxsati berilmagan — brauzer sozlamasidan ruxsat bering.');
+              } else {
+                beginRec();
+              }
+            });
+          return;
         }
+        beginRec();
       }
 
       function onVisibilityChange() {
@@ -1411,8 +1445,14 @@
           if (isShadowing) attempts.delete(index);
           startSegment(index, focusInput);
         }
-        if (name === 'toggle') toggle(focusInput);
-        if (name === 'full') toggleFull();
+        if (name === 'toggle') {
+          toggle(focusInput);
+          if (isShadowing && playing && !shadowMicManualOff) startShadowMic(false);
+        }
+        if (name === 'full') {
+          toggleFull();
+          if (isShadowing && !shadowMicManualOff) startShadowMic(false);
+        }
         if (name === 'next') {
           if (!isShadowing) saveInput(true);
           if (index + 1 < segments.length) startSegment(index + 1, focusInput);
