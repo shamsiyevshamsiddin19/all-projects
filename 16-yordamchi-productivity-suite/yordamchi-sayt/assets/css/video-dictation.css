@@ -53,3 +53,13 @@
  .yd-navigation .btn[data-yd="play"]{min-width:87px}
 }
 @media(prefers-reduced-motion:reduce){.yd-caption:focus-within .yd-caption-caret{animation:none}}
+/* Alohida kirish sahifasi va mashq ekrani. */
+.yd-entry{padding-top:4px}
+.yd-practice{outline:none;padding:3px 0 20px}
+.yd-practice .yd-viewer{background:#000;isolation:isolate}
+.yd-practice .yd-status{text-align:center}
+.yd-practice .yd-navigation .btn{display:inline-flex;gap:6px;align-items:center;justify-content:center}
+.yd-navigation kbd{font-size:10px;font-weight:600;line-height:1.2;opacity:.65;padding:2px 4px;border:1px solid currentColor;border-radius:4px}
+.yd-typing .yd-caption{min-height:54px;border-color:transparent;background:transparent;padding-block:12px}
+.yd-typing .yd-caption:focus-within{border-color:transparent;background:transparent}
+@media(max-width:600px){.yd-navigation kbd{display:none}.yd-keyboard-hint{display:none}}

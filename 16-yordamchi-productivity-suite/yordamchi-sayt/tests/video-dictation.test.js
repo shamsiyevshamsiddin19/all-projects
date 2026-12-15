@@ -26,20 +26,29 @@ for (const [typed, expected, matched, remaining] of [
   assert.deepEqual(captionProgress(typed, expected), { matched, remaining });
 }
 
-const { typingPresentation, segmentIndexAt } = new Function(source.slice(start, end) +
-  '\nreturn {typingPresentation, segmentIndexAt};')();
+const { typingPresentation, shortcutAction, youtubeClipboard } = new Function(
+  source.slice(source.indexOf('  function videoId('), source.indexOf('  function transcriptSegments(')) +
+  source.slice(start, end) + '\nreturn {typingPresentation, shortcutAction, youtubeClipboard};')();
 assert.deepEqual(typingPresentation('Gox', 'Good to meet you.'), { matched: 'Go', wrong: 'x', remaining: 'od to meet you.' });
 assert.deepEqual(typingPresentation('Good', 'Good to meet you.'), { matched: 'Good', wrong: '', remaining: ' to meet you.' });
 assert.equal(typingPresentation('Goodz', 'Good').wrong, 'z');
-const cues = [{ start: 3, end: 6 }, { start: 8, end: 12 }, { start: 13, end: 16 }];
-assert.equal(segmentIndexAt(cues, 0), 0);
-assert.equal(segmentIndexAt(cues, 6.5), 0);
-assert.equal(segmentIndexAt(cues, 8.1), 1);
-assert.equal(segmentIndexAt(cues, 13.2), 2);
-assert.equal(segmentIndexAt(cues, 40), 2);
-assert.equal(segmentIndexAt(cues, 4), 0, 'Orqaga surish ham sinxron');
+assert.equal(youtubeClipboard(' https://youtu.be/abcdefghijk '), 'https://youtu.be/abcdefghijk');
+assert.equal(youtubeClipboard('https://example.com/abcdefghijk'), '');
+assert.equal(youtubeClipboard('random text'), '');
+assert.equal(youtubeClipboard('https://youtube.com.example.com/watch?v=abcdefghijk'), '');
+assert.equal(shortcutAction({ code: 'KeyQ' }, false), 'previous');
+assert.equal(shortcutAction({ code: 'KeyW' }, false), 'replay');
+assert.equal(shortcutAction({ code: 'KeyE' }, false), 'next');
+assert.equal(shortcutAction({ code: 'Space' }, false), 'toggle');
+assert.equal(shortcutAction({ code: 'Enter' }, true), 'next');
+assert.equal(shortcutAction({ code: 'KeyQ' }, true), '', 'Q harfi yozishga xalaqit bermasin');
+assert.equal(shortcutAction({ code: 'Space' }, true), '', 'Matn ichida bo‘sh joy yozilsin');
+assert.equal(shortcutAction({ code: 'KeyW', altKey: true }, true), 'replay');
+assert.equal(shortcutAction({ code: 'Escape' }, true), 'blur');
+assert.equal(shortcutAction({ code: 'Enter', isComposing: true }, true), '');
+assert.equal(shortcutAction({ code: 'KeyE', repeat: true }, false), '');
 
-// Pleyer uzluksiz ijro va vaqt oqimini yuboradi, gap oxirida pauza yo‘q.
+// Har bir gap faqat o‘z vaqt oralig‘ida ijro qilinadi.
 let options, modules = ['captions'], hidden = 0, handlers = {}, tick, time = 0;
 let pauses = 0, plays = 0, seeks = [];
 const messages = [];
@@ -58,36 +67,42 @@ const window = { parent, addEventListener(type, fn) { handlers[type] = fn; } };
 const context = {
   window, parent, location: { origin: 'https://example.test',
     search: '?video=abcdefghijk&parent=https%3A%2F%2Fexample.test' },
-  URLSearchParams, clearInterval() {}, setInterval(fn) { tick = fn; },
+  URLSearchParams, Date, clearInterval() {}, setInterval(fn) { tick = fn; },
   document: { createElement: () => ({}), head: { append() {} } },
   YT: { Player: function (_, value) { options = value; return target; },
     PlayerState: { PLAYING: 1, PAUSED: 2, ENDED: 0 } },
 };
 vm.runInNewContext(fs.readFileSync(path.join(root, 'assets/js/video-dictation/player.js'), 'utf8'), context);
 window.onYouTubeIframeAPIReady();
+assert.equal(options.playerVars.controls, 0);
+assert.equal(options.playerVars.disablekb, 1);
 assert.equal(options.playerVars.cc_load_policy, 0);
 options.events.onReady({ target });
 assert.equal(hidden, 1);
-modules = ['captions'];
-options.events.onApiChange({ target });
-assert.equal(hidden, 1);
 const command = (type, detail = {}) => handlers.message({ source: parent, origin: 'https://example.test',
   data: { channel: 'yd-player', type, ...detail } });
-command('play');
+command('segment', { start: 3, end: 6, token: 1 });
+assert.deepEqual(seeks, [3]);
 assert.equal(plays, 1);
 options.events.onStateChange({ data: 1, target });
-time = 8; tick(); time = 14; tick();
-assert.equal(pauses, 0, 'Gaplar almashganda video to‘xtamasin');
-assert(messages.some(m => m.type === 'time' && m.time === 14));
-command('seek', { time: 3, resume: true });
-assert.deepEqual(seeks, [3]);
+time = 4.5; tick();
+assert.equal(pauses, 0);
+time = 5.96; tick();
+assert.equal(pauses, 1);
+assert(messages.some(m => m.type === 'finished' && m.token === 1));
+time = 7; tick();
+assert.equal(pauses, 1, 'Gap tugaganda avtomatik keyingi gapga o‘tmasin');
+command('segment', { start: 8, end: 10, token: 2 });
+assert.deepEqual(seeks, [3, 8]);
 assert.equal(plays, 2);
-command('pause');
-assert.equal(pauses, 1, 'Faqat foydalanuvchi pauza berganda');
+command('pause', { token: 2 });
+assert.equal(pauses, 2);
+command('play', { token: 2 });
+assert.equal(plays, 3);
 assert(!source.includes('yd-transcript'));
 assert(!source.includes('name="subtitles"'));
-assert(!source.includes('yd-answer'), 'Alohida ko‘rinadigan yozuv maydoni yo‘q');
-assert(source.includes('class="yd-caption"'));
-assert(source.includes("data.type === 'time'"));
-assert(source.includes('name="answer"'));
-console.log('YouTube diktanti: 32 tekshiruv muvaffaqiyatli.');
+assert(source.includes('App.view(ENTRY'));
+assert(source.includes('App.view(PRACTICE'));
+assert(source.includes('autocomplete="off"'));
+assert(source.includes('navigator.clipboard.readText()'));
+console.log('YouTube diktanti: clipboard, klaviatura, alohida sahifa va gap chegarasi tekshiruvlari o‘tdi.');

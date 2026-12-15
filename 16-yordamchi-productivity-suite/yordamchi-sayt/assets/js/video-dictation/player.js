@@ -6,12 +6,11 @@
   if (window.parent === window || !id || !/^[\w-]{11}$/.test(id)) return;
   if (parentOrigin !== location.origin && !/^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/.test(parentOrigin || '')) return;
 
-  let player, timer, pendingSeek;
-  let ready = false;
-  let hideCaptionsOnLoad = true;
+  let player, timer, active, pendingSeek;
+  let ready = false, hideCaptionsOnLoad = true;
   const send = (type, detail = {}) => parent.postMessage({ channel: 'yd-player', type, ...detail }, parentOrigin);
+  const tell = (type, detail = {}) => { if (active) send(type, { token: active.token, ...detail }); };
 
-  // CC tugmasi saqlanadi, dastlabki avtomatik subtitr esa odatda o‘chiq.
   function hideInitialCaptions(target) {
     if (!hideCaptionsOnLoad || !target) return;
     try {
@@ -19,36 +18,53 @@
         hideCaptionsOnLoad = false;
         target.unloadModule('captions');
       }
-    } catch (_) { /* Asl YouTube CC tugmasi ishlashda davom etadi. */ }
+    } catch (_) { /* YouTube pleyerining standart xususiyatlari saqlanadi. */ }
   }
 
+  function finish() {
+    if (!active || active.finished) return;
+    active.finished = true;
+    active.started = false;
+    player.pauseVideo();
+    tell('time', { time: active.end, duration: player.getDuration() });
+    tell('finished');
+  }
+
+  // Pleyer vaqti har 75 ms tekshiriladi; faqat joriy gap chegarasida pauza.
   function publishTime() {
-    if (!ready || !player) return;
+    if (!ready || !player || !active || active.finished) return;
     const time = player.getCurrentTime();
     if (!Number.isFinite(time) || time < 0) return;
     if (pendingSeek) {
-      if (Math.abs(time - pendingSeek.time) > 1.5 && Date.now() < pendingSeek.until) return;
+      if (Math.abs(time - pendingSeek.time) > 1.2 && Date.now() < pendingSeek.until) return;
       pendingSeek = null;
+      if (active.started) tell('playing');
     }
-    send('time', { time, duration: player.getDuration() });
+    if (active.started && !active.paused && time >= active.end - 0.06) {
+      finish();
+      return;
+    }
+    tell('time', { time, duration: player.getDuration() });
   }
 
-  function seek(data) {
-    if (!Number.isFinite(data.time) || data.time < 0) return;
-    pendingSeek = { time: data.time, until: Date.now() + 1800 };
-    player.seekTo(data.time, true);
-    send('time', { time: data.time, duration: player.getDuration() });
-    if (data.resume) player.playVideo();
-    else player.pauseVideo();
+  function segment(data) {
+    if (!Number.isFinite(data.start) || !Number.isFinite(data.end) || data.start < 0 ||
+        data.end <= data.start || !Number.isInteger(data.token)) return;
+    active = { token: data.token, start: data.start, end: data.end, started: false, paused: false, finished: false };
+    pendingSeek = { time: data.start, until: Date.now() + 1800 };
+    player.seekTo(data.start, true);
+    tell('time', { time: data.start, duration: player.getDuration() });
+    player.playVideo();
   }
 
-  window.addEventListener('message', (event) => {
+  window.addEventListener('message', event => {
     if (event.origin !== parentOrigin || event.source !== parent) return;
     const data = event.data;
     if (!ready || !data || data.channel !== 'yd-player') return;
-    if (data.type === 'play') player.playVideo();
-    if (data.type === 'pause') player.pauseVideo();
-    if (data.type === 'seek') seek(data);
+    if (data.type === 'segment') { segment(data); return; }
+    if (!active || data.token !== active.token || active.finished) return;
+    if (data.type === 'play') { active.paused = false; player.playVideo(); }
+    if (data.type === 'pause') { active.paused = true; player.pauseVideo(); tell('paused'); }
   });
 
   window.onYouTubeIframeAPIReady = () => {
@@ -56,24 +72,34 @@
       videoId: id,
       width: '100%',
       height: '100%',
-      playerVars: { origin: location.origin, playsinline: 1, rel: 0, cc_load_policy: 0 },
+      // Standart YouTube boshqaruvlari o‘rniga sahifadagi mashq tugmalari.
+      playerVars: { origin: location.origin, playsinline: 1, rel: 0, cc_load_policy: 0, controls: 0, disablekb: 1, fs: 0 },
       events: {
         onReady(event) {
           ready = true;
           hideInitialCaptions(event.target);
           event.target.getIframe().title = 'YouTube video';
           send('ready');
-          publishTime();
-          timer = setInterval(publishTime, 160);
+          timer = setInterval(publishTime, 75);
         },
         onApiChange(event) { hideInitialCaptions(event.target); },
         onStateChange(event) {
           if (event.data === YT.PlayerState.PLAYING) {
             hideInitialCaptions(event.target);
-            send('playing');
-          } else if (event.data === YT.PlayerState.PAUSED || event.data === YT.PlayerState.ENDED) {
-            send(event.data === YT.PlayerState.ENDED ? 'finished' : 'paused');
-          }
+            if (active?.finished) {
+              // Ichki play tugmasi bosilsa ham joriy gap qayta eshitiladi.
+              segment({ start: active.start, end: active.end, token: active.token });
+              return;
+            }
+            if (active && !active.finished) {
+              active.started = true;
+              active.paused = false;
+              if (!pendingSeek) tell('playing');
+            }
+          } else if (event.data === YT.PlayerState.PAUSED && active && !active.finished && !pendingSeek) {
+            active.paused = true;
+            tell('paused');
+          } else if (event.data === YT.PlayerState.ENDED) finish();
           publishTime();
         },
         onError(event) {
@@ -81,7 +107,7 @@
           clearInterval(timer);
           send('error', { code: event.data });
         },
-        onAutoplayBlocked() { send('blocked'); },
+        onAutoplayBlocked() { tell('blocked'); },
       },
     });
   };
