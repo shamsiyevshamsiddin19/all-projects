@@ -259,13 +259,17 @@
 
   // Klaviatura boshqaruvi matn yozish bilan aralashib ketmasin.
   function shortcutAction(event, typing) {
-    if (event.isComposing || event.metaKey || event.ctrlKey) return '';
+    if (event.isComposing || event.metaKey) return '';
+    if (event.ctrlKey) {
+      if (!event.altKey && !event.repeat && event.code === 'KeyH') return 'hint';
+      return '';
+    }
     if (event.code === 'ArrowUp') return 'volumeUp';
     if (event.code === 'ArrowDown') return 'volumeDown';
     if (event.repeat) return '';
+    if (event.code === 'Tab' && !event.altKey) return 'replay';
     if (event.code === 'ArrowRight') return 'next';
     if (event.code === 'ArrowLeft') return 'previous';
-    if (event.code === 'Tab' && typing) return 'hint';
     if (event.code === 'Escape' && typing) return 'blur';
     if (event.code === 'Enter' && !event.altKey && !event.shiftKey) return 'next';
     if (typing && !event.altKey) return '';
