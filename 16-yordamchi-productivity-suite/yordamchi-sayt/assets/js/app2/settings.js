@@ -372,7 +372,7 @@
       '<span data-icon="download" data-icon-size="16"></span>ZIP yuklab olish</a>',
       { title: 'YouTube diktanti kengaytmasi' }
     );
-    setInstallerLink(sh.querySelector('#yd-extension-download'), { url: '/downloads/yordamchi-youtube-diktanti.zip' });
+    setInstallerLink(sh.querySelector('#yd-extension-download'), { url: '/downloads/yordamchi-youtube-diktanti.zip?v=1.2.1' });
   };
 
   App.actions.downloadApk = function () {

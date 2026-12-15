@@ -32,7 +32,7 @@ Qisqacha: CQS qatlamlari, SOLID, baza darajasidagi cheklovlar, append-only audit
 | Frontend | Vanilla JS SPA, 44 modul, 34 844 qator — `assets/js/app2/` (**tegilmaydi**) |
 | Baza | 29 jadval — `database/schema.sql` |
 | API | Yagona kirish: `/api?action=...` → `main.py` dagi dispatch jadvali (80 action) |
-| Jonli | https://y.wstore.uz — server `yordamchi`, `82.70.41.85`, `ssh yordamchi` |
+| Jonli | https://y.shamsiyev.uz — server `yordamchi`, `82.70.41.85`, `ssh yordamchi` |
 
 **To'liq audit hisoboti:** `AUDIT_2026-11-23_PROMPT_KONSTITUTSIYA.md` (shu papkada).
 Unda 20 topilma bor, har biriga sabab, oqibat va yechim yozilgan. **Avval shuni o'qi.**
@@ -54,7 +54,7 @@ muammo o'sha serverda, tarmoqda emas. Tiklash uchun Oracle Cloud konsoli kerak
 Serverga tegadigan bandlarni **yozib qo'y, lekin qo'llama**. Har safar ishlash
 oldidan holatni tekshir:
 ```bash
-curl -sS -o /dev/null -w "%{http_code}\n" --max-time 10 https://y.wstore.uz
+curl -sS -o /dev/null -w "%{http_code}\n" --max-time 10 https://y.shamsiyev.uz
 ```
 
 ---

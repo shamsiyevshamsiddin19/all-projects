@@ -1,5 +1,7 @@
 .list-row .yd-practice-icon{width:36px;height:36px;border-radius:50%;background:#fff;color:#151515}
 .yd{max-width:860px;margin:0 auto}
+.yd-entry{padding-top:4px}
+.yd-practice{outline:none;padding:3px 0 20px}
 .yd-source{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end;margin:0 0 16px}
 .yd-source .field{margin:0}
 .yd-source .yd-actions{flex-wrap:nowrap}
@@ -7,21 +9,32 @@
 .yd-actions{display:flex;gap:8px;flex-wrap:wrap}
 .yd-actions .btn{flex:1 1 150px;width:auto;min-width:0}
 .yd-status{margin:8px 0 12px;font-size:13px;line-height:1.5}
+.yd-practice .yd-status{text-align:center}
 .yd-status:empty{display:none}
 .yd-browser a{color:var(--text);text-decoration:underline}
-.yd-viewer{aspect-ratio:16/9;overflow:hidden;border-radius:12px;background:#000;margin-top:10px}
+.yd-viewer{aspect-ratio:16/9;overflow:hidden;border-radius:12px;background:#000;margin-top:10px;isolation:isolate}
 .yd-viewer iframe{display:block;width:100%;height:100%;border:0}
 .yd-progress{display:flex;justify-content:space-between;gap:8px;margin:4px 0 6px;font-size:13px;font-variant-numeric:tabular-nums}
 .yd progress{display:block;width:100%;height:4px;border:0;accent-color:var(--accent);border-radius:20px}
-.yd-practice .yd-browser-note{font-size:12px;margin:0 0 8px}
-.yd-caption{margin:0;padding:13px 8px 4px;text-align:center;font-size:clamp(17px,2.2vw,24px);font-weight:650;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}
+.yd-typing{position:relative;margin:8px 0 6px;text-align:center}
+.yd-caption{position:relative;display:block;min-height:54px;margin:0;padding:12px 10px 10px;border:1px solid transparent;border-radius:10px;text-align:center;font-size:clamp(17px,2.2vw,24px);font-weight:650;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;transition:border-color .15s,background .15s}
+.yd-caption:focus-within{border-color:color-mix(in srgb,var(--text,#f5f5f5) 16%,transparent);background:color-mix(in srgb,var(--text,#f5f5f5) 3%,transparent)}
+.yd-caption-display{display:block;pointer-events:none}
+.yd-caption textarea{position:absolute;inset:0;width:100%;height:100%;resize:none;border:0;opacity:0;cursor:text;outline:0;font-size:16px}
 .yd-caption-matched{color:var(--text,#f5f5f5)}
 .yd-caption-remaining{color:color-mix(in srgb,var(--text,#f5f5f5) 48%,transparent)}
 .yd-caption-matched,.yd-caption-remaining{transition:color .14s ease}
-.yd-feedback{font-size:13px;font-weight:650;margin:0 0 3px}
+.yd-caption-wrong{color:#e67c7c;text-decoration:underline;text-underline-offset:.13em}
+.yd-caption-caret{display:inline-block;width:0;height:1em;vertical-align:-.12em;border-left:1.5px solid transparent;margin-right:-1.5px}
+.yd-caption:focus-within .yd-caption-caret{border-color:var(--text,#f5f5f5);animation:yd-caret-blink 1s steps(1,end) infinite}
+@keyframes yd-caret-blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+.yd-typing .yd-feedback{margin:2px 0 0;font-size:12px;font-weight:650;min-height:17px;text-align:center}
+.yd-typing .yd-feedback:empty{visibility:hidden}
 .yd-feedback[data-quality="correct"]{color:var(--text)}
 .yd-feedback[data-quality="retry"]{color:var(--muted)}
-.yd-keyboard-hint{font-size:11px}
+.yd-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 10px}
+.yd-ctrl{min-height:38px;padding:7px 10px;font-size:13px}
+.yd-keyboard-hint{display:block;font-size:11px;text-align:center;margin:0 0 16px}
 .yd [hidden]{display:none!important}
 .yd-extension-help{margin-top:10px;padding:11px 13px;border:1px solid var(--border);border-radius:10px}
 .yd-extension-help a{color:var(--text);font-weight:650;text-decoration:underline}
@@ -29,29 +42,8 @@
 @media(max-width:620px){
  .yd-source{grid-template-columns:1fr;gap:7px;margin-bottom:13px}
  .yd-source .yd-actions .btn{flex:1 1 auto}
-}
-
-.yd-typing{position:relative;margin:8px 0 5px;text-align:center}
-.yd-caption{position:relative;display:block;min-height:52px;padding:13px 8px 10px;margin:0;border:1px solid transparent;border-radius:10px;cursor:text;transition:border-color .15s,background .15s}
-.yd-caption:focus-within{border-color:color-mix(in srgb,var(--text) 15%,transparent);background:color-mix(in srgb,var(--text) 3%,transparent)}
-.yd-caption-display{display:block;pointer-events:none}
-.yd-caption textarea{position:absolute;inset:0;width:100%;height:100%;resize:none;border:0;opacity:0;cursor:text;outline:0;font-size:16px}
-.yd-caption-wrong{color:#e67c7c;text-decoration:underline;text-underline-offset:.13em}
-.yd-caption-caret{display:inline-block;width:0;height:1em;vertical-align:-.12em;border-left:1.5px solid transparent;margin-right:-1.5px}
-.yd-caption:focus-within .yd-caption-caret{border-color:var(--text);animation:yd-caret-blink 1s steps(1,end) infinite}
-@keyframes yd-caret-blink{0%,49%{opacity:1}50%,100%{opacity:0}}
-.yd-typing .yd-feedback{margin:0;font-size:12px;min-height:17px;text-align:center}
-.yd-typing .yd-feedback:empty{visibility:hidden}
-.yd-keyboard-hint{display:block;text-align:center;margin:0 0 16px}
-@media(max-width:620px){
  .yd-caption{min-height:46px;padding:10px 5px 9px}
+ .yd-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-@media(prefers-reduced-motion:reduce){.yd-caption:focus-within .yd-caption-caret{animation:none}}
-/* Alohida kirish sahifasi va mashq ekrani. */
-.yd-entry{padding-top:4px}
-.yd-practice{outline:none;padding:3px 0 20px}
-.yd-practice .yd-viewer{background:#000;isolation:isolate}
-.yd-practice .yd-status{text-align:center}
-.yd-typing .yd-caption{min-height:54px;border-color:transparent;background:transparent;padding-block:12px}
-.yd-typing .yd-caption:focus-within{border-color:transparent;background:transparent}
 @media(max-width:600px){.yd-keyboard-hint{display:none}}
+@media(prefers-reduced-motion:reduce){.yd-caption:focus-within .yd-caption-caret{animation:none}}

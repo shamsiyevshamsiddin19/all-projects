@@ -1635,7 +1635,7 @@ sudo ss -tulpn
 ping -c 4 8.8.8.8
 
 # 4. Domen DNS IP sini aniqlash
-dig +short y.wstore.uz
+dig +short y.shamsiyev.uz
 
 # 5. Muayyan port ochiq ekanini tekshirish (masalan PostgreSQL 5432)
 nc -zv 127.0.0.1 5432

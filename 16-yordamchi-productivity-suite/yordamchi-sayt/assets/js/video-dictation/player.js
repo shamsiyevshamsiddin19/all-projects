@@ -40,6 +40,10 @@
     const time = player.getCurrentTime();
     if (!Number.isFinite(time) || time < 0) return;
     if (pendingSeek) {
+      if (active.started && !active.paused && time >= active.end - 0.025 && time <= active.end + 1.0) {
+        finish();
+        return;
+      }
       const aligned = time >= active.start - 0.3 && time <= active.end + 0.15;
       if (!aligned || !active.started) {
         if (Date.now() < pendingSeek.until) return;

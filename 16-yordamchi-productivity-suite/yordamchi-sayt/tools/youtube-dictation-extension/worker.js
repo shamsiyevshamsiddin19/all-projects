@@ -34,10 +34,16 @@ async function fromSite(data, tabId) {
   }
   if (data.type !== 'start' || !validId(data.video) || !['en', 'ru'].includes(data.lang)) return;
   const stored = await chrome.storage.session.get(null);
-  const stale = Object.entries(stored)
-    .filter(([name, job]) => name.startsWith(prefix) && (job.siteTab === tabId || Date.now() - job.started >= TTL))
-    .map(([name]) => name);
-  if (stale.length) await chrome.storage.session.remove(stale);
+  const staleEntries = Object.entries(stored)
+    .filter(([name, job]) => name.startsWith(prefix) && (job.siteTab === tabId || Date.now() - job.started >= TTL));
+  if (staleEntries.length) {
+    await chrome.storage.session.remove(staleEntries.map(([name]) => name));
+    for (const [, oldJob] of staleEntries) {
+      if (oldJob.siteTab === tabId && oldJob.youtubeTab) {
+        await chrome.tabs.remove(oldJob.youtubeTab).catch(() => {});
+      }
+    }
+  }
 
   // Tab ID tayinlangach YouTube ochiladi. Shu tariqa faqat shu tab natija yubora oladi.
   const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
@@ -77,8 +83,11 @@ async function fromYoutube(data, tab, url) {
     return { ok: true };
   }
   if (data.type === 'progress' && ['unavailable', 'no-captions'].includes(data.status)) {
-    await tell(job, data.request, 'error', { reason: data.status });
     await chrome.storage.session.remove(key(data.request));
+    await tell(job, data.request, 'error', { reason: data.status });
+    const youtube = await chrome.tabs.get(job.youtubeTab).catch(() => null);
+    if (youtube?.active) await chrome.tabs.update(job.siteTab, { active: true }).catch(() => {});
+    await chrome.tabs.remove(job.youtubeTab).catch(() => {});
     return { ok: true };
   }
   if (data.type === 'progress' && ['manual', 'language'].includes(data.status)) {
