@@ -318,10 +318,11 @@
     LEXICON_PROMISES[lang] = fetch(file)
       .then(res => res.ok ? res.text() : '')
       .then(text => {
+        const normalized = text.replaceAll('\\n', '\n');
         const map = new Map();
         const re = /^-\s+\*\*([^*]+)\*\*\s+[—–-]\s+(.+)$/gm;
         let m;
-        while ((m = re.exec(text)) !== null) {
+        while ((m = re.exec(normalized)) !== null) {
           const key = m[1].trim().toLowerCase().replaceAll('ё', 'е');
           const val = m[2].trim();
           if (key && val && !map.has(key)) map.set(key, val);
@@ -927,7 +928,7 @@
           const isFocusWord = useSpoken ? (wIdx === spokenWordIdx) : word.active;
           const span = document.createElement('span');
           span.className = 'yd-mt-word' + (isFocusWord ? ' is-active' : '') + (word.error ? ' is-error' : '');
-          if (transMode && isFocusWord && !maskMode) {
+          if (transMode && isFocusWord) {
             const tr = lookupWordTranslation(expWords[wIdx], lang);
             if (tr) {
               const pop = document.createElement('span');
@@ -963,6 +964,7 @@
         select('.yd-position').title = segments[index].estimated ? 'Gap chegarasi YouTube transkriptidan taxminiy aniqlangan.' : 'Gap chegarasi subtitr vaqtidan olingan.';
         const saved = attempts.get(index);
         input.value = saved?.text || '';
+        if (!input.value.trim()) spokenWordIdx = 0;
         renderCaption();
         showFeedback(saved?.percentage);
         updateTimeline();
@@ -1165,7 +1167,7 @@
           } else {
             currentTime = Math.max(segments[index].start, Math.min(segments[index].end, data.time));
           }
-          if (transMode && !maskMode && !input.value.trim()) {
+          if (transMode && !input.value.trim()) {
             const cue = segments[index];
             const wCount = cue.text.trim().split(/\s+/).filter(Boolean).length;
             if (wCount > 0) {
