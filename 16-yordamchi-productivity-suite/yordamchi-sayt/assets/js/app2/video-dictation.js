@@ -305,7 +305,92 @@
   const ENTRY = 'video_dictation';
   const PRACTICE = 'languages_video_dictation';
   const SESSION_KEY = 'yd-practice-session-v3';
+  const HISTORY_KEY = 'yd-history-v1';
+  const CUES_CACHE_KEY = 'yd-cues-cache-v1';
   let activeSession = null;
+
+  function readStorageJson(key, fallback) {
+    try {
+      const bridge = window.RemoteStorageBridge;
+      const raw = bridge ? bridge.localGet(key) : localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (_) { return fallback; }
+  }
+
+  function writeStorageJson(key, value) {
+    try {
+      const raw = JSON.stringify(value);
+      const bridge = window.RemoteStorageBridge;
+      if (bridge) bridge.localSet(key, raw);
+      else localStorage.setItem(key, raw);
+    } catch (_) {}
+  }
+
+  function loadHistory() {
+    const list = readStorageJson(HISTORY_KEY, []);
+    return Array.isArray(list) ? list.filter(item => item && typeof item.id === 'string' && /^[\w-]{11}$/.test(item.id)) : [];
+  }
+
+  function saveHistory(list) {
+    writeStorageJson(HISTORY_KEY, list.slice(0, 40));
+  }
+
+  function upsertHistory(patch) {
+    const list = loadHistory();
+    const idx = list.findIndex(item => item.id === patch.id && item.lang === patch.lang);
+    const prev = idx >= 0 ? list[idx] : {};
+    const next = {
+      id: patch.id,
+      lang: patch.lang,
+      title: patch.title || prev.title || '',
+      duration: Number.isFinite(patch.duration) && patch.duration > 0 ? patch.duration : (prev.duration || 0),
+      total: Number.isInteger(patch.total) && patch.total > 0 ? patch.total : (prev.total || 0),
+      done: Number.isInteger(patch.done) && patch.done >= 0 ? patch.done : (prev.done || 0),
+      accuracy: Number.isFinite(patch.accuracy) ? patch.accuracy : prev.accuracy,
+      fav: typeof patch.fav === 'boolean' ? patch.fav : Boolean(prev.fav),
+      updatedAt: patch.updatedAt || Date.now(),
+    };
+    if (idx >= 0) list.splice(idx, 1);
+    list.unshift(next);
+    saveHistory(list);
+    return next;
+  }
+
+  function cacheCues(id, lang, cues, duration) {
+    try {
+      const cache = JSON.parse(localStorage.getItem(CUES_CACHE_KEY) || '{}');
+      const key = lang + ':' + id;
+      cache[key] = { cues, duration, t: Date.now() };
+      const keys = Object.keys(cache).sort((a, b) => (cache[b].t || 0) - (cache[a].t || 0));
+      for (const old of keys.slice(12)) delete cache[old];
+      localStorage.setItem(CUES_CACHE_KEY, JSON.stringify(cache));
+    } catch (_) {}
+  }
+
+  function getCachedCues(id, lang) {
+    try {
+      const cache = JSON.parse(localStorage.getItem(CUES_CACHE_KEY) || '{}');
+      const item = cache[lang + ':' + id];
+      return item && Array.isArray(item.cues) && item.cues.length ? item : null;
+    } catch (_) { return null; }
+  }
+
+  function fetchVideoTitle(id, lang, onUpdate) {
+    fetch('https://www.youtube.com/oembed?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id) + '&format=json')
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        const title = typeof data?.title === 'string' ? data.title.trim().slice(0, 160) : '';
+        if (!title) return;
+        const list = loadHistory();
+        const item = list.find(x => x.id === id && x.lang === lang);
+        if (item && item.title !== title) {
+          item.title = title;
+          saveHistory(list);
+          if (onUpdate) onUpdate();
+        }
+      })
+      .catch(() => {});
+  }
 
   function header(back, lang) {
     return '<div class="topbar" style="margin:-16px -15px 12px">' +
@@ -356,7 +441,13 @@
         (!native ? '<div class="yd-extension-help" hidden><a href="/downloads/yordamchi-youtube-diktanti.zip?v=1.3.0" download>Kengaytmani yuklab olish</a>' +
           '<p class="muted">Chrome kengaytmasini yoqing va sahifani yangilang.</p></div>' :
           '<p class="yd-browser"><a rel="noopener noreferrer" target="_blank" href="' + browser.href + '">Chrome brauzerida ochish</a></p>') +
-        '<p class="yd-status muted" role="status"></p></section>';
+        '<p class="yd-status muted" role="status"></p>' +
+        '<div class="yd-history" hidden>' +
+        '<div class="yd-hist-head">' +
+        '<button type="button" class="yd-filter-btn" data-yd="filter" aria-pressed="false" aria-label="Faqat yoqqanlarni ko‘rsatish" title="Faqat yoqqanlar">' +
+        '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg></button>' +
+        '<span class="yd-hist-title">Tarix</span><span class="yd-hist-count"></span></div>' +
+        '<div class="yd-hist-list"></div></div></section>';
 
       const view = page.querySelector('.yd-entry');
       const select = selector => view.querySelector(selector);
@@ -366,8 +457,136 @@
       const importButton = select('[data-yd="import"]');
       const cancelButton = select('[data-yd="cancel"]');
       const help = select('.yd-extension-help');
+      const histBox = select('.yd-history');
+      const histList = select('.yd-hist-list');
+      const filterBtn = select('[data-yd="filter"]');
+      const histTitle = select('.yd-hist-title');
+      const histCount = select('.yd-hist-count');
       let alive = true, request = null, extensionTimer, requestedVideo = '', userEdited = false;
-      let clipboardRead = false;
+      let clipboardRead = false, onlyFav = false;
+      const HEART_OUT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>';
+      const HEART_FILL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>';
+
+      function renderHistory() {
+        if (!alive) return;
+        const all = loadHistory().filter(item => item.lang === lang);
+        if (!all.length) { histBox.hidden = true; return; }
+        histBox.hidden = false;
+        filterBtn.classList.toggle('is-active', onlyFav);
+        filterBtn.setAttribute('aria-pressed', String(onlyFav));
+        const visible = onlyFav ? all.filter(item => item.fav) : all;
+        histTitle.textContent = onlyFav ? 'Yoqqanlar' : 'Tarix';
+        histCount.textContent = visible.length ? String(visible.length) : '';
+        if (!visible.length) {
+          histList.innerHTML = '<div class="yd-hist-empty">Hali yoqqan videolar yo‘q.</div>';
+          return;
+        }
+        const frag = document.createDocumentFragment();
+        for (const item of visible) {
+          if (!item.title) fetchVideoTitle(item.id, lang, renderHistory);
+          const pct = item.total > 0 ? Math.min(100, Math.round((item.done / item.total) * 100)) : 0;
+          const row = document.createElement('div');
+          row.className = 'yd-hist-item';
+          row.dataset.id = item.id;
+          row.setAttribute('role', 'button');
+          row.tabIndex = 0;
+
+          const thumb = document.createElement('div');
+          thumb.className = 'yd-hist-thumb';
+          const img = document.createElement('img');
+          img.src = 'https://i.ytimg.com/vi/' + item.id + '/mqdefault.jpg';
+          img.alt = '';
+          img.loading = 'lazy';
+          thumb.append(img);
+          if (item.duration > 0) {
+            const dur = document.createElement('span');
+            dur.className = 'yd-hist-dur';
+            dur.textContent = timeLabel(item.duration);
+            thumb.append(dur);
+          }
+          if (pct > 0) {
+            const bar = document.createElement('span');
+            bar.className = 'yd-hist-bar';
+            const fill = document.createElement('i');
+            fill.style.width = pct + '%';
+            bar.append(fill);
+            thumb.append(bar);
+          }
+
+          const meta = document.createElement('div');
+          meta.className = 'yd-hist-meta';
+          const name = document.createElement('div');
+          name.className = 'yd-hist-name';
+          name.textContent = item.title || ('YouTube · ' + item.id);
+          const sub = document.createElement('div');
+          sub.className = 'yd-hist-sub';
+          const parts = [];
+          if (item.total > 0) parts.push((item.done || 0) + ' / ' + item.total + ' gap');
+          if (Number.isFinite(item.accuracy)) parts.push(item.accuracy + '%');
+          sub.textContent = parts.join(' · ');
+          meta.append(name, sub);
+
+          const actions = document.createElement('div');
+          actions.className = 'yd-hist-actions';
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'yd-hist-del';
+          del.dataset.del = item.id;
+          del.setAttribute('aria-label', 'Tarixdan o‘chirish');
+          del.title = 'O‘chirish';
+          del.textContent = '×';
+
+          const heart = document.createElement('button');
+          heart.type = 'button';
+          heart.className = 'yd-hist-heart' + (item.fav ? ' is-liked' : '');
+          heart.dataset.fav = item.id;
+          heart.setAttribute('aria-pressed', String(Boolean(item.fav)));
+          heart.setAttribute('aria-label', item.fav ? 'Yoqqanlardan olish' : 'Yoqqanlarga qo‘shish');
+          heart.title = 'Yoqqanlar';
+          heart.innerHTML = item.fav ? HEART_FILL : HEART_OUT;
+
+          actions.append(del, heart);
+          row.append(thumb, meta, actions);
+          frag.append(row);
+        }
+        histList.replaceChildren(frag);
+      }
+
+      filterBtn.onclick = () => { onlyFav = !onlyFav; renderHistory(); };
+      histList.addEventListener('click', event => {
+        const favBtn = event.target.closest('[data-fav]');
+        if (favBtn) {
+          event.stopPropagation();
+          const list = loadHistory();
+          const item = list.find(x => x.id === favBtn.dataset.fav && x.lang === lang);
+          if (item) { item.fav = !item.fav; saveHistory(list); renderHistory(); }
+          return;
+        }
+        const delBtn = event.target.closest('[data-del]');
+        if (delBtn) {
+          event.stopPropagation();
+          saveHistory(loadHistory().filter(x => !(x.id === delBtn.dataset.del && x.lang === lang)));
+          renderHistory();
+          return;
+        }
+        const row = event.target.closest('.yd-hist-item');
+        if (!row) return;
+        const vid = row.dataset.id;
+        const cached = getCachedCues(vid, lang);
+        const histItem = loadHistory().find(x => x.id === vid && x.lang === lang);
+        if (cached) {
+          const resumeIdx = histItem && Number.isInteger(histItem.done) && histItem.done > 0 && histItem.done < cached.cues.length ? histItem.done : 0;
+          storeSession({ id: vid, lang, cues: cached.cues, duration: cached.duration, index: resumeIdx });
+          App.go(PRACTICE, { lang, video: vid });
+        } else {
+          urlInput.value = 'https://www.youtube.com/watch?v=' + vid;
+          source.requestSubmit();
+        }
+      });
+      histList.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && event.target.classList.contains('yd-hist-item')) event.target.click();
+      });
+      renderHistory();
 
       if (params.url && videoId(params.url)) urlInput.value = params.url;
       async function fillClipboard() {
@@ -415,6 +634,10 @@
             entry && Number.isFinite(entry.start) && entry.start >= 0 && typeof entry.text === 'string'), data.duration);
           const sentences = splitSentences(cues, code).slice(0, 4000);
           if (!sentences.length) return writeStatus('Mashq qilish uchun subtitr topilmadi.');
+          const title = typeof data.title === 'string' ? data.title.trim().slice(0, 160) : '';
+          upsertHistory({ id, lang, title, duration: data.duration, total: sentences.length });
+          cacheCues(id, lang, sentences, data.duration);
+          if (!title) fetchVideoTitle(id, lang);
           storeSession({ id, lang, cues: sentences, duration: data.duration });
           App.go(PRACTICE, { lang, video: id });
         } else if (data.type === 'error') {
@@ -552,8 +775,17 @@
 
       function persistProgress() {
         const serialized = {};
-        for (const [k, v] of attempts.entries()) serialized[k] = v;
+        let answered = 0, totalPct = 0;
+        for (const [k, v] of attempts.entries()) {
+          serialized[k] = v;
+          if (Number.isFinite(v.percentage)) { answered++; totalPct += v.percentage; }
+        }
         storeSession({ id, lang, cues: segments, duration, index, attempts: serialized });
+        upsertHistory({
+          id, lang, duration, total: segments.length,
+          done: Math.max(index + 1, answered),
+          accuracy: answered ? Math.round(totalPct / answered) : undefined,
+        });
       }
       function updateControls() {
         prevBtn.disabled = !ready || index <= 0;

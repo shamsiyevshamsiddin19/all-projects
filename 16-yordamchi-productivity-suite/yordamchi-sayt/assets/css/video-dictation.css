@@ -56,6 +56,38 @@
 .yd-extension-help{margin-top:10px;padding:11px 13px;border:1px solid var(--border);border-radius:10px}
 .yd-extension-help a{color:var(--text);font-weight:650;text-decoration:underline}
 .yd-extension-help p{margin:5px 0 0;font-size:13px}
+.yd-history{margin-top:26px}
+.yd-hist-head{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+.yd-filter-btn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border-radius:8px;background:color-mix(in srgb,var(--text,#f5f5f5) 3%,transparent);border:1px solid color-mix(in srgb,var(--text,#f5f5f5) 11%,transparent);color:color-mix(in srgb,var(--text,#f5f5f5) 54%,transparent);cursor:pointer;transition:color .16s ease,border-color .16s ease,background .16s ease}
+.yd-filter-btn:hover,.yd-filter-btn:focus-visible{color:var(--text,#f5f5f5);border-color:color-mix(in srgb,var(--text,#f5f5f5) 26%,transparent)}
+.yd-filter-btn.is-active{color:#f43f5e;background:rgba(244,63,94,.12);border-color:rgba(244,63,94,.38)}
+.yd-hist-title{font-size:12.5px;font-weight:600;color:color-mix(in srgb,var(--text,#f5f5f5) 56%,transparent);letter-spacing:.01em}
+.yd-hist-count{font-size:11.5px;color:color-mix(in srgb,var(--text,#f5f5f5) 34%,transparent);font-variant-numeric:tabular-nums}
+.yd-hist-list{display:flex;flex-direction:column;gap:7px}
+.yd-hist-item{display:grid;grid-template-columns:96px minmax(0,1fr) auto;align-items:center;gap:13px;padding:8px 10px 8px 8px;border-radius:12px;background:color-mix(in srgb,var(--text,#f5f5f5) 2.5%,transparent);border:1px solid color-mix(in srgb,var(--text,#f5f5f5) 7%,transparent);cursor:pointer;transition:background .16s ease,border-color .16s ease}
+.yd-hist-item:hover,.yd-hist-item:focus-visible{background:color-mix(in srgb,var(--text,#f5f5f5) 5%,transparent);border-color:color-mix(in srgb,var(--text,#f5f5f5) 16%,transparent);outline:none}
+.yd-hist-thumb{position:relative;width:96px;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#161616;flex-shrink:0}
+.yd-hist-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.yd-hist-dur{position:absolute;right:4px;bottom:5px;padding:1px 5px;border-radius:4px;background:rgba(0,0,0,.78);color:rgba(255,255,255,.9);font-size:10px;font-variant-numeric:tabular-nums;line-height:1.3}
+.yd-hist-bar{position:absolute;left:0;right:0;bottom:0;height:2.5px;background:rgba(255,255,255,.16)}
+.yd-hist-bar>i{display:block;height:100%;background:var(--accent,#22c55e)}
+.yd-hist-meta{min-width:0}
+.yd-hist-name{font-size:13.5px;font-weight:600;color:color-mix(in srgb,var(--text,#f5f5f5) 92%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.yd-hist-sub{margin-top:3px;font-size:11.5px;color:color-mix(in srgb,var(--text,#f5f5f5) 42%,transparent);font-variant-numeric:tabular-nums}
+.yd-hist-actions{display:flex;align-items:center;gap:4px}
+.yd-hist-heart,.yd-hist-del{width:32px;height:32px;padding:0;border-radius:8px;border:1px solid transparent;background:transparent;display:inline-grid;place-items:center;cursor:pointer;transition:color .15s ease,background .15s ease,opacity .15s ease}
+.yd-hist-heart{color:color-mix(in srgb,var(--text,#f5f5f5) 32%,transparent)}
+.yd-hist-heart:hover{color:rgba(244,63,94,.85);background:rgba(244,63,94,.08)}
+.yd-hist-heart.is-liked{color:#f43f5e}
+.yd-hist-del{font-size:17px;color:color-mix(in srgb,var(--text,#f5f5f5) 26%,transparent);opacity:0}
+.yd-hist-item:hover .yd-hist-del,.yd-hist-item:focus-within .yd-hist-del{opacity:1}
+.yd-hist-del:hover{color:color-mix(in srgb,var(--text,#f5f5f5) 80%,transparent);background:color-mix(in srgb,var(--text,#f5f5f5) 6%,transparent)}
+.yd-hist-empty{padding:22px 12px;text-align:center;font-size:12.5px;color:color-mix(in srgb,var(--text,#f5f5f5) 38%,transparent);border:1px dashed color-mix(in srgb,var(--text,#f5f5f5) 9%,transparent);border-radius:11px}
+@media(max-width:620px){
+ .yd-hist-item{grid-template-columns:80px minmax(0,1fr) auto;gap:10px}
+ .yd-hist-thumb{width:80px}
+ .yd-hist-del{opacity:.55}
+}
 @media(max-width:1180px){
  .yd-floating-back{position:static;margin:0 0 6px}
  .yd-practice{min-height:calc(100dvh - 64px)}

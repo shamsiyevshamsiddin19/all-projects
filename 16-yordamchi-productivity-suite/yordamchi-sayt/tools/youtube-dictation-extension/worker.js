@@ -71,7 +71,8 @@ async function fetchCaptionsDirect(video, lang) {
   if (!entries.some((entry) => !entry.boundary)) return null;
   const len = Number(player?.videoDetails?.lengthSeconds);
   const duration = Number.isFinite(len) && len > 0 ? len : null;
-  return { entries, duration };
+  const title = typeof player?.videoDetails?.title === 'string' ? player.videoDetails.title.trim().slice(0, 160) : '';
+  return { entries, duration, title };
 }
 
 async function fromSite(data, tabId) {
@@ -106,6 +107,7 @@ async function fromSite(data, tabId) {
       video: data.video,
       entries: direct.entries,
       duration: direct.duration,
+      title: direct.title || '',
     };
   }
 
