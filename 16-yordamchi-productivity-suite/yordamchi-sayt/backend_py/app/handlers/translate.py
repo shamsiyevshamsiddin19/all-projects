@@ -210,3 +210,66 @@ async def handle_translate_sentences(request: Request, body: dict, q: dict):
                     engine = "google"
 
     return json_response({"ok": True, "lang": sl, "engine": engine, "translations": translations})
+
+
+_ACCENT_CACHE: OrderedDict[tuple[str, str, str], str] = OrderedDict()
+_ACCENT_CACHE_MAX = 1500
+
+
+async def handle_accent_feedback(request: Request, body: dict, q: dict):
+    """Shadowing paytida xato aytilgan so'zlar bo'yicha 1 qatorlik o'zbekcha aksent maslahati."""
+    sl = _norm_lang(str(body.get("lang") or q.get("lang") or "en"))
+    expected = " ".join(str(body.get("expected") or "").split()).strip()[:400]
+    spoken = " ".join(str(body.get("spoken") or "").split()).strip()[:400]
+    if not expected or not spoken:
+        return json_response({"ok": True, "tip": ""})
+
+    key = (sl, expected.lower(), spoken.lower())
+    cached = _ACCENT_CACHE.get(key)
+    if cached is not None:
+        _ACCENT_CACHE.move_to_end(key)
+        return json_response({"ok": True, "tip": cached})
+
+    api_key = settings.GEMINI_API_KEY
+    if not api_key:
+        return json_response({"ok": True, "tip": ""})
+
+    lang_name = "Russian" if sl == "ru" else "English"
+    prompt = (
+        f"You are a concise {lang_name} pronunciation & accent coach for an Uzbek learner.\n"
+        f"Target sentence: {expected}\n"
+        f"What speech recognition heard from the learner: {spoken}\n\n"
+        "Give ONE short, practical pronunciation tip in Uzbek (Latin script, max 140 characters) "
+        "explaining ONLY the key mispronounced or missed word(s) — exact sound or stress fix. "
+        "No greeting, no markdown, no extra sentences. If pronunciation matches well, return empty string."
+    )
+    model = settings.GEMINI_MODEL
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{urllib.parse.quote(model, safe='')}:generateContent?key={urllib.parse.quote(api_key, safe='')}"
+    )
+    payload = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.2},
+    }
+
+    tip = ""
+    try:
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
+            r = await client.post(url, json=payload)
+        if r.status_code == 200:
+            data = r.json()
+            parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+            tip = " ".join(
+                str(p.get("text", "")) for p in parts if isinstance(p, dict)
+            ).replace("\u200b", "").strip()[:220]
+    except Exception as exc:
+        logger.warning("Accent feedback error sl=%s: %s", sl, exc)
+
+    if tip:
+        _ACCENT_CACHE[key] = tip
+        _ACCENT_CACHE.move_to_end(key)
+        while len(_ACCENT_CACHE) > _ACCENT_CACHE_MAX:
+            _ACCENT_CACHE.popitem(last=False)
+
+    return json_response({"ok": True, "tip": tip})
