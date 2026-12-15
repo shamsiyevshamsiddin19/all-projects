@@ -32,7 +32,7 @@
 .yd-typing .yd-feedback:empty{visibility:hidden}
 .yd-feedback[data-quality="correct"]{color:var(--text)}
 .yd-feedback[data-quality="retry"]{color:var(--muted)}
-.yd-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 10px}
+.yd-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:48px 0 12px}
 .yd-ctrl{min-height:38px;padding:7px 10px;font-size:13px}
 .yd-keyboard-hint{display:block;font-size:11px;text-align:center;margin:0 0 16px}
 .yd [hidden]{display:none!important}
@@ -43,7 +43,7 @@
  .yd-source{grid-template-columns:1fr;gap:7px;margin-bottom:13px}
  .yd-source .yd-actions .btn{flex:1 1 auto}
  .yd-caption{min-height:46px;padding:10px 5px 9px}
- .yd-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .yd-controls{grid-template-columns:repeat(2,minmax(0,1fr));margin:28px 0 10px}
 }
 @media(max-width:600px){.yd-keyboard-hint{display:none}}
 @media(prefers-reduced-motion:reduce){.yd-caption:focus-within .yd-caption-caret{animation:none}}

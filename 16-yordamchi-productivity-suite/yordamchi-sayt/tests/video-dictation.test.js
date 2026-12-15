@@ -73,6 +73,14 @@ const old = transcriptSegments([{ start: 4, text: 'Hello.' }, { start: 47, text:
 assert(old[0].end < 7, 'Eski kengaytmada ham 43 soniyalik jimlik ijro qilinmaydi');
 const unpunctuated = transcriptSegments([{ start: 0, text: 'first idea' }, { start: 2, text: 'second idea' }, { start: 4, text: 'third idea' }], 9);
 assert.equal(unpunctuated.length, 3, 'Tinish belgisi yo‘q bo‘lsa ham alohida qatorlarni majburan birlashtirmaslik');
+const cleaned = transcriptSegments([
+  { start: 0, text: '♪ ♪' },
+  { start: 2, text: "Whenever [singing] I'm alone with you." },
+  { start: 6, text: '♪ Hello (laughter) [applause], world! ♪' },
+], 12);
+assert.equal(cleaned.length, 2);
+assert.equal(cleaned[0].text, "Whenever I'm alone with you.");
+assert.equal(cleaned[1].text, 'Hello, world!');
 const multi = splitSentences([{ start: 0, end: 7, text: 'Hello. How are you today?' }], 'en');
 assert.equal(multi.length, 2);
 assert.equal(multi[0].end, multi[1].start);
