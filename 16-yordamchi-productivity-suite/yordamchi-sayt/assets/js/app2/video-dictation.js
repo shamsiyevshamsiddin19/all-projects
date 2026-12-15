@@ -483,11 +483,11 @@
       .catch(() => {});
   }
 
-  function header(back, lang) {
+  function header(back, backParams, title) {
     return '<div class="topbar" style="margin:-16px -15px 12px">' +
       '<button type="button" class="icon-btn ghost" data-act="go" data-arg=\'' +
-      App.arg({ v: back, p: { lang } }) + '\' aria-label="Orqaga"><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
-      '<h1>YouTube diktanti</h1></div>';
+      App.arg({ v: back, p: backParams || {} }) + '\' aria-label="Orqaga"><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
+      '<h1>' + App.esc(title || 'YouTube diktanti') + '</h1></div>';
   }
 
   function floatingBack(back, lang) {
@@ -520,11 +520,16 @@
     render(page, params) {
       dispose();
       const lang = params.lang === 'russian' ? 'russian' : 'english';
+      const defaultSec = lang === 'russian' ? 'ru_listening' : 'en_listening';
+      const fromSec = params.from === 'en_listening' || params.from === 'ru_listening' ? params.from : defaultSec;
+      const backView = 'library';
+      const backParams = { sec: fromSec };
+      const title = lang === 'russian' ? 'YouTube диктант' : 'YouTube diktanti';
       const code = lang === 'russian' ? 'ru' : 'en';
       void loadLexicon(lang);
       const native = Boolean(window.YordamchiShell) || location.hostname === '127.0.0.1';
       const browser = new URL('/#/video_dictation?lang=' + lang, SITE);
-      page.innerHTML = header('practice', lang) +
+      page.innerHTML = header(backView, backParams, title) +
         '<section class="yd yd-entry"><form class="yd-source" autocomplete="off">' +
         '<label class="field"><span>YouTube havolasi</span>' +
         '<input class="input" name="yd-video-link" type="url" inputmode="url" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="https://youtu.be/…" maxlength="500" required></label>' +

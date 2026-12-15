@@ -106,14 +106,17 @@
       var c = CFG[L.lang];
       var savedTopic = ls('listening_topic_' + L.lang, c.topics[0].v);
 
+      var defaultSec = L.lang === 'russian' ? 'ru_writing' : 'en_writing';
       var backArg = params.from === 'listening_hub'
         ? App.arg({ v: 'listening_hub', p: { sec: L.lang === 'russian' ? 'ru_listening' : 'en_listening' } })
-        : App.arg({ v: 'practice', p: { lang: L.lang } });
+        : App.arg({ v: 'library', p: { sec: (params.from === 'en_writing' || params.from === 'ru_writing') ? params.from : defaultSec } });
+
+      var pageTitle = L.lang === 'russian' ? 'Правописание и диктант' : 'Spelling';
 
       page.innerHTML =
         '<div class="topbar" style="margin:-16px -15px 12px">' +
         '<button class="icon-btn ghost" data-act="go" data-arg=\'' + backArg + '\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
-        '<h1>' + c.title + '</h1>' +
+        '<h1>' + pageTitle + '</h1>' +
         '<button class="icon-btn ghost" data-act="lsSettings"><span data-icon="settings" data-icon-size="18"></span></button></div>' +
 
         '<div class="list-label" style="margin-top:0">Mavzu</div>' +
