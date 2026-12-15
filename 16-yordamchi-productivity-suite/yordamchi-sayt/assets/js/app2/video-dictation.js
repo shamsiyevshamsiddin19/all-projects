@@ -903,7 +903,7 @@
         '<span class="yd-ctrl-sep" aria-hidden="true"></span>' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="previous" aria-label="Oldingi gap" title="Oldingi (←)">' + ICO_PREV + '</button>' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic yd-ctrl-play" data-yd-act="toggle" aria-label="Ijro yoki pauza" title="Pauza / Ijro">' + ICO_PLAY + '</button>' +
-        (isShadowing ? '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic yd-ctrl-mic" data-yd-act="mic" aria-pressed="false" aria-label="Mikrofon" title="Mikrofon (Space)">' + ICO_MIC + '</button>' : '') +
+        (isShadowing ? '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic yd-ctrl-mic" data-yd-act="mic" aria-pressed="false" aria-label="Mikrofon" title="Mikrofon (M)">' + ICO_MIC + '</button>' : '') +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="replay" aria-label="Qayta eshitish" title="Qayta (Tab)">' + ICO_REPLAY + '</button>' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="next" aria-label="Keyingi gap" title="Keyingi (→)">' + ICO_NEXT + '</button>' +
         '<span class="yd-ctrl-sep" aria-hidden="true"></span>' +
@@ -954,16 +954,20 @@
       player.searchParams.set('parent', location.origin);
       let index = savedIndex, ready = false, playing = false, finished = false, active = false, fullMode = false, token = 0;
       let currentTime = segments[index].start, duration = Number(session.duration) || 0;
-      let focusWriting = true;
+      let focusWriting = !isShadowing;
       let alive = true, timer, playbackTimer, volTimer, shadowTipTimer, shadowRestartTimer;
-      let shadowRec = null, shadowMicOn = false, shadowMicManualOff = false;
-      let shadowFinal = '', shadowInterim = '', shadowTipKey = '';
+      let shadowRec = null, shadowRecToken = 0, shadowMicOn = false, shadowMicManualOff = false;
+      let shadowFinal = '', shadowInterim = '', shadowTipKey = '', shadowSkipUntil = 0;
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (isShadowing) {
+        try { shadowMicManualOff = localStorage.getItem('yd-shadow-mic-off') === '1'; } catch (_) {}
+      }
 
       function updateMicBtn() {
         if (!micBtn) return;
         micBtn.classList.toggle('is-live', shadowMicOn);
         micBtn.setAttribute('aria-pressed', String(shadowMicOn));
+        micBtn.title = shadowMicOn ? 'Mikrofonni o‘chirish (M)' : 'Mikrofonni yoqish (M)';
         micBtn.disabled = !SpeechRec;
       }
 
@@ -971,8 +975,12 @@
         shadowFinal = '';
         shadowInterim = '';
         shadowTipKey = '';
+        shadowSkipUntil = Date.now() + 220;
         clearTimeout(shadowTipTimer);
         if (accentTipEl) accentTipEl.textContent = '';
+        if (isShadowing && shadowMicOn && shadowRec) {
+          restartShadowMicFresh();
+        }
       }
 
       function scheduleAccentTip() {
@@ -1002,29 +1010,70 @@
         }, 1050);
       }
 
+      function detachShadowRec(rec) {
+        if (!rec) return;
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        rec.onstart = null;
+        try { rec.abort(); } catch (_) { try { rec.stop(); } catch (_) {} }
+      }
+
       function stopShadowMic(manual = false) {
-        if (manual) shadowMicManualOff = true;
+        if (manual) {
+          shadowMicManualOff = true;
+          try { localStorage.setItem('yd-shadow-mic-off', '1'); } catch (_) {}
+        }
+        shadowRecToken++;
         shadowMicOn = false;
         clearTimeout(shadowRestartTimer);
-        if (shadowRec) {
-          try { shadowRec.onend = null; shadowRec.stop(); } catch (_) {}
-          shadowRec = null;
-        }
+        detachShadowRec(shadowRec);
+        shadowRec = null;
         updateMicBtn();
       }
 
+      function restartShadowMicFresh() {
+        if (!isShadowing || !SpeechRec || !alive || shadowMicManualOff) return;
+        shadowRecToken++;
+        clearTimeout(shadowRestartTimer);
+        detachShadowRec(shadowRec);
+        shadowRec = null;
+        shadowMicOn = false;
+        shadowRestartTimer = setTimeout(() => {
+          if (!alive || shadowMicManualOff) return;
+          startShadowMic(false);
+        }, 90);
+      }
+
       function startShadowMic(manual = false) {
-        if (!isShadowing || !SpeechRec || !alive) return;
-        if (manual) shadowMicManualOff = false;
+        if (!isShadowing || !alive) return;
+        if (!SpeechRec) {
+          if (manual) writeStatus('Bu brauzerda ovozni tanish (SpeechRecognition) qo‘llab-quvvatlanmaydi.');
+          return;
+        }
+        if (manual) {
+          shadowMicManualOff = false;
+          try { localStorage.setItem('yd-shadow-mic-off', '0'); } catch (_) {}
+        }
         if (shadowMicOn && shadowRec) return;
+        clearTimeout(shadowRestartTimer);
+        detachShadowRec(shadowRec);
+        shadowRec = null;
+        const myToken = ++shadowRecToken;
         try {
           const rec = new SpeechRec();
           rec.lang = lang === 'russian' ? 'ru-RU' : 'en-US';
           rec.continuous = true;
           rec.interimResults = true;
           rec.maxAlternatives = 1;
+          rec.onstart = () => {
+            if (!alive || myToken !== shadowRecToken) return;
+            shadowMicOn = true;
+            updateMicBtn();
+          };
           rec.onresult = ev => {
-            if (!alive) return;
+            if (!alive || myToken !== shadowRecToken || !shadowMicOn) return;
+            if (Date.now() < shadowSkipUntil) return;
             let fin = '', inter = '';
             for (let i = ev.resultIndex; i < ev.results.length; i++) {
               const t = ev.results[i][0]?.transcript || '';
@@ -1034,6 +1083,7 @@
             if (fin.trim()) shadowFinal = (shadowFinal + ' ' + fin).trim();
             shadowInterim = inter.trim();
             const combined = (shadowFinal + ' ' + shadowInterim).trim();
+            if (!combined) return;
             const res = shadowMatchModel(combined, segments[index].text);
             attempts.set(index, { text: combined, percentage: res.pct });
             renderCaption();
@@ -1042,29 +1092,45 @@
             scheduleAccentTip();
           };
           rec.onerror = ev => {
+            if (myToken !== shadowRecToken) return;
             if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed' || ev.error === 'audio-capture') {
               stopShadowMic(true);
               writeStatus('Mikrofon ruxsati berilmagan.');
             }
           };
           rec.onend = () => {
-            if (!alive || !shadowMicOn || shadowMicManualOff) return;
+            if (!alive || myToken !== shadowRecToken) return;
+            shadowRec = null;
+            if (!shadowMicOn || shadowMicManualOff || document.hidden) {
+              shadowMicOn = false;
+              updateMicBtn();
+              return;
+            }
             clearTimeout(shadowRestartTimer);
             shadowRestartTimer = setTimeout(() => {
-              if (!alive || !shadowMicOn || shadowMicManualOff) return;
-              shadowRec = null;
+              if (!alive || myToken !== shadowRecToken || shadowMicManualOff || document.hidden) return;
               shadowMicOn = false;
               startShadowMic(false);
-            }, 180);
+            }, 160);
           };
           shadowRec = rec;
           shadowMicOn = true;
-          rec.start();
           updateMicBtn();
+          rec.start();
         } catch (_) {
+          if (myToken !== shadowRecToken) return;
           shadowMicOn = false;
           shadowRec = null;
           updateMicBtn();
+        }
+      }
+
+      function onVisibilityChange() {
+        if (!isShadowing || !alive) return;
+        if (document.hidden) {
+          if (shadowMicOn) stopShadowMic(false);
+        } else if (playing && !shadowMicManualOff) {
+          startShadowMic(false);
         }
       }
       const controlsEl = select('.yd-controls');
@@ -1223,7 +1289,7 @@
         clearTimeout(playbackTimer);
         fullMode = false;
         index = next;
-        focusWriting = focusInput;
+        focusWriting = !isShadowing && focusInput;
         const cue = segments[index];
         currentTime = cue.start;
         finished = false;
@@ -1276,7 +1342,7 @@
           playing = true;
         }
         updateControls();
-        focusWriting = focusInput;
+        focusWriting = !isShadowing && focusInput;
         (focusWriting ? input : view).focus({ preventScroll: true });
       }
       function completionSummary() {
@@ -1348,7 +1414,7 @@
         if (name === 'toggle') toggle(focusInput);
         if (name === 'full') toggleFull();
         if (name === 'next') {
-          saveInput(true);
+          if (!isShadowing) saveInput(true);
           if (index + 1 < segments.length) startSegment(index + 1, focusInput);
           else {
             fullMode = false;
@@ -1361,8 +1427,13 @@
         }
       }
       function keydown(event) {
-        const typing = event.target === input;
+        const typing = !isShadowing && event.target === input;
         if (!typing && event.target?.matches?.('input, textarea, [contenteditable="true"]')) return;
+        if (isShadowing && !event.ctrlKey && !event.metaKey && !event.altKey && event.code === 'KeyM') {
+          event.preventDefault();
+          action('mic', false);
+          return;
+        }
         const name = shortcutAction(event, typing);
         if (!name) return;
         event.preventDefault();
@@ -1482,12 +1553,13 @@
       input.addEventListener('focus', () => { focusWriting = true; });
       window.addEventListener('keydown', keydown);
       window.addEventListener('message', receive);
+      document.addEventListener('visibilitychange', onVisibilityChange);
       renderSegment();
       writeStatus('Video yuklanmoqda…');
       timer = setTimeout(() => writeStatus('YouTube pleyeri javob bermadi.'), 12000);
       dispose = () => {
         alive = false;
-        stopShadowMic(true);
+        stopShadowMic(false);
         clearTimeout(timer);
         clearTimeout(playbackTimer);
         clearTimeout(volTimer);
@@ -1495,6 +1567,7 @@
         clearTimeout(shadowRestartTimer);
         window.removeEventListener('keydown', keydown);
         window.removeEventListener('message', receive);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
         iframe.remove();
       };
     },
