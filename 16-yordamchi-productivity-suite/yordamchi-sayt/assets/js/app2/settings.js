@@ -87,6 +87,12 @@
         '<div class="li-sub">Ubuntu/Debian (.deb), AppImage va ko\'p platformali qobiq</div></div>' +
         '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>' +
 
+        '<button type="button" class="list-row" data-act="downloadDictationExtension">' +
+        '<span class="li-ic" data-icon="video" data-icon-size="15"></span>' +
+        '<div class="li-main"><div class="li-title">Chrome kengaytmasi</div>' +
+        '<div class="li-sub">YouTube diktanti · Kompyuter uchun</div></div>' +
+        '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>' +
+
         '<div class="list-label">Ma\'lumotlar bazasi (Zaxira va Tiklash)</div>' +
         '<button class="list-row" data-act="dbExport">' +
         '<span class="li-ic" data-icon="upload" data-icon-size="15" style="transform:rotate(180deg)"></span>' +
@@ -353,6 +359,21 @@
       window.addEventListener('yordamchi:shell-status', function () { renderSyncSub(); });
     }
   }
+
+  App.actions.downloadDictationExtension = function () {
+    var sh = App.sheet(
+      '<p class="muted">YouTube subtitrlarini ingliz va rus tili diktantlariga olib kiradi.</p>' +
+      '<ol style="padding-inline-start:20px;line-height:1.6;margin:12px 0 16px">' +
+      '<li>ZIP faylni yuklab oling va oching.</li>' +
+      '<li>Chrome’da <code>chrome://extensions</code> manziliga kiring va <b>Developer mode</b>ni yoqing.</li>' +
+      '<li><b>Load unpacked</b> orqali arxivdan chiqqan jildni tanlang va Yordamchi sahifasini yangilang.</li>' +
+      '</ol>' +
+      '<a class="btn" id="yd-extension-download" style="text-decoration:none">' +
+      '<span data-icon="download" data-icon-size="16"></span>ZIP yuklab olish</a>',
+      { title: 'YouTube diktanti kengaytmasi' }
+    );
+    setInstallerLink(sh.querySelector('#yd-extension-download'), { url: '/downloads/yordamchi-youtube-diktanti.zip' });
+  };
 
   App.actions.downloadApk = function () {
     if (window.YordamchiShell && App.shellStatus && App.shellStatus.platform === 'android') {
