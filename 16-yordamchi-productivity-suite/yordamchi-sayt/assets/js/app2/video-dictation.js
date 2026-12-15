@@ -496,15 +496,15 @@
         '<textarea name="answer" rows="1" maxlength="700" aria-label="Subtitrni shu yerga yozing" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>' +
         '<div class="yd-feedback" aria-live="polite"></div></div>' +
         '<div class="yd-controls" role="group" aria-label="Mashq boshqaruvi">' +
-        '<button type="button" class="btn sec yd-ctrl yd-ctrl-sm" data-yd-act="rate" aria-label="Ijro tezligi" title="Ijro tezligi">1x</button>' +
-        '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="mask" aria-pressed="false" aria-label="Yashirin rejim" title="Yashirin rejim">' + ICO_EYE + '</button>' +
+        '<button type="button" class="btn sec yd-ctrl yd-ctrl-ghost" data-yd-act="full" aria-pressed="false" aria-label="To‘liq ko‘rish" title="Full (Alt+F)">Full</button>' +
         '<span class="yd-ctrl-sep" aria-hidden="true"></span>' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="previous" aria-label="Oldingi gap" title="Oldingi (←)">' + ICO_PREV + '</button>' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic yd-ctrl-play" data-yd-act="toggle" aria-label="Ijro yoki pauza" title="Pauza / Ijro">' + ICO_PLAY + '</button>' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="replay" aria-label="Qayta eshitish" title="Qayta (Tab)">' + ICO_REPLAY + '</button>' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="next" aria-label="Keyingi gap" title="Keyingi (→)">' + ICO_NEXT + '</button>' +
         '<span class="yd-ctrl-sep" aria-hidden="true"></span>' +
-        '<button type="button" class="btn sec yd-ctrl yd-ctrl-sm" data-yd-act="full" aria-pressed="false" aria-label="To‘liq ko‘rish" title="Full (Alt+F)">Full</button></div></section>';
+        '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic yd-ctrl-ghost" data-yd-act="mask" aria-pressed="false" aria-label="Yashirin rejim" title="Yashirin rejim">' + ICO_EYE + '</button>' +
+        '<button type="button" class="btn sec yd-ctrl yd-ctrl-ghost" data-yd-act="rate" aria-label="Ijro tezligi" title="Ijro tezligi">1x</button></div></section>';
 
       const view = page.querySelector('.yd-practice');
       const select = selector => view.querySelector(selector);
@@ -541,7 +541,8 @@
       let index = savedIndex, ready = false, playing = false, finished = false, active = false, fullMode = false, token = 0;
       let currentTime = segments[index].start, duration = Number(session.duration) || 0;
       let focusWriting = true;
-      let alive = true, timer, playbackTimer, volTimer;
+      let alive = true, timer, playbackTimer, volTimer, idleTimer, controlsHovered = false;
+      const controlsEl = select('.yd-controls');
       const volPill = select('.yd-vol-pill');
       const iframe = document.createElement('iframe');
       iframe.title = 'YouTube diktanti pleyeri';
@@ -850,9 +851,25 @@
           startSegment(targetIdx, false);
         }
       }
+      function wakeControls() {
+        if (!alive) return;
+        controlsEl.classList.remove('is-idle');
+        clearTimeout(idleTimer);
+        if (!controlsHovered) {
+          idleTimer = setTimeout(() => {
+            if (alive && !controlsHovered) controlsEl.classList.add('is-idle');
+          }, 2200);
+        }
+      }
+      controlsEl.addEventListener('mouseenter', () => { controlsHovered = true; clearTimeout(idleTimer); controlsEl.classList.remove('is-idle'); });
+      controlsEl.addEventListener('mouseleave', () => { controlsHovered = false; wakeControls(); });
+      window.addEventListener('pointermove', wakeControls, { passive: true });
+      window.addEventListener('touchstart', wakeControls, { passive: true });
+      wakeControls();
+
       select('progress').addEventListener('click', event => seekToRatio(event.clientX));
       select('.yd-viewer-shield').addEventListener('click', () => action('toggle', false));
-      select('.yd-controls').addEventListener('click', event => {
+      controlsEl.addEventListener('click', event => {
         const btn = event.target.closest('[data-yd-act]');
         if (!btn || btn.disabled) return;
         action(btn.dataset.ydAct, false);
@@ -870,6 +887,9 @@
         clearTimeout(timer);
         clearTimeout(playbackTimer);
         clearTimeout(volTimer);
+        clearTimeout(idleTimer);
+        window.removeEventListener('pointermove', wakeControls);
+        window.removeEventListener('touchstart', wakeControls);
         window.removeEventListener('keydown', keydown);
         window.removeEventListener('message', receive);
         iframe.remove();
