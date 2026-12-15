@@ -7,7 +7,7 @@
   if (parentOrigin !== location.origin && !/^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/.test(parentOrigin || '')) return;
 
   let player, timer, active, pendingSeek;
-  let ready = false, hideCaptionsOnLoad = true;
+  let ready = false, hideCaptionsOnLoad = true, playbackRate = 1;
   const send = (type, detail = {}) => parent.postMessage({ channel: 'yd-player', type, ...detail }, parentOrigin);
   const tell = (type, detail = {}) => { if (active) send(type, { token: active.token, ...detail }); };
 
@@ -90,6 +90,12 @@
     if (!ready || !data || data.channel !== 'yd-player') return;
     if (data.type === 'segment') { segment(data); return; }
     if (data.type === 'full') { fullPlayback(data); return; }
+    if (data.type === 'rate' && Number.isFinite(data.rate) && data.rate >= 0.5 && data.rate <= 2) {
+      playbackRate = data.rate;
+      if (typeof player.setPlaybackRate === 'function') player.setPlaybackRate(playbackRate);
+      send('rate', { rate: playbackRate });
+      return;
+    }
     if (data.type === 'volume' && Number.isFinite(data.delta)) {
       const cur = typeof player.getVolume === 'function' ? player.getVolume() : 100;
       const next = Math.max(0, Math.min(100, Math.round(cur + data.delta)));
@@ -122,6 +128,9 @@
         onStateChange(event) {
           if (event.data === YT.PlayerState.PLAYING) {
             hideInitialCaptions(event.target);
+            if (playbackRate !== 1 && typeof player.setPlaybackRate === 'function') {
+              try { player.setPlaybackRate(playbackRate); } catch (_) {}
+            }
             if (active?.finished) {
               // Ichki play tugmasi bosilsa ham joriy gap qayta eshitiladi.
               segment({ start: active.start, end: active.end, token: active.token });

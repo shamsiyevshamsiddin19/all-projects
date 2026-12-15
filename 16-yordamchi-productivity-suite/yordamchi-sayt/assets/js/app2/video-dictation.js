@@ -225,7 +225,7 @@
         if (ePos < enteredNorm.length) {
           const ok = normChar(ch) === normChar(enteredNorm[ePos]);
           if (!ok) wordError = true;
-          chars.push({ ch, state: ok ? 'correct' : 'wrong' });
+          chars.push({ ch, typedCh: enteredNorm[ePos], state: ok ? 'correct' : 'wrong' });
           ePos++;
         } else {
           if (isActive && !caretPlaced) {
@@ -265,6 +265,7 @@
     if (event.repeat) return '';
     if (event.code === 'ArrowRight') return 'next';
     if (event.code === 'ArrowLeft') return 'previous';
+    if (event.code === 'Tab' && typing) return 'hint';
     if (event.code === 'Escape' && typing) return 'blur';
     if (event.code === 'Enter' && !event.altKey && !event.shiftKey) return 'next';
     if (typing && !event.altKey) return '';
@@ -486,6 +487,8 @@
         '<button type="button" class="btn sec yd-ctrl" data-yd-act="replay" aria-label="Gapni qayta eshitish">Qayta</button>' +
         '<button type="button" class="btn sec yd-ctrl" data-yd-act="toggle" aria-label="Ijro etish yoki pauza">Ijro</button>' +
         '<button type="button" class="btn sec yd-ctrl" data-yd-act="full" aria-pressed="false" aria-label="Videoni to‘xtamasdan to‘liq ko‘rish">To‘liq</button>' +
+        '<button type="button" class="btn sec yd-ctrl" data-yd-act="mask" aria-pressed="false" aria-label="Matnni chiziqchalar bilan yashirish">Yashirin</button>' +
+        '<button type="button" class="btn sec yd-ctrl" data-yd-act="rate" aria-label="Ijro tezligi">1x</button>' +
         '<button type="button" class="btn sec yd-ctrl" data-yd-act="next" aria-label="Keyingi gap">Keyingi</button></div></section>';
 
       const view = page.querySelector('.yd-practice');
@@ -497,7 +500,17 @@
       const prevBtn = select('[data-yd-act="previous"]');
       const toggleBtn = select('[data-yd-act="toggle"]');
       const fullBtn = select('[data-yd-act="full"]');
+      const maskBtn = select('[data-yd-act="mask"]');
+      const rateBtn = select('[data-yd-act="rate"]');
       const nextBtn = select('[data-yd-act="next"]');
+      const RATES = [1, 0.75, 1.25];
+      let maskMode = false;
+      let rate = 1;
+      try {
+        maskMode = localStorage.getItem('yd-mask-mode') === '1';
+        const savedRate = Number(localStorage.getItem('yd-playback-rate'));
+        if (RATES.includes(savedRate)) rate = savedRate;
+      } catch (_) {}
       const attempts = new Map();
       if (session.attempts && typeof session.attempts === 'object') {
         for (const [k, v] of Object.entries(session.attempts)) {
@@ -507,7 +520,7 @@
           }
         }
       }
-      const player = new URL('/assets/js/video-dictation/player.html?v=precise-pause-5', location.origin);
+      const player = new URL('/assets/js/video-dictation/player.html?v=precise-pause-6', location.origin);
       player.searchParams.set('video', id);
       player.searchParams.set('parent', location.origin);
       let index = savedIndex, ready = false, playing = false, finished = false, active = false, fullMode = false, token = 0;
@@ -531,10 +544,15 @@
         select('[data-yd-act="replay"]').disabled = !ready;
         toggleBtn.disabled = !ready;
         fullBtn.disabled = !ready;
+        rateBtn.disabled = !ready;
         nextBtn.disabled = !ready;
         toggleBtn.textContent = playing ? 'Pauza' : 'Ijro';
         fullBtn.setAttribute('aria-pressed', String(fullMode));
         fullBtn.classList.toggle('is-active', fullMode);
+        maskBtn.setAttribute('aria-pressed', String(maskMode));
+        maskBtn.classList.toggle('is-active', maskMode);
+        rateBtn.textContent = rate + 'x';
+        rateBtn.classList.toggle('is-active', rate !== 1);
         nextBtn.textContent = index + 1 < segments.length ? 'Keyingi' : 'Yakunlash';
       }
       function send(type, detail = {}) {
@@ -559,8 +577,9 @@
               span.append(caret);
             } else {
               const letter = document.createElement('span');
-              letter.className = 'yd-mt-ch is-' + item.state;
-              letter.textContent = item.ch;
+              const hideChar = maskMode && item.state === 'pending' && /[\p{L}\p{N}]/u.test(item.ch);
+              letter.className = 'yd-mt-ch is-' + item.state + (hideChar ? ' is-masked' : '');
+              letter.textContent = hideChar ? '_' : (maskMode && item.state === 'wrong' && item.typedCh ? item.typedCh : item.ch);
               span.append(letter);
             }
           }
@@ -667,9 +686,40 @@
         const avg = Math.round(totalPct / answered);
         return 'Mashq yakunlandi · ' + answered + '/' + segments.length + ' gap · to‘g‘ri: ' + perfect + ' · o‘rtacha: ' + avg + '%';
       }
+      function revealHint() {
+        const model = monkeytypeModel(input.value, segments[index].text);
+        const activeWord = model.words.find(w => w.active);
+        if (!activeWord) return;
+        const nextPending = activeWord.chars.find(c => c.state === 'pending' && /[\p{L}\p{N}]/u.test(c.ch));
+        if (nextPending) {
+          input.value += nextPending.ch.toLowerCase();
+          saveInput();
+        } else {
+          const activeIdx = model.words.indexOf(activeWord);
+          if (activeIdx + 1 < model.words.length && !input.value.endsWith(' ')) {
+            input.value += ' ';
+            saveInput();
+          }
+        }
+      }
       function action(name, focusInput = true) {
         if (name === 'blur') { focusWriting = false; input.blur(); view.focus({ preventScroll: true }); return; }
+        if (name === 'mask') {
+          maskMode = !maskMode;
+          try { localStorage.setItem('yd-mask-mode', maskMode ? '1' : '0'); } catch (_) {}
+          renderCaption();
+          updateControls();
+          return;
+        }
+        if (name === 'hint') { revealHint(); return; }
         if (!ready) return;
+        if (name === 'rate') {
+          rate = RATES[(RATES.indexOf(rate) + 1) % RATES.length];
+          try { localStorage.setItem('yd-playback-rate', String(rate)); } catch (_) {}
+          send('rate', { rate });
+          updateControls();
+          return;
+        }
         if (name === 'volumeUp') { send('volume', { delta: 10 }); return; }
         if (name === 'volumeDown') { send('volume', { delta: -10 }); return; }
         if (name === 'previous') startSegment(index - 1, focusInput);
@@ -704,6 +754,7 @@
         if (data.type === 'ready') {
           clearTimeout(timer);
           ready = true;
+          if (rate !== 1) send('rate', { rate });
           startSegment(index);
           return;
         }

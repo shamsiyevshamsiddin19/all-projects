@@ -31,6 +31,7 @@
 .yd-mt-ch{transition:color .1s ease}
 .yd-mt-ch.is-correct{color:var(--text,#f5f5f5)}
 .yd-mt-ch.is-pending{color:color-mix(in srgb,var(--text,#f5f5f5) 42%,transparent)}
+.yd-mt-ch.is-masked{color:color-mix(in srgb,var(--text,#f5f5f5) 34%,transparent);letter-spacing:.08em}
 .yd-mt-ch.is-wrong{color:#ca4754}
 .yd-mt-ch.is-extra{color:#8e343e}
 .yd-caption-caret{display:inline-block;width:0;height:1em;vertical-align:-.12em;border-left:2px solid transparent;margin-right:-2px}
@@ -40,8 +41,8 @@
 .yd-typing .yd-feedback:empty{visibility:hidden}
 .yd-feedback[data-quality="correct"]{color:color-mix(in srgb,var(--text,#f5f5f5) 85%,transparent)}
 .yd-feedback[data-quality="retry"]{color:var(--muted)}
-.yd-controls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;width:100%;max-width:620px;margin:auto auto 10px;padding-top:26px}
-.yd-controls .yd-ctrl{min-height:36px;padding:7px 10px;font-size:13px;font-weight:500;border-radius:10px;background:color-mix(in srgb,var(--bg,#0e0e0e) 75%,transparent);color:color-mix(in srgb,var(--text,#f5f5f5) 58%,transparent);border:1px solid color-mix(in srgb,var(--text,#f5f5f5) 11%,transparent);box-shadow:none;transition:color .16s ease,border-color .16s ease,background .16s ease}
+.yd-controls{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;width:100%;max-width:740px;margin:auto auto 10px;padding-top:26px}
+.yd-controls .yd-ctrl{flex:1 1 82px;min-width:68px;min-height:36px;padding:7px 10px;font-size:13px;font-weight:500;border-radius:10px;background:color-mix(in srgb,var(--bg,#0e0e0e) 75%,transparent);color:color-mix(in srgb,var(--text,#f5f5f5) 58%,transparent);border:1px solid color-mix(in srgb,var(--text,#f5f5f5) 11%,transparent);box-shadow:none;transition:color .16s ease,border-color .16s ease,background .16s ease}
 .yd-controls .yd-ctrl.is-active{color:color-mix(in srgb,var(--text,#f5f5f5) 92%,transparent);border-color:color-mix(in srgb,var(--text,#f5f5f5) 34%,transparent);background:color-mix(in srgb,var(--text,#f5f5f5) 7%,transparent)}
 .yd-controls .yd-ctrl:hover:not(:disabled),.yd-controls .yd-ctrl:focus-visible{color:color-mix(in srgb,var(--text,#f5f5f5) 88%,transparent);border-color:color-mix(in srgb,var(--text,#f5f5f5) 26%,transparent);background:color-mix(in srgb,var(--text,#f5f5f5) 5%,transparent)}
 .yd-controls .yd-ctrl:disabled{opacity:.32}
