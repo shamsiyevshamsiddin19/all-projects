@@ -520,11 +520,9 @@
     render(page, params) {
       dispose();
       const lang = params.lang === 'russian' ? 'russian' : 'english';
-      const defaultSec = lang === 'russian' ? 'ru_listening' : 'en_listening';
-      const fromSec = params.from === 'en_listening' || params.from === 'ru_listening' ? params.from : defaultSec;
-      const backView = 'library';
-      const backParams = { sec: fromSec };
-      const title = lang === 'russian' ? 'YouTube диктант' : 'YouTube diktanti';
+      const backView = lang === 'russian' ? 'russian' : 'english';
+      const backParams = {};
+      const title = lang === 'russian' ? 'Аудирование' : 'Listening';
       const code = lang === 'russian' ? 'ru' : 'en';
       void loadLexicon(lang);
       const native = Boolean(window.YordamchiShell) || location.hostname === '127.0.0.1';
