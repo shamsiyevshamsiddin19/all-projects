@@ -4,7 +4,6 @@
   const SITE = 'https://y.shamsiyev.uz';
   const CHANNEL = 'yd-player';
   const EXTENSION = 'yd-dictation-extension';
-  const MAX_TRACK = 2000000;
   let dispose = () => {};
 
   function videoId(input) {
@@ -21,66 +20,6 @@
       }
       return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : '';
     } catch (_) { return ''; }
-  }
-
-  function timestamp(value) {
-    const match = /^(?:(\d+):)?(\d{1,3}):(\d{2})[.,](\d{3})$/.exec(value);
-    if (!match || +match[3] > 59 || (match[1] && +match[2] > 59)) return NaN;
-    return (+match[1] || 0) * 3600 + +match[2] * 60 + +match[3] + +match[4] / 1000;
-  }
-
-  function captionText(value) {
-    const decoder = document.createElement('textarea');
-    const plain = value.replace(/<[^>]*>/g, '');
-    decoder.innerHTML = plain;
-    return decoder.value.replace(/\s+/g, ' ').trim();
-  }
-
-  function parseTrack(text) {
-    const normalized = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
-    const cues = [];
-    for (const block of normalized.split(/\n[ \t]*\n/)) {
-      if (/^(NOTE|STYLE|REGION)(\s|$)/.test(block.trimStart())) continue;
-      const lines = block.split('\n');
-      const i = lines.findIndex(line => line.includes('-->'));
-      if (i < 0) continue;
-      const match = /^\s*(\S+)\s+-->\s+(\S+)/.exec(lines[i]);
-      if (!match) continue;
-      cues.push({ start: timestamp(match[1]), end: timestamp(match[2]),
-        text: captionText(lines.slice(i + 1).join(' ')) });
-    }
-    return buildSegments(cues, true);
-  }
-
-  function parseYoutubeTranscript(text) {
-    const entries = [];
-    let start = NaN;
-    let parts = [];
-    const flush = () => {
-      const caption = captionText(parts.join(' '));
-      if (Number.isFinite(start) && caption && !/^\[[^\]]+\]$/.test(caption)) {
-        entries.push({ start, text: caption });
-      }
-    };
-
-    for (const raw of text.replace(/[\u200e\u200f\u202a-\u202e]/g, '').split(/\r?\n/)) {
-      const line = raw.trim();
-      const match = /^((?:\d+:)?\d{1,3}:\d{2})(?:\s+([\s\S]+))?$/.exec(line);
-      if (match) {
-        const next = timestamp(match[1] + '.000');
-        if (!Number.isFinite(next) || next < start) continue;
-        if (next !== start) {
-          flush();
-          start = next;
-          parts = [];
-        }
-        if (match[2]) parts.push(match[2]);
-      } else if (Number.isFinite(start) && line) {
-        parts.push(line);
-      }
-    }
-    flush();
-    return transcriptSegments(entries);
   }
 
   function transcriptSegments(entries, duration) {
@@ -208,35 +147,26 @@
         '<form class="yd-source"><label class="field"><span>YouTube havolasi</span>' +
         '<input class="input" name="url" type="url" inputmode="url" placeholder="https://youtu.be/…" maxlength="500" required></label>' +
         '<div class="yd-actions">' +
-        '<button type="submit" class="btn" data-yd="import"><span data-icon="download" data-icon-size="16"></span>YouTube subtitrini olish</button>' +
+        '<button type="submit" class="btn" data-yd="import"><span data-icon="download" data-icon-size="16"></span>Mashqni boshlash</button>' +
         '<button type="button" class="btn sec" data-yd="cancel" hidden>Bekor qilish</button></div></form>' +
         (!native ? '<div class="yd-extension-help" hidden><a href="/downloads/yordamchi-youtube-diktanti.zip" download>Kengaytmani yuklab olish</a>' +
           '<p class="muted">ZIP’ni oching. Chrome’da <code>chrome://extensions</code> → Developer mode → Load unpacked. ZIP’dan chiqqan jildni tanlab, bu sahifani yangilang.</p></div>' : '') +
-        '<details class="yd-transcript" style="margin-top:12px">' +
-        '<summary style="cursor:pointer;font-weight:700;padding-block:6px">YouTube transkripti</summary>' +
-        '<p class="muted" style="margin:4px 0 9px">YouTube’da «Transkriptni ko‘rsatish»ni oching va matnni vaqt belgilari bilan shu yerga joylang.</p>' +
-        '<textarea class="textarea" name="transcript" rows="4" maxlength="' + MAX_TRACK + '" aria-label="YouTube transkripti" style="width:100%" placeholder="0:03&#10;Good to meet you.&#10;0:06&#10;How are you?"></textarea>' +
-        '<button class="btn" type="button" data-yd="load-transcript" style="margin-top:8px">Transkript bilan boshlash</button></details>' +
-        '<details style="margin-top:12px"><summary style="cursor:pointer;padding-block:6px">Subtitr fayli</summary>' +
-        '<label class="btn sec yd-file"><span data-icon="upload" data-icon-size="16"></span>SRT / VTT yuklash' +
-        '<input type="file" name="subtitles" aria-label="SRT yoki VTT faylini yuklash" accept=".srt,.vtt,text/vtt"></label></details>' +
         '<p class="yd-status muted" role="status"></p>' +
         (native ? '<p class="yd-browser"><a rel="noopener noreferrer" target="_blank" href="' + browser.href + '">Brauzerda ochish</a></p>' : '') +
-        '<div class="yd-practice" hidden><div class="yd-viewer"></div>' +
-        '<div class="yd-caption" lang="' + code + '"><span class="yd-caption-matched"></span><span class="yd-caption-remaining"></span></div>' +
+        '<div class="yd-practice" hidden>' +
         '<div class="yd-progress"><span class="yd-position"></span><span class="yd-time muted"></span></div>' +
         '<progress aria-label="Mashq jarayoni"></progress>' +
+        '<div class="yd-viewer"></div>' +
+        '<div class="yd-caption" lang="' + code + '"><span class="yd-caption-matched"></span><span class="yd-caption-remaining"></span></div>' +
         '<div class="yd-actions yd-navigation">' +
         '<button class="btn sec" type="button" data-yd="previous">Oldingi</button>' +
         '<button class="btn" type="button" data-yd="play" disabled><span data-icon="play" data-icon-size="16"></span><span class="yd-play-label">Gapni eshitish</span></button>' +
         '<button class="btn sec" type="button" data-yd="next">Keyingi</button></div>' +
-        '<form class="yd-answer"><label class="field"><span>Eshitgan gapingiz</span>' +
-        '<textarea class="textarea" name="answer" rows="2" maxlength="700" lang="' + code + '" autocomplete="off" spellcheck="false"></textarea></label>' +
-        '<div class="yd-actions"><button class="btn" type="submit">Tekshirish</button>' +
-        '<button class="btn sec" type="button" data-yd="reveal">Subtitrni ko‘rsatish</button></div></form>' +
-        '<div class="yd-feedback" aria-live="polite" hidden><small class="muted"></small><p></p></div>' +
-        '<details class="yd-display"><summary>Subtitr ko‘rinishi</summary>' +
-        '<label><span>Fon quyuqligi</span><input type="range" min="0" max="100" step="5" value="80" name="caption-opacity"></label></details></div></section>';
+        '<form class="yd-answer"><label class="field yd-answer-field"><span class="yd-answer-label">Eshitgan gapingiz</span>' +
+        '<textarea class="textarea" name="answer" rows="2" maxlength="700" lang="' + code + '" autocomplete="off" spellcheck="false" placeholder="Gapni shu yerga yozing…"></textarea></label>' +
+        '<div class="yd-answer-footer"><div class="yd-answer-meta"><div class="yd-feedback" aria-live="polite" hidden></div>' +
+        '<small class="yd-keyboard-hint muted">Enter · tekshirish / keyingi &nbsp; Ctrl+Enter · qayta eshitish</small></div>' +
+        '<button class="btn" type="submit">Tekshirish</button></div></form></div></section>';
 
       const view = page.querySelector('.yd');
       const select = (selector) => view.querySelector(selector);
@@ -248,7 +178,7 @@
       const feedback = select('.yd-feedback');
       const attempts = new Map();
       let iframe, segments = [], index = 0, ready = false, playing = false, token = 0;
-      let disposed = false, generation = 0, timer, playbackTimer;
+      let disposed = false, timer, playbackTimer;
       let request, extensionTimer;
       const player = new URL('/assets/js/video-dictation/player.html?v=caption-guide-1', native ? SITE : location.origin);
 
@@ -256,18 +186,6 @@
       const importButton = select('[data-yd="import"]');
       const cancelButton = select('[data-yd="cancel"]');
       const help = select('.yd-extension-help');
-      const opacity = select('[name="caption-opacity"]');
-      const preference = 'yd-caption-opacity';
-      try { opacity.value = localStorage.getItem(preference) ?? opacity.value; } catch (_) {}
-      function setOpacity() {
-        feedback.style.setProperty('--yd-caption-opacity', opacity.value + '%');
-      }
-      setOpacity();
-      opacity.oninput = () => {
-        setOpacity();
-        try { localStorage.setItem(preference, opacity.value); } catch (_) {}
-      };
-
       function extensionMessage(type, detail = {}) {
         window.postMessage({ channel: EXTENSION, type, request, ...detail }, location.origin);
       }
@@ -352,8 +270,9 @@
         const saved = attempts.get(index);
         input.value = saved ? saved.text : '';
         renderCaption();
-        feedback.hidden = !saved;
-        if (saved) showFeedback(saved.label);
+        feedback.hidden = true;
+        if (saved && Number.isFinite(saved.percentage)) showFeedback(saved.percentage);
+        updateFeedbackButton();
       }
 
       function renderCaption() {
@@ -364,13 +283,36 @@
         select('.yd-caption-remaining').textContent = progress.remaining;
       }
 
-      input.addEventListener('input', renderCaption);
+      input.addEventListener('input', () => {
+        const saved = attempts.get(index);
+        if (segments[index] && (!saved || saved.text !== input.value)) {
+          attempts.set(index, { text: input.value });
+          feedback.hidden = true;
+        }
+        renderCaption();
+        updateFeedbackButton();
+      });
       select('.yd-caption').addEventListener('click', () => input.focus());
 
-      function showFeedback(label) {
-        feedback.querySelector('small').textContent = label;
-        feedback.querySelector('p').textContent = segments[index].text;
+      function showFeedback(percentage) {
+        feedback.textContent = percentage === 100 ? 'To‘g‘ri' : percentage + '% moslik · qayta urinib ko‘ring';
+        feedback.dataset.quality = percentage === 100 ? 'correct' : 'retry';
         feedback.hidden = false;
+      }
+
+      function updateFeedbackButton() {
+        const saved = attempts.get(index);
+        const complete = saved?.percentage === 100 && saved.text === input.value;
+        select('.yd-answer button[type="submit"]').textContent =
+          complete && index + 1 < segments.length ? 'Keyingi gap' : 'Tekshirish';
+      }
+
+      function moveSegment(delta) {
+        const next = index + delta;
+        if (next < 0 || next >= segments.length) return;
+        index = next;
+        renderSegment();
+        input.focus({ preventScroll: true });
       }
 
       function receive(event) {
@@ -391,7 +333,7 @@
           clearTimeout(playbackTimer);
           playing = false;
           playLabel();
-          writeStatus('Eshitgan gapingizni yozing.');
+          writeStatus('');
           input.focus({ preventScroll: true });
         }
         if (data.type === 'playing' && data.token === token) {
@@ -440,35 +382,6 @@
         return id;
       }
 
-      select('[data-yd="load-transcript"]').onclick = () => {
-        const id = getId();
-        if (!id) return;
-        const text = select('[name="transcript"]').value.trim();
-        if (!text) return writeStatus('YouTube transkriptini vaqt belgilari bilan joylang.');
-        const cues = parseYoutubeTranscript(text);
-        if (!cues.length) return writeStatus('Vaqt belgilari topilmadi. YouTube transkriptida 0:15 kabi vaqtlar ko‘rinib tursin.');
-        generation++;
-        resetImport(true);
-        openVideo(id, cues);
-        practice.insertAdjacentHTML('afterbegin', '<p class="muted yd-browser-note">Manba — YouTube transkripti</p>');
-      };
-
-      const file = select('[name="subtitles"]');
-      file.onchange = async () => {
-        const selected = file.files[0], id = getId();
-        file.value = '';
-        if (!id || !selected) return;
-        if (selected.size > MAX_TRACK) return writeStatus('Subtitr fayli 2 MB dan kichik bo‘lsin.');
-        const current = ++generation;
-        resetImport(true);
-        try {
-          const cues = parseTrack(await selected.text());
-          if (!disposed && current === generation) openVideo(id, cues);
-        } catch (error) {
-          if (!disposed && current === generation) writeStatus(error.message);
-        }
-      };
-
       source.onsubmit = (event) => {
         event.preventDefault();
         const id = getId();
@@ -476,7 +389,13 @@
         if (native || !window.isSecureContext) {
           return writeStatus('YouTube subtitrini olish uchun Chrome’da Yordamchi saytini oching.');
         }
-        generation++;
+        if (playing) {
+          send('pause');
+          token++;
+          clearTimeout(playbackTimer);
+          playing = false;
+          playLabel();
+        }
         request = crypto.randomUUID();
         importButton.disabled = true;
         cancelButton.hidden = false;
@@ -516,20 +435,37 @@
           writeStatus('Ijro boshlanmadi. Video ichidagi ijro tugmasini bosing.');
         }, 9000);
       };
-      select('[data-yd="previous"]').onclick = () => { if (index > 0) { index--; renderSegment(); } };
-      select('[data-yd="next"]').onclick = () => { if (index + 1 < segments.length) { index++; renderSegment(); } };
+      select('[data-yd="previous"]').onclick = () => moveSegment(-1);
+      select('[data-yd="next"]').onclick = () => moveSegment(1);
       select('.yd-answer').onsubmit = (event) => {
         event.preventDefault();
-        if (!words(input.value).length || !segments[index]) return writeStatus('Avval javobingizni yozing.');
+        if (!words(input.value).length || !segments[index]) {
+          feedback.textContent = 'Avval javobingizni yozing.';
+          feedback.dataset.quality = 'retry';
+          feedback.hidden = false;
+          input.focus();
+          return;
+        }
+        const previous = attempts.get(index);
+        if (previous?.percentage === 100 && previous.text === input.value && index + 1 < segments.length) {
+          moveSegment(1);
+          return;
+        }
         const percentage = score(input.value, segments[index].text);
-        const label = percentage === 100 ? 'To‘g‘ri' : percentage + '% moslik';
-        attempts.set(index, { text: input.value, label });
-        showFeedback(label);
+        attempts.set(index, { text: input.value, percentage });
+        showFeedback(percentage);
+        updateFeedbackButton();
         writeStatus('');
       };
-      select('[data-yd="reveal"]').onclick = () => {
-        if (segments[index]) showFeedback('Subtitr');
-      };
+      input.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' || event.isComposing || event.shiftKey) return;
+        event.preventDefault();
+        if (event.ctrlKey || event.metaKey) {
+          if (ready && !playing) playButton.click();
+          return;
+        }
+        select('.yd-answer').requestSubmit();
+      });
       window.addEventListener('message', receive);
       dispose = () => {
         disposed = true;

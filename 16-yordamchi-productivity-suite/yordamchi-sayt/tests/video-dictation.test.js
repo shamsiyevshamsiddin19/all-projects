@@ -57,4 +57,9 @@ handlers.message({ source: parent, origin: 'https://example.test',
   data: { channel: 'yd-player', type: 'play', start: 0, end: 3, token: 1 } });
 options.events.onStateChange({ data: 1, target });
 assert.equal(hidden, 2, 'Yangi mashq boshida CC o‘chsin');
-console.log('YouTube diktanti: 12 tekshiruv muvaffaqiyatli.');
+assert(!source.includes('yd-transcript'), 'Manual transkript bo‘limi yo‘q');
+assert(!source.includes('name="subtitles"'), 'Subtitr fayli bo‘limi yo‘q');
+assert(source.includes('Mashqni boshlash'), 'Bitta asosiy boshlash amali');
+assert(source.includes('requestSubmit()'), 'Enter bilan tekshirish');
+assert(source.includes('moveSegment(1)'), 'Tekshiruvdan keyin navbatdagi gap');
+console.log('YouTube diktanti: 17 tekshiruv muvaffaqiyatli.');

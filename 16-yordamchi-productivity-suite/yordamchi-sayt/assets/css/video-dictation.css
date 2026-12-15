@@ -1,34 +1,46 @@
 .list-row .yd-practice-icon{width:36px;height:36px;border-radius:50%;background:#fff;color:#151515}
 .yd{max-width:860px;margin:0 auto}
-.yd-source .field,.yd-answer .field{margin-bottom:10px}
+.yd-source{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end;margin:0 0 16px}
+.yd-source .field,.yd-answer .field{margin:0}
+.yd-source .yd-actions{flex-wrap:nowrap}
+.yd-source .btn{white-space:nowrap;flex:0 0 auto}
 .yd-actions{display:flex;gap:8px;flex-wrap:wrap}
-.yd-actions .btn{flex:1 1 190px;width:auto;min-width:0}
-.yd-file{position:relative;cursor:pointer}
-.yd-file:focus-within{outline:2px solid var(--accent);outline-offset:2px}
-.yd-file input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.yd-status{min-height:1.35em;margin:10px 0;font-size:13px}
+.yd-actions .btn{flex:1 1 150px;width:auto;min-width:0}
+.yd-status{margin:8px 0 12px;font-size:13px;line-height:1.5}
+.yd-status:empty{display:none}
 .yd-browser a{color:var(--text);text-decoration:underline}
-.yd-viewer{aspect-ratio:16/9;min-height:200px;overflow:hidden;border-radius:12px;background:#000}
+.yd-viewer{aspect-ratio:16/9;overflow:hidden;border-radius:12px;background:#000;margin-top:10px}
 .yd-viewer iframe{display:block;width:100%;height:100%;border:0}
-.yd-progress{display:flex;justify-content:space-between;gap:8px;margin:12px 0 5px;font-size:13px;font-variant-numeric:tabular-nums}
-.yd progress{display:block;width:100%;height:5px;accent-color:var(--accent)}
-.yd-navigation{margin:12px 0 18px}
-.yd-navigation .btn{flex:1 1 75px;padding-inline:8px}
-.yd-navigation .btn[data-yd="play"]{flex-grow:2}
-.yd-feedback{margin:12px 0;padding:12px 14px;background:var(--bg-2,var(--button-secondary));border:1px solid var(--border);border-radius:10px}
-.yd-feedback p{margin:5px 0 0;line-height:1.5;overflow-wrap:anywhere}
-.yd [hidden]{display:none!important}
-.yd-extension-help{margin-top:12px;padding:11px 13px;border:1px solid var(--border);border-radius:10px}
-.yd-extension-help a{color:var(--text);font-weight:650;text-decoration:underline}
-.yd-extension-help p{margin:5px 0 0;font-size:13px}
-.yd-display{margin-top:12px;color:var(--text)}
-.yd-display summary{cursor:pointer;padding-block:6px;font-size:13px}
-.yd-display label{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:5px;font-size:13px}
-.yd-display input{width:min(190px,100%);accent-color:var(--accent)}
-.yd-feedback{background:color-mix(in srgb,var(--bg-2,var(--button-secondary)) var(--yd-caption-opacity,80%),transparent)}
-
-/* Video tagidagi jonli subtitr: hali yozilmagan qism kulrang, mos qism asosiy rangda. */
-.yd-caption{margin:0;padding:15px 12px 5px;text-align:center;font-size:clamp(17px,2.2vw,24px);font-weight:650;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}
+.yd-progress{display:flex;justify-content:space-between;gap:8px;margin:4px 0 6px;font-size:13px;font-variant-numeric:tabular-nums}
+.yd progress{display:block;width:100%;height:4px;border:0;accent-color:var(--accent);border-radius:20px}
+.yd-navigation{margin:8px 0 14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr)}
+.yd-navigation .btn{width:100%;padding-inline:8px;min-height:42px}
+.yd-practice .yd-browser-note{font-size:12px;margin:0 0 8px}
+.yd-caption{margin:0;padding:13px 8px 4px;text-align:center;font-size:clamp(17px,2.2vw,24px);font-weight:650;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text}
 .yd-caption-matched{color:var(--text,#f5f5f5)}
 .yd-caption-remaining{color:color-mix(in srgb,var(--text,#f5f5f5) 48%,transparent)}
 .yd-caption-matched,.yd-caption-remaining{transition:color .14s ease}
+.yd-answer-field{display:block}
+.yd-answer-label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+.yd-answer .textarea{min-height:60px;line-height:1.5;padding:11px 13px;resize:vertical;width:100%;text-align:center;font-size:16px}
+.yd-answer .textarea::placeholder{opacity:.62}
+.yd-answer-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 16px}
+.yd-answer-footer .btn{flex:0 0 auto;min-width:136px;width:auto}
+.yd-answer-meta{min-width:0;line-height:1.4}
+.yd-feedback{font-size:13px;font-weight:650;margin:0 0 3px}
+.yd-feedback[data-quality="correct"]{color:var(--text)}
+.yd-feedback[data-quality="retry"]{color:var(--muted)}
+.yd-keyboard-hint{font-size:11px}
+.yd [hidden]{display:none!important}
+.yd-extension-help{margin-top:10px;padding:11px 13px;border:1px solid var(--border);border-radius:10px}
+.yd-extension-help a{color:var(--text);font-weight:650;text-decoration:underline}
+.yd-extension-help p{margin:5px 0 0;font-size:13px}
+@media(max-width:620px){
+ .yd-source{grid-template-columns:1fr;gap:7px;margin-bottom:13px}
+ .yd-source .yd-actions .btn{flex:1 1 auto}
+ .yd-navigation{gap:6px;margin:6px 0 10px;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr)}
+ .yd-navigation .btn{font-size:12px;padding-inline:5px;white-space:normal}
+ .yd-caption{padding:11px 4px 3px}
+ .yd-answer-footer .btn{min-width:115px}
+ .yd-keyboard-hint{display:none}
+}
