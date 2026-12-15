@@ -1208,44 +1208,44 @@
       function renderCaption() {
         const expected = segments[index].text;
         const frag = document.createDocumentFragment();
+        let typedText = input.value;
         if (isShadowing) {
           const combined = (shadowFinal + ' ' + shadowInterim).trim();
-          const sm = shadowMatchModel(combined, expected);
-          sm.words.forEach((w, wIdx) => {
-            const span = document.createElement('span');
-            span.className = 'yd-sh-word is-' + w.state;
-            const main = document.createElement('span');
-            main.textContent = w.text;
-            span.append(main);
-            if (w.heard && (w.state === 'accent' || w.state === 'wrong')) {
-              const h = document.createElement('span');
-              h.className = 'yd-sh-heard';
-              h.textContent = '«' + w.heard + '»';
-              span.append(h);
+          if (combined) {
+            const sm = shadowMatchModel(combined, expected);
+            let lastSpoken = -1;
+            sm.words.forEach((w, idx) => { if (w.state !== 'pending') lastSpoken = idx; });
+            if (lastSpoken >= 0) {
+              typedText = sm.words.slice(0, lastSpoken + 1).map(w => {
+                if (w.state === 'ok') return w.text;
+                if (w.heard) return w.heard;
+                return '';
+              }).join(' ');
+            } else {
+              typedText = '';
             }
-            frag.append(span);
-            if (wIdx < sm.words.length - 1) frag.append(' ');
-          });
-          captionDisplay.replaceChildren(frag);
-          renderDual();
-          return;
+          } else {
+            typedText = '';
+          }
         }
-        const model = monkeytypeModel(input.value, expected);
-        const useSpoken = !input.value.trim() && spokenWordIdx >= 0;
+        const model = monkeytypeModel(typedText, expected);
+        const useSpoken = !isShadowing && !typedText.trim() && spokenWordIdx >= 0;
         model.words.forEach((word, wIdx) => {
           const isFocusWord = useSpoken ? (wIdx === spokenWordIdx) : word.active;
           const span = document.createElement('span');
           span.className = 'yd-mt-word' + (isFocusWord ? ' is-active' : '') + (word.error ? ' is-error' : '');
           for (const item of word.chars) {
             if (item.state === 'caret') {
-              const caret = document.createElement('span');
-              caret.className = 'yd-caption-caret';
-              span.append(caret);
+              if (!isShadowing) {
+                const caret = document.createElement('span');
+                caret.className = 'yd-caption-caret';
+                span.append(caret);
+              }
             } else {
               const letter = document.createElement('span');
               const hideChar = maskMode && item.state === 'pending' && /[\p{L}\p{N}]/u.test(item.ch);
               letter.className = 'yd-mt-ch is-' + item.state + (hideChar ? ' is-masked' : '');
-              letter.textContent = hideChar ? '_' : (maskMode && item.state === 'wrong' && item.typedCh ? item.typedCh : item.ch);
+              letter.textContent = hideChar ? '_' : ((maskMode || isShadowing) && item.state === 'wrong' && item.typedCh ? item.typedCh : item.ch);
               span.append(letter);
             }
           }
