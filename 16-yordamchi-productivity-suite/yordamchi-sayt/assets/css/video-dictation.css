@@ -1,10 +1,10 @@
 .list-row .yd-practice-icon{width:36px;height:36px;border-radius:50%;background:#fff;color:#151515}
 .yd{max-width:860px;margin:0 auto}
 .yd-entry{padding-top:4px}
-.page:has(.yd-practice),#page:has(.yd-practice){position:relative;padding-top:10px}
-.yd-floating-back{position:absolute;top:12px;left:14px;z-index:5;display:inline-flex;align-items:center;gap:6px;color:color-mix(in srgb,var(--text,#f5f5f5) 72%,transparent);font-size:14px;font-weight:600;line-height:1}
+.page:has(.yd-practice),#page:has(.yd-practice){position:relative;padding-top:26px}
+.yd-floating-back{position:absolute;top:14px;left:16px;z-index:5;display:inline-flex;align-items:center;gap:6px;color:color-mix(in srgb,var(--text,#f5f5f5) 72%,transparent);font-size:14px;font-weight:600;line-height:1}
 .yd-floating-back .icon-btn{width:32px;height:32px;padding:0}
-.yd-practice{outline:none;display:flex;flex-direction:column;min-height:calc(100dvh - 28px);padding:2px 0 18px}
+.yd-practice{outline:none;display:flex;flex-direction:column;min-height:calc(100dvh - 54px);padding:14px 0 18px}
 .yd-source{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end;margin:0 0 16px}
 .yd-source .field{margin:0}
 .yd-source .yd-actions{flex-wrap:nowrap}
