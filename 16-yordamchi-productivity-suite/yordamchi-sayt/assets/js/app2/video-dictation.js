@@ -541,7 +541,7 @@
       let index = savedIndex, ready = false, playing = false, finished = false, active = false, fullMode = false, token = 0;
       let currentTime = segments[index].start, duration = Number(session.duration) || 0;
       let focusWriting = true;
-      let alive = true, timer, playbackTimer, volTimer, idleTimer, controlsHovered = false;
+      let alive = true, timer, playbackTimer, volTimer;
       const controlsEl = select('.yd-controls');
       const volPill = select('.yd-vol-pill');
       const iframe = document.createElement('iframe');
@@ -851,22 +851,6 @@
           startSegment(targetIdx, false);
         }
       }
-      function wakeControls() {
-        if (!alive) return;
-        controlsEl.classList.remove('is-idle');
-        clearTimeout(idleTimer);
-        if (!controlsHovered) {
-          idleTimer = setTimeout(() => {
-            if (alive && !controlsHovered) controlsEl.classList.add('is-idle');
-          }, 2200);
-        }
-      }
-      controlsEl.addEventListener('mouseenter', () => { controlsHovered = true; clearTimeout(idleTimer); controlsEl.classList.remove('is-idle'); });
-      controlsEl.addEventListener('mouseleave', () => { controlsHovered = false; wakeControls(); });
-      window.addEventListener('pointermove', wakeControls, { passive: true });
-      window.addEventListener('touchstart', wakeControls, { passive: true });
-      wakeControls();
-
       select('progress').addEventListener('click', event => seekToRatio(event.clientX));
       select('.yd-viewer-shield').addEventListener('click', () => action('toggle', false));
       controlsEl.addEventListener('click', event => {
@@ -887,9 +871,6 @@
         clearTimeout(timer);
         clearTimeout(playbackTimer);
         clearTimeout(volTimer);
-        clearTimeout(idleTimer);
-        window.removeEventListener('pointermove', wakeControls);
-        window.removeEventListener('touchstart', wakeControls);
         window.removeEventListener('keydown', keydown);
         window.removeEventListener('message', receive);
         iframe.remove();
