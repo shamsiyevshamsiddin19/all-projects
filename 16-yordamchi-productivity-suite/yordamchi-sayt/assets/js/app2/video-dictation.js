@@ -22,15 +22,24 @@
     } catch (_) { return ''; }
   }
 
-  const isSoundMarker = text => /^\s*\[[^\]]+\]\s*$/.test(text);
+  const isSoundMarker = text => /^\s*(?:\[[^\]]+\]|[♪♫♬♩\s]+)\s*$/.test(text);
+  const INLINE_STAGE_RE = /\[[^\]]+\]|[♪♫♬♩]+|\((?:\s*(?:music|singing|applause|laughter|laughing|laughs|cheering|cheers|sighs?|groans?|coughs?|chuckles?|giggles?|screaming|crying|whispering|inaudible|crosstalk|beep|bleep|silence|музыка|аплодисменты|смех|пение|вздох|тишина)\s*)\)/giu;
+
+  function cleanSubtitleText(text) {
+    return text.replace(INLINE_STAGE_RE, ' ').replace(/\s+([,.;:!?])/g, '$1').replace(/\s+/g, ' ').trim();
+  }
 
   // Vaqtlar YouTube transkriptidan olinadi. Musiqa/qarsak qatorlari mashq
   // bo‘lmaydi, lekin gapni to‘xtatish chegarasi bo‘lib qoladi.
   function transcriptSegments(entries, duration) {
     const rows = entries.filter(entry => entry && Number.isFinite(entry.start) &&
       entry.start >= 0 && typeof entry.text === 'string' && entry.text.trim())
-      .map(entry => ({ ...entry, text: entry.text.replace(/\s+/g, ' ').trim(),
-        boundary: entry.boundary === true || isSoundMarker(entry.text) }))
+      .map(entry => {
+        const raw = entry.text.replace(/\s+/g, ' ').trim();
+        const cleaned = cleanSubtitleText(raw);
+        const boundary = entry.boundary === true || isSoundMarker(raw) || !words(cleaned).length;
+        return { ...entry, text: boundary ? raw : cleaned, boundary };
+      })
       .sort((a, b) => a.start - b.start).slice(0, 4000);
     const distinct = [];
     for (const row of rows) {
