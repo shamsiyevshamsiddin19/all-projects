@@ -490,11 +490,11 @@
       '<h1>' + App.esc(title || 'YouTube diktanti') + '</h1></div>';
   }
 
-  function floatingBack(back, lang) {
+  function floatingBack(back, backParams, title) {
     return '<div class="yd-floating-back">' +
       '<button type="button" class="icon-btn ghost" data-act="go" data-arg=\'' +
-      App.arg({ v: back, p: { lang } }) + '\' aria-label="Orqaga"><span data-icon="arrowLeft" data-icon-size="18"></span></button>' +
-      '<span>YouTube diktanti</span></div>';
+      App.arg({ v: back, p: backParams || {} }) + '\' aria-label="Orqaga"><span data-icon="arrowLeft" data-icon-size="18"></span></button>' +
+      '<span>' + App.esc(title || 'YouTube diktanti') + '</span></div>';
   }
 
   function storeSession(session) {
@@ -520,9 +520,12 @@
     render(page, params) {
       dispose();
       const lang = params.lang === 'russian' ? 'russian' : 'english';
+      const mode = params.mode === 'shadowing' ? 'shadowing' : 'listening';
       const backView = lang === 'russian' ? 'russian' : 'english';
       const backParams = {};
-      const title = lang === 'russian' ? 'Аудирование' : 'Listening';
+      const title = mode === 'shadowing'
+        ? (lang === 'russian' ? 'Шэдоуинг' : 'Shadowing')
+        : (lang === 'russian' ? 'Аудирование' : 'Listening');
       const code = lang === 'russian' ? 'ru' : 'en';
       void loadLexicon(lang);
       const native = Boolean(window.YordamchiShell) || location.hostname === '127.0.0.1';
@@ -684,7 +687,7 @@
         if (cached) {
           const resumeIdx = histItem && Number.isInteger(histItem.done) && histItem.done > 0 && histItem.done < cached.cues.length ? histItem.done : 0;
           storeSession({ id: vid, lang, cues: cached.cues, duration: cached.duration, index: resumeIdx });
-          App.go(PRACTICE, { lang, video: vid });
+          App.go(PRACTICE, { lang, video: vid, ...(mode === 'shadowing' ? { mode } : {}) });
         } else {
           urlInput.value = 'https://www.youtube.com/watch?v=' + vid;
           source.requestSubmit();
@@ -746,7 +749,7 @@
           cacheCues(id, lang, sentences, data.duration);
           if (!title) fetchVideoTitle(id, lang);
           storeSession({ id, lang, cues: sentences, duration: data.duration });
-          App.go(PRACTICE, { lang, video: id });
+          App.go(PRACTICE, { lang, video: id, ...(mode === 'shadowing' ? { mode } : {}) });
         } else if (data.type === 'error') {
           resetImport();
           if (help && data.reason === 'disconnected') help.hidden = false;
@@ -801,12 +804,16 @@
     render(page, params) {
       dispose();
       const lang = params.lang === 'russian' ? 'russian' : 'english';
+      const mode = params.mode === 'shadowing' ? 'shadowing' : 'listening';
+      const title = mode === 'shadowing'
+        ? (lang === 'russian' ? 'Шэдоуинг' : 'Shadowing')
+        : (lang === 'russian' ? 'Аудирование' : 'Listening');
       const code = lang === 'russian' ? 'ru' : 'en';
       void loadLexicon(lang);
       const id = params.video;
       const session = getSession(id, lang);
       if (!session) {
-        setTimeout(() => App.go(ENTRY, { lang, ...(id && /^[\w-]{11}$/.test(id) ? { url: 'https://www.youtube.com/watch?v=' + id } : {}) }), 0);
+        setTimeout(() => App.go(ENTRY, { lang, ...(mode === 'shadowing' ? { mode } : {}), ...(id && /^[\w-]{11}$/.test(id) ? { url: 'https://www.youtube.com/watch?v=' + id } : {}) }), 0);
         return;
       }
       const segments = session.cues;
@@ -818,7 +825,7 @@
       const ICO_REPLAY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
       const ICO_EYE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
       const ICO_EYE_OFF = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
-      page.innerHTML = floatingBack(ENTRY, lang) + '<section class="yd yd-practice" tabindex="-1">' +
+      page.innerHTML = floatingBack(ENTRY, { lang, ...(mode === 'shadowing' ? { mode } : {}) }, title) + '<section class="yd yd-practice" tabindex="-1">' +
         '<div class="yd-progress"><span class="yd-position"></span><span class="yd-time muted"></span></div>' +
         '<progress aria-label="Mashq jarayoni"></progress>' +
         '<div class="yd-viewer"><div class="yd-viewer-shield" aria-hidden="true"></div><span class="yd-vol-pill" aria-live="polite" hidden></span></div>' +
