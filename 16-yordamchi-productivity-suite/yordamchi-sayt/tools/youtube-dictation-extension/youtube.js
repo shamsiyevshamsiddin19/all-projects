@@ -134,7 +134,14 @@
             const sample = entries.filter(entry => !entry.boundary).slice(0, 20).map(({ text }) => text).join(' ');
             const latin = (sample.match(/\p{Script=Latin}/gu) || []).length;
             const cyrillic = (sample.match(/\p{Script=Cyrillic}/gu) || []).length;
-            needsLanguage = job.lang === 'ru' ? latin > cyrillic : cyrillic > latin;
+            if (job.lang === 'ru') {
+              needsLanguage = latin >= cyrillic;
+            } else {
+              const sampleWords = sample.match(/\p{L}+/gu) || [];
+              const enHits = (sample.match(/\b(?:the|and|to|of|in|is|you|that|it|for|was|on|are|with|this|have|be|not|but|they|we|he|she|at|from|by|or|as|do|can|will|what|so|if|my|your|all|about|just|like|one|out|up)\b/gi) || []).length;
+              const nonEnMarks = (sample.match(/[ñ¿¡ßäöüçğışəўқҳ]/gi) || []).length;
+              needsLanguage = cyrillic >= latin || nonEnMarks >= 3 || (sampleWords.length >= 15 && enHits === 0);
+            }
           }
           const signature = JSON.stringify([entries.length, entries[0], entries.at(-1)]);
           if (signature !== previousSignature) {

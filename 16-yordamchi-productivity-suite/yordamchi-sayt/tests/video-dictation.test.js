@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'assets/js/app2/video-dictation.js'), 'utf8');
-const start = source.indexOf('  function captionProgress(');
+const start = source.indexOf('  function captionMatch(');
 const end = source.indexOf('  function score(', start);
 assert(start >= 0 && end > start);
 const captionProgress = new Function(source.slice(start, end) + '\nreturn captionProgress;')();
@@ -31,6 +31,10 @@ const { typingPresentation, shortcutAction, youtubeClipboard } = new Function(
   source.slice(start, end) + '\nreturn {typingPresentation, shortcutAction, youtubeClipboard};')();
 assert.deepEqual(typingPresentation('Gox', 'Good to meet you.'), { matched: 'Go', wrong: 'x', remaining: 'od to meet you.' });
 assert.deepEqual(typingPresentation('Good', 'Good to meet you.'), { matched: 'Good', wrong: '', remaining: ' to meet you.' });
+assert.deepEqual(typingPresentation('Hi there', 'Hi — there'), { matched: 'Hi — there', wrong: '', remaining: '' });
+assert.deepEqual(typingPresentation('Hi — there', 'Hi — there'), { matched: 'Hi — there', wrong: '', remaining: '' });
+assert.deepEqual(typingPresentation('hello world', 'hello-world'), { matched: 'hello-world', wrong: '', remaining: '' });
+assert.deepEqual(typingPresentation('dont stop', "Don't stop."), { matched: "Don't stop.", wrong: '', remaining: '' });
 assert.equal(typingPresentation('Goodz', 'Good').wrong, 'z');
 assert.equal(youtubeClipboard(' https://youtu.be/abcdefghijk '), 'https://youtu.be/abcdefghijk');
 assert.equal(youtubeClipboard('https://example.com/abcdefghijk'), '');
@@ -128,9 +132,16 @@ command('pause', { token: 2 });
 assert.equal(pauses, 2);
 command('play', { token: 2 });
 assert.equal(plays, 3);
+// Qisqa gapda pendingSeek vaqtida end nuqtasidan biroz o‘tib ketsa ham darhol yakunlansin (blocked bo‘lmasin).
+command('segment', { start: 12, end: 12.3, token: 3 });
+time = 12.5;
+options.events.onStateChange({ data: 1, target });
+assert(messages.some(m => m.type === 'finished' && m.token === 3));
+assert(!messages.some(m => m.type === 'blocked' && m.token === 3));
 assert(!source.includes('yd-transcript'));
 assert(!source.includes('name="subtitles"'));
 assert(!source.includes('yd-navigation'));
+assert(source.includes('yd-controls'));
 assert(source.includes('App.view(ENTRY'));
 assert(source.includes('App.view(PRACTICE'));
 assert(source.includes('autocomplete="off"'));
