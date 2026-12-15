@@ -481,8 +481,7 @@
         '<button type="button" class="btn sec yd-ctrl" data-yd-act="replay" aria-label="Gapni qayta eshitish">Qayta</button>' +
         '<button type="button" class="btn sec yd-ctrl" data-yd-act="toggle" aria-label="Ijro etish yoki pauza">Ijro</button>' +
         '<button type="button" class="btn sec yd-ctrl" data-yd-act="full" aria-pressed="false" aria-label="Videoni to‘xtamasdan to‘liq ko‘rish">To‘liq</button>' +
-        '<button type="button" class="btn sec yd-ctrl" data-yd-act="next" aria-label="Keyingi gap">Keyingi</button></div>' +
-        '<small class="yd-keyboard-hint muted">Enter — keyingi gap · Esc — klaviatura boshqaruvi · yozayotganda Alt+Q/W/E/Space</small></section>';
+        '<button type="button" class="btn sec yd-ctrl" data-yd-act="next" aria-label="Keyingi gap">Keyingi</button></div></section>';
 
       const view = page.querySelector('.yd-practice');
       const select = selector => view.querySelector(selector);
@@ -624,7 +623,7 @@
         playing = true;
         token++;
         updateControls();
-        writeStatus('To‘liq ko‘rish rejimi (to‘xtamasdan ijro)');
+        writeStatus('');
         send('full', { start: currentTime, token });
         playbackTimer = setTimeout(() => {
           playing = false;
@@ -725,7 +724,7 @@
           }
           updateTimeline();
         }
-        if (data.type === 'playing') { clearTimeout(playbackTimer); playing = true; updateControls(); if (!fullMode) writeStatus(''); }
+        if (data.type === 'playing') { clearTimeout(playbackTimer); playing = true; updateControls(); writeStatus(''); }
         if (data.type === 'paused' || data.type === 'finished' || data.type === 'blocked') {
           clearTimeout(playbackTimer);
           playing = false;
