@@ -18,3 +18,11 @@
 .yd-feedback{margin:12px 0;padding:12px 14px;background:var(--bg-2,var(--button-secondary));border:1px solid var(--border);border-radius:10px}
 .yd-feedback p{margin:5px 0 0;line-height:1.5;overflow-wrap:anywhere}
 .yd [hidden]{display:none!important}
+.yd-extension-help{margin-top:12px;padding:11px 13px;border:1px solid var(--border);border-radius:10px}
+.yd-extension-help a{color:var(--text);font-weight:650;text-decoration:underline}
+.yd-extension-help p{margin:5px 0 0;font-size:13px}
+.yd-display{margin-top:12px;color:var(--text)}
+.yd-display summary{cursor:pointer;padding-block:6px;font-size:13px}
+.yd-display label{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:5px;font-size:13px}
+.yd-display input{width:min(190px,100%);accent-color:var(--accent)}
+.yd-feedback{background:color-mix(in srgb,var(--bg-2,var(--button-secondary)) var(--yd-caption-opacity,80%),transparent)}

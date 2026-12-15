@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Yordamchi · YouTube diktanti",
+  "description": "YouTube subtitrini ingliz va rus tili diktantiga olib o‘tadi.",
+  "version": "1.0.0",
+  "minimum_chrome_version": "102",
+  "permissions": ["storage", "activeTab"],
+  "icons": {"16": "icon-16.png", "32": "icon-32.png", "48": "icon-48.png", "128": "icon-128.png"},
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {"16": "icon-16.png", "32": "icon-32.png"}
+  },
+  "background": {"service_worker": "worker.js"},
+  "content_scripts": [
+    {
+      "matches": ["https://y.shamsiyev.uz/*"],
+      "js": ["bridge.js"]
+    },
+    {
+      "matches": ["https://www.youtube.com/watch*"],
+      "js": ["youtube.js"]
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 
   const SITE = 'https://y.shamsiyev.uz';
   const CHANNEL = 'yd-player';
+  const EXTENSION = 'yd-dictation-extension';
   const MAX_TRACK = 2000000;
   let dispose = () => {};
 
@@ -79,10 +80,15 @@
       }
     }
     flush();
+    return transcriptSegments(entries);
+  }
+
+  function transcriptSegments(entries, duration) {
     return buildSegments(entries.map((entry, i) => {
       const next = entries[i + 1]?.start;
       const estimate = entry.start + Math.min(9, Math.max(1.3, words(entry.text).length / 2 + 0.35));
-      const end = next !== undefined && next - entry.start <= 12 ? next : Math.min(next ?? Infinity, estimate);
+      const boundary = next ?? (Number.isFinite(duration) ? duration : Infinity);
+      const end = next !== undefined && next - entry.start <= 12 ? next : Math.min(boundary, estimate);
       return { ...entry, end };
     }), true);
   }
@@ -154,9 +160,12 @@
         '<section class="yd">' +
         '<form class="yd-source"><label class="field"><span>YouTube havolasi</span>' +
         '<input class="input" name="url" type="url" inputmode="url" placeholder="https://youtu.be/…" maxlength="500" required></label>' +
-        '<div class="yd-actions"><button type="button" class="btn" data-yd="open-youtube"><span data-icon="video" data-icon-size="16"></span>YouTube’da ochish</button>' +
-        '<button type="submit" class="btn sec">Gemini bilan olish</button></div></form>' +
-        '<details class="yd-transcript" open style="margin-top:16px">' +
+        '<div class="yd-actions">' +
+        '<button type="submit" class="btn" data-yd="import"><span data-icon="download" data-icon-size="16"></span>YouTube subtitrini olish</button>' +
+        '<button type="button" class="btn sec" data-yd="cancel" hidden>Bekor qilish</button></div></form>' +
+        (!native ? '<div class="yd-extension-help" hidden><a href="/downloads/yordamchi-youtube-diktanti.zip" download>Kengaytmani yuklab olish</a>' +
+          '<p class="muted">ZIP’ni oching. Chrome’da <code>chrome://extensions</code> → Developer mode → Load unpacked. ZIP’dan chiqqan jildni tanlab, bu sahifani yangilang.</p></div>' : '') +
+        '<details class="yd-transcript" style="margin-top:12px">' +
         '<summary style="cursor:pointer;font-weight:700;padding-block:6px">YouTube transkripti</summary>' +
         '<p class="muted" style="margin:4px 0 9px">YouTube’da «Transkriptni ko‘rsatish»ni oching va matnni vaqt belgilari bilan shu yerga joylang.</p>' +
         '<textarea class="textarea" name="transcript" rows="4" maxlength="' + MAX_TRACK + '" aria-label="YouTube transkripti" style="width:100%" placeholder="0:03&#10;Good to meet you.&#10;0:06&#10;How are you?"></textarea>' +
@@ -177,7 +186,9 @@
         '<textarea class="textarea" name="answer" rows="2" maxlength="700" lang="' + code + '" autocomplete="off" spellcheck="false"></textarea></label>' +
         '<div class="yd-actions"><button class="btn" type="submit">Tekshirish</button>' +
         '<button class="btn sec" type="button" data-yd="reveal">Subtitrni ko‘rsatish</button></div></form>' +
-        '<div class="yd-feedback" aria-live="polite" hidden><small class="muted"></small><p></p></div></div></section>';
+        '<div class="yd-feedback" aria-live="polite" hidden><small class="muted"></small><p></p></div>' +
+        '<details class="yd-display"><summary>Subtitr ko‘rinishi</summary>' +
+        '<label><span>Fon quyuqligi</span><input type="range" min="0" max="100" step="5" value="80" name="caption-opacity"></label></details></div></section>';
 
       const view = page.querySelector('.yd');
       const select = (selector) => view.querySelector(selector);
@@ -189,8 +200,80 @@
       const feedback = select('.yd-feedback');
       const attempts = new Map();
       let iframe, segments = [], index = 0, ready = false, playing = false, token = 0;
-      let disposed = false, generation = 0, timer, playbackTimer, controller;
+      let disposed = false, generation = 0, timer, playbackTimer;
+      let request, extensionTimer;
       const player = new URL('/assets/js/video-dictation/player.html', native ? SITE : location.origin);
+
+      if (params.url && videoId(params.url)) source.elements.url.value = params.url;
+      const importButton = select('[data-yd="import"]');
+      const cancelButton = select('[data-yd="cancel"]');
+      const help = select('.yd-extension-help');
+      const opacity = select('[name="caption-opacity"]');
+      const preference = 'yd-caption-opacity';
+      try { opacity.value = localStorage.getItem(preference) ?? opacity.value; } catch (_) {}
+      function setOpacity() {
+        feedback.style.setProperty('--yd-caption-opacity', opacity.value + '%');
+      }
+      setOpacity();
+      opacity.oninput = () => {
+        setOpacity();
+        try { localStorage.setItem(preference, opacity.value); } catch (_) {}
+      };
+
+      function extensionMessage(type, detail = {}) {
+        window.postMessage({ channel: EXTENSION, type, request, ...detail }, location.origin);
+      }
+
+      function resetImport(notify = false) {
+        if (notify && request) extensionMessage('cancel');
+        request = null;
+        clearTimeout(extensionTimer);
+        importButton.disabled = false;
+        cancelButton.hidden = true;
+      }
+
+      function receiveExtension(data) {
+        if (!request || data.request !== request) return;
+        if (data.type === 'available') {
+          clearTimeout(extensionTimer);
+          extensionTimer = setTimeout(() => {
+            resetImport(true);
+            writeStatus('YouTube oynasi ochilmadi. Qayta urinib ko‘ring.');
+          }, 12000);
+          extensionMessage('start', { video: videoId(source.elements.url.value.trim()), lang: code });
+        } else if (data.type === 'opened') {
+          clearTimeout(extensionTimer);
+          extensionTimer = setTimeout(() => {
+            resetImport(true);
+            writeStatus('Vaqt tugadi. YouTube subtitrini olishni qayta bosing.');
+          }, 5 * 60 * 1000);
+          writeStatus('YouTube transkripti ochilmoqda…');
+        } else if (data.type === 'progress') {
+          writeStatus(data.status === 'language'
+            ? 'YouTube oynasida mashq tilini tanlang va subtitrni yuboring.'
+            : 'YouTube oynasida «Show transcript»ni oching va subtitrni yuboring.');
+        } else if (data.type === 'captions') {
+          resetImport();
+          const id = videoId(source.elements.url.value.trim());
+          if (data.video !== id || !Array.isArray(data.entries)) return;
+          const cues = transcriptSegments(data.entries.slice(0, 4000).filter((entry) =>
+            entry && Number.isFinite(entry.start) && entry.start >= 0 && typeof entry.text === 'string'), data.duration);
+          if (!cues.length) return writeStatus('YouTube transkriptida mashq qilish uchun gaplar topilmadi.');
+          openVideo(id, cues);
+          practice.insertAdjacentHTML('afterbegin', '<p class="muted yd-browser-note">Manba · YouTube subtitri</p>');
+        } else if (data.type === 'error') {
+          resetImport();
+          if (help && data.reason === 'disconnected') help.hidden = false;
+          const errors = {
+            closed: 'Subtitr olish oynasi yopildi. Qayta urinib ko‘ring.',
+            dismissed: 'Subtitr olish oynasi yopildi. Qayta urinib ko‘ring.',
+            disconnected: 'Kengaytmani o‘rnating yoki Chrome’da yoqib, sahifani yangilang.',
+            unavailable: 'YouTube bu videoni ocholmadi. Boshqa videoni sinang.',
+            'no-captions': 'YouTube bu video uchun subtitr bermadi. Subtitrli boshqa videoni sinang.',
+          };
+          writeStatus(errors[data.reason] || 'Kengaytma bilan aloqa uzildi. Sahifani yangilab qayta urinib ko‘ring.');
+        }
+      }
 
       function send(type, data = {}) {
         if (iframe) iframe.contentWindow.postMessage({ channel: CHANNEL, type, ...data }, player.origin);
@@ -205,6 +288,7 @@
       function renderSegment() {
         send('pause');
         clearTimeout(playbackTimer);
+        token++;
         playing = false;
         playLabel();
         const current = segments[index];
@@ -228,6 +312,10 @@
       }
 
       function receive(event) {
+        if (event.source === window && event.origin === location.origin && event.data?.channel === EXTENSION) {
+          receiveExtension(event.data);
+          return;
+        }
         if (event.origin !== player.origin || !iframe || event.source !== iframe.contentWindow) return;
         const data = event.data;
         if (!data || data.channel !== CHANNEL) return;
@@ -289,14 +377,6 @@
         return id;
       }
 
-      select('[data-yd="open-youtube"]').onclick = () => {
-        const id = getId();
-        if (!id) return;
-        const url = 'https://www.youtube.com/watch?v=' + id;
-        if (App.openSavedLink) App.openSavedLink(url);
-        else window.open(url, '_blank', 'noopener,noreferrer');
-      };
-
       select('[data-yd="load-transcript"]').onclick = () => {
         const id = getId();
         if (!id) return;
@@ -305,7 +385,7 @@
         const cues = parseYoutubeTranscript(text);
         if (!cues.length) return writeStatus('Vaqt belgilari topilmadi. YouTube transkriptida 0:15 kabi vaqtlar ko‘rinib tursin.');
         generation++;
-        if (controller) controller.abort();
+        resetImport(true);
         openVideo(id, cues);
         practice.insertAdjacentHTML('afterbegin', '<p class="muted yd-browser-note">Manba — YouTube transkripti</p>');
       };
@@ -317,7 +397,7 @@
         if (!id || !selected) return;
         if (selected.size > MAX_TRACK) return writeStatus('Subtitr fayli 2 MB dan kichik bo‘lsin.');
         const current = ++generation;
-        if (controller) controller.abort();
+        resetImport(true);
         try {
           const cues = parseTrack(await selected.text());
           if (!disposed && current === generation) openVideo(id, cues);
@@ -326,38 +406,37 @@
         }
       };
 
-      source.onsubmit = async (event) => {
+      source.onsubmit = (event) => {
         event.preventDefault();
         const id = getId();
-        if (!id) return;
-        if (native) return writeStatus('Avtomatik subtitrni brauzerda oling yoki bu yerga SRT/VTT fayl yuklang.');
-        const current = ++generation;
-        if (controller) controller.abort();
-        controller = new AbortController();
-        const button = source.querySelector('[type="submit"]');
-        button.disabled = true;
-        writeStatus('Video matni tayyorlanmoqda…');
-        try {
-          const response = await fetch(App.api + '?action=video_dictation_transcribe', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ video: id, lang: code }), signal: controller.signal
-          });
-          const result = await response.json();
-          if (!response.ok || !result.success) throw new Error(result.error || 'Subtitr olinmadi.');
-          if (!disposed && current === generation) {
-            openVideo(id, buildSegments(result.cues || [], false));
-            select('.yd-viewer').setAttribute('aria-label', 'Avtomatik subtitr · vaqtlar taxminiy');
-            practice.insertAdjacentHTML('afterbegin', '<p class="muted yd-browser-note">Avtomatik subtitr · vaqtlar taxminiy</p>');
-          }
-        } catch (error) {
-          if (!disposed && current === generation) writeStatus(error.message || 'Subtitr olinmadi.');
-        } finally { button.disabled = false; }
+        if (!id || request) return;
+        if (native || !window.isSecureContext) {
+          return writeStatus('YouTube subtitrini olish uchun Chrome’da Yordamchi saytini oching.');
+        }
+        generation++;
+        request = crypto.randomUUID();
+        importButton.disabled = true;
+        cancelButton.hidden = false;
+        if (help) help.hidden = true;
+        writeStatus('Chrome kengaytmasiga ulanmoqda…');
+        extensionTimer = setTimeout(() => {
+          resetImport(true);
+          if (help) help.hidden = false;
+          writeStatus('Yordamchi kengaytmasi topilmadi.');
+        }, 3000);
+        extensionMessage('ping');
+      };
+
+      cancelButton.onclick = () => { resetImport(true); writeStatus('Subtitr olish bekor qilindi.'); };
+      source.elements.url.oninput = () => {
+        if (request) { resetImport(true); writeStatus(''); }
       };
 
       playButton.onclick = () => {
         if (!ready) return;
         if (playing) {
           send('pause');
+          token++;
           clearTimeout(playbackTimer);
           playing = false;
           playLabel();
@@ -391,7 +470,7 @@
       window.addEventListener('message', receive);
       dispose = () => {
         disposed = true;
-        if (controller) controller.abort();
+        resetImport(true);
         clearTimeout(timer);
         clearTimeout(playbackTimer);
         window.removeEventListener('message', receive);
