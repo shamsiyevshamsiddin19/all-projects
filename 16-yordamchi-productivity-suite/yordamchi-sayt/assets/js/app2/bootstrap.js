@@ -278,6 +278,52 @@
         else localStorage.setItem(key, value);
       } catch (e) {}
     };
+
+    var pinBtn = App.el('side-pin');
+    var hoverZone = App.el('side-hover-zone');
+    if (pinBtn) {
+      var pinKey = 'sidebar_unpinned';
+      var peekTimer = null;
+
+      function openPeek() {
+        clearTimeout(peekTimer);
+        if (sidebar.classList.contains('side-unpinned')) sidebar.classList.add('side-peek');
+      }
+      function closePeek() {
+        clearTimeout(peekTimer);
+        peekTimer = setTimeout(function () { sidebar.classList.remove('side-peek'); }, 150);
+      }
+      function setUnpinned(unpinned) {
+        clearTimeout(peekTimer);
+        sidebar.classList.toggle('side-unpinned', unpinned);
+        sidebar.classList.remove('side-peek');
+        document.body.classList.toggle('side-is-unpinned', unpinned);
+        pinBtn.setAttribute('aria-pressed', String(!unpinned));
+        var label = unpinned ? 'Panelni mahkamlash' : 'Panelni yechish (yashirish)';
+        pinBtn.setAttribute('aria-label', label);
+        pinBtn.title = label;
+        var txt = pinBtn.querySelector('span');
+        if (txt) txt.textContent = unpinned ? 'Panelni mahkamlash' : 'Panelni yechish';
+      }
+
+      try {
+        var pinVal = storage ? storage.localGet(pinKey) : localStorage.getItem(pinKey);
+        setUnpinned(pinVal === '1');
+      } catch (e) {}
+
+      pinBtn.onclick = function () {
+        var unpinned = !sidebar.classList.contains('side-unpinned');
+        setUnpinned(unpinned);
+        try {
+          var value = unpinned ? '1' : '0';
+          if (storage) storage.localSet(pinKey, value);
+          else localStorage.setItem(pinKey, value);
+        } catch (e) {}
+      };
+      if (hoverZone) hoverZone.addEventListener('mouseenter', openPeek);
+      sidebar.addEventListener('mouseenter', openPeek);
+      sidebar.addEventListener('mouseleave', closePeek);
+    }
     App.icons(toggle);
   }
 
