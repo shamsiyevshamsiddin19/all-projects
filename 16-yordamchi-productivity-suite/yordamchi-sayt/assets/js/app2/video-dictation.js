@@ -307,7 +307,7 @@
   const SESSION_KEY = 'yd-practice-session-v3';
   const HISTORY_KEY = 'yd-history-v1';
   const CUES_CACHE_KEY = 'yd-cues-cache-v1';
-  const SENT_TRANS_KEY = 'yd-sent-trans-v1';
+  const SENT_TRANS_KEY = 'yd-sent-trans-v2';
   let activeSession = null;
   const sentTransPending = new Set();
 

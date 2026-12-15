@@ -78,6 +78,7 @@ class Settings:
     INSTAGRAM_ACCESS_TOKEN: str = os.getenv("INSTAGRAM_ACCESS_TOKEN", "").strip()
     INSTAGRAM_ACCOUNT_ID: str = os.getenv("INSTAGRAM_ACCOUNT_ID", "").strip()
     INSTAGRAM_API_VERSION: str = os.getenv("INSTAGRAM_API_VERSION", "").strip()
+    INSTAGRAM_MEDIA_ORIGIN: str = os.getenv("INSTAGRAM_MEDIA_ORIGIN", "https://y.shamsiyev.uz").rstrip("/")
     INSTAGRAM_USERBOT_SESSION_FILE: str = os.getenv("INSTAGRAM_USERBOT_SESSION_FILE", "").strip()
 
     # --- Yagona ega kirishi (12 belgilik maxfiy kod) ------------------------
@@ -123,6 +124,10 @@ class Settings:
     # Telegram Userbot boshqaruv API (shamsiyev.uz serveridagi xizmat)
     USERBOT_API_URL: str = os.getenv("USERBOT_API_URL", "https://userbot.shamsiyev.uz").rstrip("/")
     USERBOT_AUTH_TOKEN: str = os.getenv("USERBOT_AUTH_TOKEN", "").strip()
+
+    # Gemini AI (kontekstli tarjima va boshqa AI xizmatlari uchun)
+    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
+    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
 
     # --- Fayllar ---
     UPLOAD_DIR: Path = Path(os.getenv("UPLOAD_DIR", str(FRONTEND_ROOT / "uploads")))
