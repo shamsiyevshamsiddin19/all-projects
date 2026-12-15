@@ -15,8 +15,10 @@
 .yd-practice .yd-status{text-align:center}
 .yd-status:empty{display:none}
 .yd-browser a{color:var(--text);text-decoration:underline}
-.yd-viewer{width:100%;max-width:calc(58dvh * 16 / 9);aspect-ratio:16/9;overflow:hidden;border-radius:14px;background:#000;margin:8px auto 0;isolation:isolate;box-shadow:0 16px 40px rgba(0,0,0,.38)}
-.yd-viewer iframe{display:block;width:100%;height:100%;border:0}
+.yd-viewer{position:relative;width:100%;max-width:calc(58dvh * 16 / 9);aspect-ratio:16/9;overflow:hidden;border-radius:14px;background:#000;margin:8px auto 0;isolation:isolate;box-shadow:0 16px 40px rgba(0,0,0,.38)}
+.yd-viewer iframe{position:absolute;left:0;top:-90px;display:block;width:100%;height:calc(100% + 180px);border:0;pointer-events:none}
+.yd-viewer-shield{position:absolute;inset:0;z-index:2;cursor:pointer}
+.yd-vol-pill{position:absolute;right:14px;bottom:12px;z-index:3;padding:4px 10px;border-radius:999px;background:rgba(12,12,12,.72);border:1px solid rgba(255,255,255,.14);color:rgba(255,255,255,.88);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;pointer-events:none}
 .yd-progress{display:flex;justify-content:space-between;gap:8px;width:100%;max-width:calc(58dvh * 16 / 9);margin:0 auto 5px;font-size:12px;font-variant-numeric:tabular-nums}
 .yd progress{display:block;width:100%;max-width:calc(58dvh * 16 / 9);height:3px;margin:0 auto;border:0;accent-color:var(--accent);border-radius:20px}
 .yd-typing{position:relative;width:100%;max-width:740px;margin:34px auto 12px;text-align:center}
