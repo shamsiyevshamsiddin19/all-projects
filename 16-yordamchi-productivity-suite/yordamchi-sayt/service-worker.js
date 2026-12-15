@@ -1,5 +1,5 @@
 /* Yordamchi service worker — OFFLINE REJIM. */
-const VERSION = '20261215-213423';
+const VERSION = '20261215-214116';
 const SHELL_CACHE = 'yordamchi-shell-' + VERSION;
 const DATA_CACHE = 'yordamchi-data-' + VERSION;
 
@@ -17,8 +17,10 @@ async function shellUrls() {
   } catch (e) {
     // index.html o'qilmasa — hech bo'lmasa shell qoladi
   }
-  // MD Lug'at kitoblarini ham oflayn o'qish uchun oldindan keshga olamiz
+  // 8000 talik yadro lug'atlar (JSON) va MD kitoblarni oflayn uchun oldindan keshga olamiz
   [
+    './assets/data/lexicon-en.json',
+    './assets/data/lexicon-ru.json',
     './assets/md_books/229_ta_fel_MUKAMMAL.md',
     './assets/md_books/Rus_tili_1000_soz_MUKAMMAL.md',
     './assets/md_books/Rus_tili_8000_soz_TARJIMA.md',
