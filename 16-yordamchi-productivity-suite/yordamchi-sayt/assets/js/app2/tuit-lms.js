@@ -252,11 +252,25 @@
       : (filterMode === 'undone' ? acts.filter(isUndone) : acts);
 
     var currentMax = c.max_points > 0 ? c.max_points : 50;
-    var ungradedCurrentMax = 0;
+    var goal = Math.min(GOAL_MIN, currentMax);
+    var allowedLoss = Math.max(0, Math.round((currentMax - goal) * 100) / 100);
+    var lostPts = 0;
+    var nowMs = Date.now();
     acts.forEach(function (a) {
-      if (a.score === null && typeof a.max === 'number') ungradedCurrentMax += a.max;
+      if (typeof a.max !== 'number' || a.max <= 0) return;
+      if (typeof a.score === 'number') {
+        if (isPendingGrade(a)) return;
+        if (a.score === 0 && !a.submitted && a.due && dueTime(a.due).getTime() >= nowMs) return;
+        lostPts += Math.max(0, a.max - a.score);
+      }
     });
-    var lostPts = Math.max(0, Math.round((currentMax - c.earned - ungradedCurrentMax) * 100) / 100);
+    lostPts = Math.round(lostPts * 100) / 100;
+    var marginLeft = Math.round((allowedLoss - lostPts) * 100) / 100;
+    var marginHtml = marginLeft > 1
+      ? '<span class="lmsx-ok-tag">' + numFmt.format(marginLeft) + ' ball imkoniyat qoldi</span>'
+      : (marginLeft >= 0
+        ? '<span class="lmsx-lost">' + numFmt.format(marginLeft) + ' ball imkoniyat qoldi</span>'
+        : '<span class="lmsx-err-tag">Imkoniyat tugadi (' + numFmt.format(marginLeft) + ' ball)</span>');
 
     var emptyMsg = filterMode === 'pending'
       ? 'Tekshiruvda turgan topshiriq yo‘q'
@@ -301,12 +315,7 @@
             '<h2>' + App.esc(c.name) + '</h2>' +
             (c.url ? '<a class="lmsx-c-link" href="' + App.esc(c.url) + '" target="_blank" rel="noopener noreferrer">LMS ↗</a>' : '') +
           '</div>' +
-          '<div class="lmsx-c-meta">' +
-            (c.teacher ? '<span>' + App.esc(c.teacher) + '</span>' : '') +
-            '<span class="lmsx-att' + (c.failed ? ' err' : '') + '">Davomat: ' + c.attendance + '</span>' +
-            '<span>' + acts.length + ' ta topshiriq</span>' +
-            (lostPts > 0 ? '<span class="lmsx-lost">-' + numFmt.format(lostPts) + ' yo‘qotilgan</span>' : '<span class="lmsx-ok-tag">100% to‘liq</span>') +
-          '</div>' +
+          '<div class="lmsx-c-meta">' + marginHtml + '</div>' +
         '</div>' +
         '<div class="lmsx-c-score">' +
           '<div class="lmsx-c-num">' + numFmt.format(c.earned) + '<small> / ' + numFmt.format(currentMax) + '</small></div>' +
