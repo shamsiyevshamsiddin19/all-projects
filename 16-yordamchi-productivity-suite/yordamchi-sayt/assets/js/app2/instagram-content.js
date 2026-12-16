@@ -482,16 +482,12 @@
             var day = new Date(row.end_time.slice(0, 10) + 'T12:00:00');
             day.setDate(day.getDate() - 1);
             var lost = Number.isFinite(row.unfollowed_count) ? row.unfollowed_count : 0;
-            var barWrap = element('span', '', 'ig-mini-track');
-            var fill = element('i');
-            fill.style.width = Math.max(4, Math.round((row.value / maxVal) * 100)) + '%';
-            barWrap.appendChild(fill);
             var dateCell = element('span', '', 'ig-day-lbl');
             dateCell.append(element('span', '▸', 'ig-day-chev'), document.createTextNode(shortDate(day)));
             var nums = element('span', '', 'ig-day-nums');
             nums.append(element('b', '+' + displayNumber(row.value), 'is-plus'));
             if (lost > 0) nums.append(element('b', '-' + displayNumber(lost), 'is-minus'));
-            summaryRow.append(dateCell, barWrap, nums);
+            summaryRow.append(dateCell, nums);
             details.appendChild(summaryRow);
 
             var drop = element('div', '', 'ig-day-drop-wrap');
@@ -535,11 +531,6 @@
               element('strong', (idx + 1) + '. ' + (item.caption || mediaKind(item))),
               element('small', mediaKind(item) + ' · ' + shortDate(item.timestamp) + ' · ' + displayNumber(item.comments_count) + ' izoh · Jami faollik: ' + displayNumber(eng))
             );
-            var barWrap = element('span', '', 'ig-mini-track');
-            var fill = element('i');
-            fill.style.width = Math.max(6, Math.round(((Number(item.like_count) || 0) / maxLikes) * 100)) + '%';
-            barWrap.appendChild(fill);
-            copy.appendChild(barWrap);
             var right = element('span', displayNumber(item.like_count) + ' ♥', 'ig-row-metric');
             row.append(cover(item), copy, right);
             row.onclick = function () {
