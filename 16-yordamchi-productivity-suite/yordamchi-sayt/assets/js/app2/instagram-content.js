@@ -808,8 +808,43 @@
 
   App.instagramPostLink = link;
 
+  function renderLocalStories(tray, countEl, stories) {
+    if (countEl) countEl.textContent = stories.length ? stories.length + ' ta faol' : 'Faol story yo‘q';
+    tray.replaceChildren();
+    if (!stories.length) {
+      tray.appendChild(element('p', 'Hozircha obuna bo‘lganlarda yangi story yo‘q.', 'muted'));
+      return;
+    }
+    stories.forEach(function (st) {
+      var url = safeUrl(st.url, function (host) { return host === 'instagram.com' || host === 'www.instagram.com'; });
+      var item = element(url ? 'a' : 'div', '', 'ig-story-chip' + (st.seen ? ' is-seen' : ''));
+      if (url) {
+        item.href = url;
+        item.target = '_blank';
+        item.rel = 'noopener noreferrer';
+      }
+      var ring = element('span', '', 'ig-story-ring');
+      var av = imageUrl(st.avatar);
+      if (av) {
+        var img = element('img');
+        img.src = av;
+        img.alt = '@' + st.username;
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        img.onerror = function () { img.replaceWith(element('span', (st.username || '?').slice(0, 1).toUpperCase(), 'ig-story-fallback')); };
+        ring.appendChild(img);
+      } else {
+        ring.appendChild(element('span', (st.username || '?').slice(0, 1).toUpperCase(), 'ig-story-fallback'));
+      }
+      if (st.count > 0) ring.appendChild(element('em', String(st.count), 'ig-story-cnt'));
+      item.append(ring, element('span', '@' + st.username, 'ig-story-name'));
+      tray.appendChild(item);
+    });
+  }
+
   function loadLocalSession(root) {
     var badge = root.querySelector('[data-ig-local-badge]');
+    var tabs = root.querySelector('[data-ig-local-tabs]');
     var tray = root.querySelector('[data-ig-local-tray]');
     var countEl = root.querySelector('[data-ig-local-count]');
     if (!badge || !tray) return;
@@ -822,46 +857,43 @@
         if (!snap) {
           badge.className = 'ig-local-badge';
           badge.textContent = 'Lokal sessiya kutilmoqda';
+          if (tabs) tabs.replaceChildren();
           tray.replaceChildren(element('p', 'Kompyuterda `instagram-sync` ishga tushgach obuna bo‘lganlar story’lari shu yerda chiqadi.', 'muted'));
           if (countEl) countEl.textContent = '';
           return;
         }
-        var label = snap.name || (snap.username ? '@' + snap.username : 'Shaxsiy akkaunt');
+        var accounts = Array.isArray(snap.accounts) && snap.accounts.length
+          ? snap.accounts
+          : [{ handle: snap.username || 'account', name: snap.name || snap.username || 'Shaxsiy akkaunt', stories: snap.stories || [] }];
         var t = snap.at ? new Date(snap.at).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '';
         badge.className = 'ig-local-badge ok';
-        badge.textContent = '● ' + label + (t ? ' · ' + t : '');
-        var stories = Array.isArray(snap.stories) ? snap.stories : [];
-        if (countEl) countEl.textContent = stories.length ? stories.length + ' ta faol' : 'Faol story yo‘q';
-        tray.replaceChildren();
-        if (!stories.length) {
-          tray.appendChild(element('p', 'Hozircha obuna bo‘lganlarda yangi story yo‘q.', 'muted'));
-          return;
+        badge.textContent = '● ' + accounts.length + ' akkaunt ulangan' + (t ? ' · ' + t : '');
+
+        var activeIdx = 0;
+        function selectAccount(idx) {
+          activeIdx = idx;
+          if (tabs) {
+            Array.from(tabs.children).forEach(function (btn, i) {
+              btn.classList.toggle('active', i === activeIdx);
+              btn.setAttribute('aria-pressed', String(i === activeIdx));
+            });
+          }
+          renderLocalStories(tray, countEl, accounts[activeIdx].stories || []);
         }
-        stories.forEach(function (st) {
-          var url = safeUrl(st.url, function (host) { return host === 'instagram.com' || host === 'www.instagram.com'; });
-          var item = element(url ? 'a' : 'div', '', 'ig-story-chip' + (st.seen ? ' is-seen' : ''));
-          if (url) {
-            item.href = url;
-            item.target = '_blank';
-            item.rel = 'noopener noreferrer';
-          }
-          var ring = element('span', '', 'ig-story-ring');
-          var av = imageUrl(st.avatar);
-          if (av) {
-            var img = element('img');
-            img.src = av;
-            img.alt = '@' + st.username;
-            img.loading = 'lazy';
-            img.referrerPolicy = 'no-referrer';
-            img.onerror = function () { img.replaceWith(element('span', (st.username || '?').slice(0, 1).toUpperCase(), 'ig-story-fallback')); };
-            ring.appendChild(img);
-          } else {
-            ring.appendChild(element('span', (st.username || '?').slice(0, 1).toUpperCase(), 'ig-story-fallback'));
-          }
-          if (st.count > 0) ring.appendChild(element('em', String(st.count), 'ig-story-cnt'));
-          item.append(ring, element('span', '@' + st.username, 'ig-story-name'));
-          tray.appendChild(item);
-        });
+
+        if (tabs) {
+          tabs.replaceChildren();
+          accounts.forEach(function (acc, idx) {
+            var label = '@' + (acc.handle || acc.username || 'akkaunt');
+            var cnt = Array.isArray(acc.stories) ? acc.stories.length : 0;
+            var btn = element('button', label + ' (' + cnt + ')', 'ig-local-tab' + (idx === 0 ? ' active' : ''));
+            btn.type = 'button';
+            btn.setAttribute('aria-pressed', String(idx === 0));
+            btn.onclick = function () { selectAccount(idx); };
+            tabs.appendChild(btn);
+          });
+        }
+        selectAccount(0);
       })
       .catch(function () {
         if (!root.isConnected) return;
@@ -880,7 +912,10 @@
             <span class="ig-local-badge" data-ig-local-badge>Tekshirilmoqda…</span>
             <small class="ig-local-count" data-ig-local-count></small>
           </div>
-          <button type="button" class="ig-text-button" data-ig-local-refresh>Yangilash</button>
+          <div class="ig-local-actions">
+            <div class="ig-local-tabs" data-ig-local-tabs></div>
+            <button type="button" class="ig-text-button" data-ig-local-refresh>Yangilash</button>
+          </div>
         </div>
         <div class="ig-local-tray" data-ig-local-tray><p class="muted">Yuklanmoqda…</p></div>
       </section>
