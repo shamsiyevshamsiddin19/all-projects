@@ -229,4 +229,41 @@ assert.deepEqual(sc2.map(w => w.status), ['accent', 'ok', 'missed']);
 assert.equal(sc2[0].heard, 'sink');
 assert.equal(sc2[0].issue, '/θ/ tovushini til uchida ayting');
 
+// Brauzer hali gap tugamaganida bergan natija darhol chiqishi kerak.
+const speechHelpers = source.slice(source.indexOf('  function readLiveSpeech('), source.indexOf('  function shadowCaptionModel('));
+const liveEngine = source.slice(source.indexOf('      const SpeechRecognition ='), source.indexOf('      const MIC_OFF_KEY'));
+let recognizer, recordedTrack, renders = 0;
+const track = { kind: 'audio', readyState: 'live' };
+const displayed = { textContent: '' };
+class FakeRecognition {
+  constructor() { recognizer = this; }
+  start(inputTrack) { recordedTrack = inputTrack; }
+  abort() {}
+}
+const live = new Function('window', 'document', 'shadowStream', 'heardEl', 'renderCaption',
+  speechHelpers + `
+    const alive = true, shadowMicOn = true, lang = 'english';
+    let index = 0;
+    const attempts = new Map();
+    const segments = [{ text: 'hello world' }];
+    const shadowMatchModel = () => ({ pct: 50 });
+    const showFeedback = () => {};
+    const writeStatus = () => {};
+    ` + liveEngine + '\nreturn { startLiveSpeech, stopLiveSpeech };')(
+  { SpeechRecognition: FakeRecognition }, { hidden: false }, { getAudioTracks: () => [track] },
+  displayed, () => { renders++; }
+);
+const phrase = (transcript, isFinal) => Object.assign([{ transcript }], { isFinal });
+live.startLiveSpeech(0);
+assert.equal(recordedTrack, track);
+assert.equal(recognizer.interimResults, true);
+recognizer.onresult({ results: [phrase('hello', true), phrase('word', false)] });
+assert.equal(displayed.textContent, 'hello word');
+recognizer.onresult({ results: [phrase('hello', true), phrase('world', false)] });
+assert.equal(displayed.textContent, 'hello world');
+assert.equal(renders, 2);
+live.stopLiveSpeech();
+recognizer.onresult({ results: [phrase('late event', true)] });
+assert.equal(displayed.textContent, 'hello world');
+
 console.log('YouTube diktanti: subtitr va jimlik chegaralari, aniq vaqt, tugmasiz boshqaruv, shadowing mikrofon va overlay testlari o‘tdi.');
