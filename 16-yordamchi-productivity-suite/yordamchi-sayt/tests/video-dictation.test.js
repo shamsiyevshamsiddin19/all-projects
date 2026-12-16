@@ -177,4 +177,51 @@ assert(source.includes('App.view(ENTRY'));
 assert(source.includes('App.view(PRACTICE'));
 assert(source.includes('autocomplete="off"'));
 assert(source.includes('navigator.clipboard.readText()'));
-console.log('YouTube diktanti: subtitr va jimlik chegaralari, aniq vaqt, tugmasiz boshqaruv va pauza testlari o‘tdi.');
+
+// Shadowing: Bluetooth mikrofonni chetlab o‘tish va so‘z ustiga rangli overlay modeli.
+const shadowHelpersStart = source.indexOf('  const BT_MIC_RE');
+const shadowHelpersEnd = source.indexOf('  function readStorageJson(', shadowHelpersStart);
+assert(shadowHelpersStart >= 0 && shadowHelpersEnd > shadowHelpersStart);
+const { isBluetoothMicLabel, listSelectableMics, selectPreferredMic, shadowCaptionModel } = new Function(
+  source.slice(shadowHelpersStart, shadowHelpersEnd) +
+  '\nreturn { isBluetoothMicLabel, listSelectableMics, selectPreferredMic, shadowCaptionModel };'
+)();
+
+assert.equal(isBluetoothMicLabel('HOCO W68 ANC Hands-Free'), true);
+assert.equal(isBluetoothMicLabel('BlueZ Headset (HFP)'), true);
+assert.equal(isBluetoothMicLabel('Built-in Audio Digital Microphone'), false);
+assert.equal(
+  selectPreferredMic([
+    { kind: 'audioinput', deviceId: 'default', label: 'Default - HOCO W68 ANC' },
+    { kind: 'audioinput', deviceId: 'bt-1', label: 'HOCO W68 ANC Hands-Free' },
+    { kind: 'audioinput', deviceId: 'dmic-1', label: 'Tiger Lake-LP Smart Sound Technology Digital Microphone' },
+    { kind: 'audiooutput', deviceId: 'spk-1', label: 'HOCO W68 ANC' },
+  ], ''),
+  'dmic-1',
+  'Bluetooth garnitura o‘rniga noutbuk ichki mikrofoni tanlanishi shart'
+);
+assert.equal(
+  selectPreferredMic([
+    { kind: 'audioinput', deviceId: 'bt-1', label: 'HOCO W68 ANC' },
+    { kind: 'audioinput', deviceId: 'usb-1', label: 'USB Condenser Mic' },
+  ], 'bt-1'),
+  'bt-1',
+  'Foydalanuvchi qo‘lda tanlagan mikrofon saqlanib qolishi shart'
+);
+assert.equal(listSelectableMics([
+  { kind: 'audioinput', deviceId: 'default', label: 'Default' },
+  { kind: 'audioinput', deviceId: 'hw-1', label: 'Internal Mic' },
+]).length, 1);
+
+const sc1 = shadowCaptionModel(null, 'Hello world.');
+assert.deepEqual(sc1.map(w => w.status), ['pending', 'pending']);
+const sc2 = shadowCaptionModel([
+  { text: 'Think', status: 'accent', heard: 'sink', issue: '/θ/ tovushini til uchida ayting' },
+  { text: 'about', status: 'ok', heard: '', issue: '' },
+  { text: 'it.', status: 'missed', heard: '', issue: '' },
+], 'Think about it.');
+assert.deepEqual(sc2.map(w => w.status), ['accent', 'ok', 'missed']);
+assert.equal(sc2[0].heard, 'sink');
+assert.equal(sc2[0].issue, '/θ/ tovushini til uchida ayting');
+
+console.log('YouTube diktanti: subtitr va jimlik chegaralari, aniq vaqt, tugmasiz boshqaruv, shadowing mikrofon va overlay testlari o‘tdi.');

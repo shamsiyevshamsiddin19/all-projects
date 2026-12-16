@@ -9,9 +9,11 @@ Barcha natijalar xotirada LRU keshda saqlanadi.
 from __future__ import annotations
 
 import asyncio
+import base64
 from collections import OrderedDict
 import json
 import logging
+import re
 import urllib.parse
 
 import httpx
@@ -273,3 +275,291 @@ async def handle_accent_feedback(request: Request, body: dict, q: dict):
             _ACCENT_CACHE.popitem(last=False)
 
     return json_response({"ok": True, "tip": tip})
+
+
+_SHADOW_ALLOWED_MIMES = {
+    "audio/webm",
+    "audio/ogg",
+    "audio/mp4",
+    "audio/mpeg",
+    "audio/mp3",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/aac",
+    "audio/flac",
+}
+_SHADOW_MAX_AUDIO_BYTES = 4 * 1024 * 1024  # 4 MB
+_SHADOW_MIN_AUDIO_BYTES = 256
+_SHADOW_FALLBACK_MODEL = "gemini-3.5-flash"
+_TOKEN_CLEAN_RE = re.compile(r"[^\w']+", re.UNICODE)
+
+
+def _sanitize_audio_mime(raw: str) -> str:
+    """MIME turidan codec parametrlarini olib tashlaydi va ruxsat etilganini tekshiradi."""
+    base = str(raw or "").split(";", 1)[0].strip().lower()
+    if base == "audio/x-wav":
+        base = "audio/wav"
+    if base == "audio/mp3":
+        base = "audio/mpeg"
+    if base not in _SHADOW_ALLOWED_MIMES:
+        raise ApiError("Qo'llab-quvvatlanmaydigan audio format.", 400)
+    return base
+
+
+def _validate_audio_base64(raw: str) -> str:
+    """Base64 audio qatorini tekshiradi va toza base64 qaytaradi."""
+    text = str(raw or "").strip()
+    if not text:
+        raise ApiError("Audio yozuvi yuborilmadi.", 400)
+    if text.startswith("data:") and "," in text:
+        text = text.split(",", 1)[1].strip()
+    # Katta xotira sarfini oldini olish uchun dekodlashdan oldin uzunlikni tekshiramiz.
+    max_b64_len = int(_SHADOW_MAX_AUDIO_BYTES * 4 / 3) + 64
+    if len(text) > max_b64_len:
+        raise ApiError("Audio yozuvi juda katta (maksimal 4 MB).", 413)
+    try:
+        decoded = base64.b64decode(text, validate=True)
+    except Exception as exc:
+        raise ApiError("Audio ma'lumoti noto'g'ri kodlangan.", 400) from exc
+    if len(decoded) < _SHADOW_MIN_AUDIO_BYTES:
+        raise ApiError("Audio yozuvi juda qisqa.", 400)
+    if len(decoded) > _SHADOW_MAX_AUDIO_BYTES:
+        raise ApiError("Audio yozuvi juda katta (maksimal 4 MB).", 413)
+    return base64.b64encode(decoded).decode("ascii")
+
+
+def _clean_token(tok: str) -> str:
+    return _TOKEN_CLEAN_RE.sub("", tok.lower().replace("ё", "е").replace("’", "'").replace("‘", "'"))
+
+
+def _normalize_shadow_result(raw: object, expected: str) -> dict:
+    """Gemini qaytargan JSON natijasini qat'iy tekshiradi va normalizatsiya qiladi."""
+    data = raw if isinstance(raw, dict) else {}
+    speech_detected = bool(data.get("speech_detected", True))
+    heard = " ".join(str(data.get("heard") or "").replace("\u200b", "").split()).strip()[:500]
+    tip = " ".join(str(data.get("tip") or "").replace("\u200b", "").split()).strip()[:260]
+    # Markdown yulduzcha/backticklarni tozalaymiz.
+    tip = tip.replace("**", "").replace("__", "").strip()
+
+    exp_tokens = [tok for tok in expected.split() if tok]
+    if not speech_detected:
+        return {
+            "speech_detected": False,
+            "score": 0,
+            "heard": "",
+            "words": [],
+            "tip": "",
+        }
+
+    raw_words = data.get("words") if isinstance(data.get("words"), list) else []
+    if not heard and not raw_words:
+        return {
+            "speech_detected": False,
+            "score": 0,
+            "heard": "",
+            "words": [],
+            "tip": "",
+        }
+    valid_statuses = {"ok", "accent", "wrong", "missed"}
+    parsed_items: list[dict] = []
+    for item in raw_words:
+        if not isinstance(item, dict):
+            continue
+        w_text = str(item.get("word") or item.get("text") or "").strip()
+        status = str(item.get("status") or "ok").strip().lower()
+        if status not in valid_statuses:
+            status = "accent" if status in {"partial", "close", "minor"} else "wrong"
+        w_heard = " ".join(str(item.get("heard") or "").split()).strip()[:80]
+        issue = " ".join(str(item.get("issue") or "").split()).strip()[:140]
+        parsed_items.append({
+            "key": _clean_token(w_text),
+            "status": status,
+            "heard": w_heard,
+            "issue": issue,
+        })
+
+    normalized_words: list[dict] = []
+    cursor = 0
+    for idx, exp_tok in enumerate(exp_tokens):
+        ek = _clean_token(exp_tok)
+        if not ek:
+            normalized_words.append({
+                "text": exp_tok,
+                "status": "ok",
+                "heard": "",
+                "issue": "",
+            })
+            continue
+        ek_plain = ek.replace("'", "")
+        matched_item = None
+        if cursor < len(parsed_items):
+            # Avval joriy pozitsiyada yoki yaqin 3 ta element ichidan mos so'zni qidiramiz.
+            for probe in range(cursor, min(len(parsed_items), cursor + 3)):
+                pk = parsed_items[probe]["key"]
+                if pk == ek or (ek_plain and pk.replace("'", "") == ek_plain):
+                    matched_item = parsed_items[probe]
+                    cursor = probe + 1
+                    break
+            if matched_item is None and idx < len(parsed_items) and len(parsed_items) == len(exp_tokens):
+                matched_item = parsed_items[idx]
+                cursor = idx + 1
+        if matched_item is not None:
+            normalized_words.append({
+                "text": exp_tok,
+                "status": matched_item["status"],
+                "heard": matched_item["heard"],
+                "issue": matched_item["issue"],
+            })
+        else:
+            normalized_words.append({
+                "text": exp_tok,
+                "status": "missed" if not heard else "wrong",
+                "heard": "",
+                "issue": "",
+            })
+
+    raw_score = data.get("score")
+    score: int
+    if isinstance(raw_score, (int, float)) and not isinstance(raw_score, bool):
+        score = max(0, min(100, int(round(raw_score))))
+    elif normalized_words:
+        weights = {"ok": 1.0, "accent": 0.65, "wrong": 0.15, "missed": 0.0}
+        total = sum(weights.get(w["status"], 0.0) for w in normalized_words)
+        score = int(round((total / len(normalized_words)) * 100))
+    else:
+        score = 0
+
+    return {
+        "speech_detected": True,
+        "score": score,
+        "heard": heard,
+        "words": normalized_words,
+        "tip": tip,
+    }
+
+
+async def _call_gemini_shadow(
+    client: httpx.AsyncClient,
+    model: str,
+    api_key: str,
+    mime_type: str,
+    audio_b64: str,
+    sl: str,
+    expected: str,
+) -> tuple[int, dict | None]:
+    lang_name = "Russian" if sl == "ru" else "English"
+    accent_focus = (
+        "Pay close attention to Russian word stress (ударение), vowel reduction (аканье/иканье), "
+        "hard vs soft consonants (палатализация), and voiced/devoiced endings."
+        if sl == "ru"
+        else "Pay close attention to English /θ/ /ð/, /w/ vs /v/, vowel length (/iː/ vs /ɪ/, /æ/ vs /e/), "
+        "word stress, silent letters, and natural rhythm."
+    )
+    prompt = (
+        f"You are an expert {lang_name} phonetician and accent coach evaluating an Uzbek learner's shadowing audio.\n"
+        f"Target sentence: \"{expected}\"\n"
+        f"{accent_focus}\n\n"
+        "Listen carefully to the actual audio recording (not assumptions). "
+        "If the recording contains only silence, breathing, or background noise with no clear spoken words, "
+        "return {\"speech_detected\": false, \"score\": 0, \"heard\": \"\", \"words\": [], \"tip\": \"\"}.\n\n"
+        "Otherwise return ONLY valid JSON with this exact schema:\n"
+        "{\n"
+        "  \"speech_detected\": true,\n"
+        "  \"score\": <integer 0-100 representing acoustic pronunciation & accent accuracy>,\n"
+        "  \"heard\": \"<what the learner actually said>\",\n"
+        "  \"words\": [\n"
+        "    {\"word\": \"<exact word from target sentence in order>\", "
+        "\"status\": \"ok\" | \"accent\" | \"wrong\" | \"missed\", "
+        "\"heard\": \"<what learner sounded like for this word, empty if ok/missed>\", "
+        "\"issue\": \"<short Uzbek (Latin) phonetic fix <= 60 chars if accent/wrong, empty if ok>\"}\n"
+        "  ],\n"
+        "  \"tip\": \"<ONE concise, actionable Uzbek (Latin script, max 190 chars) coaching tip naming the 1-2 most important sound/stress fixes. No greetings, no markdown. Empty string if score >= 95 and no issues.>\"\n"
+        "}\n"
+        "Include EVERY word from the target sentence in \"words\" in exact order. "
+        "Use \"ok\" when pronounced clearly, \"accent\" when intelligible but with a clear accent/stress/vowel/consonant flaw, "
+        "\"wrong\" when mispronounced or replaced by another word, \"missed\" when skipped."
+    )
+
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{urllib.parse.quote(model, safe='')}:generateContent?key={urllib.parse.quote(api_key, safe='')}"
+    )
+    payload = {
+        "contents": [
+            {
+                "role": "user",
+                "parts": [
+                    {"inlineData": {"mimeType": mime_type, "data": audio_b64}},
+                    {"text": prompt},
+                ],
+            }
+        ],
+        "generationConfig": {
+            "temperature": 0.15,
+            "responseMimeType": "application/json",
+        },
+    }
+
+    r = await client.post(url, json=payload, timeout=22.0)
+    if r.status_code != 200:
+        logger.warning("Gemini shadow status=%s model=%s sl=%s body=%s", r.status_code, model, sl, r.text[:220])
+        return r.status_code, None
+    data = r.json()
+    parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+    raw_text = "".join(str(p.get("text", "")) for p in parts if isinstance(p, dict)).strip()
+    if not raw_text:
+        return 200, None
+    if raw_text.startswith("```"):
+        raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text, flags=re.IGNORECASE).strip()
+    try:
+        parsed = json.loads(raw_text)
+    except ValueError:
+        logger.warning("Gemini shadow non-JSON response model=%s: %s", model, raw_text[:180])
+        return 200, None
+    return 200, parsed if isinstance(parsed, dict) else None
+
+
+async def handle_shadow_analyze(request: Request, body: dict, q: dict):
+    """Shadowing audio yozuvini Gemini Multimodal orqali akustik talaffuz va aksent tahlili qiladi."""
+    sl = _norm_lang(str(body.get("lang") or q.get("lang") or "en"))
+    expected = " ".join(str(body.get("expected") or "").split()).strip()[:450]
+    if not expected:
+        raise ApiError("Taqqoslash uchun asl gap yuborilmadi.", 400)
+
+    mime_type = _sanitize_audio_mime(str(body.get("mime_type") or "audio/webm"))
+    audio_b64 = _validate_audio_base64(str(body.get("audio_base64") or ""))
+
+    api_key = settings.GEMINI_API_KEY
+    if not api_key:
+        raise ApiError("AI talaffuz tahlili sozlanmagan (GEMINI_API_KEY).", 503)
+
+    models_to_try = [settings.GEMINI_MODEL]
+    if _SHADOW_FALLBACK_MODEL not in models_to_try:
+        models_to_try.append(_SHADOW_FALLBACK_MODEL)
+
+    parsed: dict | None = None
+    last_status = 0
+    try:
+        async with httpx.AsyncClient(timeout=24.0, follow_redirects=True) as client:
+            for model in models_to_try:
+                last_status, parsed = await _call_gemini_shadow(
+                    client, model, api_key, mime_type, audio_b64, sl, expected
+                )
+                if parsed is not None:
+                    break
+                if last_status in (400, 401, 403):
+                    break
+    except httpx.TimeoutException as exc:
+        logger.warning("Gemini shadow timeout sl=%s: %s", sl, exc)
+        raise ApiError("Talaffuz tahlili vaqti tugadi. Qayta urinib ko'ring.", 504) from exc
+    except Exception as exc:
+        logger.warning("Gemini shadow error sl=%s: %s", sl, exc)
+        raise ApiError("Talaffuz tahlilida xatolik yuz berdi.", 502) from exc
+
+    if parsed is None:
+        if last_status == 429:
+            raise ApiError("AI so'rov limiti to'ldi. Birozdan so'ng urinib ko'ring.", 429)
+        raise ApiError("Talaffuz tahlili natijasi olinmadi. Qayta urinib ko'ring.", 502)
+
+    normalized = _normalize_shadow_result(parsed, expected)
+    return json_response({"ok": True, "engine": "gemini", **normalized})

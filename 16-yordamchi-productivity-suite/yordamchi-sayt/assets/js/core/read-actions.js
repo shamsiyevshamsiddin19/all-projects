@@ -102,6 +102,7 @@
   /* Maxfiy ma'lumotlar yoki onlayn xizmatga bog'langan amallarni
      qurilmadagi oflayn navbatga yozmaymiz. */
   var onlineOnlyWrite = [
+    'accent_feedback',
     'anon_pair',
     'anon_reply',
     'anon_retry',
@@ -120,7 +121,9 @@
     'media_upload',
     'reja_upload',
     'save_app_icon',
+    'shadow_analyze',
     'sport_save_exercise',
+    'translate_sentences',
     'userbot_account_cancel',
     'userbot_account_code',
     'userbot_account_password',
