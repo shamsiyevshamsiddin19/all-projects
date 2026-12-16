@@ -264,8 +264,9 @@
 .ig-account-pill a {display:inline-flex; align-items:center; gap:8px; padding:3px 12px 3px 4px; border-radius:24px; background:var(--card); border:1px solid var(--border-soft); color:var(--text); text-decoration:none}
 .ig-account-pill .ig-thumbnail {width:26px; height:26px; border-radius:50%}
 .ig-local-tabs {display:inline-flex; padding:2px; border-radius:9px; background:rgba(255,255,255,.035); border:1px solid var(--border)}
-.ig-local-tab {padding:4px 10px; border:0; border-radius:7px; background:transparent; color:var(--muted); font-size:12px; font-weight:600; cursor:pointer; transition:all .14s ease}
-.ig-local-tab.active {background:rgba(255,255,255,.12); color:var(--text)}
+.ig-local-tabs:empty {display:none}
+.ig-local-tab {padding:4px 10px; border:0; border-radius:7px; background:transparent; color:var(--muted); font-size:12px; font-weight:600; cursor:pointer; text-decoration:none; transition:all .14s ease}
+.ig-local-tab:hover, .ig-local-tab.active {background:rgba(255,255,255,.12); color:var(--text)}
 
 .ig-dash-grid {display:block; margin-inline:0}
 .ig-dash-grid > * {margin-inline:0}
