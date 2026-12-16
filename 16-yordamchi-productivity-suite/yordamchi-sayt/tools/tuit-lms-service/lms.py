@@ -176,6 +176,41 @@ async def load(request, path):
         await response.dispose()
 
 
+def parse_study_plan(document):
+    semesters = []
+    for idx, table in enumerate(document.find_all("table")):
+        prev = table.find_previous(["h1", "h2", "h3", "h4", "h5", "div"])
+        sem_name = clean(prev) if prev else f"{idx + 1}-semestr"
+        if not sem_name or len(sem_name) > 80:
+            sem_name = f"{idx + 1}-semestr"
+        subjects = []
+        for row in table.find_all("tr")[1:]:
+            cells = row.find_all("td")
+            if len(cells) < 3:
+                continue
+            name = clean(cells[0])
+            if not name or len(name) > 200:
+                continue
+            cred_raw = clean(cells[1]).replace(",", ".")
+            grade_raw = clean(cells[2]).replace(",", ".")
+            try:
+                credits = float(cred_raw)
+                if credits.is_integer():
+                    credits = int(credits)
+            except ValueError:
+                credits = 0
+            try:
+                grade = float(grade_raw)
+                if grade.is_integer():
+                    grade = int(grade)
+            except ValueError:
+                grade = None
+            subjects.append({"name": name, "credits": credits, "grade": grade})
+        if subjects:
+            semesters.append({"semester": sem_name, "subjects": subjects})
+    return semesters
+
+
 async def collect(request):
     semester, semester_id, courses = parse_courses(await load(request, "/student/my-courses"))
     tasks, grades = [], []
@@ -190,4 +225,9 @@ async def collect(request):
             grades.extend(course_grades)
     finals_query = urlencode({"semester_id": semester_id})
     grades.extend(parse_finals(await load(request, "/student/finals?" + finals_query), semester))
-    return {"semester": semester, "tasks": tasks, "grades": grades}
+    study_plan = []
+    try:
+        study_plan = parse_study_plan(await load(request, "/student/study-plan"))
+    except Exception:
+        study_plan = []
+    return {"semester": semester, "tasks": tasks, "grades": grades, "study_plan": study_plan}
