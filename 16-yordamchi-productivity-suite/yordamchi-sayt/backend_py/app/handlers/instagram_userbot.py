@@ -336,34 +336,103 @@ def local_snapshot(request: Request):
     return res
 
 
+def _safe_cdn_url(value: object) -> str:
+    url = str(value or "").strip()
+    if not url:
+        return ""
+    try:
+        u = urlsplit(url)
+        if u.scheme == "https" and (u.hostname or "").endswith((".cdninstagram.com", ".fbcdn.net")):
+            return url
+    except ValueError:
+        pass
+    return ""
+
+
 def _clean_stories(stories: object) -> list[dict]:
-    if not isinstance(stories, list) or len(stories) > 200:
-        raise ApiError("Instagram stories ro‘yxati noto‘g‘ri.", 422)
+    if not isinstance(stories, list):
+        return []
     clean_stories = []
-    for item in stories:
+    for item in stories[:120]:
         if not isinstance(item, dict):
             continue
         uname = str(item.get("username") or "").strip().removeprefix("@")
         if not _USERNAME.fullmatch(uname):
             continue
-        avatar = str(item.get("avatar") or "").strip()
-        if avatar:
-            try:
-                u = urlsplit(avatar)
-                if u.scheme != "https" or not (u.hostname or "").endswith((".cdninstagram.com", ".fbcdn.net")):
-                    avatar = ""
-            except ValueError:
-                avatar = ""
         clean_stories.append({
             "username": uname,
             "full_name": str(item.get("full_name") or "")[:120],
-            "avatar": avatar,
+            "avatar": _safe_cdn_url(item.get("avatar")),
             "count": max(0, int(item.get("count") or 0)),
             "seen": bool(item.get("seen")),
             "latest": int(item.get("latest") or 0),
             "url": f"https://www.instagram.com/stories/{uname}/",
         })
     return clean_stories
+
+
+def _clean_people(people: object) -> list[dict]:
+    if not isinstance(people, list):
+        return []
+    out = []
+    for p in people[:80]:
+        if not isinstance(p, dict):
+            continue
+        uname = str(p.get("username") or "").strip().removeprefix("@")
+        if not _USERNAME.fullmatch(uname):
+            continue
+        out.append({
+            "username": uname,
+            "name": str(p.get("name") or uname)[:120],
+            "avatar": _safe_cdn_url(p.get("avatar")),
+        })
+    return out
+
+
+def _clean_follower_days(days: object) -> list[dict]:
+    if not isinstance(days, list):
+        return []
+    out = []
+    for row in days[:31]:
+        if not isinstance(row, dict):
+            continue
+        date_str = str(row.get("date") or "")[:10]
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_str):
+            continue
+        out.append({
+            "date": date_str,
+            "gained_count": max(0, int(row.get("gained_count") or 0)),
+            "unfollowed_count": max(0, int(row.get("unfollowed_count") or 0)),
+            "followers": _clean_people(row.get("followers")),
+            "unfollowed": _clean_people(row.get("unfollowed")),
+        })
+    return out
+
+
+def _clean_posts(posts: object) -> list[dict]:
+    if not isinstance(posts, list):
+        return []
+    out = []
+    for p in posts[:40]:
+        if not isinstance(p, dict):
+            continue
+        code = str(p.get("code") or "").strip()
+        if code and not _SHORTCODE.fullmatch(code):
+            code = ""
+        permalink = f"https://www.instagram.com/p/{code}/" if code else ""
+        out.append({
+            "id": str(p.get("id") or code)[:40],
+            "code": code,
+            "caption": str(p.get("caption") or "")[:500],
+            "media_type": str(p.get("media_type") or "IMAGE")[:24],
+            "media_product_type": str(p.get("media_product_type") or "FEED")[:24],
+            "like_count": max(0, int(p.get("like_count") or 0)),
+            "comments_count": max(0, int(p.get("comments_count") or 0)),
+            "timestamp": str(p.get("timestamp") or "")[:40],
+            "thumbnail_url": _safe_cdn_url(p.get("thumbnail_url")),
+            "permalink": permalink,
+        })
+    return out
 
 
 def local_push(request: Request, body: dict):
@@ -391,6 +460,12 @@ def local_push(request: Request, body: dict):
                 "user_id": str(acc.get("user_id") or "")[:40],
                 "username": str(acc.get("username") or handle)[:60],
                 "name": str(acc.get("name") or handle)[:120],
+                "avatar": _safe_cdn_url(acc.get("avatar")),
+                "followers_count": max(0, int(acc.get("followers_count") or 0)),
+                "following_count": max(0, int(acc.get("following_count") or 0)),
+                "posts_count": max(0, int(acc.get("posts_count") or 0)),
+                "posts": _clean_posts(acc.get("posts")),
+                "follower_days": _clean_follower_days(acc.get("follower_days")),
                 "stories": _clean_stories(acc.get("stories") or []),
             })
 
