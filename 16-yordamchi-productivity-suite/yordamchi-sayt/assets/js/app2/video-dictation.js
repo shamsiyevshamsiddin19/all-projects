@@ -1159,7 +1159,7 @@
         const myGen = shadowRecGen;
         const mime = pickRecorderMime();
         shadowMime = mime;
-        const opts = { audioBitsPerSecond: 32000 };
+        const opts = { audioBitsPerSecond: 64000 };
         if (mime) opts.mimeType = mime;
         let rec;
         try {
@@ -1208,7 +1208,7 @@
               expected,
               mime_type: blob.type || shadowMime || 'audio/webm',
               audio_base64: b64,
-            }, { timeout: 28000 });
+            }, { timeout: 35000 });
           })
           .then(res => {
             if (!alive || !res) return;

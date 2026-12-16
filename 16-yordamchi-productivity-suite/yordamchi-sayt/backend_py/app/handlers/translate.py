@@ -90,7 +90,7 @@ async def _translate_gemini_batch(
     }
 
     try:
-        r = await client.post(url, json=payload, timeout=14.0)
+        r = await client.post(url, json=payload, timeout=20.0)
         if r.status_code != 200:
             logger.warning("Gemini translate status=%s sl=%s body=%s", r.status_code, sl, r.text[:200])
             return {}
@@ -461,6 +461,12 @@ async def _call_gemini_shadow(
     expected: str,
 ) -> tuple[int, dict | None]:
     lang_name = "Russian" if sl == "ru" else "English"
+    script_rule = (
+        "CRITICAL: Write \"heard\" and every word's \"heard\" field STRICTLY in Russian Cyrillic script (e.g. «мир, ярко гореть»). "
+        "NEVER use Latin transliteration or gibberish."
+        if sl == "ru"
+        else "CRITICAL: Write \"heard\" and every word's \"heard\" field STRICTLY in English Latin script."
+    )
     accent_focus = (
         "Pay close attention to Russian word stress (ударение), vowel reduction (аканье/иканье), "
         "hard vs soft consonants (палатализация), and voiced/devoiced endings."
@@ -471,9 +477,10 @@ async def _call_gemini_shadow(
     prompt = (
         f"You are an expert {lang_name} phonetician and accent coach evaluating an Uzbek learner's shadowing audio.\n"
         f"Target sentence: \"{expected}\"\n"
-        f"{accent_focus}\n\n"
-        "Listen carefully to the actual audio recording (not assumptions). "
-        "Do NOT auto-correct mispronounced words to match the target sentence; transcribe what you actually hear acoustically in \"heard\". "
+        f"{accent_focus}\n"
+        f"{script_rule}\n\n"
+        "Listen carefully to the actual audio recording (note: it may come from a Bluetooth headset mic with narrow bandwidth). "
+        "Transcribe what the learner actually spoke in \"heard\" using real words in the target language's native script. "
         "If the recording contains only silence, breathing, or background noise with no clear spoken words, "
         "return {\"speech_detected\": false, \"score\": 0, \"heard\": \"\", \"words\": [], \"tip\": \"\"}.\n\n"
         "Otherwise return ONLY valid JSON with this exact schema:\n"
@@ -515,7 +522,7 @@ async def _call_gemini_shadow(
         },
     }
 
-    r = await client.post(url, json=payload, timeout=14.0)
+    r = await client.post(url, json=payload, timeout=20.0)
     if r.status_code != 200:
         logger.warning("Gemini shadow status=%s model=%s sl=%s body=%s", r.status_code, model, sl, r.text[:220])
         return r.status_code, None
@@ -555,7 +562,7 @@ async def handle_shadow_analyze(request: Request, body: dict, q: dict):
     parsed: dict | None = None
     last_status = 0
     try:
-        async with httpx.AsyncClient(timeout=26.0, follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=32.0, follow_redirects=True) as client:
             for model in models_to_try:
                 last_status, parsed = await _call_gemini_shadow(
                     client, model, api_key, mime_type, audio_b64, sl, expected
