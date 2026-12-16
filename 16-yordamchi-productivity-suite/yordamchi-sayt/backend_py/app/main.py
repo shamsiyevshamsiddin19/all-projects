@@ -288,6 +288,8 @@ async def api_entry(request: Request):
         pass
     elif action == "tuit_lms_push" and tuit_lms.is_push_token_auth(request):
         pass
+    elif action == "instagram_local_push" and instagram_userbot.is_local_push_token_auth(request):
+        pass
     elif action and action not in PUBLIC_ACTIONS:
         security.require_write_access(request)
 
@@ -389,6 +391,10 @@ async def api_entry(request: Request):
         return await run_in_threadpool(tuit_lms.snapshot, request)
     if action == "tuit_lms_push":
         return await run_in_threadpool(tuit_lms.push, request, await _read_json_body(request))
+    if action == "instagram_local_snapshot" and request.method == "GET":
+        return await run_in_threadpool(instagram_userbot.local_snapshot, request)
+    if action == "instagram_local_push" and request.method == "POST":
+        return await run_in_threadpool(instagram_userbot.local_push, request, await _read_json_body(request))
     if action == "db_export":
         return await misc.db_export(request)
     if action == "db_import":
