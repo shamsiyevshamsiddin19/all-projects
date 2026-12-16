@@ -251,79 +251,263 @@
     } catch (e) {}
   }
 
+  var sidebarController = null;
+
+  function readSavedSidebarMode() {
+    var storage = window.RemoteStorageBridge;
+    function get(k) {
+      try { return storage ? storage.localGet(k) : localStorage.getItem(k); } catch (e) { return null; }
+    }
+    var m = get('sidebar_mode');
+    if (m === 'expanded' || m === 'collapsed' || m === 'unpinned') return m;
+    // Eski 2-kalitli saqlashdan uzluksiz ko'chirish
+    if (get('sidebar_unpinned') === '1') return 'unpinned';
+    if (get('sidebar_collapsed') === '1') return 'collapsed';
+    return 'expanded';
+  }
+
+  function writeSavedSidebarMode(mode) {
+    var storage = window.RemoteStorageBridge;
+    function set(k, v) {
+      try {
+        if (storage) storage.localSet(k, v);
+        else localStorage.setItem(k, v);
+      } catch (e) {}
+    }
+    set('sidebar_mode', mode);
+    set('sidebar_collapsed', mode === 'collapsed' ? '1' : '0');
+    set('sidebar_unpinned', mode === 'unpinned' ? '1' : '0');
+  }
+
+  function hydrateSidebarModeEarly() {
+    var sidebar = document.querySelector('.side');
+    if (!sidebar) return;
+    var mode = readSavedSidebarMode();
+    sidebar.classList.add('side-no-anim');
+    sidebar.dataset.sideMode = mode;
+    document.body.dataset.sideMode = mode;
+    sidebar.classList.toggle('side-collapsed', mode === 'collapsed');
+    sidebar.classList.toggle('side-unpinned', mode === 'unpinned');
+    document.body.classList.toggle('side-is-unpinned', mode === 'unpinned');
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        sidebar.classList.remove('side-no-anim');
+      });
+    });
+  }
+
   function bindSidebarToggle() {
     var toggle = App.el('side-toggle');
+    if (!toggle) return;
     var sidebar = toggle.closest('.side');
-    var key = 'sidebar_collapsed';
-    var storage = window.RemoteStorageBridge;
-
-    function setCollapsed(collapsed) {
-      sidebar.classList.toggle('side-collapsed', collapsed);
-      toggle.setAttribute('aria-expanded', String(!collapsed));
-      var label = collapsed ? 'Chap menyuni ochish' : 'Chap menyuni yig‘ish';
-      toggle.setAttribute('aria-label', label);
-      toggle.title = label;
-    }
-
-    try {
-      var value = storage ? storage.localGet(key) : localStorage.getItem(key);
-      setCollapsed(value === '1');
-    } catch (e) {}
-    toggle.onclick = function () {
-      var collapsed = !sidebar.classList.contains('side-collapsed');
-      setCollapsed(collapsed);
-      try {
-        var value = collapsed ? '1' : '0';
-        if (storage) storage.localSet(key, value);
-        else localStorage.setItem(key, value);
-      } catch (e) {}
-    };
-
+    if (!sidebar) return;
     var pinBtn = App.el('side-pin');
     var hoverZone = App.el('side-hover-zone');
-    if (pinBtn) {
-      var pinKey = 'sidebar_unpinned';
-      var peekTimer = null;
 
-      function openPeek() {
-        clearTimeout(peekTimer);
-        if (sidebar.classList.contains('side-unpinned')) sidebar.classList.add('side-peek');
-      }
-      function closePeek() {
-        clearTimeout(peekTimer);
-        peekTimer = setTimeout(function () { sidebar.classList.remove('side-peek'); }, 150);
-      }
-      function setUnpinned(unpinned) {
-        clearTimeout(peekTimer);
-        sidebar.classList.toggle('side-unpinned', unpinned);
-        sidebar.classList.remove('side-peek');
-        document.body.classList.toggle('side-is-unpinned', unpinned);
-        pinBtn.setAttribute('aria-pressed', String(!unpinned));
-        var label = unpinned ? 'Panelni mahkamlash' : 'Panelni yechish (yashirish)';
-        pinBtn.setAttribute('aria-label', label);
-        pinBtn.title = label;
-        var txt = pinBtn.querySelector('span');
-        if (txt) txt.textContent = unpinned ? 'Panelni mahkamlash' : 'Panelni yechish';
-      }
+    var mode = 'expanded';
+    var openTimer = null;
+    var closeTimer = null;
+    var suppressPeekUntil = 0;
 
-      try {
-        var pinVal = storage ? storage.localGet(pinKey) : localStorage.getItem(pinKey);
-        setUnpinned(pinVal === '1');
-      } catch (e) {}
-
-      pinBtn.onclick = function () {
-        var unpinned = !sidebar.classList.contains('side-unpinned');
-        setUnpinned(unpinned);
-        try {
-          var value = unpinned ? '1' : '0';
-          if (storage) storage.localSet(pinKey, value);
-          else localStorage.setItem(pinKey, value);
-        } catch (e) {}
-      };
-      if (hoverZone) hoverZone.addEventListener('mouseenter', openPeek);
-      sidebar.addEventListener('mouseenter', openPeek);
-      sidebar.addEventListener('mouseleave', closePeek);
+    // Collapsed rejimda kesilmaydigan tezkor tooltip
+    var tipEl = document.getElementById('side-tooltip');
+    if (!tipEl) {
+      tipEl = document.createElement('div');
+      tipEl.id = 'side-tooltip';
+      tipEl.className = 'side-tooltip';
+      tipEl.setAttribute('role', 'tooltip');
+      document.body.appendChild(tipEl);
     }
+    var tipTimer = null;
+
+    function hideTooltip() {
+      clearTimeout(tipTimer);
+      tipEl.classList.remove('show');
+    }
+
+    function showTooltip(btn) {
+      if (mode !== 'collapsed' || !btn) return hideTooltip();
+      var text = btn.getAttribute('aria-label') || btn.getAttribute('title') || '';
+      if (!text) return hideTooltip();
+      clearTimeout(tipTimer);
+      tipTimer = setTimeout(function () {
+        if (mode !== 'collapsed') return;
+        var rect = btn.getBoundingClientRect();
+        tipEl.textContent = text;
+        tipEl.style.top = Math.round(rect.top + rect.height / 2) + 'px';
+        tipEl.style.left = Math.round(rect.right + 10) + 'px';
+        tipEl.classList.add('show');
+      }, 75);
+    }
+
+    function clearPeekTimers() {
+      clearTimeout(openTimer);
+      clearTimeout(closeTimer);
+      openTimer = null;
+      closeTimer = null;
+    }
+
+    function openPeek(immediate) {
+      if (mode !== 'unpinned') return;
+      if (!immediate && Date.now() < suppressPeekUntil) return;
+      clearPeekTimers();
+      if (immediate) {
+        sidebar.classList.add('side-peek');
+        return;
+      }
+      openTimer = setTimeout(function () {
+        if (mode === 'unpinned') sidebar.classList.add('side-peek');
+      }, 65);
+    }
+
+    function closePeek(immediate) {
+      clearPeekTimers();
+      if (immediate) {
+        sidebar.classList.remove('side-peek');
+        return;
+      }
+      closeTimer = setTimeout(function () {
+        sidebar.classList.remove('side-peek');
+      }, 220);
+    }
+
+    function blurInsideSidebar() {
+      var active = document.activeElement;
+      if (active && sidebar.contains(active) && typeof active.blur === 'function') {
+        active.blur();
+      }
+    }
+
+    function applyMode(nextMode, opts) {
+      opts = opts || {};
+      if (nextMode !== 'expanded' && nextMode !== 'collapsed' && nextMode !== 'unpinned') {
+        nextMode = 'expanded';
+      }
+      mode = nextMode;
+      clearPeekTimers();
+      hideTooltip();
+
+      sidebar.dataset.sideMode = mode;
+      document.body.dataset.sideMode = mode;
+      sidebar.classList.toggle('side-collapsed', mode === 'collapsed');
+      sidebar.classList.toggle('side-unpinned', mode === 'unpinned');
+      sidebar.classList.remove('side-peek');
+      document.body.classList.toggle('side-is-unpinned', mode === 'unpinned');
+
+      // Toggle tugmasi holati
+      toggle.setAttribute('aria-expanded', String(mode === 'expanded'));
+      var toggleLabel = mode === 'collapsed'
+        ? 'Chap menyuni ochish'
+        : (mode === 'unpinned' ? 'Ixcham rejimga o‘tkazish' : 'Chap menyuni yig‘ish');
+      toggle.setAttribute('aria-label', toggleLabel);
+      toggle.title = toggleLabel;
+
+      // Pin tugmasi holati
+      if (pinBtn) {
+        var isPinned = mode !== 'unpinned';
+        pinBtn.setAttribute('aria-pressed', String(isPinned));
+        var pinLabel = isPinned ? 'Panelni yechish (yashirish)' : 'Panelni mahkamlash';
+        pinBtn.setAttribute('aria-label', pinLabel);
+        pinBtn.title = pinLabel;
+        var txt = pinBtn.querySelector('.side-link-txt');
+        if (txt) txt.textContent = isPinned ? 'Panelni yechish' : 'Panelni mahkamlash';
+      }
+
+      if (mode === 'unpinned' && opts.userAction) {
+        blurInsideSidebar();
+        suppressPeekUntil = Date.now() + 450;
+      }
+
+      if (opts.persist) writeSavedSidebarMode(mode);
+    }
+
+    applyMode(readSavedSidebarMode(), { persist: false });
+
+    toggle.onclick = function () {
+      var next = mode === 'collapsed' ? 'expanded' : 'collapsed';
+      applyMode(next, { persist: true, userAction: true });
+    };
+
+    if (pinBtn) {
+      pinBtn.onclick = function () {
+        var next = mode === 'unpinned' ? 'expanded' : 'unpinned';
+        applyMode(next, { persist: true, userAction: true });
+      };
+    }
+
+    if (hoverZone) {
+      hoverZone.addEventListener('mouseenter', function () { openPeek(false); });
+      hoverZone.addEventListener('click', function () { openPeek(true); });
+    }
+    sidebar.addEventListener('mouseenter', function () {
+      if (mode === 'unpinned') {
+        if (sidebar.classList.contains('side-peek')) clearPeekTimers();
+        else openPeek(false);
+      }
+    });
+    sidebar.addEventListener('mouseleave', function () {
+      hideTooltip();
+      if (mode === 'unpinned') closePeek(false);
+    });
+
+    // Unpinned holatda bo'lim tanlansa panel darhol silliq yopilsin
+    sidebar.addEventListener('click', function (e) {
+      if (mode !== 'unpinned') return;
+      var link = e.target && e.target.closest ? e.target.closest('.side-link') : null;
+      if (link) {
+        blurInsideSidebar();
+        suppressPeekUntil = Date.now() + 350;
+        closePeek(true);
+      }
+    });
+
+    // Collapsed holatda instant floating tooltip
+    sidebar.addEventListener('mouseover', function (e) {
+      if (mode !== 'collapsed') return;
+      var btn = e.target && e.target.closest ? e.target.closest('button') : null;
+      if (btn && sidebar.contains(btn)) showTooltip(btn);
+      else hideTooltip();
+    });
+    sidebar.addEventListener('focusin', function (e) {
+      if (mode === 'collapsed' && e.target && e.target.tagName === 'BUTTON') showTooltip(e.target);
+    });
+    sidebar.addEventListener('focusout', hideTooltip);
+
+    // Tashqariga bosilganda yoki Escape bosilganda peek yopilsin
+    document.addEventListener('pointerdown', function (e) {
+      if (mode !== 'unpinned' || !sidebar.classList.contains('side-peek')) return;
+      if (!sidebar.contains(e.target) && (!hoverZone || !hoverZone.contains(e.target))) {
+        closePeek(true);
+      }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && mode === 'unpinned' && sidebar.classList.contains('side-peek')) {
+        blurInsideSidebar();
+        closePeek(true);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'b' || e.key === 'B')) {
+        var t = e.target;
+        var typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+        if (typing) return;
+        e.preventDefault();
+        if (mode === 'unpinned') {
+          if (sidebar.classList.contains('side-peek')) closePeek(true);
+          else openPeek(true);
+        } else {
+          applyMode(mode === 'collapsed' ? 'expanded' : 'collapsed', { persist: true, userAction: true });
+        }
+      }
+    });
+
+    sidebarController = {
+      syncFromStorage: function () {
+        var saved = readSavedSidebarMode();
+        if (saved !== mode) applyMode(saved, { persist: false });
+      }
+    };
+
     App.icons(toggle);
   }
 
@@ -357,13 +541,15 @@
   window.addEventListener('remote-storage:refreshed', function () {
     buildSidebar();
     buildBottom();
+    if (sidebarController) sidebarController.syncFromStorage();
     var current = App.currentView();
     if (current) App._renderChrome(current);
   });
 
   // Avval kirish tekshiriladi — kirilmagan bo'lsa ilova umuman ochilmaydi.
   function start() {
-    // 1) Darhol: localStorage'da belgi bo'lsa qo'llaymiz (sidebar inline skriptdan keyin turadi).
+    // 1) Darhol: localStorage'da belgi va panel holati bo'lsa qo'llaymiz (sakrashsiz).
+    hydrateSidebarModeEarly();
     App.applyTheme();
     App.applyAppIcon();
     // 2) Serverdan sinxronlash tugagach yana qo'llaymiz — yangi qurilmada localStorage
