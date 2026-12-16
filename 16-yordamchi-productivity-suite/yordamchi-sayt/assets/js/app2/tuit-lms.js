@@ -9,14 +9,15 @@
   var pagePoll = null;
   var lastCheck = 0;
   var checking = false;
+  var lastPushedAt = 0;
   var syncLabels = {
-    loading: 'Serverdagi sinxronlash holati tekshirilmoqda…',
-    waiting: 'Serverga ulash uchun bir martalik OneID tasdig‘i kerak.',
-    pairing: 'Server brauzerida OneID tasdig‘i kutilmoqda.',
-    login: 'OneID sessiyasi tugagan. Server uchun kirishni yangilash kerak.',
-    blocked: 'TATU LMS serverdan kirishni chekladi (403). Sinxronlash to‘xtatildi.',
+    loading: 'Sinxronlash holati tekshirilmoqda…',
+    waiting: 'Chrome kengaytmasi orqali bir marta TUIT-LMS ni sinxronlang.',
+    pairing: 'OneID tasdig‘i kutilmoqda.',
+    login: 'OneID sessiyasi tugagan. lms.tuit.uz da kirib, kengaytmadan sinxronlang.',
+    blocked: 'TATU LMS serverdan kirishni chekladi (403). Chrome kengaytmasi orqali ulang.',
     format: 'LMS jadvali o‘zgargan.',
-    network: 'LMS bilan aloqa bo‘lmadi. Server qayta urinadi.'
+    network: 'LMS bilan aloqa bo‘lmadi. Qayta urinib ko‘ring.'
   };
   var dateFormat = new Intl.DateTimeFormat('uz-UZ', {
     timeZone: 'Asia/Tashkent', dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23'
@@ -81,30 +82,63 @@
     });
   }
 
-  function applySyncResult(result) {
-    if (!canImport() || !App.currentView() || !result ||
+  function pushSnapshotToServer(snap) {
+    if (!canImport() || !validSnapshot(snap) || snap.at <= lastPushedAt) return;
+    lastPushedAt = snap.at;
+    App.call('tuit_lms_push', {snapshot: snap}).catch(function () {
+      lastPushedAt = 0;
+    });
+  }
+
+  function applySyncResult(result, fromExtension) {
+    if (!canImport() || !result ||
         (result.status !== 'ok' && !Object.hasOwn(syncLabels, result.status))) return;
     var prior = imported;
     var changed = syncStatus !== result.status;
     syncStatus = result.status;
     if (validSnapshot(result.snapshot) && (!imported || result.snapshot.at > imported.at)) {
       imported = result.snapshot;
+      if (fromExtension) pushSnapshotToServer(result.snapshot);
     }
     if (prior !== imported && window.Notify) Notify.syncAllReminders();
     if ((changed || prior !== imported) && App.currentView() === 'tools_lms') App.reload();
   }
 
+  function requestExtension(mode) {
+    try {
+      window.dispatchEvent(new CustomEvent('yordamchi:tuit-lms:request', {detail: mode || 'read'}));
+    } catch (_) {}
+  }
+
+  window.addEventListener('yordamchi:tuit-lms:update', function (event) {
+    var d = event && event.detail;
+    if (!d || typeof d !== 'object') return;
+    if (d.snapshot || d.status) {
+      applySyncResult({
+        status: d.status || (d.snapshot ? 'ok' : 'waiting'),
+        snapshot: d.snapshot || null
+      }, true);
+    }
+  });
+
   function refreshFromServer(force) {
     if (!canImport() || checking || (!force && Date.now() - lastCheck < 15000)) return;
     lastCheck = Date.now();
     checking = true;
+    requestExtension(force ? 'sync' : 'read');
     fetch(App.api + '?action=tuit_lms_snapshot', {
       cache: 'no-store', signal: AbortSignal.timeout(8000)
     }).then(function (response) {
       if (!response.ok) throw new Error('LMS snapshot unavailable');
       return response.json();
-    }).then(applySyncResult).catch(function () {
-      applySyncResult({status: 'network'});
+    }).then(function (res) {
+      if (!imported || (res && res.snapshot && res.snapshot.at > imported.at) || res.status === 'ok') {
+        applySyncResult(res, false);
+      } else if (syncStatus === 'loading') {
+        applySyncResult(res, false);
+      }
+    }).catch(function () {
+      if (!imported) applySyncResult({status: 'network'}, false);
     }).finally(function () {
       checking = false;
     });
