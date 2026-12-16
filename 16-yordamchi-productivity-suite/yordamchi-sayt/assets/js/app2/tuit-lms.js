@@ -358,8 +358,6 @@
                 '<button type="button" class="lmsx-fbtn' + (onlyIncomplete ? ' active' : '') + '" data-act="go" data-arg=\'' + App.arg({v: 'tools_lms', p: {filter: 'incomplete'}}) + '\'>Kam ball / Ochiq (' + incompleteCount + ')</button>' +
               '</div>' +
               (canImport() ? '<button type="button" class="lmsx-btn" data-act="tuitLmsSync"><span data-icon="refresh" data-icon-size="14"></span>Yangilash</button>' : '') +
-              (editable() ? '<button type="button" class="lmsx-btn" data-act="tuitLmsEdit" data-arg=\'' + App.arg({kind: 'tasks', semester: imported?.semester || ''}) + '\'>+ Topshiriq</button>' : '') +
-              '<a class="lmsx-btn" href="' + LMS + 'student/my-courses" target="_blank" rel="noopener noreferrer">LMS ↗</a>' +
             '</div>' +
           '</header>' +
 
