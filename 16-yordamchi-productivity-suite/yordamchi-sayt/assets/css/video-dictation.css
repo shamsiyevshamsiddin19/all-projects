@@ -33,6 +33,8 @@
 .yd-caption.is-analyzing{opacity:.78}
 .yd-dual{min-height:22px;margin:0 auto 4px;max-width:660px;text-align:center;font-size:14.5px;font-weight:450;line-height:1.45;color:color-mix(in srgb,var(--text,#f5f5f5) 56%,transparent);pointer-events:none;transition:opacity .22s ease}
 .yd-dual:empty{opacity:0}
+.yd-heard{min-height:24px;margin:4px auto 0;max-width:680px;text-align:center;font-size:clamp(15px,1.65vw,19px);font-weight:500;line-height:1.48;color:rgba(125,211,252,.9);letter-spacing:.008em;overflow-wrap:anywhere;transition:opacity .18s ease}
+.yd-heard:empty{display:none}
 .yd-accent-tip{max-width:620px;margin:6px auto 0;padding:6px 12px;border-radius:9px;background:rgba(56,189,248,.07);border:1px solid rgba(56,189,248,.18);color:rgba(186,230,253,.92);font-size:12.5px;line-height:1.45;text-align:center}
 .yd-accent-tip:empty{display:none}
 .yd-mic-wrap{position:relative;display:inline-flex;align-items:center}

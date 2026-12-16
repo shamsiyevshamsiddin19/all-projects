@@ -967,6 +967,7 @@
         '<div class="yd-typing" lang="' + code + '"><div class="yd-dual" aria-hidden="true"></div>' +
         '<label class="yd-caption' + (isShadowing ? ' is-shadow' : '') + '"><span class="yd-caption-display" aria-hidden="true"></span>' +
         '<textarea name="answer" rows="1" maxlength="700" aria-label="Subtitrni shu yerga yozing" autocomplete="off" autocapitalize="off" spellcheck="false"' + (isShadowing ? ' readonly tabindex="-1"' : '') + '></textarea></label>' +
+        (isShadowing ? '<div class="yd-heard" aria-live="polite"></div>' : '') +
         '<div class="yd-accent-tip" aria-live="polite"></div>' +
         '<div class="yd-feedback" aria-live="polite"></div></div>' +
         '<div class="yd-controls" role="group" aria-label="Mashq boshqaruvi">' +
@@ -990,6 +991,7 @@
       const captionEl = select('.yd-caption');
       const captionDisplay = select('.yd-caption-display');
       const dualEl = select('.yd-dual');
+      const heardEl = select('.yd-heard');
       const accentTipEl = select('.yd-accent-tip');
       const feedback = select('.yd-feedback');
       const status = select('.yd-status');
@@ -1211,14 +1213,15 @@
           .then(res => {
             if (!alive || !res) return;
             if (foreground && targetIdx === index && myAnalyzeGen !== shadowAnalyzeGen) return;
-            if (!res.speech_detected) {
+            const heardText = typeof res.heard === 'string' ? res.heard.trim() : '';
+            if (!res.speech_detected || !heardText) {
               if (foreground && targetIdx === index) {
                 writeStatus('Ovoz aniq eshitilmadi — balandroq gapiring yoki mikrofonni tekshiring.');
               }
               return;
             }
             const entry = {
-              text: typeof res.heard === 'string' ? res.heard : '',
+              text: heardText,
               percentage: Number.isFinite(res.score) ? res.score : undefined,
               shadowWords: Array.isArray(res.words) ? res.words : [],
               tip: typeof res.tip === 'string' ? res.tip.trim() : '',
@@ -1228,6 +1231,7 @@
             if (targetIdx === index) {
               renderCaption();
               showFeedback(entry.percentage);
+              if (heardEl) heardEl.textContent = entry.text;
               if (accentTipEl) accentTipEl.textContent = entry.tip;
               writeStatus('');
             }
@@ -1677,6 +1681,7 @@
         const saved = attempts.get(index);
         if (isShadowing) {
           resetShadowCue({ analyzePrevious: Boolean(opts.analyzePrevious) });
+          if (heardEl) heardEl.textContent = saved?.text || '';
           if (accentTipEl) accentTipEl.textContent = saved?.tip || '';
         }
         input.value = saved?.text || '';
