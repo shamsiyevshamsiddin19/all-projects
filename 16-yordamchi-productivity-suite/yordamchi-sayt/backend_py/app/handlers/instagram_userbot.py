@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import os
@@ -19,10 +20,11 @@ from fastapi import Request
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from .. import security
+from .. import db, security
 from ..config import settings
 from ..errors import ApiError, error, success
 from ..instagram_login import authenticate
+from ..owner import admin_owner_context, owner_context
 
 logger = logging.getLogger("yordamchi.instagram_userbot")
 _USERNAME = re.compile(r"[A-Za-z0-9._]{1,30}")
@@ -291,3 +293,101 @@ async def execute(request: Request):
         if action == "publish" and not isinstance(upload, UploadFile):
             raise ApiError("Post uchun fayl tanlang.", 422)
         return await run_in_threadpool(_perform, saved, action, target, message, upload)
+
+
+LOCAL_SNAPSHOT_KEY = "instagram_local_snapshot_v1"
+
+
+def is_local_push_token_auth(request: Request) -> bool:
+    expected = (os.getenv("INSTAGRAM_LOCAL_PUSH_TOKEN") or "").strip()
+    if len(expected) < 24:
+        return False
+    provided = (request.headers.get("X-Instagram-Local-Token") or "").strip()
+    if not provided:
+        auth = (request.headers.get("Authorization") or "").strip()
+        if auth.lower().startswith("bearer "):
+            provided = auth[7:].strip()
+    return bool(provided) and hmac.compare_digest(provided, expected)
+
+
+def _read_local_snapshot(ctx: dict) -> dict | None:
+    try:
+        raw = db.fetch_value(
+            "SELECT storage_value FROM app_storage WHERE owner_type = :ot AND owner_key = :ok AND storage_key = :sk",
+            {"ot": ctx["owner_type"], "ok": ctx["owner_key"], "sk": LOCAL_SNAPSHOT_KEY},
+        )
+        if not raw:
+            return None
+        data = json.loads(raw)
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def local_snapshot(request: Request):
+    security.require_admin(request)
+    ctx = owner_context(request)
+    saved = _read_local_snapshot(ctx)
+    if saved and isinstance(saved.get("snapshot"), dict):
+        res = success({"status": "ok", "snapshot": saved["snapshot"]})
+    else:
+        res = success({"status": "waiting", "snapshot": None})
+    res.headers["Cache-Control"] = "no-store"
+    return res
+
+
+def local_push(request: Request, body: dict):
+    token_auth = is_local_push_token_auth(request)
+    if token_auth:
+        ctx = admin_owner_context()
+    else:
+        security.require_admin(request)
+        ctx = owner_context(request)
+    snap = body.get("snapshot") if isinstance(body, dict) else None
+    if not isinstance(snap, dict) or not isinstance(snap.get("at"), int) or snap["at"] <= 0:
+        raise ApiError("Instagram snapshot formati noto‘g‘ri.", 422)
+    stories = snap.get("stories")
+    if not isinstance(stories, list) or len(stories) > 200:
+        raise ApiError("Instagram stories ro‘yxati noto‘g‘ri.", 422)
+    clean_stories = []
+    for item in stories:
+        if not isinstance(item, dict):
+            continue
+        uname = str(item.get("username") or "").strip().removeprefix("@")
+        if not _USERNAME.fullmatch(uname):
+            continue
+        avatar = str(item.get("avatar") or "").strip()
+        if avatar:
+            try:
+                u = urlsplit(avatar)
+                if u.scheme != "https" or not (u.hostname or "").endswith((".cdninstagram.com", ".fbcdn.net")):
+                    avatar = ""
+            except ValueError:
+                avatar = ""
+        clean_stories.append({
+            "username": uname,
+            "full_name": str(item.get("full_name") or "")[:120],
+            "avatar": avatar,
+            "count": max(0, int(item.get("count") or 0)),
+            "seen": bool(item.get("seen")),
+            "latest": int(item.get("latest") or 0),
+            "url": f"https://www.instagram.com/stories/{uname}/",
+        })
+    clean_snap = {
+        "at": snap["at"],
+        "user_id": str(snap.get("user_id") or "")[:40],
+        "username": str(snap.get("username") or "")[:60],
+        "name": str(snap.get("name") or "")[:120],
+        "stories": clean_stories,
+    }
+    payload = json.dumps({"status": "ok", "snapshot": clean_snap}, ensure_ascii=False)
+    db.execute(
+        "INSERT INTO app_storage (owner_type, owner_key, storage_key, storage_value) "
+        "VALUES (:ot, :ok, :sk, :sv) "
+        "ON CONFLICT (owner_type, owner_key, storage_key) "
+        "DO UPDATE SET storage_value = EXCLUDED.storage_value, updated_at = NOW()",
+        {"ot": ctx["owner_type"], "ok": ctx["owner_key"], "sk": LOCAL_SNAPSHOT_KEY, "sv": payload},
+    )
+    res = success({"saved": True, "stories": len(clean_stories)})
+    res.headers["Cache-Control"] = "no-store"
+    return res
