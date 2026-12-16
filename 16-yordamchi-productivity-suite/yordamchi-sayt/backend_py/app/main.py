@@ -286,6 +286,8 @@ async def api_entry(request: Request):
         pass
     elif action == "kun_reminders_due" and kun_reminders.is_cron_auth(request):
         pass
+    elif action == "tuit_lms_push" and tuit_lms.is_push_token_auth(request):
+        pass
     elif action and action not in PUBLIC_ACTIONS:
         security.require_write_access(request)
 

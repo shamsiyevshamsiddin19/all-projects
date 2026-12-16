@@ -23,6 +23,9 @@ COOKIE_STATE = ROOT / "session.json"
 PROFILE = ROOT / "browser"
 BOT_CONFIG = Path(os.getenv("TUIT_LMS_BOT_ENV", "/opt/yordamchi/Boostdaybot/bot_py/.env"))
 APP_URL = "https://y.shamsiyev.uz/#/tools_lms"
+PUSH_URL = (os.getenv("TUIT_LMS_PUSH_URL") or "").strip()
+PUSH_TOKEN = (os.getenv("TUIT_LMS_PUSH_TOKEN") or "").strip()
+CHROME_CHANNEL = (os.getenv("TUIT_LMS_BROWSER_CHANNEL") or "").strip()
 RENEWAL_INTERVAL = 3600
 
 
@@ -89,6 +92,30 @@ def private_telegram_recipient():
     return token, owner
 
 
+def push_to_server(state):
+    snap = state.get("snapshot")
+    if not PUSH_URL or not PUSH_TOKEN or not isinstance(snap, dict):
+        return False
+    body = json.dumps({"snapshot": snap}, ensure_ascii=False).encode("utf-8")
+    req = Request(
+        PUSH_URL,
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "X-Tuit-Lms-Token": PUSH_TOKEN,
+        },
+        method="POST",
+    )
+    try:
+        with urlopen(req, timeout=15) as response:
+            data = json.load(response)
+        print(f"LMS pushed to Yordamchi: tasks={data.get('tasks')} grades={data.get('grades')}", flush=True)
+        return True
+    except (HTTPError, URLError, OSError, ValueError) as exc:
+        print(f"LMS push failed: {exc}", flush=True)
+        return False
+
+
 def send_alerts(state):
     if not state["outbox"]:
         return
@@ -144,10 +171,14 @@ async def browser_login(playwright, pairing):
     if not preferences.exists():
         preferences.parent.mkdir(parents=True, exist_ok=True)
         save_json(preferences, {"credentials_enable_service": False, "profile": {"password_manager_enabled": False}})
-    context = await playwright.chromium.launch_persistent_context(
-        str(PROFILE), headless=not pairing, chromium_sandbox=True,
-        args=["--password-store=basic", "--disable-dev-shm-usage", "--disable-session-crashed-bubble"],
-    )
+    launch_kwargs = {
+        "headless": not pairing,
+        "chromium_sandbox": True,
+        "args": ["--password-store=basic", "--disable-dev-shm-usage", "--disable-session-crashed-bubble"],
+    }
+    if CHROME_CHANNEL:
+        launch_kwargs["channel"] = CHROME_CHANNEL
+    context = await playwright.chromium.launch_persistent_context(str(PROFILE), **launch_kwargs)
     try:
         page = context.pages[0] if context.pages else await context.new_page()
         await open_oneid(page)
@@ -214,7 +245,9 @@ async def run(mode):
             return 1 if mode == "pair" else 0
 
     update_snapshot(state, snapshot)
-    send_alerts(state)
+    pushed = push_to_server(state)
+    if not pushed:
+        send_alerts(state)
     return 0
 
 
