@@ -205,7 +205,7 @@
           '</div>' +
 
           '<aside class="ls-log">' +
-            '<div>' +
+            '<div class="ls-log-body">' +
               '<div class="ls-log-head">' +
                 '<span>' + (isRu ? 'История сеанса' : 'Seans tarixi') + '</span>' +
                 '<span class="ls-log-acc" id="ls-log-acc">—</span>' +
