@@ -1360,6 +1360,10 @@
               if (heardEl) heardEl.textContent = entry.text;
               if (accentTipEl) accentTipEl.textContent = entry.tip;
               writeStatus('');
+            } else if (fullMode && heardEl) {
+              heardEl.textContent = entry.text;
+              if (accentTipEl) accentTipEl.textContent = entry.tip;
+              showFeedback(entry.percentage);
             }
           })
           .catch(err => {
