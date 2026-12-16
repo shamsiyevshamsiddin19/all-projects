@@ -250,9 +250,9 @@
     var selector = root.querySelector('[data-ig-period]');
     var accountMetrics = root.querySelector('[data-ig-meta-insights]');
     function active() { return root.isConnected && latest() && selector.value === days; }
-    reach.textContent = 'Qamrov yuklanmoqda…';
-    accountMetrics.textContent = 'Statistika yuklanmoqda…';
-    numbers.setAttribute('aria-busy', 'true');
+    if (reach) reach.textContent = 'Qamrov yuklanmoqda…';
+    if (accountMetrics) accountMetrics.textContent = 'Statistika yuklanmoqda…';
+    if (numbers) numbers.setAttribute('aria-busy', 'true');
     igCall('instagram_meta_profile', null, query({ days: days })).then(function (data) {
       if (!active()) return;
       var account = data.account;
@@ -262,60 +262,67 @@
       accountLink.prepend(thumbnail(imageUrl(account.profile_picture_url), 'user'));
       status.replaceChildren(accountLink);
       workspace.connect(account);
-      numbers.replaceChildren();
+      if (numbers) numbers.replaceChildren();
       root.querySelectorAll('[data-ig-days]').forEach(function (node) { node.textContent = 'So‘nggi ' + days + ' kun'; });
       var insights = data.insights || [];
       function metric(name) { return insights.find(function (row) { return row.name === name; }) || {}; }
-      [
-        ['Kuzatuvchilar', account.followers_count, 'Joriy hisob', 'users'],
-        ['Ko‘rishlar', metric('views').value, 'So‘nggi ' + days + ' kun', 'eye'],
-        ['Jami faollik', metric('total_interactions').value, 'So‘nggi ' + days + ' kun', 'activity'],
-        ['Postlar', account.media_count, 'Jami e’lon qilingan', 'image']
-      ].forEach(function (pair) {
-        var card = element('div');
-        var label = element('dt', pair[0]);
-        label.prepend(icon(pair[3]));
-        card.append(label, element('dd', displayNumber(pair[1])), element('small', pair[2]));
-        numbers.appendChild(card);
-      });
-      var audience = root.querySelector('[data-ig-audience]');
-      audience.replaceChildren();
-      [['Faol akkauntlar', metric('accounts_engaged').value], ['Profil havolasiga bosishlar', metric('profile_links_taps').value]].forEach(function (pair) {
-        var row = element('div', '', 'ig-audience-row');
-        row.append(element('span', pair[0]), element('b', displayNumber(pair[1])));
-        audience.appendChild(row);
-      });
-      var rows = (metric('reach').values || []).filter(function (row) {
-        return Number.isFinite(row.value) && Number.isFinite(Date.parse(row.end_time));
-      }).sort(function (a, b) { return Date.parse(a.end_time) - Date.parse(b.end_time); });
-      reach.replaceChildren();
-      if (rows.length) {
-        var max = Math.max(1, ...rows.map(function (row) { return row.value; }));
-        var bars = element('div', '', 'ig-bars');
-        bars.classList.toggle('ig-bars-compact', rows.length > 7);
-        rows.forEach(function (row, index) {
-          var bar = element('div');
-          bar.title = shortDate(row.end_time) + ' · ' + displayNumber(row.value);
-          if (index % Math.ceil(rows.length / 6) === 0) bar.className = 'ig-bar-label';
-          var track = element('span', '', 'ig-track');
-          var fill = element('i');
-          fill.style.height = (100 * row.value / max) + '%';
-          track.appendChild(fill);
-          bar.append(element('b', displayNumber(row.value)), track, element('small', shortDate(row.end_time)));
-          bars.appendChild(bar);
+      if (numbers) {
+        [
+          ['Kuzatuvchilar', account.followers_count, 'Joriy hisob', 'users'],
+          ['Ko‘rishlar', metric('views').value, 'So‘nggi ' + days + ' kun', 'eye'],
+          ['Jami faollik', metric('total_interactions').value, 'So‘nggi ' + days + ' kun', 'activity'],
+          ['Postlar', account.media_count, 'Jami e’lon qilingan', 'image']
+        ].forEach(function (pair) {
+          var card = element('div');
+          var label = element('dt', pair[0]);
+          label.prepend(icon(pair[3]));
+          card.append(label, element('dd', displayNumber(pair[1])), element('small', pair[2]));
+          numbers.appendChild(card);
         });
-        reach.appendChild(bars);
-      } else reach.textContent = data.insights_error || 'Kunlik qamrov hali mavjud emas.';
-      metrics(data, accountMetrics);
+      }
+      var audience = root.querySelector('[data-ig-audience]');
+      if (audience) {
+        audience.replaceChildren();
+        [['Faol akkauntlar', metric('accounts_engaged').value], ['Profil havolasiga bosishlar', metric('profile_links_taps').value]].forEach(function (pair) {
+          var row = element('div', '', 'ig-audience-row');
+          row.append(element('span', pair[0]), element('b', displayNumber(pair[1])));
+          audience.appendChild(row);
+        });
+      }
+      if (reach) {
+        var rows = (metric('reach').values || []).filter(function (row) {
+          return Number.isFinite(row.value) && Number.isFinite(Date.parse(row.end_time));
+        }).sort(function (a, b) { return Date.parse(a.end_time) - Date.parse(b.end_time); });
+        reach.replaceChildren();
+        if (rows.length) {
+          var max = Math.max(1, ...rows.map(function (row) { return row.value; }));
+          var bars = element('div', '', 'ig-bars');
+          bars.classList.toggle('ig-bars-compact', rows.length > 7);
+          rows.forEach(function (row, index) {
+            var bar = element('div');
+            bar.title = shortDate(row.end_time) + ' · ' + displayNumber(row.value);
+            if (index % Math.ceil(rows.length / 6) === 0) bar.className = 'ig-bar-label';
+            var track = element('span', '', 'ig-track');
+            var fill = element('i');
+            fill.style.height = (100 * row.value / max) + '%';
+            track.appendChild(fill);
+            bar.append(element('b', displayNumber(row.value)), track, element('small', shortDate(row.end_time)));
+            bars.appendChild(bar);
+          });
+          reach.appendChild(bars);
+        } else reach.textContent = data.insights_error || 'Kunlik qamrov hali mavjud emas.';
+      }
+      if (accountMetrics) metrics(data, accountMetrics);
     }).catch(function (error) {
       if (!active()) return;
       if (!status.querySelector('a')) status.textContent = 'Profil yuklanmadi.';
-      numbers.replaceChildren();
-      root.querySelector('[data-ig-audience]').textContent = '—';
-      reach.textContent = error.message;
-      accountMetrics.textContent = error.message;
+      if (numbers) numbers.replaceChildren();
+      var aud = root.querySelector('[data-ig-audience]');
+      if (aud) aud.textContent = '—';
+      if (reach) reach.textContent = error.message;
+      if (accountMetrics) accountMetrics.textContent = error.message;
     }).finally(function () {
-      if (active()) numbers.removeAttribute('aria-busy');
+      if (active() && numbers) numbers.removeAttribute('aria-busy');
     });
   }
 
@@ -488,6 +495,7 @@
   function mediaSummary(root, items, moreAvailable) {
     var mix = root.querySelector('[data-ig-mix]');
     var plot = root.querySelector('[data-ig-frequency]');
+    if (!mix || !plot) return;
     mix.replaceChildren();
     plot.replaceChildren();
     root.querySelector('[data-ig-mix-count]').textContent = 'Yuklangan ' + items.length + ' ta nashr';
@@ -947,29 +955,18 @@
         </div>
       </header>
       <nav class="ig-work-nav" aria-label="Instagram bo‘limlari">
-        <button type="button" data-ig-jump=".ig-reach">Tahlil</button>
+        <button type="button" data-ig-jump=".ig-recent">Faollik</button>
         <button type="button" data-ig-jump=".ig-library">Kutubxona</button>
-        <button type="button" data-ig-jump=".ig-saved">Saqlanganlar</button>
-        <button type="button" data-ig-jump=".ig-compare">Solishtirish</button>
-        <button type="button" data-ig-jump=".ig-plan">Kontent rejasi</button>
-        <button type="button" data-ig-jump=".ig-export">Hisobot</button>
         <label><span>Davr</span><select data-ig-period><option value="7">7 kun</option><option value="14">14 kun</option><option value="30">30 kun</option></select></label>
         <button type="button" class="ig-text-button" data-ig-profile-refresh aria-label="Profil statistikasini yangilash" title="Profil statistikasini yangilash"><span data-icon="refresh" data-icon-size="16"></span></button>
       </nav>
       <div class="ig-dash-grid">
-        <dl class="ig-kpis" data-ig-meta-numbers></dl>
-        <section class="ig-box ig-reach"><h3>Kunlik qamrov</h3><p data-ig-days>So‘nggi 7 kun</p><div data-ig-reach>Yuklanmoqda…</div></section>
-        <section class="ig-box ig-frequency"><h3>Nashrlar tezligi</h3><p>So‘nggi 7 kun · yuklangan postlar</p><div data-ig-frequency>Yuklanmoqda…</div></section>
         <section class="ig-box ig-recent"><h3>So‘nggi faollik</h3>
           <div class="ig-filters ig-ranking" data-ig-activity-tabs aria-label="Instagram faolligi">
             <button type="button" data-ig-activity="followers" aria-pressed="true">Obunachilar</button>
             <button type="button" data-ig-activity="likes" aria-pressed="false">Layklar</button>
             <button type="button" data-ig-activity="comments" aria-pressed="false">Izohlar</button>
           </div><div data-ig-recent aria-live="polite">Yuklanmoqda…</div></section>
-        <section class="ig-box ig-mix"><h3>Auditoriya va kontent</h3><div class="ig-breakdowns"><section><h4>Nashr turlari</h4><small data-ig-mix-count></small><div data-ig-mix>Yuklanmoqda…</div></section>
-          <section><h4>Profil faolligi</h4><small data-ig-days>So‘nggi 7 kun</small><div data-ig-audience>—</div></section></div>
-          <details><summary>Akkaunt ko‘rsatkichlari</summary><div data-ig-meta-insights>Yuklanmoqda…</div></details>
-        </section>
         <section class="ig-box ig-library"><div class="ig-heading"><h3>Kontent natijalari</h3>
           <button type="button" class="ig-text-button" data-ig-meta-refresh>Yangilash</button></div>
           <div class="ig-filters" data-ig-meta-filters>
@@ -988,28 +985,6 @@
           </form>
           <p data-ig-meta-list-status role="status"></p><div class="ig-result-list" data-ig-meta-media></div>
           <button type="button" class="btn sec" data-ig-meta-more hidden>Yana yuklash</button>
-        </section>
-      </div>
-      <div class="ig-tools-grid">
-        <section class="ig-box ig-saved"><h3 tabindex="-1">Saqlangan nashrlar</h3><div class="ig-work-list" data-ig-saved-rows>Saqlangan nashrlar yo‘q.</div></section>
-        <section class="ig-box ig-compare"><header class="ig-box-head"><h3 tabindex="-1">Postlarni solishtirish</h3><button type="button" class="ig-text-button" data-ig-compare-clear disabled>Tozalash</button></header>
-          <div class="ig-compare-rows" data-ig-compare-rows>Nashrni ochib, «Solishtirishga qo‘shish»ni bosing.</div>
-          <p data-ig-compare-status role="status"></p></section>
-        <section class="ig-box ig-plan"><h3 tabindex="-1">Kontent rejasi</h3>
-          <form data-ig-plan-form><fieldset disabled>
-            <input type="hidden" name="record">
-            <label><span>Sarlavha</span><input name="titleText" maxlength="120" required></label>
-            <label><span>Sana</span><input name="day" type="date" required></label>
-            <label><span>Format</span><select name="format"><option>Post</option><option>Reel</option><option>Karusel</option><option>Video</option></select></label>
-            <button type="submit" class="ig-text-button" data-ig-plan-submit>Saqlash</button>
-            <button type="button" class="ig-text-button" data-ig-plan-cancel hidden>Bekor qilish</button>
-          </fieldset></form>
-          <p data-ig-plan-status role="status"></p>
-          <div class="ig-work-list" data-ig-plan-rows>Rejalashtirilgan nashrlar yo‘q.</div>
-        </section>
-        <section class="ig-box ig-export"><h3 tabindex="-1">CSV hisobot</h3>
-          <p>Kutubxonadagi qidiruv, format va sana filtrlari eksportga ham qo‘llanadi.</p><p data-ig-export-scope></p>
-          <button type="button" class="ig-text-button" data-ig-export disabled>CSV yuklab olish</button>
         </section>
       </div>
       <p class="ig-message" data-ig-workspace-status role="status"></p>`;
@@ -1044,12 +1019,12 @@
     }
     refreshProfile('7');
     browse(root, workspace, activity);
-    var target = { ranking: '.ig-recent', 'activity-likes': '.ig-recent', 'activity-comments': '.ig-recent', library: '.ig-library', stories: '.ig-library',
-      compare: '.ig-compare', saved: '.ig-saved' }[section];
+    var target = { ranking: '.ig-recent', 'activity-likes': '.ig-recent', 'activity-comments': '.ig-recent', library: '.ig-library', stories: '.ig-library' }[section];
     if (typeof target === 'string') requestAnimationFrame(function () {
       if (!root.isConnected) return;
       if (section === 'stories') root.querySelector('[data-ig-meta-collection="stories"]').click();
-      root.querySelector(target).scrollIntoView({ block: 'start' });
+      var el = root.querySelector(target);
+      if (el) el.scrollIntoView({ block: 'start' });
     });
   };
 })();
