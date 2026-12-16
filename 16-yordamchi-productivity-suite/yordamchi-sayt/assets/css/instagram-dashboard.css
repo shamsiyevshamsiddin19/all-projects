@@ -275,6 +275,8 @@
 .ig-stat-card {display:flex; flex-direction:column; gap:3px; padding:12px 14px; border-radius:10px; background:rgba(255,255,255,.025); border:1px solid var(--border-soft)}
 .ig-stat-card small {font-size:11.5px; color:var(--hint); font-weight:600}
 .ig-stat-card strong {font-size:20px; font-weight:800; color:var(--text); line-height:1.15; letter-spacing:-.02em}
+.ig-stat-card strong.is-plus, .ig-day-nums .is-plus {color:#4ade80}
+.ig-stat-card strong.is-minus, .ig-day-nums .is-minus {color:#f87171}
 .ig-stat-card span {font-size:11.5px; color:var(--muted)}
 .ig-day-acc {border-bottom:1px solid var(--border-soft)}
 .ig-day-acc:last-child {border-bottom:none}
@@ -282,11 +284,19 @@
 .ig-day-bar::-webkit-details-marker {display:none}
 .ig-day-bar:hover {background:rgba(255,255,255,.035)}
 .ig-day-lbl {display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--text-2); font-weight:550}
+.ig-day-nums {display:inline-flex; align-items:center; gap:10px; font-size:13px; font-variant-numeric:tabular-nums; min-width:74px; justify-content:flex-end}
 .ig-day-chev {display:inline-block; font-size:11px; color:var(--muted); transition:transform .16s ease}
 .ig-day-acc[open] .ig-day-chev {transform:rotate(90deg); color:var(--text)}
-.ig-day-drop {padding:4px 6px 12px 24px; display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:8px}
+.ig-day-drop-wrap {padding:4px 6px 14px 24px; display:flex; flex-direction:column; gap:10px}
+.ig-drop-title {font-size:11.5px; font-weight:700; letter-spacing:.02em; text-transform:uppercase}
+.ig-drop-title.is-plus {color:#4ade80}
+.ig-drop-title.is-minus {color:#f87171; margin-top:4px}
+.ig-day-drop {display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:8px}
 .ig-follower-row {display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.025); border:1px solid var(--border-soft); text-decoration:none; color:var(--text); transition:background-color .14s ease, border-color .14s ease}
-.ig-follower-row:hover {background:rgba(255,255,255,.06); border-color:rgba(255,255,255,.18)}
+.ig-follower-row.is-plus:hover {background:rgba(34,197,94,.08); border-color:rgba(74,222,128,.3)}
+.ig-follower-row.is-minus:hover {background:rgba(239,68,68,.08); border-color:rgba(248,113,113,.3)}
+.ig-follower-row.is-minus .ig-follower-av {background:rgba(239,68,68,.14); color:#fca5a5}
+.ig-follower-row.is-plus .ig-follower-av {background:rgba(34,197,94,.14); color:#86efac}
 .ig-follower-av {width:34px; height:34px; border-radius:50%; flex-shrink:0; display:grid; place-items:center; background:rgba(255,255,255,.08); color:var(--text); font-size:13px; font-weight:700; overflow:hidden}
 .ig-follower-av img {width:100%; height:100%; object-fit:cover}
 .ig-follower-info {min-width:0; flex:1; display:flex; flex-direction:column}

@@ -284,8 +284,9 @@
       filter.oninput = () => library.update?.();
       filter.onreset = () => queueMicrotask(() => library.update?.());
     }
-    get('profile-refresh').onclick = () => refreshProfile(get('period').value);
-    get('period').onchange = (event) => refreshProfile(event.target.value);
+    const periodSel = get('period');
+    if (get('profile-refresh')) get('profile-refresh').onclick = () => refreshProfile(periodSel ? periodSel.value : '7');
+    if (periodSel) periodSel.onchange = (event) => refreshProfile(event.target.value);
 
     const exportBtn = get('export');
     if (exportBtn) {
