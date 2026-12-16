@@ -7,10 +7,12 @@
       title: 'Listening', ttsLang: 'en-US',
       topics: [
         { v: '1-10', n: 'Raqamlar (1-10)' }, { v: '1-100', n: 'Raqamlar (1-100)' }, { v: '100-2100', n: 'Raqamlar (100-2100)' },
-        { v: 'az', n: 'Harflar (A-Z)' }, { v: 'vowels', n: 'Unli harflar' }, { v: 'tel', n: 'Telefon raqam' }, { v: 'name', n: 'Ismlar' },
+        { v: 'az', n: 'Harflar (A-Z)' }, { v: 'vowels', n: 'Unli harflar' }, { v: 'words', n: "So'zlar" },
+        { v: 'tel', n: 'Telefon raqam' }, { v: 'name', n: 'Ismlar' },
         { v: 'time', n: 'Vaqt (soat)' }, { v: 'date', n: 'Sanalar' }, { v: 'money', n: 'Pul summasi' }
       ],
       alphabet: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', vowels: 'AEIOU',
+      words: ['schedule', 'necessary', 'definitely', 'knowledge', 'environment', 'experience', 'government', 'restaurant'],
       names: ['John', 'Mike', 'Sarah', 'Emily', 'Tom', 'David', 'Anna', 'Bob', 'Lisa', 'Alex', 'Mark', 'Kate'],
       cleanRe: /[^a-z0-9]/g,
       introName: 'Listen to the name', introTel: 'Listen to the phone number',
@@ -25,10 +27,12 @@
       title: 'Аудирование', ttsLang: 'ru-RU',
       topics: [
         { v: '1-10', n: 'Числа (1-10)' }, { v: '1-100', n: 'Числа (1-100)' }, { v: '100-2100', n: 'Числа (100-2100)' },
-        { v: 'az', n: 'Алфавит (А-Я)' }, { v: 'vowels', n: 'Гласные' }, { v: 'tel', n: 'Номер телефона' }, { v: 'name', n: 'Имена' },
+        { v: 'az', n: 'Алфавит (А-Я)' }, { v: 'vowels', n: 'Гласные' }, { v: 'words', n: 'Слова' },
+        { v: 'tel', n: 'Номер телефона' }, { v: 'name', n: 'Имена' },
         { v: 'time', n: 'Время (часы)' }, { v: 'date', n: 'Даты' }, { v: 'money', n: 'Сумма денег' }
       ],
       alphabet: 'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ', vowels: 'АЕЁИОУЫЭЮЯ',
+      words: ['расписание', 'благодарность', 'удовольствие', 'предложение', 'путешествие', 'впечатление', 'образование', 'сотрудничество'],
       names: ['Александр', 'Дмитрий', 'Максим', 'Сергей', 'Андрей', 'Алексей', 'Артём', 'Илья', 'Кирилл', 'Михаил', 'Анна', 'Мария', 'Елена', 'Дарья', 'Алина', 'Ирина', 'Екатерина', 'Арина', 'Полина', 'Ольга'],
       cleanRe: /[^а-яё0-9]/g,
       introName: 'Послушайте имя', introTel: 'Номер телефона',
@@ -43,11 +47,6 @@
   };
 
   var SPEEDS = [0.7, 0.8, 1.0, 1.2, 1.4];
-  var HINTS = {
-    '1-10': '7', '1-100': '48', '100-2100': '1420',
-    az: 'G', vowels: 'A', tel: '90 123 45 67',
-    name: 'Mike', time: '08:45', date: '16.12', money: '45000'
-  };
   var L = {
     lang: 'english', timer: 0, speed: 1, curr: '', cdInterval: null,
     alive: false, timeouts: [], answered: false,
@@ -116,14 +115,18 @@
   }
 
   function ls(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
-  function namesList() {
-    var raw = ls('listening_names_' + L.lang, '').trim();
-    return raw ? raw.split(/[,\n]/).map(function (s) { return s.trim(); }).filter(Boolean) : CFG[L.lang].names;
+  function customList(key, fallback) {
+    var raw = ls('listening_' + key + '_' + L.lang, '').trim();
+    if (!raw) return fallback || null;
+    var items = raw.split(/[,;\n]/).map(function (s) { return s.trim(); }).filter(Boolean);
+    return items.length ? items : (fallback || null);
   }
-  function phonesList() {
-    var raw = ls('listening_phones_' + L.lang, '').trim();
-    return raw ? raw.split(/[,\n]/).map(function (s) { return s.trim(); }).filter(Boolean) : null;
-  }
+  function wordsList() { return customList('words', CFG[L.lang].words); }
+  function namesList() { return customList('names', CFG[L.lang].names); }
+  function phonesList() { return customList('phones', null); }
+  function timesList() { return customList('times', null); }
+  function datesList() { return customList('dates', null); }
+  function moneyList() { return customList('money', null); }
 
   /* ---------- Mashqlar hub ---------- */
   App.view('practice', {
@@ -195,7 +198,7 @@
                 '<span data-icon="volume" data-icon-size="28"></span>' +
                 '<div class="ls-countdown" id="ls-cd"></div>' +
               '</button>' +
-              '<input class="ls-zen-input" id="ls-ans" placeholder="' + (HINTS[savedTopic] || (isRu ? 'Ответ...' : 'Javob...')) + '" autocomplete="off" spellcheck="false">' +
+              '<input class="ls-zen-input" id="ls-ans" placeholder="" autocomplete="off" spellcheck="false">' +
             '</div>' +
 
             '<div class="ls-actions">' +
@@ -223,8 +226,6 @@
 
       App.el('ls-topic').onchange = function () {
         localStorage.setItem('listening_topic_' + L.lang, this.value);
-        var inp = App.el('ls-ans');
-        if (inp) inp.placeholder = HINTS[this.value] || (isRu ? 'Ответ...' : 'Javob...');
         lsNext();
       };
       page.querySelectorAll('#ls-timer-pills .ls-pill').forEach(function (b) {
@@ -267,19 +268,31 @@
   });
 
   App.actions.lsSettings = function () {
-    var namesRaw = ls('listening_names_' + L.lang, '');
-    var phonesRaw = ls('listening_phones_' + L.lang, '');
-    var html =
-      '<label class="field"><span>Ismlar ro\'yxati (vergul yoki qator bilan ajrating)</span>' +
-      '<textarea class="textarea" id="ls-set-names" rows="3" placeholder="Ali, Vali, Sarvar">' + App.esc(namesRaw) + '</textarea></label>' +
-      '<label class="field"><span>Telefon raqamlar ro\'yxati</span>' +
-      '<textarea class="textarea" id="ls-set-phones" rows="3" placeholder="901234567, 998887766">' + App.esc(phonesRaw) + '</textarea></label>' +
-      '<button class="btn" id="ls-set-save">Saqlash</button>';
-    var sh = App.sheet(html, { title: 'Ro\'yxatlar' });
+    var isRu = L.lang === 'russian';
+    var fields = [
+      { key: 'words', label: isRu ? 'Слова (через запятую или с новой строки)' : "So'zlar (vergul yoki yangi qatordan)", ph: isRu ? 'расписание, путешествие, опыт' : 'schedule, knowledge, restaurant' },
+      { key: 'names', label: isRu ? 'Имена (формат: Имя, Имя)' : 'Ismlar (format: Ism, Ism)', ph: isRu ? 'Анна, Дмитрий, Максим' : 'John, Sarah, Michael' },
+      { key: 'phones', label: isRu ? 'Номера телефонов (формат: 998 90 123 45 67)' : 'Telefon raqamlar (format: 90 123 45 67)', ph: isRu ? '998 90 123 45 67, 998 99 888 77 66' : '90 123 45 67, 99 888 77 66' },
+      { key: 'times', label: isRu ? 'Время (формат ЧЧ:ММ)' : 'Vaqt / soat (format HH:MM)', ph: '08:45, 14:30, 19:15' },
+      { key: 'dates', label: isRu ? 'Даты (формат ДД.ММ)' : 'Sanalar (format DD.MM)', ph: '16.12, 04.07, 25.03' },
+      { key: 'money', label: isRu ? 'Сумма денег (числа)' : 'Pul summasi (raqamlar)', ph: '15000, 45000, 250000' }
+    ];
+    var html = fields.map(function (f) {
+      var val = ls('listening_' + f.key + '_' + L.lang, '');
+      return '<label class="field"><span>' + App.esc(f.label) + '</span>' +
+        '<textarea class="textarea" id="ls-set-' + f.key + '" rows="2" placeholder="' + App.esc(f.ph) + '">' + App.esc(val) + '</textarea></label>';
+    }).join('') +
+      '<button class="btn" id="ls-set-save">' + (isRu ? 'Сохранить' : 'Saqlash') + '</button>';
+    var sh = App.sheet(html, { title: isRu ? 'Свои списки' : "Shaxsiy ro'yxatlar" });
     sh.querySelector('#ls-set-save').onclick = function () {
-      localStorage.setItem('listening_names_' + L.lang, sh.querySelector('#ls-set-names').value);
-      localStorage.setItem('listening_phones_' + L.lang, sh.querySelector('#ls-set-phones').value);
-      App.closeSheet(); App.toast('✅ Saqlandi');
+      fields.forEach(function (f) {
+        var el = sh.querySelector('#ls-set-' + f.key);
+        var clean = el ? el.value.split(/[,;\n]/).map(function (s) { return s.trim(); }).filter(Boolean).join(', ') : '';
+        localStorage.setItem('listening_' + f.key + '_' + L.lang, clean);
+      });
+      App.closeSheet();
+      App.toast(isRu ? 'Сохранено' : 'Saqlandi');
+      if (L.alive) lsNext();
     };
   };
 
@@ -295,20 +308,32 @@
     else if (type === '100-2100') txt = Math.floor(Math.random() * 2000) + 100;
     else if (type === 'az') txt = c.alphabet[Math.floor(Math.random() * c.alphabet.length)];
     else if (type === 'vowels') txt = c.vowels[Math.floor(Math.random() * c.vowels.length)];
+    else if (type === 'words') { var words = wordsList(); txt = words[Math.floor(Math.random() * words.length)]; }
     else if (type === 'tel') { var phones = phonesList(); txt = phones ? phones[Math.floor(Math.random() * phones.length)] : c.phoneGen(); }
     else if (type === 'name') { var names = namesList(); txt = names[Math.floor(Math.random() * names.length)]; }
     else if (type === 'time') {
-      // 08:45 ko'rinishida — javob ham shu formatda yoziladi
-      var hh = Math.floor(Math.random() * 24), mm = [0, 5, 10, 15, 20, 30, 40, 45, 50][Math.floor(Math.random() * 9)];
-      txt = ('0' + hh).slice(-2) + ':' + ('0' + mm).slice(-2);
+      var times = timesList();
+      if (times) { txt = times[Math.floor(Math.random() * times.length)]; }
+      else {
+        var hh = Math.floor(Math.random() * 24), mm = [0, 5, 10, 15, 20, 30, 40, 45, 50][Math.floor(Math.random() * 9)];
+        txt = ('0' + hh).slice(-2) + ':' + ('0' + mm).slice(-2);
+      }
     }
     else if (type === 'date') {
-      var dd = Math.floor(Math.random() * 28) + 1, mo = Math.floor(Math.random() * 12) + 1;
-      txt = ('0' + dd).slice(-2) + '.' + ('0' + mo).slice(-2);
+      var dates = datesList();
+      if (dates) { txt = dates[Math.floor(Math.random() * dates.length)]; }
+      else {
+        var dd = Math.floor(Math.random() * 28) + 1, mo = Math.floor(Math.random() * 12) + 1;
+        txt = ('0' + dd).slice(-2) + '.' + ('0' + mo).slice(-2);
+      }
     }
     else if (type === 'money') {
-      var amounts = [1500, 12000, 45000, 100000, 250000, 780000, 1200000];
-      txt = String(amounts[Math.floor(Math.random() * amounts.length)]);
+      var moneys = moneyList();
+      if (moneys) { txt = moneys[Math.floor(Math.random() * moneys.length)]; }
+      else {
+        var amounts = [1500, 12000, 45000, 100000, 250000, 780000, 1200000];
+        txt = String(amounts[Math.floor(Math.random() * amounts.length)]);
+      }
     }
 
     L.curr = txt.toString();
@@ -361,12 +386,15 @@
         }, 450);
       });
     } else if (type === 'time') {
-      // "08:45" ni "8 45" deb o'qiydi (raqam sifatida emas)
-      var p = txt.split(':');
-      lsSpeak(parseInt(p[0], 10) + ' ' + parseInt(p[1], 10), L.speed, function () { if (L.timer > 0) lsStartTimer(); });
+      var p = txt.split(/[:.\s]+/);
+      var spokenT = (p.length >= 2 && !isNaN(parseInt(p[0], 10)) && !isNaN(parseInt(p[1], 10)))
+        ? (parseInt(p[0], 10) + ' ' + parseInt(p[1], 10)) : txt;
+      lsSpeak(spokenT, L.speed, function () { if (L.timer > 0) lsStartTimer(); });
     } else if (type === 'date') {
-      var d = txt.split('.');
-      lsSpeak(parseInt(d[0], 10) + ' ' + parseInt(d[1], 10), L.speed, function () { if (L.timer > 0) lsStartTimer(); });
+      var d = txt.split(/[./\-\s]+/);
+      var spokenD = (d.length >= 2 && !isNaN(parseInt(d[0], 10)) && !isNaN(parseInt(d[1], 10)))
+        ? (parseInt(d[0], 10) + ' ' + parseInt(d[1], 10)) : txt;
+      lsSpeak(spokenD, L.speed, function () { if (L.timer > 0) lsStartTimer(); });
     } else {
       lsSpeak(txt, L.speed, function () { if (L.timer > 0) lsStartTimer(); });
     }
@@ -407,7 +435,7 @@
       lsLater(lsNext, 550);
       return;
     }
-    if (type !== 'tel' && type !== 'name' && val.length >= ans.length) lsCheckForce(el);
+    if (type !== 'tel' && type !== 'name' && type !== 'words' && val.length >= ans.length) lsCheckForce(el);
   }
 
   function lsCheckForce(el) {

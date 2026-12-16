@@ -1369,8 +1369,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   .ls-center{ gap:20px; margin:10px 0; }
   .ls-zen-input{ font-size:26px; }
   .ls-kbd{ display:none; }
-  .ls-log{ border-left:none; border-top:1px solid var(--border); padding:16px 4px; }
-  .ls-log-empty{ padding:14px 8px; }
+  .ls-log{ display:none !important; }
 }
 
 /* ---------- Flashcard (Lug'at svayp mashqi) ---------- */
