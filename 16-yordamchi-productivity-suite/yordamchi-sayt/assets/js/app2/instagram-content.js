@@ -1094,17 +1094,6 @@
             <button type="button" data-ig-meta-collection="media" aria-pressed="true">Postlar va Reels</button>
             <button type="button" data-ig-meta-collection="stories" aria-pressed="false">Faol storylar</button></div>
           <div class="ig-stat-strip" data-ig-lib-summary hidden></div>
-          <form class="ig-filter-form" data-ig-filter-form>
-            <label class="ig-search"><span>Matn yoki heshteg</span><input name="search" type="search" placeholder="Nashrlarni qidirish"></label>
-            <label><span>Format</span><select name="kind"><option value="">Barchasi</option><option>Post</option><option>Reel</option><option>Karusel</option><option>Video</option></select></label>
-            <label><span>Saralash</span><select name="order"><option value="latest">Yangilari</option><option value="oldest">Eskilari</option><option value="like_count">Ko‘p layk</option><option value="comments_count">Ko‘p izoh</option></select></label>
-            <details class="ig-date-filters"><summary>Sana oralig‘i</summary>
-              <label><span>Dan (UTC)</span><input type="date" name="start"></label>
-              <label><span>Gacha (UTC)</span><input type="date" name="end"></label>
-              <button type="reset" class="ig-text-button">Filtrlarni tozalash</button>
-              <small data-ig-filter-error role="status"></small>
-            </details>
-          </form>
           <p data-ig-meta-list-status role="status"></p><div class="ig-result-list" data-ig-meta-media></div>
           <button type="button" class="btn sec" data-ig-meta-more hidden>Yana yuklash</button>
         </section>
