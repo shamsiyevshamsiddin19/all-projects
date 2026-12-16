@@ -181,14 +181,19 @@
     return !a.submitted && !(typeof a.score === 'number' && a.score > 0);
   }
 
+  function pctZoneClass(pct) {
+    if (pct >= 90) return 'ok';
+    if (pct >= 70) return 'warn';
+    return 'err';
+  }
+
   function renderGoalLine(earned, currentMax) {
     var maxVal = currentMax > 0 ? currentMax : 50;
     var goal = Math.min(GOAL_MIN, maxVal);
     var pct = Math.max(0, Math.min(100, (earned / maxVal) * 100));
     var goalPct = Math.max(0, Math.min(100, (goal / maxVal) * 100));
     var reached = earned >= goal;
-    var cls = reached ? 'ok' : (earned >= goal - 8 ? 'ora' : 'warn');
-    var diff = Math.max(0, Math.round((goal - earned) * 100) / 100);
+    var cls = pctZoneClass(pct);
     return '<div class="lmsx-track-wrap">' +
       '<div class="lmsx-pointer ' + cls + '" style="left:' + pct.toFixed(1) + '%">' +
         '<span class="lmsx-ptr-val">' + numFmt.format(earned) + '</span>' +
@@ -196,13 +201,16 @@
       '</div>' +
       '<div class="lmsx-track">' +
         '<div class="lmsx-track-fill ' + cls + '" style="width:' + pct.toFixed(1) + '%"></div>' +
+        '<span class="lmsx-tick err" style="left:60%" title="60% (' + numFmt.format(maxVal * 0.6) + ' ball)"></span>' +
+        '<span class="lmsx-tick warn" style="left:70%" title="70% (' + numFmt.format(maxVal * 0.7) + ' ball)"></span>' +
+        '<span class="lmsx-tick ok" style="left:90%" title="90% (' + numFmt.format(maxVal * 0.9) + ' ball)"></span>' +
         '<div class="lmsx-goal-mark' + (reached ? ' is-hit' : '') + '" style="left:' + goalPct.toFixed(1) + '%" title="Maqsad: eng kami ' + goal + ' ball"></div>' +
       '</div>' +
       '<div class="lmsx-track-scale">' +
         '<span>0</span>' +
-        '<span class="lmsx-goal-lbl' + (reached ? ' is-hit' : '') + '" style="left:' + goalPct.toFixed(1) + '%">' +
-          (reached ? '✓ ' + goal : 'Maqsad ' + goal + ' (-' + numFmt.format(diff) + ')') +
-        '</span>' +
+        '<span class="lmsx-scale-mark err" style="left:60%">60%</span>' +
+        '<span class="lmsx-scale-mark warn" style="left:70%">70%</span>' +
+        '<span class="lmsx-scale-mark ok" style="left:90%">90%</span>' +
         '<span>' + numFmt.format(maxVal) + '</span>' +
       '</div>' +
     '</div>';
@@ -282,10 +290,9 @@
           var isOver = a.due && !a.done && dueTime(a.due).getTime() < Date.now();
           var scoreHtml = '';
           var rowCls = '';
-          if (typeof a.score === 'number' && typeof a.max === 'number') {
-            var full = a.score >= a.max;
-            var zero = a.score === 0;
-            rowCls = full ? 'is-full' : (zero ? 'is-zero' : 'is-part');
+          if (typeof a.score === 'number' && typeof a.max === 'number' && a.max > 0) {
+            var taskPct = (a.score / a.max) * 100;
+            rowCls = taskPct >= 90 ? 'is-full' : (taskPct >= 70 ? 'is-part' : 'is-zero');
             scoreHtml = '<span class="lmsx-score ' + rowCls + '">' + numFmt.format(a.score) + ' / ' + numFmt.format(a.max) + '</span>';
           } else if (typeof a.max === 'number') {
             rowCls = a.submitted ? 'is-open' : (isOver ? 'is-zero' : 'is-open');
