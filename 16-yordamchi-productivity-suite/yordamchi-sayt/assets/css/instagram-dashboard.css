@@ -272,7 +272,11 @@
 .ig-dash-grid > .ig-box {background:transparent; border:0; border-radius:0; padding:4px 0 0}
 .ig-dash-grid > [hidden] {display:none !important}
 .ig-recent [data-ig-recent] {max-height:none; overflow:visible}
+.ig-work-nav {gap:6px; margin-bottom:10px}
+.ig-work-nav button[data-ig-tab] {padding:5px 12px; min-height:0; border-radius:8px; font-size:12.5px; font-weight:600; line-height:1.25}
 .ig-work-nav button[data-ig-tab][aria-pressed="true"] {background:var(--accent); color:var(--accent-ink); border-color:var(--accent)}
+.ig-ranking {display:inline-flex; width:auto; gap:4px; margin:10px 0 12px}
+.ig-ranking button {padding:5px 12px; min-height:0; border-radius:8px; font-size:12px; font-weight:600; line-height:1.25; border:1px solid var(--border)}
 .ig-result-list {max-height:none; overflow:visible}
 .ig-stat-strip {display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin:12px 0 16px}
 .ig-stat-strip[hidden] {display:none}
@@ -284,7 +288,7 @@
 .ig-stat-card span {font-size:11.5px; color:var(--muted)}
 .ig-day-acc {border-bottom:1px solid var(--border-soft)}
 .ig-day-acc:last-child {border-bottom:none}
-.ig-day-bar {display:grid; grid-template-columns:86px 1fr auto; align-items:center; gap:12px; padding:10px 6px; border-radius:8px; cursor:pointer; list-style:none; transition:background-color .14s ease}
+.ig-day-bar {display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 6px; border-radius:8px; cursor:pointer; list-style:none; transition:background-color .14s ease}
 .ig-day-bar::-webkit-details-marker {display:none}
 .ig-day-bar:hover {background:rgba(255,255,255,.035)}
 .ig-day-lbl {display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--text-2); font-weight:550}
