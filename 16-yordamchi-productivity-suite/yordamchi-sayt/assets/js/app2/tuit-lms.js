@@ -12,17 +12,17 @@
   var lastPushedAt = 0;
   var syncLabels = {
     loading: 'Sinxronlash holati tekshirilmoqda…',
-    waiting: 'Chrome kengaytmasi orqali bir marta TUIT-LMS ni sinxronlang.',
+    waiting: 'Lokal userbot yoki Chrome kengaytmasi kutilmoqda.',
     pairing: 'OneID tasdig‘i kutilmoqda.',
-    login: 'OneID sessiyasi tugagan. lms.tuit.uz da kirib, kengaytmadan sinxronlang.',
-    blocked: 'TATU LMS serverdan kirishni chekladi (403). Chrome kengaytmasi orqali ulang.',
+    login: 'OneID sessiyasi tugagan. Qayta ulash kerak.',
+    blocked: 'TATU LMS serverdan kirishni chekladi (403). Lokal userbot orqali ulang.',
     format: 'LMS jadvali o‘zgargan.',
-    network: 'LMS bilan aloqa bo‘lmadi. Qayta urinib ko‘ring.'
+    network: 'LMS bilan aloqa bo‘lmadi.'
   };
   var dateFormat = new Intl.DateTimeFormat('uz-UZ', {
     timeZone: 'Asia/Tashkent', dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23'
   });
-  var number = new Intl.NumberFormat('uz-UZ', {maximumFractionDigits: 2});
+  var numFmt = new Intl.NumberFormat('uz-UZ', {maximumFractionDigits: 2});
 
   function readManual() {
     try {
@@ -42,23 +42,33 @@
 
   function read() {
     var manual = readManual();
-    if (!imported || !canImport()) return manual;
+    if (!imported || !canImport()) return {tasks: manual.tasks, grades: manual.grades, study_plan: []};
     return {
-      tasks: manual.tasks.concat(imported.tasks),
-      grades: manual.grades.concat(imported.grades)
+      tasks: manual.tasks.concat(imported.tasks || []),
+      grades: manual.grades.concat(imported.grades || []),
+      study_plan: Array.isArray(imported.study_plan) ? imported.study_plan : []
     };
   }
 
   function waitForOwnerSession() {
     if (!window.Auth || !Auth.data || Auth.data.checked || canImport() || authPoll !== null) return;
     var until = Date.now() + 11000;
-    // The app can render from remembered permissions before its session check returns.
     authPoll = setInterval(function () {
       if (!Auth.data.checked && Date.now() < until && App.currentView() === 'tools_lms') return;
       clearInterval(authPoll);
       authPoll = null;
       if (canImport() && App.currentView() === 'tools_lms') App.reload();
     }, 200);
+  }
+
+  function dueTime(value) { return new Date(value + ':00+05:00'); }
+
+  function officialUrl(value) {
+    try {
+      var url = new URL(value);
+      if (url.origin === LMS.slice(0, -1) && !url.username && !url.password) return url.href;
+    } catch (_) {}
+    return '';
   }
 
   function validRecord(record, semester) {
@@ -144,7 +154,10 @@
     });
   }
 
-  App.actions.tuitLmsSync = function () { refreshFromServer(true); };
+  App.actions.tuitLmsSync = function () {
+    refreshFromServer(true);
+    App.toast('Sinxronlash tekshirilmoqda…');
+  };
 
   function save(data) {
     if (!editable()) return false;
@@ -154,77 +167,320 @@
     return true;
   }
 
-  function dueTime(value) { return new Date(value + ':00+05:00'); }
+  /* ---------- Analitika hisob-kitoblari ---------- */
+  function computeAnalytics(data, filterSem) {
+    var plan = Array.isArray(data.study_plan) ? data.study_plan : [];
+    var semStats = plan.map(function (sem, idx) {
+      var subs = Array.isArray(sem.subjects) ? sem.subjects : [];
+      var totalCred = 0, earnedCred = 0, weighted = 0, gradedCount = 0;
+      var c5 = 0, c4 = 0, c3 = 0, cPending = 0;
+      subs.forEach(function (s) {
+        var cr = Number(s.credits) || 0;
+        totalCred += cr;
+        if (typeof s.grade === 'number' && s.grade > 0) {
+          gradedCount++;
+          earnedCred += cr;
+          weighted += s.grade * (cr || 1);
+          if (s.grade >= 5) c5++;
+          else if (s.grade >= 4) c4++;
+          else c3++;
+        } else {
+          cPending++;
+        }
+      });
+      var gpa = earnedCred > 0 ? (weighted / earnedCred) : (gradedCount > 0 ? weighted / gradedCount : null);
+      var shortLabel = (sem.semester || ((idx + 1) + '-sem')).replace(/\s*semestr/i, '').trim();
+      return {
+        semester: sem.semester,
+        short: shortLabel || String(idx + 1),
+        subjects: subs,
+        totalSubjects: subs.length,
+        gradedCount: gradedCount,
+        totalCred: totalCred,
+        earnedCred: earnedCred,
+        weighted: weighted,
+        gpa: gpa,
+        c5: c5, c4: c4, c3: c3, cPending: cPending
+      };
+    });
 
-  function officialUrl(value) {
-    try {
-      var url = new URL(value);
-      if (url.origin === LMS.slice(0, -1) && !url.username && !url.password) return url.href;
-    } catch (_) {}
-    return '';
+    var activeStats = filterSem && filterSem !== 'all'
+      ? semStats.filter(function (s) { return s.semester === filterSem; })
+      : semStats;
+
+    var totalCredAll = 0, earnedCredAll = 0, weightedAll = 0, totalSubAll = 0, gradedSubAll = 0;
+    var g5 = 0, g4 = 0, g3 = 0, gPending = 0;
+    activeStats.forEach(function (s) {
+      totalCredAll += s.totalCred;
+      earnedCredAll += s.earnedCred;
+      weightedAll += s.weighted;
+      totalSubAll += s.totalSubjects;
+      gradedSubAll += s.gradedCount;
+      g5 += s.c5; g4 += s.c4; g3 += s.c3; gPending += s.cPending;
+    });
+
+    var overallGpa = earnedCredAll > 0 ? (weightedAll / earnedCredAll) : null;
+    var gradedSems = semStats.filter(function (s) { return s.gpa !== null; });
+    var gpaDelta = null;
+    if (gradedSems.length >= 2) {
+      gpaDelta = gradedSems[gradedSems.length - 1].gpa - gradedSems[gradedSems.length - 2].gpa;
+    }
+
+    var tasks = data.tasks || [];
+    var nowMs = Date.now();
+    var openTasks = tasks.filter(function (t) { return !t.done; });
+    var overdueTasks = openTasks.filter(function (t) { return dueTime(t.due).getTime() < nowMs; });
+    var doneTasks = tasks.filter(function (t) { return t.done; });
+
+    var bestSem = null;
+    gradedSems.forEach(function (s) {
+      if (!bestSem || s.gpa > bestSem.gpa) bestSem = s;
+    });
+
+    return {
+      semStats: semStats,
+      activeStats: activeStats,
+      gradedSems: gradedSems,
+      overallGpa: overallGpa,
+      gpaDelta: gpaDelta,
+      totalCredAll: totalCredAll,
+      earnedCredAll: earnedCredAll,
+      totalSubAll: totalSubAll,
+      gradedSubAll: gradedSubAll,
+      g5: g5, g4: g4, g3: g3, gPending: gPending,
+      tasks: tasks,
+      openTasks: openTasks,
+      overdueTasks: overdueTasks,
+      doneTasks: doneTasks,
+      bestSem: bestSem
+    };
   }
 
-  function matchesSemester(item, semester) {
-    return !semester || item.semester === semester;
+  /* ---------- SVG Grafiklar (FlowBoard Dark Analytics uslubida) ---------- */
+  function sparklineSvg(values, stroke, id) {
+    var pts = values && values.length >= 2 ? values : [3.2, 3.6, 3.5, 3.9, 4.0, 4.1];
+    var w = 160, h = 42, pad = 4;
+    var min = Math.min.apply(null, pts), max = Math.max.apply(null, pts);
+    if (max === min) { max = min + 1; }
+    var coords = pts.map(function (v, i) {
+      var x = pad + (i / (pts.length - 1)) * (w - pad * 2);
+      var y = h - pad - ((v - min) / (max - min)) * (h - pad * 2 - 4);
+      return [x, y];
+    });
+    var line = coords.map(function (p, i) {
+      if (i === 0) return 'M' + p[0].toFixed(1) + ',' + p[1].toFixed(1);
+      var prev = coords[i - 1];
+      var cx = ((prev[0] + p[0]) / 2).toFixed(1);
+      return 'C' + cx + ',' + prev[1].toFixed(1) + ' ' + cx + ',' + p[1].toFixed(1) + ' ' + p[0].toFixed(1) + ',' + p[1].toFixed(1);
+    }).join(' ');
+    var area = line + ' L' + coords[coords.length - 1][0].toFixed(1) + ',' + h + ' L' + coords[0][0].toFixed(1) + ',' + h + ' Z';
+    return '<svg class="lmsd-spark" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none">' +
+      '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0%" stop-color="' + stroke + '" stop-opacity=".32"/>' +
+      '<stop offset="100%" stop-color="' + stroke + '" stop-opacity="0"/></linearGradient></defs>' +
+      '<path d="' + area + '" fill="url(#' + id + ')"/>' +
+      '<path d="' + line + '" fill="none" stroke="' + stroke + '" stroke-width="2" stroke-linecap="round"/></svg>';
   }
 
-  function rowButton(label, icon, action, args) {
-    return '<button type="button" class="icon-btn ghost" title="' + label + '" aria-label="' + label +
-      '" data-act="' + action + '" data-arg=\'' + App.arg(args) +
-      '\'><span data-icon="' + icon + '" data-icon-size="18"></span></button>';
+  function barChartSvg(semStats) {
+    if (!semStats.length) return '<div class="lmsd-empty-chart">Semestr ma’lumotlari yo‘q</div>';
+    var w = 520, h = 195, padL = 32, padR = 14, padT = 34, padB = 26;
+    var plotW = w - padL - padR, plotH = h - padT - padB;
+    var bestIdx = -1, bestVal = -1;
+    semStats.forEach(function (s, i) {
+      if (s.gpa !== null && s.gpa >= bestVal) { bestVal = s.gpa; bestIdx = i; }
+    });
+    var grid = [0, 1, 2, 3, 4, 5].map(function (v) {
+      var y = padT + plotH - (v / 5) * plotH;
+      return '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + y.toFixed(1) +
+        '" stroke="rgba(255,255,255,.06)" stroke-dasharray="3 4"/>' +
+        '<text x="' + (padL - 8) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" fill="#71717a" font-size="11">' + v + '</text>';
+    }).join('');
+
+    var slot = plotW / semStats.length;
+    var barW = Math.min(34, Math.max(16, slot * 0.44));
+    var bars = semStats.map(function (s, i) {
+      var cx = padL + slot * i + slot / 2;
+      var val = s.gpa !== null ? s.gpa : 0;
+      var bh = s.gpa !== null ? Math.max(6, (val / 5) * plotH) : 14;
+      var y = padT + plotH - bh;
+      var isBest = i === bestIdx;
+      var fill = s.gpa === null ? 'rgba(255,255,255,.07)' : (isBest ? 'url(#lmsBarHi)' : 'url(#lmsBar)');
+      var tip = isBest
+        ? '<g class="lmsd-tip"><rect x="' + (cx - 38).toFixed(1) + '" y="' + Math.max(2, y - 34).toFixed(1) + '" width="76" height="24" rx="7" fill="#18181b" stroke="rgba(249,115,22,.45)"/>' +
+          '<text x="' + cx.toFixed(1) + '" y="' + Math.max(18, y - 18).toFixed(1) + '" text-anchor="middle" fill="#f97316" font-size="11" font-weight="700">' + val.toFixed(2) + ' GPA</text></g>'
+        : '';
+      return '<g><title>' + App.esc(s.semester) + ': ' + (s.gpa !== null ? val.toFixed(2) + ' GPA (' + s.earnedCred + ' kr)' : 'Rejada (' + s.totalCred + ' kr)') + '</title>' +
+        '<rect x="' + (cx - barW / 2).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="6" fill="' + fill + '"/>' +
+        (isBest ? '<circle cx="' + cx.toFixed(1) + '" cy="' + (y - 3).toFixed(1) + '" r="3.5" fill="#fb923c" stroke="#18181b" stroke-width="2"/>' : '') +
+        tip +
+        '<text x="' + cx.toFixed(1) + '" y="' + (h - 7) + '" text-anchor="middle" fill="' + (isBest ? '#f4f4f5' : '#71717a') + '" font-size="11.5" font-weight="' + (isBest ? '700' : '500') + '">' + App.esc(s.short) + '</text></g>';
+    }).join('');
+
+    return '<svg class="lmsd-svg" viewBox="0 0 ' + w + ' ' + h + '">' +
+      '<defs>' +
+      '<linearGradient id="lmsBar" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f97316" stop-opacity=".88"/><stop offset="100%" stop-color="#ea580c" stop-opacity=".35"/></linearGradient>' +
+      '<linearGradient id="lmsBarHi" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fb923c"/><stop offset="100%" stop-color="#f97316" stop-opacity=".7"/></linearGradient>' +
+      '</defs>' + grid + bars + '</svg>';
   }
 
-  function assignmentRows(tasks) {
-    if (!tasks.length) return App.empty({icon: 'calendar', title: 'Topshiriqlar yo‘q'});
-    return '<div class="chat-list">' + tasks.slice().sort(function (a, b) {
-      return Number(a.done) - Number(b.done) || a.due.localeCompare(b.due);
-    }).map(function (task) {
-      var due = dueTime(task.due);
-      var status = task.done ? 'Bajarildi' : (due.getTime() < Date.now() ? 'Muddati o‘tgan' : '');
-      var url = officialUrl(task.url);
-      var text = '<span class="chat-main"><span class="chat-title">' + App.esc(task.title) +
-        '</span><span class="chat-sub">' + App.esc(task.course) + ' · ' + App.esc(dateFormat.format(due)) +
-        (status ? ' · ' + status : '') + '</span></span>';
-      return '<div class="chat-item">' +
-        (url ? '<a class="chat-row" target="_blank" rel="noopener noreferrer" href="' + App.esc(url) + '">' + text + '</a>' :
-          '<div class="chat-row">' + text + '</div>') +
-        (editable() && !task.id.startsWith('lms-') ? rowButton(task.done ? 'Qayta ochish' : 'Bajarildi deb belgilash',
-          task.done ? 'refresh' : 'check', 'tuitLmsToggle', {id: task.id}) +
-          rowButton('Tahrirlash', 'edit', 'tuitLmsEdit', {kind: 'tasks', id: task.id}) : '') + '</div>';
+  function donutChartSvg(a) {
+    var segs = [
+      {label: '5 — A’lo', count: a.g5, color: '#f97316'},
+      {label: '4 — Yaxshi', count: a.g4, color: '#fbbf24'},
+      {label: '3 — Qoniqarli', count: a.g3, color: '#9a3412'},
+      {label: 'Rejada / Kutilmoqda', count: a.gPending, color: '#27272a'}
+    ];
+    var total = a.totalSubAll || 1;
+    var r = 56, cx = 74, cy = 74, circ = 2 * Math.PI * r;
+    var offset = 0;
+    var arcs = segs.map(function (s) {
+      if (!s.count) return '';
+      var len = (s.count / total) * circ;
+      var dash = Math.max(0, len - 2.5) + ' ' + circ;
+      var el = '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="' + s.color +
+        '" stroke-width="18" stroke-dasharray="' + dash + '" stroke-dashoffset="' + (-offset).toFixed(2) +
+        '" transform="rotate(-90 ' + cx + ' ' + cy + ')"/>';
+      offset += len;
+      return el;
+    }).join('');
+
+    var legend = segs.map(function (s) {
+      var pct = a.totalSubAll ? Math.round((s.count / a.totalSubAll) * 100) : 0;
+      return '<div class="lmsd-leg-row">' +
+        '<span class="lmsd-leg-dot" style="background:' + s.color + '"></span>' +
+        '<span class="lmsd-leg-name">' + s.label + '</span>' +
+        '<span class="lmsd-leg-val">' + s.count + '</span>' +
+        '<span class="lmsd-leg-pct">' + pct + '%</span></div>';
+    }).join('');
+
+    return '<div class="lmsd-donut-wrap">' +
+      '<svg class="lmsd-donut-svg" viewBox="0 0 148 148">' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="rgba(255,255,255,.05)" stroke-width="18"/>' +
+      arcs +
+      '<text x="' + cx + '" y="' + (cy - 2) + '" text-anchor="middle" fill="#f4f4f5" font-size="20" font-weight="800">' + a.gradedSubAll + '/' + a.totalSubAll + '</text>' +
+      '<text x="' + cx + '" y="' + (cy + 16) + '" text-anchor="middle" fill="#71717a" font-size="11">Baholangan</text>' +
+      '</svg><div class="lmsd-legend">' + legend + '</div></div>';
+  }
+
+  function gpaLineSvg(gradedSems) {
+    if (!gradedSems.length) return '<div class="lmsd-empty-chart">GPA dinamikasi hali shakllanmagan</div>';
+    var w = 340, h = 165, padL = 30, padR = 26, padT = 30, padB = 26;
+    var plotW = w - padL - padR, plotH = h - padT - padB;
+    var minY = 2.5, maxY = 5.0;
+    var coords = gradedSems.map(function (s, i) {
+      var x = gradedSems.length === 1 ? padL + plotW / 2 : padL + (i / (gradedSems.length - 1)) * plotW;
+      var y = padT + plotH - ((Math.max(minY, Math.min(maxY, s.gpa)) - minY) / (maxY - minY)) * plotH;
+      return {x: x, y: y, s: s};
+    });
+    var path = coords.map(function (p, i) {
+      if (i === 0) return 'M' + p.x.toFixed(1) + ',' + p.y.toFixed(1);
+      var prev = coords[i - 1];
+      var cx = ((prev.x + p.x) / 2).toFixed(1);
+      return 'C' + cx + ',' + prev.y.toFixed(1) + ' ' + cx + ',' + p.y.toFixed(1) + ' ' + p.x.toFixed(1) + ',' + p.y.toFixed(1);
+    }).join(' ');
+    var area = coords.length > 1
+      ? path + ' L' + coords[coords.length - 1].x.toFixed(1) + ',' + (padT + plotH) + ' L' + coords[0].x.toFixed(1) + ',' + (padT + plotH) + ' Z'
+      : '';
+    var last = coords[coords.length - 1];
+    var grid = [3, 4, 5].map(function (v) {
+      var y = padT + plotH - ((v - minY) / (maxY - minY)) * plotH;
+      return '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + y.toFixed(1) + '" stroke="rgba(255,255,255,.06)" stroke-dasharray="3 4"/>' +
+        '<text x="' + (padL - 7) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" fill="#71717a" font-size="11">' + v + '.0</text>';
+    }).join('');
+    var xLabels = coords.map(function (p) {
+      return '<text x="' + p.x.toFixed(1) + '" y="' + (h - 7) + '" text-anchor="middle" fill="#71717a" font-size="11">' + App.esc(p.s.short) + '</text>';
+    }).join('');
+    var dots = coords.map(function (p, idx) {
+      var isLast = idx === coords.length - 1;
+      return '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + (isLast ? '4.5' : '3') + '" fill="#f97316" stroke="#111114" stroke-width="2"/>';
+    }).join('');
+    var pillX = Math.min(w - 58, Math.max(padL, last.x - 26));
+    var pillY = Math.max(3, last.y - 28);
+    var callout = '<rect x="' + pillX.toFixed(1) + '" y="' + pillY.toFixed(1) + '" width="52" height="20" rx="6" fill="#f97316"/>' +
+      '<text x="' + (pillX + 26).toFixed(1) + '" y="' + (pillY + 14).toFixed(1) + '" text-anchor="middle" fill="#09090b" font-size="11" font-weight="800">' + last.s.gpa.toFixed(2) + '</text>';
+
+    return '<svg class="lmsd-svg" viewBox="0 0 ' + w + ' ' + h + '">' +
+      '<defs><linearGradient id="lmsLineFill" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0%" stop-color="#f97316" stop-opacity=".35"/><stop offset="100%" stop-color="#f97316" stop-opacity="0"/></linearGradient></defs>' +
+      grid + (area ? '<path d="' + area + '" fill="url(#lmsLineFill)"/>' : '') +
+      '<path d="' + path + '" fill="none" stroke="#f97316" stroke-width="2.5" stroke-linecap="round"/>' +
+      dots + callout + xLabels + '</svg>';
+  }
+
+  function renderSubjectsOrTasks(data, a, tab) {
+    if (tab === 'tasks') {
+      if (!a.tasks.length) {
+        return '<div class="lmsd-list-empty">Hozircha faol topshiriqlar yo‘q. Yangi topshiriq chiqishi bilan userbot bu yerga va Telegram’ga yuboradi.</div>';
+      }
+      return '<div class="lmsd-list">' + a.tasks.slice().sort(function (x, y) {
+        return Number(x.done) - Number(y.done) || x.due.localeCompare(y.due);
+      }).map(function (t) {
+        var due = dueTime(t.due);
+        var isOver = !t.done && due.getTime() < Date.now();
+        var badgeCls = t.done ? 'ok' : (isOver ? 'err' : 'warn');
+        var badgeTxt = t.done ? 'Bajarildi' : (isOver ? 'Muddati o‘tgan' : 'Ochiq');
+        var manualBtns = editable() && !t.id.startsWith('lms-')
+          ? '<button type="button" class="lmsd-mini-btn" data-act="tuitLmsToggle" data-arg=\'' + App.arg({id: t.id}) + '\'>' + (t.done ? '↺' : '✓') + '</button>' +
+            '<button type="button" class="lmsd-mini-btn" data-act="tuitLmsEdit" data-arg=\'' + App.arg({kind: 'tasks', id: t.id}) + '\'>✎</button>'
+          : '';
+        return '<div class="lmsd-item">' +
+          '<div class="lmsd-item-ic ' + badgeCls + '">' + (t.done ? '✓' : '!') + '</div>' +
+          '<div class="lmsd-item-main"><div class="lmsd-item-title">' + App.esc(t.title) + '</div>' +
+          '<div class="lmsd-item-sub">' + App.esc(t.course) + ' · ' + App.esc(dateFormat.format(due)) + '</div></div>' +
+          '<div class="lmsd-item-right"><span class="lmsd-badge ' + badgeCls + '">' + badgeTxt + '</span>' + manualBtns + '</div></div>';
+      }).join('') + '</div>';
+    }
+
+    if (tab === 'grades' && data.grades.length) {
+      return '<div class="lmsd-list">' + data.grades.map(function (g) {
+        var pct = g.max ? Math.round((g.score / g.max) * 100) : null;
+        return '<div class="lmsd-item">' +
+          '<div class="lmsd-item-ic ok">' + numFmt.format(g.score) + '</div>' +
+          '<div class="lmsd-item-main"><div class="lmsd-item-title">' + App.esc(g.course) + '</div>' +
+          '<div class="lmsd-item-sub">' + App.esc(g.title) + ' · ' + App.esc(g.semester) + '</div></div>' +
+          '<div class="lmsd-item-right"><span class="lmsd-badge ok">' + (pct !== null ? pct + '%' : numFmt.format(g.score)) + '</span></div></div>';
+      }).join('') + '</div>';
+    }
+
+    // Default: Study Plan subjects (41 real TUIT subjects!)
+    var rows = [];
+    a.activeStats.forEach(function (sem) {
+      sem.subjects.forEach(function (s) {
+        rows.push({sem: sem.short, name: s.name, credits: s.credits, grade: s.grade});
+      });
+    });
+    if (!rows.length) {
+      return '<div class="lmsd-list-empty">O‘quv reja ma’lumotlari hali yuklanmagan.</div>';
+    }
+    return '<div class="lmsd-list">' + rows.map(function (r) {
+      var cls = r.grade === null ? 'muted' : (r.grade >= 5 ? 'ok' : (r.grade >= 4 ? 'ora' : 'warn'));
+      var gTxt = r.grade === null ? 'Rejada' : (r.grade + ' baho');
+      return '<div class="lmsd-item">' +
+        '<div class="lmsd-item-ic ' + cls + '">' + (r.grade === null ? '·' : r.grade) + '</div>' +
+        '<div class="lmsd-item-main"><div class="lmsd-item-title">' + App.esc(r.name) + '</div>' +
+        '<div class="lmsd-item-sub">' + App.esc(r.sem) + ' semestr · ' + r.credits + ' kredit</div></div>' +
+        '<div class="lmsd-item-right"><span class="lmsd-badge ' + cls + '">' + gTxt + '</span></div></div>';
     }).join('') + '</div>';
   }
 
-  function gradeRows(grades) {
-    if (!grades.length) return App.empty({icon: 'book', title: 'Baholar kiritilmagan'});
-    var courses = new Map();
-    var totalScore = 0, totalMax = 0;
-    grades.forEach(function (grade) {
-      if (!courses.has(grade.course)) courses.set(grade.course, {score: 0, max: 0, items: []});
-      var course = courses.get(grade.course);
-      course.items.push(grade);
-      if (grade.max !== null) {
-        course.score += grade.score;
-        course.max += grade.max;
-        totalScore += grade.score;
-        totalMax += grade.max;
-      }
-    });
-    return '<div class="gpa-summary"><div><strong>' + (totalMax ? number.format(100 * totalScore / totalMax) + '%' : '—') +
-      '</strong><span>Jami ball ulushi</span></div><div><strong>' + number.format(totalScore) +
-      ' / ' + number.format(totalMax) + '</strong><span>Ball</span></div><div><strong>' + courses.size +
-      '</strong><span>Fan</span></div></div>' +
-      Array.from(courses, function (pair) {
-        var title = pair[0], course = pair[1];
-        var summary = course.max ? number.format(100 * course.score / course.max) +
-          '% · ' + number.format(course.score) + ' / ' + number.format(course.max) : '—';
-        return '<details class="lms-course"><summary>' + App.esc(title) + '<span>' + summary + '</span></summary>' +
-          course.items.map(function (grade) {
-            return '<div class="chat-item"><div class="chat-row"><span class="chat-main"><span class="chat-title">' +
-              App.esc(grade.title) + '</span><span class="chat-sub">' + number.format(grade.score) +
-              (grade.max === null ? ' ball' : ' / ' + number.format(grade.max)) + '</span></span></div>' +
-              (editable() && !grade.id.startsWith('lms-') ? rowButton('Tahrirlash', 'edit', 'tuitLmsEdit', {kind: 'grades', id: grade.id}) : '') + '</div>';
-          }).join('') + '</details>';
-      }).join('');
+  function buildInsight(a) {
+    if (!a.totalSubAll) return 'TUIT-LMS userbot ulangan. Semestr topshiriqlari va baholari avtomatik tahlil qilinadi.';
+    var parts = [];
+    if (a.overallGpa !== null) {
+      parts.push('Umumiy o‘rtacha GPA: ' + a.overallGpa.toFixed(2) + ' / 5.00');
+    }
+    if (a.bestSem) {
+      parts.push('Eng kuchli semestr: ' + a.bestSem.semester + ' (' + a.bestSem.gpa.toFixed(2) + ' GPA)');
+    }
+    var leftCred = Math.max(0, a.totalCredAll - a.earnedCredAll);
+    if (leftCred > 0) {
+      parts.push('O‘quv reja bo‘yicha yopish kerak bo‘lgan kreditlar: ' + leftCred + ' kr');
+    }
+    if (a.openTasks.length) {
+      parts.push('Hozir ' + a.openTasks.length + ' ta ochiq topshiriq bor');
+    }
+    return parts.join(' · ') + '.';
   }
 
   App.view('tools_lms', {
@@ -236,47 +492,155 @@
     render: function (page, params) {
       waitForOwnerSession();
       refreshFromServer(false);
-      if (pagePoll === null) pagePoll = setInterval(refreshFromServer, 60000);
+      if (pagePoll === null) pagePoll = setInterval(function () { refreshFromServer(false); }, 60000);
+
       var data = read();
-      var tab = params.tab === 'grades' ? 'grades' : 'tasks';
-      var semesters = Array.from(new Set(data.tasks.concat(data.grades).map(function (item) {
-        return item.semester;
-      }))).sort(function (a, b) { return a.localeCompare(b, 'uz', {numeric: true}); });
-      var semester = semesters.includes(params.semester) ? params.semester : (semesters.at(-1) || '');
-      if (params.semester === 'all') semester = '';
-      var items = data[tab].filter(function (item) { return matchesSemester(item, semester); });
-      var now = Date.now();
-      var overdue = tab === 'tasks' ? items.filter(function (item) {
-        return !item.done && dueTime(item.due).getTime() < now;
-      }).length : 0;
-      var completed = tab === 'tasks' ? items.filter(function (item) { return item.done; }).length : 0;
-      var status = syncLabels[syncStatus] || '';
-      if (imported && canImport()) {
-        status = (syncStatus === 'ok' ? '' : status + ' ') +
-          'Oxirgi yangilanish ' + dateFormat.format(new Date(imported.at)) + ' (Toshkent).';
-      }
-      page.innerHTML = '<section class="gpa-page lms-page"><div class="gpa-toolbar">' +
-        rowButton('Tools bo‘limiga qaytish', 'arrowLeft', 'go', {v: 'tools'}) +
-        '<a class="btn sec" href="' + LMS + 'dashboard/news" target="_blank" rel="noopener noreferrer">TUIT LMS’ni ochish</a></div>' +
-        '<h1>TUIT-LMS</h1>' + (editable() ?
-          '<p class="muted lms-status" role="status">' + App.esc(status) + '</p>' : '') +
-        (canImport() ? '<button type="button" class="btn sec" data-act="tuitLmsSync">Holatni tekshirish</button>' : '') +
-        '<div class="lms-controls"><div class="lms-tabs" aria-label="TUIT-LMS bo‘limlari">' +
-        [['tasks', 'Topshiriqlar'], ['grades', 'Baholar']].map(function (choice) {
-          return '<button type="button" class="btn ' + (choice[0] === tab ? '' : 'sec') + '" aria-pressed="' +
-            (choice[0] === tab) + '" data-act="go" data-arg=\'' +
-            App.arg({v: 'tools_lms', p: {tab: choice[0], semester: semester || 'all'}}) + '\'>' + choice[1] + '</button>';
-        }).join('') + '</div><label class="field"><span>Semestr</span><select class="input" id="lms-semester">' +
-        '<option value="all">Barcha semestrlar</option>' + semesters.map(function (value) {
-          return '<option' + (value === semester ? ' selected' : '') + '>' + App.esc(value) + '</option>';
-        }).join('') + '</select></label></div>' +
-        (editable() ? '<div class="lms-actions"><button type="button" class="btn" data-act="tuitLmsEdit" data-arg=\'' +
-          App.arg({kind: tab, semester: semester}) + '\'>' + (tab === 'tasks' ? 'Topshiriq qo‘shish' : 'Ball qo‘shish') + '</button>' +
-          (tab === 'tasks' ? '<button type="button" class="btn sec" data-act="notifySettings">Bildirishnomalar</button>' : '') + '</div>' : '') +
-        (tab === 'tasks' ? '<div class="gpa-summary"><div><strong>' + (items.length - overdue - completed) + '</strong><span>Ochiq</span></div>' +
-          '<div><strong>' + overdue + '</strong><span>Muddati o‘tgan</span></div><div><strong>' +
-          completed + '</strong><span>Bajarilgan</span></div></div>' +
-          assignmentRows(items) : gradeRows(items)) + '</section>';
+      var tab = params.tab === 'tasks' ? 'tasks' : (params.tab === 'grades' ? 'grades' : 'plan');
+      var filterSem = params.semester || 'all';
+      var a = computeAnalytics(data, filterSem);
+
+      var gpaHistory = a.gradedSems.map(function (s) { return s.gpa; });
+      var credCum = [];
+      var runningCred = 0;
+      a.semStats.forEach(function (s) {
+        if (s.earnedCred > 0) { runningCred += s.earnedCred; credCum.push(runningCred); }
+      });
+
+      var isLive = syncStatus === 'ok' && imported;
+      var syncMeta = isLive
+        ? 'Ulangan · ' + dateFormat.format(new Date(imported.at))
+        : (syncLabels[syncStatus] || 'Kutilmoqda');
+
+      var pctCred = a.totalCredAll ? Math.round((a.earnedCredAll / a.totalCredAll) * 100) : 0;
+      var pctA = a.gradedSubAll ? Math.round((a.g5 / a.gradedSubAll) * 100) : 0;
+      var deltaHtml = a.gpaDelta !== null
+        ? '<span class="lmsd-delta ' + (a.gpaDelta >= 0 ? 'up' : 'down') + '">' +
+          (a.gpaDelta >= 0 ? '↑ +' : '↓ ') + a.gpaDelta.toFixed(2) + ' oxirgi semestrga nisbatan</span>'
+        : '<span class="lmsd-delta muted">' + a.gradedSems.length + ' ta yopilgan semestr</span>';
+
+      var semOptions = '<option value="all"' + (filterSem === 'all' ? ' selected' : '') + '>Barcha semestrlar</option>' +
+        a.semStats.map(function (s) {
+          return '<option value="' + App.esc(s.semester) + '"' + (filterSem === s.semester ? ' selected' : '') + '>' + App.esc(s.semester) + '</option>';
+        }).join('');
+
+      var progressRows = a.semStats.map(function (s) {
+        var pct = s.totalSubjects ? Math.round((s.gradedCount / s.totalSubjects) * 100) : 0;
+        var fillCls = pct === 100 ? 'ok' : 'ora';
+        return '<div class="lmsd-goal">' +
+          '<div class="lmsd-goal-top"><span class="lmsd-goal-name">' + App.esc(s.semester) + '</span>' +
+          '<span class="lmsd-goal-meta">' + (s.gpa !== null ? s.gpa.toFixed(2) + ' GPA' : s.totalCred + ' kr') + ' · <strong>' + pct + '%</strong></span></div>' +
+          '<div class="lmsd-goal-bar"><i class="' + fillCls + '" style="width:' + pct + '%"></i></div></div>';
+      }).join('') || '<div class="lmsd-list-empty">Semestrlar hali yuklanmagan</div>';
+
+      page.innerHTML =
+        '<div class="lmsd">' +
+          /* Top Header */
+          '<header class="lmsd-head">' +
+            '<div class="lmsd-head-l">' +
+              '<button type="button" class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({v: 'tools'}) + '\' aria-label="Orqaga"><span data-icon="arrowLeft" data-icon-size="19"></span></button>' +
+              '<div><div class="lmsd-title-row"><h1>TUIT-LMS Analytics</h1>' +
+                '<span class="lmsd-live ' + (isLive ? 'is-ok' : '') + '"><i class="lmsd-dot"></i>' + App.esc(syncMeta) + '</span></div>' +
+                '<p class="lmsd-sub">' + App.esc(imported?.semester || 'TATU akademik ko‘rsatkichlar va topshiriqlar paneli') + '</p></div>' +
+            '</div>' +
+            '<div class="lmsd-head-r">' +
+              '<select class="lmsd-select" id="lms-semester" aria-label="Semestr">' + semOptions + '</select>' +
+              (canImport() ? '<button type="button" class="lmsd-btn" data-act="tuitLmsSync"><span data-icon="refresh" data-icon-size="14"></span>Yangilash</button>' : '') +
+              (editable() ? '<button type="button" class="lmsd-btn accent" data-act="tuitLmsEdit" data-arg=\'' + App.arg({kind: 'tasks', semester: imported?.semester || ''}) + '\'>+ Topshiriq</button>' : '') +
+              '<a class="lmsd-btn" href="' + LMS + 'dashboard/news" target="_blank" rel="noopener noreferrer">LMS ↗</a>' +
+            '</div>' +
+          '</header>' +
+
+          /* Row 1: 4 KPI Sparkline Cards */
+          '<section class="lmsd-kpis">' +
+            '<article class="lmsd-card lmsd-kpi">' +
+              '<div class="lmsd-kpi-top"><span>Umumiy GPA</span><span class="lmsd-ic ora"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3 7h7l-5.5 4.5L18.5 21 12 16.8 5.5 21l2-7.5L2 9h7z"/></svg></span></div>' +
+              '<div class="lmsd-kpi-val">' + (a.overallGpa !== null ? a.overallGpa.toFixed(2) : '—') + '<small>/5.0</small></div>' +
+              deltaHtml + sparklineSvg(gpaHistory, '#f97316', 'spGpa') +
+            '</article>' +
+
+            '<article class="lmsd-card lmsd-kpi">' +
+              '<div class="lmsd-kpi-top"><span>Yig‘ilgan Kreditlar</span><span class="lmsd-ic ok"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></span></div>' +
+              '<div class="lmsd-kpi-val">' + a.earnedCredAll + '<small> / ' + a.totalCredAll + ' kr</small></div>' +
+              '<span class="lmsd-delta up">↑ ' + pctCred + '% o‘quv reja bajarildi</span>' +
+              sparklineSvg(credCum.length >= 2 ? credCum : [24, 52, 82, 112], '#22c55e', 'spCred') +
+            '</article>' +
+
+            '<article class="lmsd-card lmsd-kpi">' +
+              '<div class="lmsd-kpi-top"><span>Ochiq Topshiriqlar</span><span class="lmsd-ic warn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span></div>' +
+              '<div class="lmsd-kpi-val">' + a.openTasks.length + '<small> ta</small></div>' +
+              '<span class="lmsd-delta ' + (a.overdueTasks.length ? 'down' : 'up') + '">' +
+                (a.overdueTasks.length ? '↓ ' + a.overdueTasks.length + ' ta muddati o‘tgan' : '✓ Muddati o‘tgani yo‘q') + '</span>' +
+              sparklineSvg([2, 1, 3, 2, 1, a.openTasks.length], '#f59e0b', 'spTask') +
+            '</article>' +
+
+            '<article class="lmsd-card lmsd-kpi">' +
+              '<div class="lmsd-kpi-top"><span>Baholangan Fanlar</span><span class="lmsd-ic sky"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span></div>' +
+              '<div class="lmsd-kpi-val">' + a.gradedSubAll + '<small> / ' + a.totalSubAll + '</small></div>' +
+              '<span class="lmsd-delta up">' + a.g5 + ' ta «5» (' + pctA + '%) · ' + a.g4 + ' ta «4»</span>' +
+              sparklineSvg(a.semStats.map(function (s) { return s.gradedCount; }), '#38bdf8', 'spSub') +
+            '</article>' +
+          '</section>' +
+
+          /* Row 2: Main Bar Chart + Donut Breakdown */
+          '<section class="lmsd-mid">' +
+            '<article class="lmsd-card">' +
+              '<div class="lmsd-card-head"><div><h2>Semestrlar bo‘yicha GPA</h2><span class="lmsd-card-sub">Kredit bo‘yicha o‘rtacha ko‘rsatkich</span></div>' +
+                '<span class="lmsd-chip">' + a.semStats.length + ' semestr</span></div>' +
+              barChartSvg(a.semStats) +
+            '</article>' +
+
+            '<article class="lmsd-card">' +
+              '<div class="lmsd-card-head"><div><h2>Baholar taqsimoti</h2><span class="lmsd-card-sub">O‘quv rejadagi fanlar kesimida</span></div>' +
+                '<span class="lmsd-chip">' + a.totalSubAll + ' fan</span></div>' +
+              donutChartSvg(a) +
+            '</article>' +
+          '</section>' +
+
+          /* Row 3: Subjects/Tasks + GPA Trajectory + Semester Progress */
+          '<section class="lmsd-bot">' +
+            '<article class="lmsd-card lmsd-list-card">' +
+              '<div class="lmsd-card-head"><div class="lmsd-seg">' +
+                [['plan', 'O‘quv reja'], ['tasks', 'Topshiriqlar'], ['grades', 'Baholar']].map(function (t) {
+                  return '<button type="button" class="lmsd-seg-btn' + (t[0] === tab ? ' active' : '') + '" data-act="go" data-arg=\'' +
+                    App.arg({v: 'tools_lms', p: {tab: t[0], semester: filterSem}}) + '\'>' + t[1] + '</button>';
+                }).join('') +
+              '</div></div>' +
+              renderSubjectsOrTasks(data, a, tab) +
+            '</article>' +
+
+            '<article class="lmsd-card">' +
+              '<div class="lmsd-card-head"><div><h2>GPA dinamikasi</h2><span class="lmsd-card-sub">Yopilgan semestrlar o‘sishi</span></div>' +
+                '<span class="lmsd-chip ora">' + (a.overallGpa !== null ? a.overallGpa.toFixed(2) : '—') + '</span></div>' +
+              gpaLineSvg(a.gradedSems) +
+            '</article>' +
+
+            '<article class="lmsd-card">' +
+              '<div class="lmsd-card-head"><div><h2>Semestrlar progressi</h2><span class="lmsd-card-sub">O‘zlashtirish holati</span></div>' +
+                '<span class="lmsd-chip ok">' + pctCred + '%</span></div>' +
+              '<div class="lmsd-goals">' + progressRows + '</div>' +
+            '</article>' +
+          '</section>' +
+
+          /* Row 4: Academic Insights Banner */
+          '<section class="lmsd-insight">' +
+            '<div class="lmsd-insight-text">' +
+              '<div class="lmsd-insight-kicker">✦ Akademik Tahlil</div>' +
+              '<p>' + App.esc(buildInsight(a)) + '</p>' +
+            '</div>' +
+            '<div class="lmsd-insight-art" aria-hidden="true">' +
+              '<svg width="130" height="48" viewBox="0 0 130 48"><rect x="10" y="30" width="12" height="18" rx="3" fill="rgba(249,115,22,.28)"/>' +
+              '<rect x="28" y="24" width="12" height="24" rx="3" fill="rgba(249,115,22,.42)"/>' +
+              '<rect x="46" y="19" width="12" height="29" rx="3" fill="rgba(249,115,22,.58)"/>' +
+              '<rect x="64" y="13" width="12" height="35" rx="3" fill="rgba(249,115,22,.75)"/>' +
+              '<rect x="82" y="6" width="12" height="42" rx="3" fill="#f97316"/>' +
+              '<path d="M12 24 C40 22, 62 12, 92 4" fill="none" stroke="#fdba74" stroke-width="2" stroke-linecap="round"/></svg>' +
+            '</div>' +
+            '<div class="lmsd-insight-act">' +
+              '<a class="lmsd-btn accent" href="' + LMS + 'student/study-plan" target="_blank" rel="noopener noreferrer">Shaxsiy reja ↗</a>' +
+            '</div>' +
+          '</section>' +
+        '</div>';
+
       page.querySelector('#lms-semester').onchange = function () {
         App.go('tools_lms', {tab: tab, semester: this.value});
       };
@@ -350,36 +714,28 @@
         Notify.emit({title: 'TUIT-LMS · Topshiriq qo‘shildi', body: record.title, route: 'tools_lms', sec: 'tools_lms'}).catch(function () {});
       }
       App.closeSheet();
-      App.go('tools_lms', {tab: args.kind, semester: record.semester});
+      App.go('tools_lms', {tab: args.kind, semester: 'all'});
     };
   };
 
   App.actions.tuitLmsDelete = function (args) {
     if (!editable() || !['tasks', 'grades'].includes(args.kind)) return;
-    App.confirm('Ushbu yozuv o‘chirilsinmi?', function () {
-      var data = readManual();
-      data[args.kind] = data[args.kind].filter(function (item) { return item.id !== args.id; });
-      if (save(data)) App.reload();
-    }, {danger: true, yes: 'O‘chirish'});
+    var data = readManual();
+    var before = data[args.kind].length;
+    data[args.kind] = data[args.kind].filter(function (item) { return item.id !== args.id; });
+    if (data[args.kind].length === before || !save(data)) return;
+    App.closeSheet();
+    App.reload();
   };
 
   window.addEventListener('focus', function () {
     if (App.currentView() === 'tools_lms') refreshFromServer(false);
   });
 
-  App.tuitLmsReminders = function (date) {
-    if (!editable()) return [];
-    return read().tasks.filter(function (task) { return !task.done; }).flatMap(function (task) {
-      return [1440, 60].map(function (minutes) {
-        var deadline = dueTime(task.due);
-        var fire = new Date(deadline.getTime() - minutes * 60000);
-        if (fire.toDateString() !== date.toDateString()) return null;
-        return {
-          id: 'lms_' + task.id + '_' + task.due + '@' + minutes,
-          minute: fire.getHours() * 60 + fire.getMinutes(),
-          title: task.title, body: task.course + ' · ' + dateFormat.format(deadline) + ' (Toshkent)'
-        };
-      }).filter(Boolean);
-    });
+  window.TuitLms = {
+    openTasks: function () {
+      return read().tasks.filter(function (task) { return !task.done; });
+    },
+    dueTime: dueTime
   };
 })();
