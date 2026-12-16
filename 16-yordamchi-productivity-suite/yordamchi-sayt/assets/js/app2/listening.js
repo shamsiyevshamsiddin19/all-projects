@@ -1,4 +1,10 @@
-/* Mashqlar > Listening — raqam/harf/ism/telefon eshitib yozish (TTS orqali), Ingliz va Rus tili. */
+/* Mashqlar > Listening / Spelling — raqam/harf/so'z/ism/telefon/vaqt/sana/pul eshitib yozish (TTS orqali).
+   Muhandislik yechimi:
+   - Fisher-Yates Shuffle Bag (takrorlanmas sikl + qayta aralashtirish chegarasi himoyasi)
+   - Xato qilingan savollarni 2-4 qadamdan keyin qayta kiritish (Adaptive Mistake Re-Queue)
+   - Qatlamlangan (Stratified) raqam/vaqt/sana/pul generatorlari + 12 talik takrorlanish buferi
+   - Sana to'liq yili bilan tabiiy talaffuzda (EN: "December 16th, 2024", RU: "шестнадцатое декабря 2024 года")
+   - Reveal qulfi (readOnly) + Pauza/Davom (Space) + klaviatura boshqaruvi (Tab / Enter / Esc) */
 (function () {
   'use strict';
 
@@ -16,10 +22,11 @@
       names: ['John', 'Mike', 'Sarah', 'Emily', 'Tom', 'David', 'Anna', 'Bob', 'Lisa', 'Alex', 'Mark', 'Kate'],
       cleanRe: /[^a-z0-9]/g,
       introName: 'Listen to the name', introTel: 'Listen to the phone number',
-      phoneGen: function () {
-        var p1 = '0' + Math.floor(10 + Math.random() * 90);
-        var p2 = Math.floor(1000 + Math.random() * 9000);
-        var p3 = Math.floor(1000 + Math.random() * 9000);
+      phoneGen: function (rand) {
+        var r = rand || Math.random;
+        var p1 = '0' + Math.floor(10 + r() * 90);
+        var p2 = Math.floor(1000 + r() * 9000);
+        var p3 = Math.floor(1000 + r() * 9000);
         return p1 + ' ' + p2 + ' ' + p3;
       }
     },
@@ -36,45 +43,342 @@
       names: ['Александр', 'Дмитрий', 'Максим', 'Сергей', 'Андрей', 'Алексей', 'Артём', 'Илья', 'Кирилл', 'Михаил', 'Анна', 'Мария', 'Елена', 'Дарья', 'Алина', 'Ирина', 'Екатерина', 'Арина', 'Полина', 'Ольга'],
       cleanRe: /[^а-яё0-9]/g,
       introName: 'Послушайте имя', introTel: 'Номер телефона',
-      phoneGen: function () {
-        var code = ['90', '91', '93', '94', '97', '99'][Math.floor(Math.random() * 6)];
-        var p1 = Math.floor(100 + Math.random() * 900);
-        var p2 = Math.floor(10 + Math.random() * 90);
-        var p3 = Math.floor(10 + Math.random() * 90);
+      phoneGen: function (rand) {
+        var r = rand || Math.random;
+        var codes = ['90', '91', '93', '94', '97', '99'];
+        var code = codes[Math.floor(r() * codes.length)];
+        var p1 = Math.floor(100 + r() * 900);
+        var p2 = Math.floor(10 + r() * 90);
+        var p3 = Math.floor(10 + r() * 90);
         return '998 ' + code + ' ' + p1 + ' ' + p2 + ' ' + p3;
       }
     }
   };
 
+  /* ---------- Muhandislik randomlashtirish va tabiiy sana dvigateli ---------- */
+  var EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'];
+  var RU_MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+    'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  var RU_DAYS_ORD = ['',
+    'первое', 'второе', 'третье', 'четвёртое', 'пятое', 'шестое', 'седьмое', 'восьмое', 'девятое', 'десятое',
+    'одиннадцатое', 'двенадцатое', 'тринадцатое', 'четырнадцатое', 'пятнадцатое', 'шестнадцатое', 'семнадцатое',
+    'восемнадцатое', 'девятнадцатое', 'двадцатое', 'двадцать первое', 'двадцать второе', 'двадцать третье',
+    'двадцать четвёртое', 'двадцать пятое', 'двадцать шестое', 'двадцать седьмое', 'двадцать восьмое',
+    'двадцать девятое', 'тридцатое', 'тридцать первое'
+  ];
+
+  function enOrdinal(day) {
+    var mod100 = day % 100;
+    if (mod100 >= 11 && mod100 <= 13) return day + 'th';
+    var mod10 = day % 10;
+    if (mod10 === 1) return day + 'st';
+    if (mod10 === 2) return day + 'nd';
+    if (mod10 === 3) return day + 'rd';
+    return day + 'th';
+  }
+
+  function daysInMonth(month, year) {
+    if (month === 2) {
+      var leap = (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0);
+      return leap ? 29 : 28;
+    }
+    if (month === 4 || month === 6 || month === 9 || month === 11) return 30;
+    return 31;
+  }
+
+  function formatSpokenDate(txt, lang) {
+    var parts = String(txt || '').trim().split(/[./\-\s]+/).filter(Boolean);
+    var dd = parseInt(parts[0], 10);
+    var mo = parseInt(parts[1], 10);
+    var yy = parts.length >= 3 ? parseInt(parts[2], 10) : NaN;
+    if (isNaN(dd) || isNaN(mo) || mo < 1 || mo > 12 || dd < 1 || dd > 31) return String(txt || '');
+    if (lang === 'russian') {
+      var dayWord = RU_DAYS_ORD[dd] || String(dd);
+      var monWord = RU_MONTHS_GEN[mo - 1];
+      return !isNaN(yy) ? (dayWord + ' ' + monWord + ' ' + yy + ' года') : (dayWord + ' ' + monWord);
+    }
+    var enMon = EN_MONTHS[mo - 1];
+    return !isNaN(yy) ? (enMon + ' ' + enOrdinal(dd) + ', ' + yy) : (enMon + ' ' + enOrdinal(dd));
+  }
+
+  function shuffleArray(arr, rand) {
+    var r = rand || Math.random;
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(r() * (i + 1));
+      var tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+    }
+    return a;
+  }
+
+  function createSpellingEngine(randFn) {
+    var rand = randFn || Math.random;
+    var decks = {};     // key -> { bag: [], last: '', sig: '' }
+    var recent = {};    // key -> last N generated values (anti-repeat buffer)
+    var retryQ = {};    // key -> [{ item: '...', delay: 2..4 }]
+    var bucketIdx = {}; // key -> stratified round-robin index
+
+    function randInt(min, max) {
+      return Math.floor(rand() * (max - min + 1)) + min;
+    }
+
+    function pickFromDeck(key, pool) {
+      var clean = pool.map(String).filter(Boolean);
+      if (!clean.length) return '';
+      if (clean.length === 1) return clean[0];
+      var sig = clean.join('\u0001');
+      var d = decks[key];
+      if (!d || d.sig !== sig) {
+        d = decks[key] = { bag: [], last: d ? d.last : '', sig: sig };
+      }
+      if (!d.bag.length) {
+        d.bag = shuffleArray(clean, rand);
+        // Chegara himoyasi: yangi siklning birinchi elementi oldingi oxirgisi bilan bir xil bo'lmasin
+        if (d.last && d.bag.length > 1 && d.bag[0] === d.last) {
+          var swapIdx = randInt(1, d.bag.length - 1);
+          var t = d.bag[0]; d.bag[0] = d.bag[swapIdx]; d.bag[swapIdx] = t;
+        }
+      }
+      var picked = d.bag.shift();
+      d.last = picked;
+      return picked;
+    }
+
+    function pickUnique(key, genFn, bufferSize) {
+      var buf = recent[key] || (recent[key] = []);
+      var maxBuf = bufferSize || 12;
+      var candidate = '';
+      for (var tries = 0; tries < 24; tries++) {
+        candidate = String(genFn());
+        if (buf.indexOf(candidate) === -1) break;
+      }
+      buf.push(candidate);
+      if (buf.length > maxBuf) buf.shift();
+      return candidate;
+    }
+
+    function nextStratifiedBucket(key, count) {
+      var idx = bucketIdx[key] || 0;
+      bucketIdx[key] = (idx + 1) % count;
+      return idx;
+    }
+
+    function scheduleRetry(key, item) {
+      if (!item) return;
+      var q = retryQ[key] || (retryQ[key] = []);
+      for (var i = 0; i < q.length; i++) {
+        if (q[i].item === item) return;
+      }
+      q.push({ item: String(item), delay: randInt(2, 4) });
+    }
+
+    function popDueRetry(key) {
+      var q = retryQ[key];
+      if (!q || !q.length) return null;
+      for (var i = 0; i < q.length; i++) q[i].delay--;
+      for (var j = 0; j < q.length; j++) {
+        if (q[j].delay <= 0) {
+          var due = q.splice(j, 1)[0];
+          return due.item;
+        }
+      }
+      return null;
+    }
+
+    function generate(lang, type, customItems) {
+      var c = CFG[lang] || CFG.english;
+      var key = lang + ':' + type;
+
+      var retryItem = popDueRetry(key);
+      if (retryItem) return retryItem;
+
+      if (customItems && customItems.length) {
+        return pickFromDeck(key + ':custom', customItems);
+      }
+
+      if (type === '1-10') {
+        return pickFromDeck(key, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+      }
+      if (type === 'az') {
+        return pickFromDeck(key, c.alphabet.split(''));
+      }
+      if (type === 'vowels') {
+        return pickFromDeck(key, c.vowels.split(''));
+      }
+      if (type === 'words') {
+        return pickFromDeck(key, c.words);
+      }
+      if (type === 'name') {
+        return pickFromDeck(key, c.names);
+      }
+      if (type === '1-100') {
+        // 3 qatlam: chalkash juftliklar (13-19 / 30..90), oddiy ikki xonali, 1-100 to'liq
+        var b100 = nextStratifiedBucket(key, 3);
+        return pickUnique(key, function () {
+          if (b100 === 0) {
+            var tricky = [13, 14, 15, 16, 17, 18, 19, 30, 40, 50, 60, 70, 80, 90];
+            return tricky[randInt(0, tricky.length - 1)];
+          }
+          if (b100 === 1) return randInt(21, 99);
+          return randInt(1, 100);
+        }, 14);
+      }
+      if (type === '100-2100') {
+        // 4 qatlam: yuzliklar, o'rtasi nolli (1001-1099/2001-2099), yillar (1900-1999), mingliklar
+        var b2k = nextStratifiedBucket(key, 4);
+        return pickUnique(key, function () {
+          if (b2k === 0) return randInt(100, 999);
+          if (b2k === 1) return rand() < 0.5 ? randInt(1001, 1099) : randInt(2001, 2099);
+          if (b2k === 2) return randInt(1900, 1999);
+          return randInt(1100, 2100);
+        }, 16);
+      }
+      if (type === 'tel') {
+        return pickUnique(key, function () { return c.phoneGen(rand); }, 10);
+      }
+      if (type === 'time') {
+        var mins = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+        return pickUnique(key, function () {
+          var hh = randInt(0, 23);
+          var mm = mins[randInt(0, mins.length - 1)];
+          return ('0' + hh).slice(-2) + ':' + ('0' + mm).slice(-2);
+        }, 12);
+      }
+      if (type === 'date') {
+        // To'liq kalendar sanasi: DD.MM.YYYY (1960..2029, kabisa yil hisobi bilan)
+        var bDate = nextStratifiedBucket(key, 3);
+        return pickUnique(key, function () {
+          var yy = bDate === 0 ? randInt(1960, 1999) : (bDate === 1 ? randInt(2000, 2019) : randInt(2020, 2029));
+          var mo = randInt(1, 12);
+          var dd = randInt(1, daysInMonth(mo, yy));
+          return ('0' + dd).slice(-2) + '.' + ('0' + mo).slice(-2) + '.' + yy;
+        }, 14);
+      }
+      if (type === 'money') {
+        // 4 xil miqyos: minglik, o'n minglik, yuz minglik, millionlik
+        var bMon = nextStratifiedBucket(key, 4);
+        return pickUnique(key, function () {
+          if (bMon === 0) return randInt(1, 9) * 500 + (rand() < 0.5 ? 0 : 250);
+          if (bMon === 1) return randInt(10, 95) * 1000;
+          if (bMon === 2) return randInt(10, 95) * 10000;
+          return randInt(10, 50) * 100000;
+        }, 14);
+      }
+      return '1';
+    }
+
+    function reset(key) {
+      if (key) { delete decks[key]; delete recent[key]; delete retryQ[key]; delete bucketIdx[key]; }
+      else { decks = {}; recent = {}; retryQ = {}; bucketIdx = {}; }
+    }
+
+    return {
+      generate: generate,
+      scheduleRetry: scheduleRetry,
+      reset: reset,
+      shuffleArray: shuffleArray,
+      formatSpokenDate: formatSpokenDate,
+      daysInMonth: daysInMonth,
+      enOrdinal: enOrdinal
+    };
+  }
+
+  var engine = createSpellingEngine();
+  if (typeof window !== 'undefined') {
+    window.SpellingEngine = {
+      create: createSpellingEngine,
+      formatSpokenDate: formatSpokenDate,
+      daysInMonth: daysInMonth,
+      enOrdinal: enOrdinal,
+      shuffleArray: shuffleArray
+    };
+  }
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      create: createSpellingEngine,
+      formatSpokenDate: formatSpokenDate,
+      daysInMonth: daysInMonth,
+      enOrdinal: enOrdinal,
+      shuffleArray: shuffleArray
+    };
+  }
+
+  // Test muhitida App bo'lmasa faqat dvigatel eksport qilinadi
+  if (typeof App === 'undefined') return;
+
   var SPEEDS = [0.7, 0.8, 1.0, 1.2, 1.4];
   var L = {
     lang: 'english', timer: 0, speed: 1, curr: '', cdInterval: null,
-    alive: false, timeouts: [], answered: false,
-    history: [], streak: 0, okCount: 0, total: 0
+    alive: false, paused: false, timeouts: [], answered: false,
+    history: [], streak: 0, okCount: 0, total: 0, timerLeft: 0
   };
 
-  /* ---------- Hayot sikli ----------
-     Mashq TTS ovozi + ketma-ket setTimeout zanjirlari bilan ishlaydi
-     (intro -> so'z -> harflab -> taymer). Bo'limdan chiqilganda bular
-     o'zidan o'zi to'xtamaydi, shuning uchun `alive` bayrog'i bilan
-     boshqariladi: har kechiktirilgan chaqiruv ishga tushishidan oldin
-     bo'lim hali ochiqmi — tekshiradi. */
+  var ICON_PAUSE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="8" y1="5" x2="8" y2="19"/><line x1="16" y1="5" x2="16" y2="19"/></svg>';
+  var ICON_PLAY = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><polygon points="7 5 19 12 7 19 7 5"/></svg>';
+
+  /* ---------- Hayot sikli ---------- */
+  function lsClearTimers() {
+    L.timeouts.forEach(clearTimeout);
+    L.timeouts = [];
+    if (L.cdInterval) { clearInterval(L.cdInterval); L.cdInterval = null; }
+  }
   function lsLater(fn, ms) {
     var id = setTimeout(function () {
       L.timeouts = L.timeouts.filter(function (x) { return x !== id; });
-      if (L.alive) fn();
+      if (L.alive && !L.paused) fn();
     }, ms);
     L.timeouts.push(id);
     return id;
   }
   function lsStop() {
     L.alive = false;
-    L.timeouts.forEach(clearTimeout);
-    L.timeouts = [];
-    if (L.cdInterval) { clearInterval(L.cdInterval); L.cdInterval = null; }
+    L.paused = false;
+    lsClearTimers();
     var orb = App.el('ls-speaker');
-    if (orb) orb.classList.remove('playing');
+    if (orb) orb.classList.remove('playing', 'paused');
     try { window.speechSynthesis.cancel(); } catch (e) {}
+  }
+
+  function lsUpdatePauseUI() {
+    var btn = App.el('ls-pause');
+    var orb = App.el('ls-speaker');
+    var inp = App.el('ls-ans');
+    var isRu = L.lang === 'russian';
+    if (btn) {
+      btn.classList.toggle('paused', L.paused);
+      btn.innerHTML = (L.paused ? ICON_PLAY : ICON_PAUSE) +
+        (L.paused ? (isRu ? 'Продолжить' : 'Davom') : (isRu ? 'Пауза' : 'Pauza')) +
+        '<span class="ls-kbd">Space</span>';
+    }
+    if (orb) {
+      orb.classList.toggle('paused', L.paused);
+      if (L.paused) orb.classList.remove('playing');
+    }
+    if (inp && !L.answered) {
+      inp.readOnly = L.paused;
+      inp.classList.toggle('is-locked', L.paused);
+    }
+  }
+
+  function lsTogglePause() {
+    if (!L.alive) return;
+    if (!L.paused) {
+      L.paused = true;
+      lsClearTimers();
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+      lsUpdatePauseUI();
+    } else {
+      L.paused = false;
+      lsUpdatePauseUI();
+      if (L.answered) {
+        lsNext();
+      } else {
+        var inp = App.el('ls-ans');
+        if (inp) inp.focus();
+        lsPlay();
+      }
+    }
   }
 
   function lsRenderLog() {
@@ -108,25 +412,41 @@
     L.answered = true;
     L.total++;
     if (ok) { L.okCount++; L.streak++; }
-    else { L.streak = 0; }
+    else {
+      L.streak = 0;
+      var type = App.el('ls-topic') ? App.el('ls-topic').value : '';
+      if (type) engine.scheduleRetry(L.lang + ':' + type, L.curr);
+    }
     L.history.unshift({ target: L.curr, val: val, ok: ok });
     if (L.history.length > 20) L.history.length = 20;
     lsRenderLog();
   }
 
-  function ls(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
-  function customList(key, fallback) {
-    var raw = ls('listening_' + key + '_' + L.lang, '').trim();
-    if (!raw) return fallback || null;
-    var items = raw.split(/[,;\n]/).map(function (s) { return s.trim(); }).filter(Boolean);
-    return items.length ? items : (fallback || null);
+  function lsLockReveal(el, text, cls) {
+    if (!el) return;
+    el.readOnly = true;
+    el.classList.add('is-locked');
+    el.classList.remove('is-ok', 'is-err');
+    if (cls) el.classList.add(cls);
+    if (text != null) el.value = text;
   }
-  function wordsList() { return customList('words', CFG[L.lang].words); }
-  function namesList() { return customList('names', CFG[L.lang].names); }
-  function phonesList() { return customList('phones', null); }
-  function timesList() { return customList('times', null); }
-  function datesList() { return customList('dates', null); }
-  function moneyList() { return customList('money', null); }
+
+  function ls(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
+  function customList(key) {
+    var raw = ls('listening_' + key + '_' + L.lang, '').trim();
+    if (!raw) return null;
+    var items = raw.split(/[,;\n]/).map(function (s) { return s.trim(); }).filter(Boolean);
+    return items.length ? items : null;
+  }
+  function customForTopic(type) {
+    if (type === 'words') return customList('words');
+    if (type === 'name') return customList('names');
+    if (type === 'tel') return customList('phones');
+    if (type === 'time') return customList('times');
+    if (type === 'date') return customList('dates');
+    if (type === 'money') return customList('money');
+    return null;
+  }
 
   /* ---------- Mashqlar hub ---------- */
   App.view('practice', {
@@ -150,7 +470,30 @@
     }
   });
 
-  /* ---------- Listening mashqi ---------- */
+  /* ---------- Global Space shortcut (faqat listening_practice ochiqligida) ---------- */
+  var onDocKey = null;
+  function attachKeyHandler() {
+    detachKeyHandler();
+    onDocKey = function (e) {
+      if (!L.alive) return;
+      var tag = (e.target && e.target.tagName || '').toLowerCase();
+      // Sozlamalar sheetidagi textarea/input ichida aralashmasin
+      if (tag === 'textarea' || (e.target && e.target.id && e.target.id !== 'ls-ans' && tag === 'input')) return;
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        lsTogglePause();
+      }
+    };
+    document.addEventListener('keydown', onDocKey);
+  }
+  function detachKeyHandler() {
+    if (onDocKey) {
+      document.removeEventListener('keydown', onDocKey);
+      onDocKey = null;
+    }
+  }
+
+  /* ---------- Listening / Spelling mashqi ---------- */
   App.view('listening_practice', {
     nav: 'languages',
     render: function (page, params) {
@@ -168,6 +511,7 @@
       if (SPEEDS.indexOf(savedSpeed) === -1) savedSpeed = 1;
       L.speed = savedSpeed;
       L.timer = 0;
+      L.paused = false;
       L.history = []; L.streak = 0; L.okCount = 0; L.total = 0;
 
       page.innerHTML =
@@ -202,6 +546,7 @@
             '</div>' +
 
             '<div class="ls-actions">' +
+              '<button class="ls-act-btn" id="ls-pause">' + ICON_PAUSE + (isRu ? 'Пауза' : 'Pauza') + '<span class="ls-kbd">Space</span></button>' +
               '<button class="ls-act-btn" id="ls-reset"><span data-icon="refresh" data-icon-size="15"></span>' + (isRu ? 'Повтор' : 'Qayta') + '<span class="ls-kbd">Tab</span></button>' +
               '<button class="ls-act-btn primary" id="ls-next">' + (isRu ? 'Дальше' : 'Keyingisi') + '<span class="ls-kbd">Enter</span></button>' +
             '</div>' +
@@ -226,6 +571,8 @@
 
       App.el('ls-topic').onchange = function () {
         localStorage.setItem('listening_topic_' + L.lang, this.value);
+        L.paused = false;
+        lsUpdatePauseUI();
         lsNext();
       };
       page.querySelectorAll('#ls-timer-pills .ls-pill').forEach(function (b) {
@@ -240,31 +587,61 @@
         L.speed = SPEEDS[(idx + 1) % SPEEDS.length];
         localStorage.setItem('listening_speed_' + L.lang, String(L.speed));
         this.textContent = L.speed.toFixed(1) + 'x';
+        if (!L.paused) lsPlay();
+      };
+      App.el('ls-pause').onclick = lsTogglePause;
+      App.el('ls-speaker').onclick = function () {
+        if (L.paused) { lsTogglePause(); return; }
         lsPlay();
       };
-      App.el('ls-speaker').onclick = lsPlay;
-      App.el('ls-next').onclick = lsNext;
+      App.el('ls-next').onclick = function () {
+        if (L.paused) { L.paused = false; lsUpdatePauseUI(); }
+        lsNext();
+      };
       App.el('ls-reset').onclick = function () {
+        if (L.paused) { L.paused = false; lsUpdatePauseUI(); }
+        if (L.answered) { lsNext(); return; }
         var inp = App.el('ls-ans');
-        if (inp) { inp.value = ''; inp.classList.remove('is-ok', 'is-err'); inp.focus(); }
+        if (inp) { inp.readOnly = false; inp.value = ''; inp.classList.remove('is-ok', 'is-err', 'is-locked'); inp.focus(); }
         lsPlay();
       };
-      App.el('ls-ans').oninput = function () { lsCheckInput(this); };
+      App.el('ls-ans').oninput = function () {
+        if (L.answered || L.paused) return;
+        lsCheckInput(this);
+      };
       App.el('ls-ans').onkeydown = function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); lsCheckForce(this); }
-        else if (e.key === 'Tab') { e.preventDefault(); lsPlay(); }
-        else if (e.key === 'Escape') {
+        if (e.code === 'Space' || e.key === ' ') {
           e.preventDefault();
+          e.stopPropagation();
+          lsTogglePause();
+          return;
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (L.paused) { lsTogglePause(); return; }
+          if (L.answered) { lsClearTimers(); lsNext(); return; }
+          lsCheckForce(this);
+        } else if (e.key === 'Tab') {
+          e.preventDefault();
+          if (L.paused) { lsTogglePause(); return; }
+          lsPlay();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          if (L.answered || L.paused) return;
           this.value = ''; this.classList.remove('is-ok', 'is-err');
           lsPlay();
         }
       };
 
-      lsStop();          // eski seansdan qolgan ovoz/taymer bo'lsa tozalanadi
+      lsStop();
       L.alive = true;
+      attachKeyHandler();
       lsNext();
     },
-    leave: lsStop
+    leave: function () {
+      detachKeyHandler();
+      lsStop();
+    }
   });
 
   App.actions.lsSettings = function () {
@@ -274,7 +651,7 @@
       { key: 'names', label: isRu ? 'Имена (формат: Имя, Имя)' : 'Ismlar (format: Ism, Ism)', ph: isRu ? 'Анна, Дмитрий, Максим' : 'John, Sarah, Michael' },
       { key: 'phones', label: isRu ? 'Номера телефонов (формат: 998 90 123 45 67)' : 'Telefon raqamlar (format: 90 123 45 67)', ph: isRu ? '998 90 123 45 67, 998 99 888 77 66' : '90 123 45 67, 99 888 77 66' },
       { key: 'times', label: isRu ? 'Время (формат ЧЧ:ММ)' : 'Vaqt / soat (format HH:MM)', ph: '08:45, 14:30, 19:15' },
-      { key: 'dates', label: isRu ? 'Даты (формат ДД.ММ)' : 'Sanalar (format DD.MM)', ph: '16.12, 04.07, 25.03' },
+      { key: 'dates', label: isRu ? 'Даты (формат ДД.ММ.ГГГГ)' : 'Sanalar (format DD.MM.YYYY)', ph: '16.12.2024, 04.07.1998, 25.03.2015' },
       { key: 'money', label: isRu ? 'Сумма денег (числа)' : 'Pul summasi (raqamlar)', ph: '15000, 45000, 250000' }
     ];
     var html = fields.map(function (f) {
@@ -290,61 +667,33 @@
         var clean = el ? el.value.split(/[,;\n]/).map(function (s) { return s.trim(); }).filter(Boolean).join(', ') : '';
         localStorage.setItem('listening_' + f.key + '_' + L.lang, clean);
       });
+      engine.reset();
       App.closeSheet();
       App.toast(isRu ? 'Сохранено' : 'Saqlandi');
-      if (L.alive) lsNext();
+      if (L.alive && !L.paused) lsNext();
     };
   };
 
   function lsNext() {
     var c = CFG[L.lang];
-    if (L.cdInterval) clearInterval(L.cdInterval);
+    lsClearTimers();
     var cd = App.el('ls-cd'); if (cd) { cd.classList.remove('active'); cd.textContent = ''; }
 
     var type = App.el('ls-topic') ? App.el('ls-topic').value : c.topics[0].v;
-    var txt = '1';
-    if (type === '1-10') txt = Math.floor(Math.random() * 10) + 1;
-    else if (type === '1-100') txt = Math.floor(Math.random() * 100) + 1;
-    else if (type === '100-2100') txt = Math.floor(Math.random() * 2000) + 100;
-    else if (type === 'az') txt = c.alphabet[Math.floor(Math.random() * c.alphabet.length)];
-    else if (type === 'vowels') txt = c.vowels[Math.floor(Math.random() * c.vowels.length)];
-    else if (type === 'words') { var words = wordsList(); txt = words[Math.floor(Math.random() * words.length)]; }
-    else if (type === 'tel') { var phones = phonesList(); txt = phones ? phones[Math.floor(Math.random() * phones.length)] : c.phoneGen(); }
-    else if (type === 'name') { var names = namesList(); txt = names[Math.floor(Math.random() * names.length)]; }
-    else if (type === 'time') {
-      var times = timesList();
-      if (times) { txt = times[Math.floor(Math.random() * times.length)]; }
-      else {
-        var hh = Math.floor(Math.random() * 24), mm = [0, 5, 10, 15, 20, 30, 40, 45, 50][Math.floor(Math.random() * 9)];
-        txt = ('0' + hh).slice(-2) + ':' + ('0' + mm).slice(-2);
-      }
-    }
-    else if (type === 'date') {
-      var dates = datesList();
-      if (dates) { txt = dates[Math.floor(Math.random() * dates.length)]; }
-      else {
-        var dd = Math.floor(Math.random() * 28) + 1, mo = Math.floor(Math.random() * 12) + 1;
-        txt = ('0' + dd).slice(-2) + '.' + ('0' + mo).slice(-2);
-      }
-    }
-    else if (type === 'money') {
-      var moneys = moneyList();
-      if (moneys) { txt = moneys[Math.floor(Math.random() * moneys.length)]; }
-      else {
-        var amounts = [1500, 12000, 45000, 100000, 250000, 780000, 1200000];
-        txt = String(amounts[Math.floor(Math.random() * amounts.length)]);
-      }
-    }
-
-    L.curr = txt.toString();
+    L.curr = String(engine.generate(L.lang, type, customForTopic(type)));
     L.answered = false;
     var inp = App.el('ls-ans');
-    if (inp) { inp.value = ''; inp.classList.remove('is-ok', 'is-err'); inp.focus(); }
-    lsPlay();
+    if (inp) {
+      inp.readOnly = false;
+      inp.value = '';
+      inp.classList.remove('is-ok', 'is-err', 'is-locked');
+      inp.focus();
+    }
+    if (!L.paused) lsPlay();
   }
 
   function lsSpeak(text, rate, cb) {
-    if (!L.alive) return;
+    if (!L.alive || L.paused) return;
     var orb = App.el('ls-speaker');
     if (orb) orb.classList.add('playing');
     var u = new SpeechSynthesisUtterance(text);
@@ -352,16 +701,16 @@
     u.onend = u.onerror = function () {
       var o = App.el('ls-speaker');
       if (o) o.classList.remove('playing');
-      if (L.alive && cb) cb();
+      if (L.alive && !L.paused && cb) cb();
     };
     window.speechSynthesis.speak(u);
   }
 
   function lsPlay() {
-    if (!L.alive) return;
+    if (!L.alive || L.paused) return;
     var c = CFG[L.lang];
-    window.speechSynthesis.cancel();
-    if (L.cdInterval) clearInterval(L.cdInterval);
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+    lsClearTimers();
     var cd = App.el('ls-cd'); if (cd) { cd.classList.remove('active'); cd.textContent = ''; }
 
     var type = App.el('ls-topic') ? App.el('ls-topic').value : c.topics[0].v;
@@ -391,44 +740,49 @@
         ? (parseInt(p[0], 10) + ' ' + parseInt(p[1], 10)) : txt;
       lsSpeak(spokenT, L.speed, function () { if (L.timer > 0) lsStartTimer(); });
     } else if (type === 'date') {
-      var d = txt.split(/[./\-\s]+/);
-      var spokenD = (d.length >= 2 && !isNaN(parseInt(d[0], 10)) && !isNaN(parseInt(d[1], 10)))
-        ? (parseInt(d[0], 10) + ' ' + parseInt(d[1], 10)) : txt;
-      lsSpeak(spokenD, L.speed, function () { if (L.timer > 0) lsStartTimer(); });
+      lsSpeak(formatSpokenDate(txt, L.lang), L.speed, function () { if (L.timer > 0) lsStartTimer(); });
     } else {
       lsSpeak(txt, L.speed, function () { if (L.timer > 0) lsStartTimer(); });
     }
   }
 
   function lsStartTimer() {
+    if (!L.alive || L.paused || L.answered) return;
     var cd = App.el('ls-cd'), inp = App.el('ls-ans');
     if (!cd || !inp) return;
-    var left = L.timer / 1000;
+    var left = Math.max(1, Math.round(L.timer / 1000));
+    L.timerLeft = left;
     cd.classList.add('active'); cd.textContent = left;
     L.cdInterval = setInterval(function () {
+      if (!L.alive || L.paused || L.answered) {
+        clearInterval(L.cdInterval); L.cdInterval = null;
+        return;
+      }
       left--;
+      L.timerLeft = left;
       if (left > 0) { cd.textContent = left; }
       else {
-        clearInterval(L.cdInterval);
+        clearInterval(L.cdInterval); L.cdInterval = null;
         cd.classList.remove('active'); cd.textContent = '';
-        lsRecord(inp.value.trim() || '⏱', false);
-        inp.value = L.curr; inp.classList.remove('is-ok'); inp.classList.add('is-err');
+        var typed = inp.value.trim();
+        lsRecord(typed || '⏱', false);
+        lsLockReveal(inp, L.curr, 'is-err');
         lsLater(lsNext, 1300);
       }
     }, 1000);
   }
 
   function lsCheckInput(el) {
-    if (L.answered) return;
+    if (L.answered || L.paused) return;
     var re = CFG[L.lang].cleanRe;
     var val = el.value.trim().toLowerCase().replace(re, '');
     var ans = L.curr.toString().toLowerCase().replace(re, '');
     var type = App.el('ls-topic') ? App.el('ls-topic').value : '';
 
     if (val === ans) {
-      el.classList.remove('is-err'); el.classList.add('is-ok');
+      lsLockReveal(el, el.value.trim(), 'is-ok');
       lsRecord(el.value.trim(), true);
-      if (L.cdInterval) clearInterval(L.cdInterval);
+      if (L.cdInterval) { clearInterval(L.cdInterval); L.cdInterval = null; }
       var cd = App.el('ls-cd'); if (cd) cd.classList.remove('active');
       if (window.Activity) Activity.mark();
       App.call('log_activity', { section: 'listening', object: CFG[L.lang].title, amount: 1, unit: 'savol', meta: { lang: L.lang, type: type } }).catch(function () {});
@@ -439,14 +793,14 @@
   }
 
   function lsCheckForce(el) {
-    if (L.answered) return;
+    if (L.answered || L.paused) return;
     var re = CFG[L.lang].cleanRe;
     var val = el.value.trim().toLowerCase().replace(re, '');
     var ans = L.curr.toString().toLowerCase().replace(re, '');
     if (val !== ans) {
       lsRecord(el.value.trim() || '—', false);
-      el.classList.remove('is-ok'); el.classList.add('is-err'); el.value = L.curr;
-      if (L.cdInterval) clearInterval(L.cdInterval);
+      lsLockReveal(el, L.curr, 'is-err');
+      if (L.cdInterval) { clearInterval(L.cdInterval); L.cdInterval = null; }
       var cd = App.el('ls-cd'); if (cd) cd.classList.remove('active');
       lsLater(lsNext, 1300);
     } else {
