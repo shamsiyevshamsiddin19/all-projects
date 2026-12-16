@@ -280,7 +280,8 @@
   }
 
   function profile(root, days, workspace, latest) {
-    var status = root.querySelector('[data-ig-meta-account]');
+    var scope = root.parentElement || root;
+    var status = scope.querySelector('[data-ig-meta-account]');
     var reach = root.querySelector('[data-ig-reach]');
     var numbers = root.querySelector('[data-ig-meta-numbers]');
     var selector = root.querySelector('[data-ig-period]');
@@ -1161,17 +1162,15 @@
 
   App.instagramContent = function (root, section) {
     var demoOn = isDemoMode();
-    root.innerHTML = `
-      <header class="ig-dashboard-head">
-        <h2>Profil statistikasi</h2>
-        <div class="ig-head-right">
-          <div class="ig-local-tabs" data-ig-mode-tabs role="group" aria-label="Akkaunt rejimi">
-            <button type="button" class="ig-local-tab${!demoOn ? ' active' : ''}" data-ig-mode="real" aria-pressed="${!demoOn}">Asosiy</button>
-            <button type="button" class="ig-local-tab${demoOn ? ' active' : ''}" data-ig-mode="demo" aria-pressed="${demoOn}">Demo akkaunt</button>
-          </div>
-          <span data-ig-meta-account role="status">Ulanish tekshirilmoqda…</span>
-        </div>
-      </header>
+    var topbarSlot = root.parentElement && root.parentElement.querySelector('[data-ig-topbar-slot]');
+    var accountControlsHtml = `
+      <div class="ig-local-tabs" data-ig-mode-tabs role="group" aria-label="Akkaunt rejimi">
+        <button type="button" class="ig-local-tab${!demoOn ? ' active' : ''}" data-ig-mode="real" aria-pressed="${!demoOn}">Asosiy</button>
+        <button type="button" class="ig-local-tab${demoOn ? ' active' : ''}" data-ig-mode="demo" aria-pressed="${demoOn}">Demo akkaunt</button>
+      </div>
+      <span class="ig-account-pill" data-ig-meta-account role="status">Ulanish tekshirilmoqda…</span>`;
+    if (topbarSlot) topbarSlot.innerHTML = accountControlsHtml;
+    root.innerHTML = (topbarSlot ? '' : '<div class="ig-head-right">' + accountControlsHtml + '</div>') + `
       <nav class="ig-work-nav" aria-label="Instagram bo‘limlari">
         <button type="button" data-ig-tab="recent" aria-pressed="true">Faollik</button>
         <button type="button" data-ig-tab="library" aria-pressed="false">Kutubxona</button>
@@ -1218,7 +1217,7 @@
       setTab(btn.dataset.igTab);
     });
     AppIcons.render(root);
-    var modeTabs = root.querySelector('[data-ig-mode-tabs]');
+    var modeTabs = (topbarSlot || root).querySelector('[data-ig-mode-tabs]');
     if (modeTabs) {
       modeTabs.onclick = function (event) {
         var btn = event.target.closest('[data-ig-mode]');
