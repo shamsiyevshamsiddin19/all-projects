@@ -258,7 +258,11 @@
 .ig-compact-gallery.is-unavailable {height:105px; padding:8px; text-align:center}
 .ig-post-page .ig-comment-tools > .btn {width:auto; padding-inline:10px; min-height:44px}
 .ig-comment-breakdown {margin:6px 0}
+.topbar.ig-topbar {border-bottom:0; padding-inline:0; flex-wrap:wrap}
 .ig-head-right {display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+.ig-account-pill {font-size:13px; font-weight:600}
+.ig-account-pill a {display:inline-flex; align-items:center; gap:8px; padding:3px 12px 3px 4px; border-radius:24px; background:var(--card); border:1px solid var(--border-soft); color:var(--text); text-decoration:none}
+.ig-account-pill .ig-thumbnail {width:26px; height:26px; border-radius:50%}
 .ig-local-tabs {display:inline-flex; padding:2px; border-radius:9px; background:rgba(255,255,255,.035); border:1px solid var(--border)}
 .ig-local-tab {padding:4px 10px; border:0; border-radius:7px; background:transparent; color:var(--muted); font-size:12px; font-weight:600; cursor:pointer; transition:all .14s ease}
 .ig-local-tab.active {background:rgba(255,255,255,.12); color:var(--text)}
