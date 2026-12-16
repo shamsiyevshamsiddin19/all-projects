@@ -126,6 +126,7 @@
   }
 
   var LOCAL_STATE = { loaded: false, accounts: [], activeHandle: '' };
+  var metaLibraries = new Map();
   var ACTIVE_ACC_KEY = 'ig_active_account_v1';
 
   function getSavedHandle() {
@@ -143,18 +144,95 @@
     return found || LOCAL_STATE.accounts[0];
   }
 
+  function localHandle(account) {
+    return account.handle || account.username || '';
+  }
+
+  function postCode(item) {
+    const permalink = safeUrl(item.permalink, host => host === 'www.instagram.com' || host === 'instagram.com');
+    return permalink ? new URL(permalink).pathname.split('/')[2] || '' : item.code || '';
+  }
+
+  async function matchesMetaAccount(account) {
+    const linked = await App.call('instagram_meta_profile', null, query({days: '7'}));
+    return linked.account?.username?.toLowerCase() === localHandle(account).toLowerCase();
+  }
+
+  function metaLibrary(account) {
+    const handle = localHandle(account).toLowerCase();
+    if (!metaLibraries.has(handle)) {
+      const request = (async function () {
+        const items = new Map();
+        if (!await matchesMetaAccount(account)) return items;
+        const wanted = new Set((account.posts || []).map(postCode).filter(Boolean));
+        if (!wanted.size) return items;
+        let after = '';
+        for (let page = 0; page < 3; page++) {
+          const result = await App.call('instagram_meta_library', null, query({collection: 'media', after}));
+          for (const item of result.items || []) {
+            const code = postCode(item);
+            if (wanted.has(code)) items.set(code, item);
+          }
+          if (items.size === wanted.size || !result.after || result.after === after) break;
+          after = result.after;
+        }
+        return items;
+      })().catch(error => {
+        if (metaLibraries.get(handle) === request) metaLibraries.delete(handle);
+        throw error;
+      });
+      metaLibraries.set(handle, request);
+    }
+    return metaLibraries.get(handle);
+  }
+
+  function openPost(item, section) {
+    const account = item.detail_ref ? null : activeLocalAccount();
+    const post = item.detail_ref || (account && (item.id || postCode(item)));
+    if (!post) return;
+    const params = {post: String(post), section};
+    if (account) params.account = localHandle(account);
+    App.go('manage/instagram-userbot', params);
+  }
+
+  App.instagramLocalPost = async function (handle, id, refresh) {
+    if (!LOCAL_STATE.loaded || refresh) await fetchLocalSnapshot();
+    const account = LOCAL_STATE.accounts.find(entry => localHandle(entry) === handle);
+    const item = account?.posts?.find(entry => String(entry.id || postCode(entry)) === id);
+    if (!item) throw new Error('Nashr oxirgi sinxronizatsiyada topilmadi. Kutubxonadan qayta oching.');
+    if (refresh) metaLibraries.delete(handle.toLowerCase());
+    const matches = await metaLibrary(account).catch(() => new Map());
+    const meta = matches.get(postCode(item));
+    if (meta?.detail_ref) {
+      try {
+        return await App.call('instagram_meta_post_overview', null,
+          query({ref: meta.detail_ref, refresh: refresh ? '1' : '0'}));
+      } catch (_) {
+        // Meta statistikasi vaqtincha yuklanmasa, sinxronlangan qiymatlar ko‘rinadi.
+      }
+    }
+    return {
+      source: 'snapshot', account: handle, is_post: true,
+      owner: {username: handle, profile_picture_url: account.avatar},
+      item: {...item, ticket: meta?.ticket, media_url: meta?.media_url},
+      metrics: {likes: item.like_count, comments: item.comments_count}
+    };
+  };
+
   function fetchLocalSnapshot() {
     return fetch(App.api + '?action=instagram_local_snapshot', { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (res) {
         var snap = res && res.snapshot;
-        var accs = snap && Array.isArray(snap.accounts) ? snap.accounts : [];
+        if (!res || res.success === false) throw new Error('Instagram sinxronizatsiya ma’lumoti olinmadi.');
+        var accs = snap && Array.isArray(snap.accounts) ? snap.accounts.filter(a => a && localHandle(a)) : [];
         // shamsiyev.wn ni birinchi o'ringa qo'yamiz (eng faol asosiy akkaunt)
         accs.sort(function (a, b) {
-          if (a.handle === 'shamsiyev.wn') return -1;
-          if (b.handle === 'shamsiyev.wn') return 1;
+          var primary = Number(b.handle === 'shamsiyev.wn') - Number(a.handle === 'shamsiyev.wn');
+          if (primary) return primary;
           return (b.followers_count || 0) - (a.followers_count || 0);
         });
+        metaLibraries.clear();
         LOCAL_STATE.accounts = accs;
         LOCAL_STATE.loaded = true;
         var saved = getSavedHandle();
@@ -165,10 +243,7 @@
         }
         return LOCAL_STATE;
       })
-      .catch(function () {
-        LOCAL_STATE.loaded = true;
-        return LOCAL_STATE;
-      });
+      .catch(function () { return LOCAL_STATE; });
   }
 
   function igCall(action, body, opts) {
@@ -194,6 +269,7 @@
       if (kind === 'followers') {
         var days = (acc.follower_days || []).map(function (d) {
           return {
+            calendar_date: d.date,
             end_time: d.date + 'T23:59:59.000Z',
             value: Number(d.gained_count) || 0,
             unfollowed_count: Number(d.unfollowed_count) || 0,
@@ -208,11 +284,13 @@
     }
     if (action === 'instagram_meta_library') {
       var col = params.get('collection') || 'media';
-      if (col === 'stories') return Promise.resolve({ items: [], after: '' });
+      if (col === 'stories') {
+        return matchesMetaAccount(acc).then(function (matched) {
+          if (!matched) throw new Error('Faol storylarni yuklash uchun shu akkauntning Meta ulanishi kerak.');
+          return App.call(action, body, opts);
+        });
+      }
       return Promise.resolve({ items: acc.posts || [], after: '' });
-    }
-    if (action === 'instagram_meta_comments') {
-      return Promise.resolve({ items: [], after: '' });
     }
     return App.call(action, body, opts);
   }
@@ -326,9 +404,7 @@
       var copy = element('span', '', 'ig-event-copy');
       copy.append(element('strong', title), element('small', detail));
       row.append(avatar, copy);
-      row.onclick = function () {
-        App.go('manage/instagram-userbot', { post: item.detail_ref, section: 'activity-' + selected });
-      };
+      row.onclick = function () { openPost(item, 'activity-' + selected); };
       container.appendChild(row);
     }
 
@@ -347,11 +423,14 @@
       return igCall('instagram_meta_activity', null, query({ kind: selected, days: days }));
     }
 
-    function recentComments() {
+    async function recentComments() {
       var latest = posts.slice(0, 5);
-      var targets = latest.filter(function (item) { return item.comments_count !== 0 && item.ticket; });
-      return Promise.allSettled(targets.map(function (item) {
-        return igCall('instagram_meta_comments', null, query({ ticket: item.ticket })).then(function (data) {
+      var account = activeLocalAccount();
+      var matches = account ? await metaLibrary(account) : null;
+      var targets = latest.filter(item => item.comments_count !== 0);
+      var withTickets = targets.map(item => ({item, ticket: matches ? matches.get(postCode(item))?.ticket : item.ticket}));
+      return Promise.allSettled(withTickets.filter(entry => entry.ticket).map(function ({item, ticket}) {
+        return App.call('instagram_meta_comments', null, query({ ticket })).then(function (data) {
           return (data.items || []).filter(function (comment) {
             return !comment.hidden && Number.isFinite(Date.parse(comment.timestamp));
           }).map(function (comment) { return { post: item, comment: comment }; });
@@ -360,13 +439,13 @@
         var rows = results.flatMap(function (result) { return result.status === 'fulfilled' ? result.value : []; });
         rows.sort(function (a, b) { return Date.parse(b.comment.timestamp) - Date.parse(a.comment.timestamp); });
         return { rows: rows.slice(0, 5), failures: results.filter(function (result) { return result.status === 'rejected'; }).length,
-          checked: latest.length };
+          unavailable: withTickets.filter(entry => !entry.ticket).length, checked: latest.length };
       });
     }
 
     function paint() {
       var version = ++revision;
-      function active() { return root.isConnected && version === revision; }
+      function active() { return list.isConnected && version === revision; }
       function showError(error) {
         if (!active()) return;
         list.replaceChildren(element('p', error.message, 'ig-activity-note'), button('Qayta urinish', paint));
@@ -419,8 +498,8 @@
           rows.forEach(function (row) {
             var details = element('details', '', 'ig-day-acc');
             var summaryRow = element('summary', '', 'ig-activity-day ig-day-bar');
-            var day = new Date(row.end_time.slice(0, 10) + 'T12:00:00');
-            day.setDate(day.getDate() - 1);
+            var day = new Date((row.calendar_date || row.end_time.slice(0, 10)) + 'T12:00:00');
+            if (!row.calendar_date) day.setDate(day.getDate() - 1);
             var lost = Number.isFinite(row.unfollowed_count) ? row.unfollowed_count : 0;
             var dateCell = element('span', '', 'ig-day-lbl');
             dateCell.append(element('span', '▸', 'ig-day-chev'), document.createTextNode(shortDate(day)));
@@ -473,9 +552,7 @@
             );
             var right = element('span', displayNumber(item.like_count) + ' ♥', 'ig-row-metric');
             row.append(cover(item), copy, right);
-            row.onclick = function () {
-              App.go('manage/instagram-userbot', { post: item.detail_ref, section: 'activity-likes' });
-            };
+            row.onclick = function () { openPost(item, 'activity-likes'); };
             postList.appendChild(row);
           });
         } else if (postsError) postList.textContent = postsError;
@@ -492,7 +569,7 @@
         if (!active()) return;
         list.replaceChildren();
 
-        if (!data.rows.length && !data.failures && data.checked) {
+        if (!data.rows.length && !data.failures && !data.unavailable) {
           list.appendChild(element('p', 'Izohlar hali yo‘q.', 'ig-activity-note'));
         }
         data.rows.forEach(function (item) {
@@ -506,14 +583,15 @@
           copy.append(top, element('small', 'Nashr: ' + postTitle + ' · ' + date(item.comment.timestamp)));
           row.append(thumbnail('', 'message'), copy);
           if (isQ) row.appendChild(element('span', 'Savol', 'ig-q-pill'));
-          row.onclick = function () {
-            App.go('manage/instagram-userbot', { post: item.post.detail_ref, section: 'activity-comments' });
-          };
+          row.onclick = function () { openPost(item.post, 'activity-comments'); };
           list.appendChild(row);
         });
         if (data.failures) {
           list.append(element('p', 'Ayrim nashrlarning izohlari yuklanmadi.', 'ig-activity-note'),
             button('Qayta urinish', function () { cache.delete('comments'); paint(); }));
+        }
+        if (data.unavailable) {
+          list.appendChild(element('p', 'Ayrim nashrlarning izoh matni uchun shu akkauntning Meta ulanishi kerak.', 'ig-activity-note'));
         }
       }).catch(showError);
     }
@@ -631,9 +709,7 @@
     var listVersion = 0;
 
     function focus(item, section) {
-      if (item.detail_ref) {
-        App.go('manage/instagram-userbot', { post: item.detail_ref, section: section });
-      }
+      openPost(item, section);
     }
 
     function card(item) {
@@ -663,11 +739,6 @@
         });
       }
       tile.onclick = function () {
-        if (activeLocalAccount()) {
-          var u = safeUrl(item.permalink, function (h) { return h === 'instagram.com' || h === 'www.instagram.com'; });
-          if (u) window.open(u, '_blank', 'noopener,noreferrer');
-          return;
-        }
         focus(item, collection === 'stories' ? 'stories' : 'library');
       };
       return tile;
@@ -693,7 +764,7 @@
       status.textContent = 'Kontent yuklanmoqda…';
       igCall('instagram_meta_library', null, query({ collection: collection, after: append ? after : '' }))
         .then(function (data) {
-          if (!root.isConnected) return;
+          if (!list.isConnected) return;
           if (!Array.isArray(data.items)) throw new Error('Instagram kontentni qaytarmadi.');
           if (mediaRequest && mediaRequest === mediaRevision) {
             loadedPosts = append ? loadedPosts.concat(data.items) : data.items;
@@ -707,7 +778,7 @@
           after = data.after || '';
           more.hidden = !after;
         }).catch(function (error) {
-          if (!root.isConnected) return;
+          if (!list.isConnected) return;
           if (version === listVersion) {
             status.textContent = error.message;
             more.hidden = !(append && after);
@@ -1092,6 +1163,11 @@
       refreshProfile('7');
       browse(root, workspace, activity);
     }
+    root.querySelector('[data-ig-profile-refresh]').onclick = async function (event) {
+      event.currentTarget.disabled = true;
+      await fetchLocalSnapshot();
+      if (root.isConnected) App.instagramContent(root, root.querySelector('[data-ig-tab="library"]').getAttribute('aria-pressed') === 'true' ? 'library' : section);
+    };
     if (LOCAL_STATE.loaded) {
       startContent();
     } else {

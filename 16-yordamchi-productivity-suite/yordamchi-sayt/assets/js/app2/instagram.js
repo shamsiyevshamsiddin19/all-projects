@@ -15,7 +15,7 @@
       var studio = document.createElement('section');
       studio.className = detail ? 'ig-studio ig-post-page' : 'ig-studio';
       page.appendChild(studio);
-      if (detail) App.instagramDetail(studio, params.post);
+      if (detail) App.instagramDetail(studio, params.post, params.account);
       else App.instagramContent(studio, params.section);
     }
   });

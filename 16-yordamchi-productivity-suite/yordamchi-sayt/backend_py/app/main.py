@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from logging.handlers import RotatingFileHandler
 
 from fastapi import FastAPI, Request
@@ -15,7 +16,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from .config import settings
 from .errors import ApiError, json_response, register_exception_handlers
 from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, instagram, kun_reminders, language_topics, media, misc, quiz, reja, server_status, sport, storage, translate, tts, tuit_lms, userbot, video_transcripts
-from .handlers import instagram_userbot
+from .handlers import instagram_analytics, instagram_content, instagram_publish, instagram_userbot
 from . import app_tokens, db, idempotency, security
 from .owner import owner_context
 
@@ -55,7 +56,17 @@ _security_logger.addHandler(
 async def lifespan(_app: FastAPI):
     """Baza tayyor bo'lgachgina API so'rovlarni qabul qiladi."""
     await run_in_threadpool(db.init_schema)
-    yield
+    collector = None
+    if instagram._configured():
+        await run_in_threadpool(instagram_analytics.init_schema)
+        collector = asyncio.create_task(instagram_analytics.collect_forever())
+    try:
+        yield
+    finally:
+        if collector is not None:
+            collector.cancel()
+            with suppress(asyncio.CancelledError):
+                await collector
 
 
 app = FastAPI(
@@ -253,6 +264,52 @@ async def _with_idempotency_async(request: Request, action: str, make_coro):
     return response
 
 
+async def _instagram_meta_action(request: Request, action: str):
+    q = request.query_params
+    ticket = q.get("ticket", "")
+    if action == "asset" and request.method in {"GET", "HEAD"}:
+        return await run_in_threadpool(instagram_publish.asset, ticket)
+
+    security.require_admin(request)
+    ref = q.get("ref", "")
+    after = q.get("after", "")
+    days = q.get("days", "7")
+    if request.method == "GET":
+        queries = {
+            "profile": lambda: instagram_content.profile(days),
+            "activity": lambda: instagram_content.activity(q.get("kind", ""), days),
+            "library": lambda: instagram_content.library(q.get("collection", "media"), after),
+            "detail": lambda: instagram_content.media_detail(ref),
+            "insights": lambda: instagram_content.media_insights(ticket),
+            "children": lambda: instagram_content.media_children(ticket),
+            "comments": lambda: instagram_content.comments(ticket, after),
+            "replies": lambda: instagram_content.comments(ticket, after, replies=True),
+            "post_overview": lambda: instagram_analytics.overview(ref, refresh=q.get("refresh") == "1"),
+            "post_history": lambda: instagram_analytics.history(ref),
+            "post_compare": lambda: instagram_analytics.compare(ref),
+            "post_xlsx": lambda: instagram_analytics.export_xlsx(ref),
+            "publish_jobs": lambda: run_in_threadpool(instagram_publish.jobs),
+        }
+        handler = queries.get(action)
+        if handler:
+            return await handler()
+    elif request.method == "POST":
+        if action in {"post_ai", "comment_ai"}:
+            body = await _read_json_body(request)
+            if action == "post_ai":
+                return await instagram_analytics.ai_analysis(body.get("ref", ""))
+            return await instagram_analytics.comment_ai(body.get("ticket", ""), body.get("mode", ""))
+        mutations = {
+            "comment_action": instagram_content.moderate,
+            "publish_start": instagram_publish.start,
+            "publish_finish": instagram_publish.advance,
+        }
+        handler = mutations.get(action)
+        if handler:
+            return await _with_idempotency_async(request, "instagram_meta_" + action, lambda: handler(request))
+    raise ApiError("Instagram amali yoki so‘rov usuli noto‘g‘ri.", 400)
+
+
 def _with_idempotency(request: Request, action: str, run):
     """Sinxron JSON amali uchun o'sha mantiq."""
     key = idempotency.key_from(request)
@@ -270,10 +327,12 @@ def _with_idempotency(request: Request, action: str, run):
     return response
 
 
-@app.api_route("/api", methods=["GET", "POST"])
+@app.api_route("/api", methods=["GET", "HEAD", "POST"])
 async def api_entry(request: Request):
     q = request.query_params
     action = (q.get("action") or "").strip()
+    if request.method == "HEAD" and action != "instagram_meta_asset":
+        raise ApiError("So‘rov usuli noto‘g‘ri.", 405)
 
     # So'rov toshqinidan himoya (kichik serverni yiqilishdan saqlaydi).
     security.check_request_rate(request)
@@ -290,8 +349,13 @@ async def api_entry(request: Request):
         pass
     elif action == "instagram_local_push" and instagram_userbot.is_local_push_token_auth(request):
         pass
+    elif action == "instagram_meta_asset" and request.method in {"GET", "HEAD"}:
+        pass
     elif action and action not in PUBLIC_ACTIONS:
         security.require_write_access(request)
+
+    if action.startswith("instagram_meta_"):
+        return await _instagram_meta_action(request, action.removeprefix("instagram_meta_"))
 
     # --- Boostday bot (alohida xizmatga proxy, async) ---
     if action.startswith("boost_"):
