@@ -402,14 +402,39 @@
           var rows = ((metric && metric.values) || []).filter(function (row) {
             return Number.isFinite(row.value) && row.value >= 0 && Number.isFinite(Date.parse(row.end_time));
           }).sort(function (a, b) { return Date.parse(b.end_time) - Date.parse(a.end_time); });
-          list.replaceChildren(element('p', 'Kunlik yangi obunalar · so‘nggi ' + days + ' kun', 'ig-activity-note'));
-          if (!rows.length) list.appendChild(element('p', 'Bu davr uchun obuna statistikasi hali mavjud emas.'));
+          list.replaceChildren();
+          if (!rows.length) {
+            list.appendChild(element('p', 'Bu davr uchun obuna statistikasi hali mavjud emas.', 'ig-activity-note'));
+            return;
+          }
+          var sum = rows.reduce(function (acc, r) { return acc + r.value; }, 0);
+          var avg = Math.round(sum / rows.length);
+          var best = rows.reduce(function (a, b) { return b.value > a.value ? b : a; }, rows[0]);
+          var bestDay = new Date(best.end_time.slice(0, 10) + 'T12:00:00');
+          bestDay.setDate(bestDay.getDate() - 1);
+          var maxVal = Math.max(1, best.value);
+
+          var summary = element('div', '', 'ig-stat-strip');
+          [
+            ['Jami yangi obuna', '+' + displayNumber(sum), 'So‘nggi ' + days + ' kun'],
+            ['Kunlik o‘rtacha', '+' + displayNumber(avg), 'Har kuni'],
+            ['Eng faol kun', '+' + displayNumber(best.value), shortDate(bestDay)]
+          ].forEach(function (cardData) {
+            var c = element('div', '', 'ig-stat-card');
+            c.append(element('small', cardData[0]), element('strong', cardData[1]), element('span', cardData[2]));
+            summary.appendChild(c);
+          });
+          list.appendChild(summary);
+
           rows.forEach(function (row) {
-            var entry = element('div', '', 'ig-activity-day');
-            // Meta end_time marks the end of the reported day.
+            var entry = element('div', '', 'ig-activity-day ig-day-bar');
             var day = new Date(row.end_time.slice(0, 10) + 'T12:00:00');
             day.setDate(day.getDate() - 1);
-            entry.append(element('span', shortDate(day)), element('b', '+' + displayNumber(row.value)));
+            var barWrap = element('span', '', 'ig-mini-track');
+            var fill = element('i');
+            fill.style.width = Math.max(4, Math.round((row.value / maxVal) * 100)) + '%';
+            barWrap.appendChild(fill);
+            entry.append(element('span', shortDate(day), 'ig-day-lbl'), barWrap, element('b', '+' + displayNumber(row.value)));
             list.appendChild(entry);
           });
         }).catch(showError);
@@ -417,28 +442,63 @@
       }
 
       if (selected === 'likes') {
-        var postList = element('div');
-        var total = element('p', 'Layklar soni yuklanmoqda…', 'ig-activity-note');
-        list.replaceChildren(total, postList);
+        var summaryBox = element('div', '', 'ig-stat-strip');
+        var totalCard = element('div', '', 'ig-stat-card');
+        totalCard.append(element('small', 'Jami layklar'), element('strong', '…'), element('span', 'So‘nggi ' + days + ' kun'));
+        summaryBox.appendChild(totalCard);
+
+        var postList = element('div', '', 'ig-like-list');
         if (posts && posts.length) {
-          total.after(element('p', 'So‘nggi nashrlardagi jami layklar', 'ig-activity-note'));
-          posts.slice(0, 5).forEach(function (item) {
-            openRow(item, item.caption || mediaKind(item), displayNumber(item.like_count) + ' layk · ' + shortDate(item.timestamp), cover(item), postList);
+          var sorted = posts.slice().sort(function (a, b) { return (b.like_count || 0) - (a.like_count || 0); });
+          var postLikesSum = sorted.reduce(function (acc, p) { return acc + (Number(p.like_count) || 0); }, 0);
+          var avgLikes = Math.round(postLikesSum / sorted.length);
+          var topPost = sorted[0];
+          var maxLikes = Math.max(1, Number(topPost.like_count) || 1);
+
+          var avgCard = element('div', '', 'ig-stat-card');
+          avgCard.append(element('small', 'O‘rtacha / nashr'), element('strong', displayNumber(avgLikes)), element('span', sorted.length + ' ta nashr bo‘yicha'));
+          var topCard = element('div', '', 'ig-stat-card');
+          topCard.append(element('small', 'Eng ko‘p layk'), element('strong', displayNumber(topPost.like_count)), element('span', mediaKind(topPost) + ' · ' + shortDate(topPost.timestamp)));
+          summaryBox.append(avgCard, topCard);
+
+          sorted.slice(0, 8).forEach(function (item, idx) {
+            var eng = (Number(item.like_count) || 0) + (Number(item.comments_count) || 0);
+            var row = element('button', '', 'ig-event ig-rich-row');
+            row.type = 'button';
+            var copy = element('span', '', 'ig-event-copy');
+            copy.append(
+              element('strong', (idx + 1) + '. ' + (item.caption || mediaKind(item))),
+              element('small', mediaKind(item) + ' · ' + shortDate(item.timestamp) + ' · ' + displayNumber(item.comments_count) + ' izoh · Jami faollik: ' + displayNumber(eng))
+            );
+            var barWrap = element('span', '', 'ig-mini-track');
+            var fill = element('i');
+            fill.style.width = Math.max(6, Math.round(((Number(item.like_count) || 0) / maxLikes) * 100)) + '%';
+            barWrap.appendChild(fill);
+            copy.appendChild(barWrap);
+            var right = element('span', displayNumber(item.like_count) + ' ♥', 'ig-row-metric');
+            row.append(cover(item), copy, right);
+            row.onclick = function () {
+              if (isDemoMode()) { App.toast('Demo nashr: ' + (item.caption || mediaKind(item)).slice(0, 60)); return; }
+              App.go('manage/instagram-userbot', { post: item.detail_ref, section: 'activity-likes' });
+            };
+            postList.appendChild(row);
           });
         } else if (postsError) postList.textContent = postsError;
+
+        list.replaceChildren(summaryBox, postList);
         getData('likes:' + days, accountActivity).then(function (data) {
           if (!active()) return;
           var metric = (data.insights || []).find(function (item) { return item.name === 'likes'; });
+          var valNode = totalCard.querySelector('strong');
           if (metric && Number.isFinite(metric.value) && metric.value >= 0) {
-            total.replaceChildren(element('strong', displayNumber(metric.value) + ' layk'),
-              document.createTextNode(' · so‘nggi ' + days + ' kun'));
+            valNode.textContent = displayNumber(metric.value);
           } else {
-            total.textContent = 'Davr bo‘yicha layklar soni mavjud emas.';
+            valNode.textContent = '—';
           }
         }).catch(function (error) {
           if (!active()) return;
-          total.textContent = error.message;
-          total.after(button('Qayta urinish', paint));
+          totalCard.querySelector('strong').textContent = '—';
+          totalCard.querySelector('span').textContent = error.message;
         });
         return;
       }
@@ -449,11 +509,41 @@
       }
       getData('comments', recentComments).then(function (data) {
         if (!active()) return;
-        list.replaceChildren(element('p', data.checked ? 'Oxirgi ' + data.checked + ' ta nashrdagi izohlar' : 'Nashrlar yo‘q.', 'ig-activity-note'));
-        if (!data.rows.length && !data.failures && data.checked) list.appendChild(element('p', 'Izohlar hali yo‘q.'));
+        list.replaceChildren();
+        var authors = new Set(data.rows.map(function (r) { return r.comment.username; }).filter(Boolean));
+        var questions = data.rows.filter(function (r) { return /[?？]/u.test(r.comment.text || ''); }).length;
+
+        var summary = element('div', '', 'ig-stat-strip');
+        [
+          ['So‘nggi izohlar', displayNumber(data.rows.length), 'Oxirgi ' + data.checked + ' ta nashrdan'],
+          ['Faol mualliflar', displayNumber(authors.size), 'Unikal foydalanuvchi'],
+          ['Savollar', displayNumber(questions), 'Javob kutayotgan']
+        ].forEach(function (cardData) {
+          var c = element('div', '', 'ig-stat-card');
+          c.append(element('small', cardData[0]), element('strong', cardData[1]), element('span', cardData[2]));
+          summary.appendChild(c);
+        });
+        list.appendChild(summary);
+
+        if (!data.rows.length && !data.failures && data.checked) {
+          list.appendChild(element('p', 'Izohlar hali yo‘q.', 'ig-activity-note'));
+        }
         data.rows.forEach(function (item) {
           var author = item.comment.username ? '@' + item.comment.username : 'Instagram foydalanuvchisi';
-          openRow(item.post, author + ' · ' + (item.comment.text || 'Izoh'), date(item.comment.timestamp), thumbnail('', 'message'), list);
+          var isQ = /[?？]/u.test(item.comment.text || '');
+          var postTitle = (item.post.caption || mediaKind(item.post)).slice(0, 52);
+          var row = element('button', '', 'ig-event ig-rich-row');
+          row.type = 'button';
+          var copy = element('span', '', 'ig-event-copy');
+          var top = element('strong', author + ' · ' + (item.comment.text || 'Izoh'));
+          copy.append(top, element('small', 'Nashr: ' + postTitle + ' · ' + date(item.comment.timestamp)));
+          row.append(thumbnail('', 'message'), copy);
+          if (isQ) row.appendChild(element('span', 'Savol', 'ig-q-pill'));
+          row.onclick = function () {
+            if (isDemoMode()) { App.toast('Demo izoh (' + author + ')'); return; }
+            App.go('manage/instagram-userbot', { post: item.post.detail_ref, section: 'activity-comments' });
+          };
+          list.appendChild(row);
         });
         if (data.failures) {
           list.append(element('p', 'Ayrim nashrlarning izohlari yuklanmadi.', 'ig-activity-note'),
@@ -584,13 +674,23 @@
       var tile = element('button', '', 'ig-media-tile');
       tile.type = 'button';
       tile.appendChild(cover(item));
-      var kind = collection === 'stories' ? 'Story' : mediaKind(item);
+      var kind = collection === 'stories' ? (item.media_type === 'VIDEO' ? 'Video story' : 'Rasm story') : mediaKind(item);
       var labels = element('span');
-      labels.append(element('strong', item.caption || kind), element('small', kind + ' · ' + shortDate(item.timestamp)));
+      var tags = String(item.caption || '').match(/#[A-Za-z0-9_]+/g) || [];
+      var subText = kind + ' · ' + shortDate(item.timestamp);
+      if (collection === 'stories') {
+        var ageMs = Date.now() - Date.parse(item.timestamp);
+        var leftH = Math.max(0, Math.round((86400000 - ageMs) / 3600000));
+        if (Number.isFinite(leftH)) subText += ' · ' + leftH + ' soat qoldi';
+      } else if (tags.length) {
+        subText += ' · ' + tags.slice(0, 3).join(' ');
+      }
+      labels.append(element('strong', item.caption || kind), element('small', subText));
       labels.className = 'ig-result-title';
       tile.appendChild(labels);
       if (collection === 'media') {
-        [['Layk', item.like_count], ['Izoh', item.comments_count]].forEach(function (pair) {
+        var eng = (Number(item.like_count) || 0) + (Number(item.comments_count) || 0);
+        [['Layk', item.like_count], ['Izoh', item.comments_count], ['Faollik', eng]].forEach(function (pair) {
           var stat = element('span', '', 'ig-result-stat');
           stat.append(element('small', pair[0]), element('b', displayNumber(pair[1])));
           tile.appendChild(stat);
@@ -603,12 +703,33 @@
       return tile;
     }
 
+    function renderLibrarySummary(rows) {
+      var box = root.querySelector('[data-ig-lib-summary]');
+      if (!box) return;
+      box.replaceChildren();
+      if (collection !== 'media' || !rows.length) { box.hidden = true; return; }
+      box.hidden = false;
+      var likes = rows.reduce(function (a, r) { return a + (Number(r.like_count) || 0); }, 0);
+      var comms = rows.reduce(function (a, r) { return a + (Number(r.comments_count) || 0); }, 0);
+      var avg = Math.round(likes / rows.length);
+      [
+        ['Nashrlar', displayNumber(rows.length), 'Filtr bo‘yicha'],
+        ['Jami layk', displayNumber(likes), 'O‘rtacha ' + displayNumber(avg) + ' / post'],
+        ['Jami izoh', displayNumber(comms), 'Jami faollik: ' + displayNumber(likes + comms)]
+      ].forEach(function (d) {
+        var c = element('div', '', 'ig-stat-card');
+        c.append(element('small', d[0]), element('strong', d[1]), element('span', d[2]));
+        box.appendChild(c);
+      });
+    }
+
     function renderItems() {
       var rows = collection === 'media' ? workspace.visible(items) : items;
+      renderLibrarySummary(rows);
       list.replaceChildren();
       rows.forEach(function (item) { list.appendChild(card(item)); });
       if (rows.length) {
-        status.textContent = collection === 'media' ? rows.length + ' / ' + items.length + ' ta nashr' : '';
+        status.textContent = collection === 'media' ? rows.length + ' / ' + items.length + ' ta nashr' : rows.length + ' ta faol story';
       } else {
         status.textContent = collection === 'stories' ? 'Faol storylar yo‘q.' : 'Filtrga mos nashr topilmadi.';
       }
@@ -955,23 +1076,24 @@
         </div>
       </header>
       <nav class="ig-work-nav" aria-label="Instagram bo‘limlari">
-        <button type="button" data-ig-jump=".ig-recent">Faollik</button>
-        <button type="button" data-ig-jump=".ig-library">Kutubxona</button>
+        <button type="button" data-ig-tab="recent" aria-pressed="true">Faollik</button>
+        <button type="button" data-ig-tab="library" aria-pressed="false">Kutubxona</button>
         <label><span>Davr</span><select data-ig-period><option value="7">7 kun</option><option value="14">14 kun</option><option value="30">30 kun</option></select></label>
         <button type="button" class="ig-text-button" data-ig-profile-refresh aria-label="Profil statistikasini yangilash" title="Profil statistikasini yangilash"><span data-icon="refresh" data-icon-size="16"></span></button>
       </nav>
       <div class="ig-dash-grid">
-        <section class="ig-box ig-recent"><h3>So‘nggi faollik</h3>
+        <section class="ig-box ig-recent" data-ig-pane="recent"><h3>So‘nggi faollik</h3>
           <div class="ig-filters ig-ranking" data-ig-activity-tabs aria-label="Instagram faolligi">
             <button type="button" data-ig-activity="followers" aria-pressed="true">Obunachilar</button>
             <button type="button" data-ig-activity="likes" aria-pressed="false">Layklar</button>
             <button type="button" data-ig-activity="comments" aria-pressed="false">Izohlar</button>
           </div><div data-ig-recent aria-live="polite">Yuklanmoqda…</div></section>
-        <section class="ig-box ig-library"><div class="ig-heading"><h3>Kontent natijalari</h3>
+        <section class="ig-box ig-library" data-ig-pane="library" hidden><div class="ig-heading"><h3>Kontent natijalari</h3>
           <button type="button" class="ig-text-button" data-ig-meta-refresh>Yangilash</button></div>
           <div class="ig-filters" data-ig-meta-filters>
             <button type="button" data-ig-meta-collection="media" aria-pressed="true">Postlar va Reels</button>
             <button type="button" data-ig-meta-collection="stories" aria-pressed="false">Faol storylar</button></div>
+          <div class="ig-stat-strip" data-ig-lib-summary hidden></div>
           <form class="ig-filter-form" data-ig-filter-form>
             <label class="ig-search"><span>Matn yoki heshteg</span><input name="search" type="search" placeholder="Nashrlarni qidirish"></label>
             <label><span>Format</span><select name="kind"><option value="">Barchasi</option><option>Post</option><option>Reel</option><option>Karusel</option><option>Video</option></select></label>
@@ -996,14 +1118,19 @@
       activity.period(days);
       profile(root, days, workspace, function () { return revision === current; });
     }
+    function setTab(tabName) {
+      var active = tabName === 'library' ? 'library' : 'recent';
+      root.querySelectorAll('[data-ig-tab]').forEach(function (btn) {
+        btn.setAttribute('aria-pressed', String(btn.dataset.igTab === active));
+      });
+      root.querySelectorAll('[data-ig-pane]').forEach(function (pane) {
+        pane.hidden = pane.dataset.igPane !== active;
+      });
+    }
     root.querySelector('.ig-work-nav').addEventListener('click', function (event) {
-      var button = event.target.closest('[data-ig-jump]');
-      if (!button) return;
-      var target = root.querySelector(button.dataset.igJump);
-      var heading = target.querySelector('h3');
-      heading.tabIndex = -1;
-      heading.focus({ preventScroll: true });
-      target.scrollIntoView({ block: 'start' });
+      var btn = event.target.closest('[data-ig-tab]');
+      if (!btn) return;
+      setTab(btn.dataset.igTab);
     });
     AppIcons.render(root);
     var modeTabs = root.querySelector('[data-ig-mode-tabs]');
@@ -1019,12 +1146,15 @@
     }
     refreshProfile('7');
     browse(root, workspace, activity);
-    var target = { ranking: '.ig-recent', 'activity-likes': '.ig-recent', 'activity-comments': '.ig-recent', library: '.ig-library', stories: '.ig-library' }[section];
-    if (typeof target === 'string') requestAnimationFrame(function () {
-      if (!root.isConnected) return;
-      if (section === 'stories') root.querySelector('[data-ig-meta-collection="stories"]').click();
-      var el = root.querySelector(target);
-      if (el) el.scrollIntoView({ block: 'start' });
-    });
+    if (section === 'library' || section === 'stories') {
+      setTab('library');
+      if (section === 'stories') {
+        requestAnimationFrame(function () {
+          if (root.isConnected) root.querySelector('[data-ig-meta-collection="stories"]').click();
+        });
+      }
+    } else {
+      setTab('recent');
+    }
   };
 })();
