@@ -317,6 +317,7 @@
 .ig-day-bar .ig-mini-track {margin-top:0}
 .ig-mini-track > i {display:block; height:100%; border-radius:999px; background:var(--accent)}
 .ig-rich-row {padding:11px 6px; border-bottom:1px solid var(--border-soft); border-radius:0}
+.ig-rich-row .ig-thumbnail {width:48px; height:48px; border-radius:9px}
 .ig-rich-row:last-child {border-bottom:none}
 .ig-rich-row .ig-event-copy {flex:1; min-width:0}
 .ig-row-metric {flex-shrink:0; font-size:13px; font-weight:750; color:var(--text); white-space:nowrap; padding-left:10px}

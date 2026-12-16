@@ -336,10 +336,15 @@ def local_snapshot(request: Request):
     return res
 
 
+_DATA_IMG = re.compile(r"^data:image/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]{16,45000}$")
+
+
 def _safe_cdn_url(value: object) -> str:
     url = str(value or "").strip()
     if not url:
         return ""
+    if _DATA_IMG.fullmatch(url):
+        return url
     try:
         u = urlsplit(url)
         if u.scheme == "https" and (u.hostname or "").endswith((".cdninstagram.com", ".fbcdn.net")):

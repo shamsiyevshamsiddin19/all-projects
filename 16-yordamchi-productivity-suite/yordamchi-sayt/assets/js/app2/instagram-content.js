@@ -97,6 +97,9 @@
   }
 
   function imageUrl(value) {
+    if (typeof value === 'string' && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]{16,45000}$/.test(value)) {
+      return value;
+    }
     return safeUrl(value, function (host) {
       return /\.(?:cdninstagram\.com|fbcdn\.net|instagram\.com)$/.test(host);
     });
