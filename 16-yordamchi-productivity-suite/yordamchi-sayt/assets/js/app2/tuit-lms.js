@@ -208,9 +208,9 @@
       '</div>' +
       '<div class="lmsx-track-scale">' +
         '<span>0</span>' +
-        '<span class="lmsx-scale-mark err" style="left:60%">60%</span>' +
-        '<span class="lmsx-scale-mark warn" style="left:70%">70%</span>' +
-        '<span class="lmsx-scale-mark ok" style="left:90%">90%</span>' +
+        '<span class="lmsx-scale-mark err" style="left:60%">' + numFmt.format(maxVal * 0.6) + '</span>' +
+        '<span class="lmsx-scale-mark warn" style="left:70%">' + numFmt.format(maxVal * 0.7) + '</span>' +
+        '<span class="lmsx-scale-mark ok" style="left:90%">' + numFmt.format(maxVal * 0.9) + '</span>' +
         '<span>' + numFmt.format(maxVal) + '</span>' +
       '</div>' +
     '</div>';
