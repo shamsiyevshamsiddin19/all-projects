@@ -14,7 +14,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .config import settings
 from .errors import ApiError, json_response, register_exception_handlers
-from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, instagram, kun_reminders, language_topics, media, misc, quiz, reja, server_status, sport, storage, translate, tts, userbot
+from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, instagram, kun_reminders, language_topics, media, misc, quiz, reja, server_status, sport, storage, translate, tts, userbot, video_transcripts
 from .handlers import instagram_userbot
 from . import app_tokens, db, idempotency, security
 from .owner import owner_context
@@ -377,6 +377,12 @@ async def api_entry(request: Request):
         return await translate.handle_accent_feedback(request, await _read_json_body(request), q)
     if action == "shadow_analyze":
         return await translate.handle_shadow_analyze(request, await _read_json_body(request), q)
+    if action == "video_transcript_save":
+        return await video_transcripts.handle_save(request, await _read_json_body(request), q)
+    if action == "video_transcript_get":
+        return await video_transcripts.handle_get(request, await _read_json_body(request), q)
+    if action == "video_transcript_list":
+        return await video_transcripts.handle_list(request, await _read_json_body(request), q)
     if action == "db_export":
         return await misc.db_export(request)
     if action == "db_import":

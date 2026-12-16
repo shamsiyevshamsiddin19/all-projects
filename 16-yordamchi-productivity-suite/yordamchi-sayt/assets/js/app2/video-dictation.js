@@ -597,6 +597,64 @@
     } catch (_) { return null; }
   }
 
+  function syncTranscriptToServer(id, lang, title, duration, cues) {
+    if (!id || !Array.isArray(cues) || !cues.length || typeof App?.call !== 'function') return;
+    App.call('video_transcript_save', {
+      video_id: id,
+      lang,
+      title: title || '',
+      duration: Number.isFinite(duration) ? duration : null,
+      cues: cues.slice(0, 4000),
+    }).catch(() => {});
+  }
+
+  async function fetchTranscriptFromServer(id, lang) {
+    if (!id || typeof App?.call !== 'function') return null;
+    try {
+      const res = await App.call('video_transcript_get', { video_id: id, lang }, { timeout: 10000 });
+      const tr = res && res.found ? res.transcript : null;
+      if (tr && Array.isArray(tr.cues) && tr.cues.length) return tr;
+    } catch (_) {}
+    return null;
+  }
+
+  function syncServerHistory(lang, onMerged) {
+    if (typeof App?.call !== 'function') return;
+    App.call('video_transcript_list', { lang }, { timeout: 8000 })
+      .then(res => {
+        const items = Array.isArray(res?.items) ? res.items : [];
+        if (!items.length) return;
+        const list = loadHistory();
+        let changed = false;
+        for (const it of items) {
+          if (!it || !it.id) continue;
+          const existing = list.find(x => x.id === it.id && x.lang === lang);
+          if (!existing) {
+            list.push({
+              id: it.id,
+              lang,
+              title: it.title || '',
+              duration: Number.isFinite(it.duration) ? it.duration : undefined,
+              total: Number.isFinite(it.total) ? it.total : 0,
+              done: 0,
+              fav: false,
+              at: Number.isFinite(it.at) && it.at > 0 ? it.at : Date.now(),
+            });
+            changed = true;
+          } else if (!existing.title && it.title) {
+            existing.title = it.title;
+            changed = true;
+          }
+        }
+        if (changed) {
+          list.sort((a, b) => (b.at || 0) - (a.at || 0));
+          saveHistory(list);
+          if (onMerged) onMerged();
+        }
+      })
+      .catch(() => {});
+  }
+
   function fetchVideoTitle(id, lang, onUpdate) {
     fetch('https://www.youtube.com/oembed?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id) + '&format=json')
       .then(res => res.ok ? res.json() : null)
@@ -816,6 +874,7 @@
         const cached = getCachedCues(vid, lang);
         const histItem = loadHistory().find(x => x.id === vid && x.lang === lang);
         if (cached) {
+          syncTranscriptToServer(vid, lang, histItem?.title || '', cached.duration, cached.cues);
           const resumeIdx = histItem && Number.isInteger(histItem.done) && histItem.done > 0 && histItem.done < cached.cues.length ? histItem.done : 0;
           storeSession({ id: vid, lang, cues: cached.cues, duration: cached.duration, index: resumeIdx });
           App.go(PRACTICE, { lang, video: vid, ...(mode === 'shadowing' ? { mode } : {}) });
@@ -828,6 +887,7 @@
         if (event.key === 'Enter' && event.target.classList.contains('yd-hist-item')) event.target.click();
       });
       renderHistory();
+      syncServerHistory(lang, () => { if (alive) renderHistory(); });
 
       if (params.url && videoId(params.url)) urlInput.value = params.url;
       async function fillClipboard() {
@@ -878,6 +938,7 @@
           const title = typeof data.title === 'string' ? data.title.trim().slice(0, 160) : '';
           upsertHistory({ id, lang, title, duration: data.duration, total: sentences.length });
           cacheCues(id, lang, sentences, data.duration);
+          syncTranscriptToServer(id, lang, title, data.duration, sentences);
           if (!title) fetchVideoTitle(id, lang);
           storeSession({ id, lang, cues: sentences, duration: data.duration });
           App.go(PRACTICE, { lang, video: id, ...(mode === 'shadowing' ? { mode } : {}) });
@@ -894,17 +955,49 @@
           writeStatus(errors[data.reason] || 'Kengaytma bilan aloqa uzildi. Qayta urinib ko‘ring.');
         }
       }
-      source.onsubmit = event => {
+      source.onsubmit = async event => {
         event.preventDefault();
         const id = videoId(urlInput.value.trim());
         if (!id) return writeStatus('To‘g‘ri YouTube havolasini kiriting.');
         if (request) return;
-        if (native || !window.isSecureContext) return writeStatus('Mashqni Chrome brauzerida oching.');
+
+        // 1. Lokal keshdan tekshirish
+        const localCached = getCachedCues(id, lang);
+        if (localCached) {
+          const histItem = loadHistory().find(x => x.id === id && x.lang === lang);
+          syncTranscriptToServer(id, lang, histItem?.title || '', localCached.duration, localCached.cues);
+          const resumeIdx = histItem && Number.isInteger(histItem.done) && histItem.done > 0 && histItem.done < localCached.cues.length ? histItem.done : 0;
+          storeSession({ id, lang, cues: localCached.cues, duration: localCached.duration, index: resumeIdx });
+          App.go(PRACTICE, { lang, video: id, ...(mode === 'shadowing' ? { mode } : {}) });
+          return;
+        }
+
+        // 2. Server keshidan tekshirish (kengaytmasiz ham ochiladi!)
         requestedVideo = id;
         request = crypto.randomUUID();
+        const myReq = request;
         importButton.disabled = true;
         cancelButton.hidden = false;
         if (help) help.hidden = true;
+        writeStatus('Serverdan subtitr qidirilmoqda…');
+
+        const serverTr = await fetchTranscriptFromServer(id, lang);
+        if (!alive || request !== myReq) return;
+        if (serverTr) {
+          resetImport();
+          upsertHistory({ id, lang, title: serverTr.title || '', duration: serverTr.duration, total: serverTr.cues.length });
+          cacheCues(id, lang, serverTr.cues, serverTr.duration);
+          if (!serverTr.title) fetchVideoTitle(id, lang);
+          storeSession({ id, lang, cues: serverTr.cues, duration: serverTr.duration });
+          App.go(PRACTICE, { lang, video: id, ...(mode === 'shadowing' ? { mode } : {}) });
+          return;
+        }
+
+        // 3. Serverda bo'lmasa Chrome kengaytmasi orqali olish
+        if (native || !window.isSecureContext) {
+          resetImport();
+          return writeStatus('Bu video hali keshlanmagan — avval Chrome kengaytmasi orqali bir marta oching.');
+        }
         writeStatus('Chrome kengaytmasiga ulanmoqda…');
         extensionTimer = setTimeout(() => {
           resetImport(true);
@@ -915,7 +1008,9 @@
       };
       urlInput.addEventListener('input', () => {
         userEdited = true;
-        if (request) { resetImport(true); writeStatus(''); }
+        if (request) resetImport(true);
+        writeStatus('');
+        if (help) help.hidden = true;
       });
       cancelButton.onclick = () => { resetImport(true); writeStatus('Subtitr olish bekor qilindi.'); };
       window.addEventListener('message', receive);
@@ -942,7 +1037,34 @@
       const code = lang === 'russian' ? 'ru' : 'en';
       void loadLexicon(lang);
       const id = params.video;
-      const session = getSession(id, lang);
+      let session = getSession(id, lang);
+      if (!session && id && /^[\w-]{11}$/.test(id)) {
+        const localCached = getCachedCues(id, lang);
+        if (localCached) {
+          const histItem = loadHistory().find(x => x.id === id && x.lang === lang);
+          syncTranscriptToServer(id, lang, histItem?.title || '', localCached.duration, localCached.cues);
+          const resumeIdx = histItem && Number.isInteger(histItem.done) && histItem.done > 0 && histItem.done < localCached.cues.length ? histItem.done : 0;
+          session = { id, lang, cues: localCached.cues, duration: localCached.duration, index: resumeIdx };
+          storeSession(session);
+        } else {
+          page.innerHTML = floatingBack(ENTRY, { lang, ...(mode === 'shadowing' ? { mode } : {}) }, title) +
+            '<section class="yd yd-practice"><p class="yd-status muted" role="status" style="margin-top:80px">Subtitrlar yuklanmoqda…</p></section>';
+          let stillHere = true;
+          dispose = () => { stillHere = false; };
+          fetchTranscriptFromServer(id, lang).then(tr => {
+            if (!stillHere) return;
+            if (tr) {
+              upsertHistory({ id, lang, title: tr.title || '', duration: tr.duration, total: tr.cues.length });
+              cacheCues(id, lang, tr.cues, tr.duration);
+              storeSession({ id, lang, cues: tr.cues, duration: tr.duration });
+              App.go(PRACTICE, { lang, video: id, ...(mode === 'shadowing' ? { mode } : {}) });
+            } else {
+              App.go(ENTRY, { lang, ...(mode === 'shadowing' ? { mode } : {}), url: 'https://www.youtube.com/watch?v=' + id });
+            }
+          });
+          return;
+        }
+      }
       if (!session) {
         setTimeout(() => App.go(ENTRY, { lang, ...(mode === 'shadowing' ? { mode } : {}), ...(id && /^[\w-]{11}$/.test(id) ? { url: 'https://www.youtube.com/watch?v=' + id } : {}) }), 0);
         return;
