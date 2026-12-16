@@ -1196,6 +1196,7 @@
         if (foreground) {
           shadowFgCalls++;
           setAnalyzingUi(true);
+          if (targetIdx === index) writeStatus('Talaffuz tahlil qilinmoqda…');
         }
         blobToBase64(blob)
           .then(b64 => {
@@ -1205,11 +1206,17 @@
               expected,
               mime_type: blob.type || shadowMime || 'audio/webm',
               audio_base64: b64,
-            }, { timeout: 25000 });
+            }, { timeout: 28000 });
           })
           .then(res => {
-            if (!alive || !res || !res.speech_detected) return;
+            if (!alive || !res) return;
             if (foreground && targetIdx === index && myAnalyzeGen !== shadowAnalyzeGen) return;
+            if (!res.speech_detected) {
+              if (foreground && targetIdx === index) {
+                writeStatus('Ovoz aniq eshitilmadi — balandroq gapiring yoki mikrofonni tekshiring.');
+              }
+              return;
+            }
             const entry = {
               text: typeof res.heard === 'string' ? res.heard : '',
               percentage: Number.isFinite(res.score) ? res.score : undefined,
@@ -1257,7 +1264,7 @@
 
         const vadRunning = !shadowAudioCtx || shadowAudioCtx.state === 'running';
         const shouldSend = analyze && targetIdx >= 0 && Boolean(expected) &&
-          (vadRunning ? (speechMs >= 120 && peakRms >= 0.009) : (Date.now() - recStartedAt >= 700));
+          (vadRunning ? (speechMs >= 300 && peakRms >= 0.015) : (Date.now() - recStartedAt >= 800));
         if (!rec || rec.state === 'inactive') {
           if (shouldSend && chunksRef.length) {
             submitShadowAudio(new Blob(chunksRef, { type: mime }), targetIdx, expected, !background);
@@ -1301,7 +1308,7 @@
         const lvl = Math.min(1, Math.max(0, (rms - noiseFloor * 0.7) * 18));
         if (micBtn) micBtn.style.setProperty('--mic-lvl', lvl.toFixed(2));
 
-        const speechThreshold = Math.max(0.009, Math.min(0.04, noiseFloor * 2.4));
+        const speechThreshold = Math.max(0.014, Math.min(0.045, noiseFloor * 2.6));
         if (rms < speechThreshold * 0.85) {
           noiseFloor = noiseFloor * 0.96 + rms * 0.04;
         }
@@ -1313,21 +1320,21 @@
           if (rms > recPeakRms) recPeakRms = rms;
         }
 
-        const activelySpeaking = recLastSpeechAt > 0 && (now - recLastSpeechAt < 900);
+        const activelySpeaking = recLastSpeechAt > 0 && (now - recLastSpeechAt < 1100);
         if (postCueGrace) {
-          if (recSpeechMs >= 140 && !activelySpeaking && now - recLastSpeechAt >= 900) {
+          if (recSpeechMs >= 300 && !activelySpeaking && now - recLastSpeechAt >= 1100) {
             finalizeCueRecording({ analyze: true, background: false, rearm: true });
           } else if (now >= postCueHardCap || (!activelySpeaking && now >= postCueGraceEnd)) {
-            finalizeCueRecording({ analyze: recSpeechMs >= 140, background: false, rearm: true });
+            finalizeCueRecording({ analyze: recSpeechMs >= 300, background: false, rearm: true });
           }
         } else if (!playing) {
-          if (recSpeechMs >= 160 && (now - recLastSpeechAt >= 1050 || now - recStartedAt >= 18000)) {
-            finalizeCueRecording({ analyze: true, background: false, rearm: true });
-          } else if (recSpeechMs < 160 && now - recStartedAt >= 12000) {
+          if (recSpeechMs >= 320 && (now - recLastSpeechAt >= 1200 || now - recStartedAt >= 18000)) {
+            if (shadowFgCalls === 0) finalizeCueRecording({ analyze: true, background: false, rearm: true });
+          } else if (recSpeechMs < 320 && now - recStartedAt >= 12000) {
             finalizeCueRecording({ analyze: false, background: false, rearm: true });
           }
         } else if (now - recStartedAt >= 22000) {
-          finalizeCueRecording({ analyze: recSpeechMs >= 160, background: true, rearm: true });
+          finalizeCueRecording({ analyze: recSpeechMs >= 320, background: true, rearm: true });
         }
       }
 

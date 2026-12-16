@@ -515,7 +515,7 @@ async def _call_gemini_shadow(
         },
     }
 
-    r = await client.post(url, json=payload, timeout=22.0)
+    r = await client.post(url, json=payload, timeout=14.0)
     if r.status_code != 200:
         logger.warning("Gemini shadow status=%s model=%s sl=%s body=%s", r.status_code, model, sl, r.text[:220])
         return r.status_code, None
@@ -555,11 +555,16 @@ async def handle_shadow_analyze(request: Request, body: dict, q: dict):
     parsed: dict | None = None
     last_status = 0
     try:
-        async with httpx.AsyncClient(timeout=24.0, follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=26.0, follow_redirects=True) as client:
             for model in models_to_try:
                 last_status, parsed = await _call_gemini_shadow(
                     client, model, api_key, mime_type, audio_b64, sl, expected
                 )
+                if parsed is None and last_status == 503:
+                    await asyncio.sleep(0.4)
+                    last_status, parsed = await _call_gemini_shadow(
+                        client, model, api_key, mime_type, audio_b64, sl, expected
+                    )
                 if parsed is not None:
                     break
                 if last_status in (400, 401, 403):
@@ -577,4 +582,11 @@ async def handle_shadow_analyze(request: Request, body: dict, q: dict):
         raise ApiError("Talaffuz tahlili natijasi olinmadi. Qayta urinib ko'ring.", 502)
 
     normalized = _normalize_shadow_result(parsed, expected)
+    logger.info(
+        "shadow_analyze sl=%s speech=%s score=%s heard=%r",
+        sl,
+        normalized.get("speech_detected"),
+        normalized.get("score"),
+        str(normalized.get("heard") or "")[:60],
+    )
     return json_response({"ok": True, "engine": "gemini", **normalized})
