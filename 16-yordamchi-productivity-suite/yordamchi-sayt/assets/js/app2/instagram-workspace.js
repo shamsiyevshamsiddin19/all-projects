@@ -253,6 +253,9 @@
     }
 
     function visible(items) {
+      if (!filter) {
+        return items.slice().sort((a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0));
+      }
       const query = filter.elements.search.value.trim().toLocaleLowerCase();
       const format = filter.elements.kind.value;
       const start = filter.elements.start.value;
@@ -276,9 +279,11 @@
       });
     }
 
-    filter.onsubmit = (event) => event.preventDefault();
-    filter.oninput = () => library.update?.();
-    filter.onreset = () => queueMicrotask(() => library.update?.());
+    if (filter) {
+      filter.onsubmit = (event) => event.preventDefault();
+      filter.oninput = () => library.update?.();
+      filter.onreset = () => queueMicrotask(() => library.update?.());
+    }
     get('profile-refresh').onclick = () => refreshProfile(get('period').value);
     get('period').onchange = (event) => refreshProfile(event.target.value);
 
@@ -341,7 +346,7 @@
         reloadSaved();
       },
       mode(collection) {
-        filter.hidden = collection !== 'media';
+        if (filter) filter.hidden = collection !== 'media';
       },
       visible
     };
