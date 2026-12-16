@@ -336,17 +336,7 @@ def local_snapshot(request: Request):
     return res
 
 
-def local_push(request: Request, body: dict):
-    token_auth = is_local_push_token_auth(request)
-    if token_auth:
-        ctx = admin_owner_context()
-    else:
-        security.require_admin(request)
-        ctx = owner_context(request)
-    snap = body.get("snapshot") if isinstance(body, dict) else None
-    if not isinstance(snap, dict) or not isinstance(snap.get("at"), int) or snap["at"] <= 0:
-        raise ApiError("Instagram snapshot formati noto‘g‘ri.", 422)
-    stories = snap.get("stories")
+def _clean_stories(stories: object) -> list[dict]:
     if not isinstance(stories, list) or len(stories) > 200:
         raise ApiError("Instagram stories ro‘yxati noto‘g‘ri.", 422)
     clean_stories = []
@@ -373,12 +363,47 @@ def local_push(request: Request, body: dict):
             "latest": int(item.get("latest") or 0),
             "url": f"https://www.instagram.com/stories/{uname}/",
         })
+    return clean_stories
+
+
+def local_push(request: Request, body: dict):
+    token_auth = is_local_push_token_auth(request)
+    if token_auth:
+        ctx = admin_owner_context()
+    else:
+        security.require_admin(request)
+        ctx = owner_context(request)
+    snap = body.get("snapshot") if isinstance(body, dict) else None
+    if not isinstance(snap, dict) or not isinstance(snap.get("at"), int) or snap["at"] <= 0:
+        raise ApiError("Instagram snapshot formati noto‘g‘ri.", 422)
+
+    raw_accounts = snap.get("accounts")
+    clean_accounts = []
+    if isinstance(raw_accounts, list):
+        if len(raw_accounts) > 10:
+            raise ApiError("Instagram akkauntlar soni juda ko‘p.", 422)
+        for acc in raw_accounts:
+            if not isinstance(acc, dict):
+                continue
+            handle = str(acc.get("handle") or acc.get("username") or "").strip().removeprefix("@")[:60]
+            clean_accounts.append({
+                "handle": handle,
+                "user_id": str(acc.get("user_id") or "")[:40],
+                "username": str(acc.get("username") or handle)[:60],
+                "name": str(acc.get("name") or handle)[:120],
+                "stories": _clean_stories(acc.get("stories") or []),
+            })
+
+    clean_stories = _clean_stories(snap.get("stories") or []) if "stories" in snap else (
+        clean_accounts[0]["stories"] if clean_accounts else []
+    )
     clean_snap = {
         "at": snap["at"],
-        "user_id": str(snap.get("user_id") or "")[:40],
-        "username": str(snap.get("username") or "")[:60],
-        "name": str(snap.get("name") or "")[:120],
+        "user_id": str(snap.get("user_id") or (clean_accounts[0]["user_id"] if clean_accounts else ""))[:40],
+        "username": str(snap.get("username") or (clean_accounts[0]["username"] if clean_accounts else ""))[:60],
+        "name": str(snap.get("name") or (clean_accounts[0]["name"] if clean_accounts else ""))[:120],
         "stories": clean_stories,
+        "accounts": clean_accounts,
     }
     payload = json.dumps({"status": "ok", "snapshot": clean_snap}, ensure_ascii=False)
     db.execute(
@@ -388,6 +413,6 @@ def local_push(request: Request, body: dict):
         "DO UPDATE SET storage_value = EXCLUDED.storage_value, updated_at = NOW()",
         {"ot": ctx["owner_type"], "ok": ctx["owner_key"], "sk": LOCAL_SNAPSHOT_KEY, "sv": payload},
     )
-    res = success({"saved": True, "stories": len(clean_stories)})
+    res = success({"saved": True, "stories": len(clean_stories), "accounts": len(clean_accounts)})
     res.headers["Cache-Control"] = "no-store"
     return res
