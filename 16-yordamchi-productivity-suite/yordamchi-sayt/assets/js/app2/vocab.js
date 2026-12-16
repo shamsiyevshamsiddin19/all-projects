@@ -239,6 +239,18 @@
       data[cat] = temporary[cat];
       return Promise.resolve({ lang: lang, data: data, order: [cat] });
     }
+    if (!refresh && window.Lexicon && String(cat || '').indexOf('1-8000/') === 0) {
+      return window.Lexicon.load(lang).then(function () {
+        var entries = window.Lexicon.getBlock(lang, cat);
+        if (entries.length) {
+          return normalizeDict(lang, {
+            order: [cat],
+            items: entries.map(function (e) { return { cat: cat, ru: e.word, uz: e.uz }; })
+          });
+        }
+        return getCategory(lang, cat, true);
+      }).catch(function () { return getCategory(lang, cat, true); });
+    }
     var query = categoryQuery(lang, cat);
     var key = App.api + '?action=get_dict_data&' + query;
     if (!refresh) {

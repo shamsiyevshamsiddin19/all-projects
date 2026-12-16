@@ -150,12 +150,42 @@
         paint(page);
       }
 
+      function lexiconDictForScope(lang, scopeFolder) {
+        if (!window.Lexicon || typeof window.Lexicon.load !== 'function') return Promise.resolve(null);
+        return window.Lexicon.load(lang).then(function (store) {
+          if (!store || !store.byBlock) return null;
+          var data = Object.create(null);
+          var order = [];
+          store.byBlock.forEach(function (entries, block) {
+            if (scopeFolder && block !== scopeFolder && block.indexOf(scopeFolder + '/') !== 0) return;
+            order.push(block);
+            data[block] = entries.map(function (e) { return { ru: e.word, uz: e.uz }; });
+          });
+          return order.length ? { data: data, order: order } : null;
+        }).catch(function () { return null; });
+      }
+
+      var isLexiconFolder = B.folder === '1-8000' || B.folder.indexOf('1-8000/') === 0;
       var cached = App.vocabData.cached(B.lang);
-      if (params.back === 'practice' && B.folder) {
+      if (isLexiconFolder) {
+        lexiconDictForScope(B.lang, B.folder).then(function (fast) {
+          if (fast) renderData(fast);
+          else if (cached) renderData(cached);
+          else App.vocabData.get(B.lang).then(renderData);
+        });
+      } else if (params.back === 'practice' && B.folder) {
         App.vocabData.category(B.lang, B.folder).then(renderData);
       } else if (cached) {
         renderData(cached);
         App.vocabData.get(B.lang);
+      } else if (!B.folder) {
+        lexiconDictForScope(B.lang, '').then(function (fast) {
+          if (fast) renderData(fast);
+          App.vocabData.get(B.lang).then(function (full) {
+            if (!full || full.unavailable) { if (!fast) renderData(full); return; }
+            if (body.isConnected && !B.q) renderData(full);
+          });
+        });
       } else {
         App.vocabData.get(B.lang).then(renderData);
       }
