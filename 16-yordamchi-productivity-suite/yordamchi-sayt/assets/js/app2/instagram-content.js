@@ -130,7 +130,36 @@
     try { sessionStorage.setItem(DEMO_KEY, on ? '1' : '0'); } catch (_) {}
   }
 
-  function demoDaysSeries(daysCount, base, amp, seed) {
+  var DEMO_FOLLOWERS_POOL = [
+    { name: 'Aziza Karimova', username: 'aziza.dev' },
+    { name: 'Bekzod Alimov', username: 'bekzod_ui' },
+    { name: 'Sardor Rahimov', username: 'sardor.py' },
+    { name: 'Dilnoza Tursunova', username: 'dilnoza.design' },
+    { name: 'Jasur Mirzayev', username: 'jasur_ml' },
+    { name: 'Madina Sobirova', username: 'madina.ux' },
+    { name: 'Otabek Qodirov', username: 'otabek.code' },
+    { name: 'Kamola Rustamova', username: 'kamola_art' },
+    { name: 'Timur Ismoilov', username: 'timur.tech' },
+    { name: 'Sevara Yusupova', username: 'sevara_studio' },
+    { name: 'Javohir Toshmatov', username: 'javohir.js' },
+    { name: 'Nodira Ergasheva', username: 'nodira.pm' },
+    { name: 'Bobur Xolmatov', username: 'bobur_ai' },
+    { name: 'Malika Saidova', username: 'malika.web' },
+    { name: 'Shohruh Abdullayev', username: 'shohruh.dev' },
+    { name: 'Zarina Mamatova', username: 'zarina_uiux' }
+  ];
+
+  function demoFollowersForDay(dayIndex, count) {
+    var total = Math.min(8, Math.max(3, Math.round(count / 12)));
+    var list = [];
+    for (var k = 0; k < total; k++) {
+      var pick = DEMO_FOLLOWERS_POOL[(dayIndex * 5 + k * 3) % DEMO_FOLLOWERS_POOL.length];
+      list.push({ name: pick.name, username: pick.username, avatar: '' });
+    }
+    return list;
+  }
+
+  function demoDaysSeries(daysCount, base, amp, seed, withFollowers) {
     var n = Math.max(1, Number(daysCount) || 7);
     var out = [];
     var now = new Date();
@@ -139,7 +168,9 @@
       var d = new Date(now.getTime() - i * 86400000);
       var wave = Math.sin((i + seed) * 0.9) * 0.5 + Math.cos((i + seed) * 0.45) * 0.5;
       var val = Math.max(1, Math.round(base + wave * amp + ((i * 37 + seed * 13) % Math.max(5, Math.round(amp * 0.45)))));
-      out.push({ end_time: d.toISOString(), value: val });
+      var row = { end_time: d.toISOString(), value: val };
+      if (withFollowers) row.followers = demoFollowersForDay(i, val);
+      out.push(row);
     }
     return out;
   }
@@ -229,7 +260,7 @@
       var d = params.get('days') || '7';
       var m = d === '30' ? 4.2 : (d === '14' ? 2.1 : 1);
       if (kind === 'followers') {
-        return Promise.resolve({ insights: [{ name: 'follower_count', values: demoDaysSeries(d, 74, 42, 7) }] });
+        return Promise.resolve({ insights: [{ name: 'follower_count', values: demoDaysSeries(d, 74, 42, 7, true) }] });
       }
       return Promise.resolve({ insights: [{ name: 'likes', value: Math.round(4280 * m) }] });
     }
@@ -427,15 +458,57 @@
           list.appendChild(summary);
 
           rows.forEach(function (row) {
-            var entry = element('div', '', 'ig-activity-day ig-day-bar');
+            var details = element('details', '', 'ig-day-acc');
+            var summaryRow = element('summary', '', 'ig-activity-day ig-day-bar');
             var day = new Date(row.end_time.slice(0, 10) + 'T12:00:00');
             day.setDate(day.getDate() - 1);
             var barWrap = element('span', '', 'ig-mini-track');
             var fill = element('i');
             fill.style.width = Math.max(4, Math.round((row.value / maxVal) * 100)) + '%';
             barWrap.appendChild(fill);
-            entry.append(element('span', shortDate(day), 'ig-day-lbl'), barWrap, element('b', '+' + displayNumber(row.value)));
-            list.appendChild(entry);
+            var dateCell = element('span', '', 'ig-day-lbl');
+            dateCell.append(element('span', '▸', 'ig-day-chev'), document.createTextNode(shortDate(day)));
+            summaryRow.append(dateCell, barWrap, element('b', '+' + displayNumber(row.value)));
+            details.appendChild(summaryRow);
+
+            var drop = element('div', '', 'ig-day-drop');
+            var people = Array.isArray(row.followers) ? row.followers : [];
+            if (people.length) {
+              people.forEach(function (person) {
+                var uname = String(person.username || '').replace(/^@/, '');
+                var href = uname ? 'https://www.instagram.com/' + encodeURIComponent(uname) + '/' : '';
+                var item = element(href ? 'a' : 'div', '', 'ig-follower-row');
+                if (href) {
+                  item.href = href;
+                  item.target = '_blank';
+                  item.rel = 'noopener noreferrer';
+                }
+                var av = element('span', '', 'ig-follower-av');
+                var imgUrl = imageUrl(person.avatar);
+                if (imgUrl) {
+                  var img = element('img');
+                  img.src = imgUrl;
+                  img.alt = '';
+                  img.loading = 'lazy';
+                  img.referrerPolicy = 'no-referrer';
+                  av.appendChild(img);
+                } else {
+                  var ini = (person.name || uname || '?').trim().slice(0, 1).toUpperCase();
+                  av.textContent = ini;
+                }
+                var info = element('span', '', 'ig-follower-info');
+                info.append(
+                  element('strong', person.name || uname || 'Foydalanuvchi'),
+                  element('small', uname ? '@' + uname : '')
+                );
+                item.append(av, info, element('span', '↗', 'ig-follower-ext'));
+                drop.appendChild(item);
+              });
+            } else {
+              drop.appendChild(element('p', 'Meta API kunlik sonni beradi; alohida obunachilar profili bu hisobotda taqdim etilmaydi.', 'ig-follower-empty'));
+            }
+            details.appendChild(drop);
+            list.appendChild(details);
           });
         }).catch(showError);
         return;
