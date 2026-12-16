@@ -1088,12 +1088,12 @@
         '<p class="yd-status muted" role="status"></p>' +
         '<div class="yd-typing" lang="' + code + '"><div class="yd-dual" aria-hidden="true"></div>' +
         '<label class="yd-caption' + (isShadowing ? ' is-shadow' : '') + '"><span class="yd-caption-display" aria-hidden="true"></span>' +
-        '<textarea name="answer" rows="1" maxlength="700" aria-label="Subtitrni shu yerga yozing" autocomplete="off" autocapitalize="off" spellcheck="false"' + (isShadowing ? ' readonly tabindex="-1"' : '') + '></textarea></label>' +
+        '<textarea name="answer" rows="1" maxlength="700" aria-label="Subtitrni shu yerga yozing" autocomplete="off" autocapitalize="off" spellcheck="false"' + (isShadowing ? ' readonly disabled aria-hidden="true" tabindex="-1"' : '') + '></textarea></label>' +
         (isShadowing ? '<div class="yd-heard" aria-live="polite"></div>' : '') +
         '<div class="yd-accent-tip" aria-live="polite"></div>' +
         '<div class="yd-feedback" aria-live="polite"></div></div>' +
         '<div class="yd-controls" role="group" aria-label="Mashq boshqaruvi">' +
-        '<button type="button" class="btn sec yd-ctrl yd-ctrl-ghost" data-yd-act="full" aria-pressed="false" aria-label="To‘liq ko‘rish" title="Full (Alt+F)">Full</button>' +
+        '<button type="button" class="btn sec yd-ctrl yd-ctrl-ghost" data-yd-act="full" aria-pressed="false" aria-label="To‘xtamasdan ijro" title="Full (Alt+F)">Full</button>' +
         '<span class="yd-ctrl-sep" aria-hidden="true"></span>' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="previous" aria-label="Oldingi gap" title="Oldingi (←)">' + ICO_PREV + '</button>' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic yd-ctrl-play" data-yd-act="toggle" aria-label="Ijro yoki pauza" title="Pauza / Ijro">' + ICO_PLAY + '</button>' +
@@ -1212,7 +1212,11 @@
         }
         micPickBtn.hidden = false;
         const frag = document.createDocumentFragment();
-        const activeId = shadowActiveDeviceId || shadowMicId;
+        const activeTrackLabel = shadowStream?.getAudioTracks?.()[0]?.label || '';
+        const matchedDev = shadowAvailableMics.find(d => d.deviceId === shadowActiveDeviceId)
+          || shadowAvailableMics.find(d => d.deviceId === shadowMicId)
+          || (activeTrackLabel ? shadowAvailableMics.find(d => d.label && d.label === activeTrackLabel) : null);
+        const activeId = matchedDev ? matchedDev.deviceId : '';
         shadowAvailableMics.forEach((dev, i) => {
           const btn = document.createElement('button');
           btn.type = 'button';
@@ -1576,8 +1580,16 @@
           }
 
           const finalTrack = stream.getAudioTracks()[0];
-          shadowActiveDeviceId = finalTrack?.getSettings?.().deviceId || targetId || '';
+          const trackId = finalTrack?.getSettings?.().deviceId || '';
+          shadowActiveDeviceId = (trackId && trackId !== 'default' && trackId !== 'communications')
+            ? trackId
+            : (forceDeviceId || targetId || trackId || '');
           shadowStream = stream;
+          if (forceDeviceId) {
+            const chosen = shadowAvailableMics.find(d => d.deviceId === forceDeviceId);
+            const lbl = (chosen?.label || finalTrack?.label || '').replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '').trim();
+            if (lbl) writeStatus('Mikrofon: ' + lbl);
+          }
 
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           if (AudioCtx) {
