@@ -46,7 +46,10 @@ def _read_file_state() -> dict | None:
 
 def _read_db_state(ctx: dict) -> dict | None:
     try:
-        raw = db.storage_get(STORAGE_KEY, ctx)
+        raw = db.fetch_value(
+            "SELECT storage_value FROM app_storage WHERE owner_type = :ot AND owner_key = :ok AND storage_key = :sk",
+            {"ot": ctx["owner_type"], "ok": ctx["owner_key"], "sk": STORAGE_KEY},
+        )
         if not raw:
             return None
         data = json.loads(raw)
