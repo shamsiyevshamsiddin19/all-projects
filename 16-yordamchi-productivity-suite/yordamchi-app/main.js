@@ -256,6 +256,7 @@ async function createWindow() {
     title: 'Yordamchi',
     icon: fs.existsSync(iconPng) ? iconPng : undefined,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#111111' : '#f4f6f9',
+    frame: false,
     autoHideMenuBar: true,
     show: !startHidden,
     webPreferences: {
@@ -287,9 +288,24 @@ async function createWindow() {
     }
   });
 
+  const pushWindowState = () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('yordamchi:win-state', {
+        maximized: mainWindow.isMaximized(),
+        fullScreen: mainWindow.isFullScreen(),
+      });
+    }
+  };
+
+  mainWindow.on('maximize', pushWindowState);
+  mainWindow.on('unmaximize', pushWindowState);
+  mainWindow.on('enter-full-screen', pushWindowState);
+  mainWindow.on('leave-full-screen', pushWindowState);
+
   mainWindow.webContents.on('did-finish-load', () => {
     ota.markBootHealthy();
     pushStatus();
+    pushWindowState();
   });
 
   mainWindow.webContents.on('did-fail-load', (_ev, _code, _desc, validatedUrl, isMainFrame) => {
@@ -376,6 +392,33 @@ ipcMain.handle('yordamchi:notify-health', async () => {
 ipcMain.handle('yordamchi:notify-fix', async (_ev, kind) => {
   if (kind === 'autostart') setLoginItem(true);
   return { ok: true };
+});
+
+ipcMain.handle('yordamchi:win-minimize', () => {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.minimize();
+  return { ok: true };
+});
+
+ipcMain.handle('yordamchi:win-toggle-maximize', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, maximized: false, fullScreen: false };
+  if (mainWindow.isFullScreen()) {
+    mainWindow.setFullScreen(false);
+  } else if (mainWindow.isMaximized()) {
+    mainWindow.unmaximize();
+  } else {
+    mainWindow.maximize();
+  }
+  return { ok: true, maximized: mainWindow.isMaximized(), fullScreen: mainWindow.isFullScreen() };
+});
+
+ipcMain.handle('yordamchi:win-close', () => {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+  return { ok: true };
+});
+
+ipcMain.handle('yordamchi:win-state', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return { maximized: false, fullScreen: false };
+  return { maximized: mainWindow.isMaximized(), fullScreen: mainWindow.isFullScreen() };
 });
 
 app.on('second-instance', () => {

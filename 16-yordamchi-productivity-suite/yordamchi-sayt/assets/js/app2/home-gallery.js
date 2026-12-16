@@ -2,7 +2,126 @@
   'use strict';
 
   var ROTATION_MS = 5 * 60 * 1000;
+  var QUICK_KEY = 'yordamchi_home_quick_v1';
+  var QUICK_DEFAULT = ['timer', 'ru_vocab', 'en_vocab', 'kun', 'lms'];
+  var QUICK_CATALOG = [
+    { id: 'timer', label: 'Taymer', icon: 'clock', view: 'tools_timer' },
+    { id: 'ru_vocab', label: 'Rus tili 1–8000', icon: 'book', view: 'vocab_browse', params: { lang: 'russian', folder: '1-8000' } },
+    { id: 'en_vocab', label: 'Ingliz tili 1–8000', icon: 'globe', view: 'vocab_browse', params: { lang: 'english', folder: '1-8000' } },
+    { id: 'kun', label: 'Kun hisobi', icon: 'calendar', view: 'kun' },
+    { id: 'lms', label: 'TUIT-LMS', icon: 'target', view: 'tools_lms' },
+    { id: 'instagram', label: 'Instagram', icon: 'camera', view: 'instagram' },
+    { id: 'boost', label: 'BoostDay', icon: 'zap', view: 'boost' },
+    { id: 'listening_ru', label: 'Eshitish (RU)', icon: 'headphones', view: 'listening_practice', params: { lang: 'russian' } },
+    { id: 'listening_en', label: 'Eshitish (EN)', icon: 'mic', view: 'listening_practice', params: { lang: 'english' } },
+    { id: 'finance', label: 'Moliya', icon: 'wallet', view: 'finance' },
+    { id: 'sport', label: 'Sport', icon: 'activity', view: 'sport' },
+    { id: 'habits', label: 'Odatlar', icon: 'check', view: 'habits' },
+    { id: 'library', label: 'Kutubxona', icon: 'folder', view: 'library' },
+    { id: 'tools', label: 'Vositalar', icon: 'sliders', view: 'tools' }
+  ];
   var stopGallery;
+
+  function loadQuickIds() {
+    try {
+      var raw = localStorage.getItem(QUICK_KEY);
+      if (raw) {
+        var arr = JSON.parse(raw);
+        if (Array.isArray(arr)) {
+          var valid = arr.filter(function (id) {
+            return QUICK_CATALOG.some(function (item) { return item.id === id; });
+          });
+          return valid;
+        }
+      }
+    } catch (_) {}
+    return QUICK_DEFAULT.slice();
+  }
+
+  function saveQuickIds(ids) {
+    try { localStorage.setItem(QUICK_KEY, JSON.stringify(ids)); } catch (_) {}
+  }
+
+  function mountQuickDock(dock) {
+    if (!dock) return function () {};
+
+    function openPicker() {
+      var selected = loadQuickIds();
+      var html =
+        '<p class="muted" style="margin:0 0 6px;font-size:12.5px">Bosh sahifada ko‘rinadigan tezkor aylana tugmalarni tanlang (ko‘pi bilan 8 ta):</p>' +
+        '<div class="home-qpick-grid" id="home-qpick-grid">' +
+        QUICK_CATALOG.map(function (item) {
+          var on = selected.indexOf(item.id) >= 0;
+          return '<button type="button" class="home-qpick-item' + (on ? ' is-on' : '') + '" data-qid="' + item.id + '">' +
+            '<span class="home-qpick-ic"><span data-icon="' + item.icon + '" data-icon-size="16"></span></span>' +
+            '<span class="home-qpick-name">' + App.esc(item.label) + '</span>' +
+            '</button>';
+        }).join('') +
+        '</div>';
+      var sheet = App.sheet('Tezkor tugmalar', html);
+      App.icons(sheet);
+      var grid = sheet.querySelector('#home-qpick-grid');
+      if (grid) {
+        grid.addEventListener('click', function (ev) {
+          var btn = ev.target.closest('.home-qpick-item');
+          if (!btn) return;
+          var id = btn.getAttribute('data-qid');
+          var idx = selected.indexOf(id);
+          if (idx >= 0) {
+            selected.splice(idx, 1);
+            btn.classList.remove('is-on');
+          } else {
+            if (selected.length >= 8) {
+              App.toast('Ko‘pi bilan 8 ta tezkor tugma tanlash mumkin');
+              return;
+            }
+            selected.push(id);
+            btn.classList.add('is-on');
+          }
+          saveQuickIds(selected);
+          renderDock();
+        });
+      }
+    }
+
+    function renderDock() {
+      var ids = loadQuickIds();
+      var items = ids.map(function (id) {
+        return QUICK_CATALOG.find(function (x) { return x.id === id; });
+      }).filter(Boolean);
+
+      dock.innerHTML = items.map(function (item) {
+        return '<button type="button" class="home-qbtn" data-qid="' + item.id + '" data-tip="' + App.esc(item.label) + '" aria-label="' + App.esc(item.label) + '">' +
+          '<span data-icon="' + item.icon + '" data-icon-size="18"></span>' +
+          '</button>';
+      }).join('') +
+      '<button type="button" class="home-qbtn is-edit" data-qedit="1" data-tip="Tugmalarni sozlash" aria-label="Tugmalarni sozlash">' +
+        '<span data-icon="plus" data-icon-size="16"></span>' +
+      '</button>';
+      App.icons(dock);
+    }
+
+    function onClick(ev) {
+      var editBtn = ev.target.closest('[data-qedit]');
+      if (editBtn) {
+        ev.stopPropagation();
+        openPicker();
+        return;
+      }
+      var btn = ev.target.closest('[data-qid]');
+      if (!btn) return;
+      ev.stopPropagation();
+      var id = btn.getAttribute('data-qid');
+      var item = QUICK_CATALOG.find(function (x) { return x.id === id; });
+      if (item) App.go(item.view, item.params || {});
+    }
+
+    renderDock();
+    dock.addEventListener('click', onClick);
+    return function () {
+      dock.removeEventListener('click', onClick);
+    };
+  }
 
   function mountAgeClock(clock) {
     // Birth time is unspecified. Use midnight in Tashkent (UTC+05:00).
@@ -651,6 +770,7 @@
         ? mountAgeClock(gallery.querySelector('.home-age'))
         : null;
       var unmountTopNav = mountTopNav(gallery.querySelector('.home-top-nav'));
+      var unmountQuickDock = mountQuickDock(gallery.querySelector('.home-quick-dock'));
       var unmountNotices = mountNoticePanel(gallery);
       var allSlides = Array.from(gallery.querySelectorAll('.home-gallery-slide'));
       var phoneLayout = window.matchMedia('(max-width: 919px), (hover: none) and (pointer: coarse)');
@@ -720,6 +840,7 @@
 
       stopGallery = function () {
         unmountTopNav();
+        unmountQuickDock();
         unmountNotices();
         if (stopAgeClock) stopAgeClock();
         phoneLayout.removeEventListener('change', syncSlides);
