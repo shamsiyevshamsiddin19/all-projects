@@ -108,6 +108,8 @@ const onlineOnlyWriteActions = <String>{
   'video_transcript_save',
   'video_transcript_get',
   'video_transcript_list',
+  'tuit_lms_snapshot',
+  'tuit_lms_push',
   'sport_save_exercise',
   'translate_sentences',
   'userbot_account_cancel',
