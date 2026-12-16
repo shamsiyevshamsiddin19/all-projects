@@ -515,6 +515,17 @@
     return candidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
   }
 
+  // Har bir hodisa joriy sessiyaning to‘liq natijalarini beradi.
+  // Oraliq matn yangilanganda oldingi taxminni almashtiramiz.
+  function readLiveSpeech(results) {
+    const committed = [], interim = [];
+    for (const result of Array.from(results || [])) {
+      const text = result[0]?.transcript?.trim();
+      if (text) (result.isFinal ? committed : interim).push(text);
+    }
+    return { committed: committed.join(' '), interim: interim.join(' ') };
+  }
+
   function shadowCaptionModel(shadowWords, expected) {
     const expWords = String(expected || '').normalize('NFC').trim().split(/\s+/).filter(Boolean);
     const hasResult = Array.isArray(shadowWords) && shadowWords.length > 0;
@@ -1171,6 +1182,78 @@
       let shadowRecGen = 0, shadowAnalyzeGen = 0, shadowMicGen = 0, shadowFgCalls = 0;
       let recStartedAt = 0, recSpeechMs = 0, recLastSpeechAt = 0, recPeakRms = 0;
       let recCueIdx = -1, recExpected = '', postCueGrace = false, postCueGraceEnd = 0, postCueHardCap = 0, noiseFloor = 0.004;
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      let liveRecognition = null, liveRetry, liveCue = -1;
+      let liveText = '', liveCommitted = '', liveUnavailable = false;
+      let liveLastStatus = '';
+
+      function stopLiveSpeech() {
+        clearTimeout(liveRetry);
+        const recognition = liveRecognition;
+        liveRecognition = null;
+        if (recognition) {
+          try { recognition.abort(); } catch (_) {}
+        }
+      }
+
+      function showLiveSpeechStatus() {
+        if (!shadowMicOn || !liveUnavailable || liveLastStatus) return;
+        liveLastStatus = 'Jonli yozuv ishlamadi. Talaffuz yozuvdan keyin tekshiriladi.';
+        writeStatus(liveLastStatus);
+      }
+
+      function startLiveSpeech(cueIdx) {
+        if (!alive || !shadowMicOn || liveRecognition || liveUnavailable || document.hidden) return;
+        if (!SpeechRecognition) {
+          liveUnavailable = true;
+          showLiveSpeechStatus();
+          return;
+        }
+        const track = shadowStream?.getAudioTracks().find(item => item.readyState === 'live');
+        if (!track) return;
+        const recognition = new SpeechRecognition();
+        liveRecognition = recognition;
+        liveCue = cueIdx;
+        const prefix = liveCommitted;
+        recognition.lang = lang === 'russian' ? 'ru-RU' : 'en-US';
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.maxAlternatives = 1;
+        const isCurrent = () => alive && shadowMicOn && liveRecognition === recognition && index === cueIdx;
+
+        recognition.onresult = event => {
+          if (!isCurrent()) return;
+          const { committed, interim } = readLiveSpeech(event.results);
+          liveCommitted = [prefix, committed].filter(Boolean).join(' ');
+          const nextText = [liveCommitted, interim].filter(Boolean).join(' ');
+          if (nextText === liveText) return;
+          liveText = nextText;
+          const saved = attempts.get(index);
+          if (heardEl) heardEl.textContent = liveText || saved?.text || '';
+          renderCaption();
+          showFeedback(liveText ? shadowMatchModel(liveText, segments[index].text).pct : saved?.percentage);
+        };
+        recognition.onerror = event => {
+          if (!isCurrent() || ['aborted', 'no-speech'].includes(event.error)) return;
+          liveUnavailable = true;
+          showLiveSpeechStatus();
+        };
+        recognition.onend = () => {
+          if (!isCurrent()) return;
+          liveRecognition = null;
+          if (!liveUnavailable) liveRetry = setTimeout(() => {
+            if (index === cueIdx) startLiveSpeech(cueIdx);
+          }, 350);
+        };
+        try {
+          recognition.start(track);
+        } catch (_) {
+          liveRecognition = null;
+          liveUnavailable = true;
+          showLiveSpeechStatus();
+        }
+      }
+
       const MIC_OFF_KEY = 'yd-shadow-mic-off';
       const MIC_ID_KEY = 'yd-shadow-mic-id';
       if (isShadowing) {
@@ -1356,11 +1439,13 @@
             persistProgress();
             if (targetIdx === index) {
               renderCaption();
-              showFeedback(entry.percentage);
-              if (heardEl) heardEl.textContent = entry.text;
+              if (!(liveCue === index && liveText)) {
+                showFeedback(entry.percentage);
+                if (heardEl) heardEl.textContent = entry.text;
+              }
               if (accentTipEl) accentTipEl.textContent = entry.tip;
               writeStatus('');
-            } else if (fullMode && heardEl) {
+            } else if (fullMode && heardEl && !(liveCue === index && liveText)) {
               heardEl.textContent = entry.text;
               if (accentTipEl) accentTipEl.textContent = entry.tip;
               showFeedback(entry.percentage);
@@ -1473,6 +1558,10 @@
       }
 
       function releaseAudioHardware() {
+        stopLiveSpeech();
+        liveCue = -1;
+        liveText = liveCommitted = liveLastStatus = '';
+        liveUnavailable = false;
         clearInterval(shadowVadTimer);
         shadowVadTimer = null;
         discardRecorder();
@@ -1618,6 +1707,7 @@
           renderMicMenu();
           updateMicBtn();
           startCueRecording(index);
+          startLiveSpeech(index);
         } catch (err) {
           if (myMicGen !== shadowMicGen) return;
           shadowMicOn = false;
@@ -1639,6 +1729,9 @@
       function resetShadowCue({ analyzePrevious = false } = {}) {
         if (!isShadowing) return;
         shadowAnalyzeGen++;
+        stopLiveSpeech();
+        liveCue = -1;
+        liveText = liveCommitted = '';
         if (accentTipEl) accentTipEl.textContent = '';
         if (shadowMicOn && shadowStream) {
           if (analyzePrevious) {
@@ -1647,6 +1740,7 @@
             discardRecorder();
           }
           startCueRecording(index);
+          startLiveSpeech(index);
         }
       }
 
@@ -1740,8 +1834,12 @@
         const frag = document.createDocumentFragment();
         if (isShadowing) {
           const saved = attempts.get(index);
-          const hasResult = Array.isArray(saved?.shadowWords) && saved.shadowWords.length > 0;
-          const wordsList = shadowCaptionModel(saved?.shadowWords, expected);
+          const spoken = liveCue === index ? liveText : '';
+          const shadowWords = spoken
+            ? shadowMatchModel(spoken, expected).words.map(word => ({ ...word, status: word.state }))
+            : saved?.shadowWords;
+          const hasResult = Array.isArray(shadowWords) && shadowWords.length > 0;
+          const wordsList = shadowCaptionModel(shadowWords, expected);
           const useSpoken = !hasResult && playing && spokenWordIdx >= 0;
           wordsList.forEach((word, wIdx) => {
             const span = document.createElement('span');
