@@ -400,6 +400,19 @@ def _normalize_shadow_result(raw: object, expected: str) -> dict:
                     matched_item = parsed_items[probe]
                     cursor = probe + 1
                     break
+            if matched_item is None and cursor + 1 < len(parsed_items):
+                # Chiziqchali so'zlar ("well-known") ikki qismga bo'linib qolsa birlashtiramiz.
+                k_pair = (parsed_items[cursor]["key"] + parsed_items[cursor + 1]["key"]).replace("'", "")
+                if ek_plain and k_pair == ek_plain:
+                    a, b = parsed_items[cursor], parsed_items[cursor + 1]
+                    rank = {"ok": 0, "missed": 1, "accent": 2, "wrong": 3}
+                    worst = a if rank.get(a["status"], 0) >= rank.get(b["status"], 0) else b
+                    matched_item = {
+                        "status": worst["status"],
+                        "heard": " ".join(x for x in (a["heard"], b["heard"]) if x).strip()[:80],
+                        "issue": worst["issue"] or a["issue"] or b["issue"],
+                    }
+                    cursor += 2
             if matched_item is None and idx < len(parsed_items) and len(parsed_items) == len(exp_tokens):
                 matched_item = parsed_items[idx]
                 cursor = idx + 1
@@ -460,13 +473,14 @@ async def _call_gemini_shadow(
         f"Target sentence: \"{expected}\"\n"
         f"{accent_focus}\n\n"
         "Listen carefully to the actual audio recording (not assumptions). "
+        "Do NOT auto-correct mispronounced words to match the target sentence; transcribe what you actually hear acoustically in \"heard\". "
         "If the recording contains only silence, breathing, or background noise with no clear spoken words, "
         "return {\"speech_detected\": false, \"score\": 0, \"heard\": \"\", \"words\": [], \"tip\": \"\"}.\n\n"
         "Otherwise return ONLY valid JSON with this exact schema:\n"
         "{\n"
         "  \"speech_detected\": true,\n"
         "  \"score\": <integer 0-100 representing acoustic pronunciation & accent accuracy>,\n"
-        "  \"heard\": \"<what the learner actually said>\",\n"
+        "  \"heard\": \"<literal acoustic transcription of what the learner actually said>\",\n"
         "  \"words\": [\n"
         "    {\"word\": \"<exact word from target sentence in order>\", "
         "\"status\": \"ok\" | \"accent\" | \"wrong\" | \"missed\", "
@@ -476,8 +490,9 @@ async def _call_gemini_shadow(
         "  \"tip\": \"<ONE concise, actionable Uzbek (Latin script, max 190 chars) coaching tip naming the 1-2 most important sound/stress fixes. No greetings, no markdown. Empty string if score >= 95 and no issues.>\"\n"
         "}\n"
         "Include EVERY word from the target sentence in \"words\" in exact order. "
-        "Use \"ok\" when pronounced clearly, \"accent\" when intelligible but with a clear accent/stress/vowel/consonant flaw, "
-        "\"wrong\" when mispronounced or replaced by another word, \"missed\" when skipped."
+        "Use \"ok\" ONLY when pronounced clearly and naturally, \"accent\" when intelligible but with a noticeable accent/stress/vowel/consonant flaw (e.g. /s/ instead of /θ/), "
+        "\"wrong\" when mispronounced or replaced by another word, \"missed\" when skipped. "
+        "Be strictly consistent: any word whose pronunciation you criticize in \"tip\" MUST have status \"accent\" or \"wrong\" (never \"ok\") with a concise Uzbek \"issue\"."
     )
 
     url = (

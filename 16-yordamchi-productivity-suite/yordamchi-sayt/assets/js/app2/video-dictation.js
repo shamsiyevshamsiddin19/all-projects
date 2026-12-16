@@ -462,19 +462,26 @@
   }
 
   const BT_MIC_RE = /\b(?:bluetooth|hands[- ]?free|headset|hfp|hsp|bluez|hoco|airpods|buds|earbuds|tws|jbl|sony\s*w[hf]|bose|anker|soundcore|marshall|beats|redmi\s*buds|qcy|edifier)\b/i;
+  const MONITOR_MIC_RE = /\b(?:monitor\s+of|stereo\s+mix|loopback|what\s+u\s+hear)\b/i;
   const BUILTIN_MIC_RE = /\b(?:built[- ]?in|internal|digital\s*mic|dmic|laptop|integrated|hda|intel|amd|realtek|alc\d+|analog|macbook|array|webcam|usb)\b/i;
 
   function isBluetoothMicLabel(label) {
     return BT_MIC_RE.test(String(label || ''));
   }
 
+  function isMonitorMicLabel(label) {
+    return MONITOR_MIC_RE.test(String(label || ''));
+  }
+
   function listSelectableMics(devices) {
     const inputs = (Array.isArray(devices) ? devices : []).filter(
       d => d && d.kind === 'audioinput' && typeof d.deviceId === 'string' && d.deviceId
     );
-    const specific = inputs.filter(d => d.deviceId !== 'default' && d.deviceId !== 'communications');
+    const real = inputs.filter(d => !isMonitorMicLabel(d.label));
+    const base = real.length ? real : inputs;
+    const specific = base.filter(d => d.deviceId !== 'default' && d.deviceId !== 'communications');
     if (specific.length) return specific;
-    return inputs;
+    return base;
   }
 
   function selectPreferredMic(devices, savedId) {
@@ -483,13 +490,15 @@
     );
     if (!inputs.length) return '';
     if (savedId && inputs.some(d => d.deviceId === savedId)) return savedId;
-    const specific = inputs.filter(d => d.deviceId !== 'default' && d.deviceId !== 'communications');
-    const pool = specific.length ? specific : inputs;
+    const nonMonitor = inputs.filter(d => !isMonitorMicLabel(d.label));
+    const usable = nonMonitor.length ? nonMonitor : inputs;
+    const specific = usable.filter(d => d.deviceId !== 'default' && d.deviceId !== 'communications');
+    const pool = specific.length ? specific : usable;
     const nonBt = pool.filter(d => !isBluetoothMicLabel(d.label));
     const builtin = nonBt.find(d => BUILTIN_MIC_RE.test(String(d.label || '')));
     if (builtin) return builtin.deviceId;
     if (nonBt.length) return nonBt[0].deviceId;
-    const def = inputs.find(d => d.deviceId === 'default' && !isBluetoothMicLabel(d.label));
+    const def = usable.find(d => d.deviceId === 'default' && !isBluetoothMicLabel(d.label));
     if (def) return def.deviceId;
     return pool[0].deviceId;
   }
@@ -1035,9 +1044,9 @@
       let shadowMicId = '', shadowActiveDeviceId = '', shadowAvailableMics = [];
       let shadowStream = null, shadowAudioCtx = null, shadowAnalyser = null, shadowVadBuf = null;
       let shadowVadTimer = null, shadowRecorder = null, shadowChunks = [], shadowMime = '';
-      let shadowRecGen = 0, shadowAnalyzeGen = 0, shadowPendingCalls = 0;
+      let shadowRecGen = 0, shadowAnalyzeGen = 0, shadowMicGen = 0, shadowFgCalls = 0;
       let recStartedAt = 0, recSpeechMs = 0, recLastSpeechAt = 0, recPeakRms = 0;
-      let recCueIdx = -1, recExpected = '', postCueGrace = false, postCueGraceEnd = 0, noiseFloor = 0.008;
+      let recCueIdx = -1, recExpected = '', postCueGrace = false, postCueGraceEnd = 0, postCueHardCap = 0, noiseFloor = 0.004;
       const MIC_OFF_KEY = 'yd-shadow-mic-off';
       const MIC_ID_KEY = 'yd-shadow-mic-id';
       if (isShadowing) {
@@ -1184,8 +1193,10 @@
       function submitShadowAudio(blob, targetIdx, expected, foreground) {
         if (!alive || !expected || !blob || blob.size < 400) return;
         const myAnalyzeGen = foreground ? ++shadowAnalyzeGen : shadowAnalyzeGen;
-        shadowPendingCalls++;
-        if (foreground) setAnalyzingUi(true);
+        if (foreground) {
+          shadowFgCalls++;
+          setAnalyzingUi(true);
+        }
         blobToBase64(blob)
           .then(b64 => {
             if (!alive || !b64) return null;
@@ -1220,8 +1231,10 @@
             if (msg && msg !== 'OFFLINE_503') writeStatus(msg);
           })
           .finally(() => {
-            shadowPendingCalls = Math.max(0, shadowPendingCalls - 1);
-            if (shadowPendingCalls === 0) setAnalyzingUi(false);
+            if (foreground) {
+              shadowFgCalls = Math.max(0, shadowFgCalls - 1);
+              if (shadowFgCalls === 0) setAnalyzingUi(false);
+            }
           });
       }
 
@@ -1242,7 +1255,9 @@
         shadowChunks = [];
         shadowRecGen++;
 
-        const shouldSend = analyze && speechMs >= 140 && peakRms >= 0.014 && targetIdx >= 0 && Boolean(expected);
+        const vadRunning = !shadowAudioCtx || shadowAudioCtx.state === 'running';
+        const shouldSend = analyze && targetIdx >= 0 && Boolean(expected) &&
+          (vadRunning ? (speechMs >= 120 && peakRms >= 0.009) : (Date.now() - recStartedAt >= 700));
         if (!rec || rec.state === 'inactive') {
           if (shouldSend && chunksRef.length) {
             submitShadowAudio(new Blob(chunksRef, { type: mime }), targetIdx, expected, !background);
@@ -1270,41 +1285,49 @@
 
       function runVadTick() {
         if (!alive || !shadowMicOn || !shadowAnalyser || !shadowVadBuf) return;
+        const now = Date.now();
+        if (shadowAudioCtx && shadowAudioCtx.state === 'suspended') {
+          if (micBtn) micBtn.style.setProperty('--mic-lvl', '0');
+          if (postCueGrace && now >= postCueGraceEnd && shadowRecorder && shadowRecorder.state === 'recording') {
+            finalizeCueRecording({ analyze: true, background: false, rearm: true });
+          }
+          return;
+        }
         shadowAnalyser.getFloatTimeDomainData(shadowVadBuf);
         let sum = 0;
         for (let i = 0; i < shadowVadBuf.length; i++) sum += shadowVadBuf[i] * shadowVadBuf[i];
         const rms = Math.sqrt(sum / shadowVadBuf.length);
 
-        const lvl = Math.min(1, rms * 14);
+        const lvl = Math.min(1, Math.max(0, (rms - noiseFloor * 0.7) * 18));
         if (micBtn) micBtn.style.setProperty('--mic-lvl', lvl.toFixed(2));
 
-        const speechThreshold = Math.max(0.015, Math.min(0.045, noiseFloor * 2.5));
+        const speechThreshold = Math.max(0.009, Math.min(0.04, noiseFloor * 2.4));
         if (rms < speechThreshold * 0.85) {
           noiseFloor = noiseFloor * 0.96 + rms * 0.04;
         }
 
         if (!shadowRecorder || shadowRecorder.state !== 'recording') return;
-        const now = Date.now();
         if (rms >= speechThreshold) {
           recSpeechMs += 60;
           recLastSpeechAt = now;
           if (rms > recPeakRms) recPeakRms = rms;
         }
 
+        const activelySpeaking = recLastSpeechAt > 0 && (now - recLastSpeechAt < 900);
         if (postCueGrace) {
-          if (recSpeechMs >= 160 && now - recLastSpeechAt >= 900) {
+          if (recSpeechMs >= 140 && !activelySpeaking && now - recLastSpeechAt >= 900) {
             finalizeCueRecording({ analyze: true, background: false, rearm: true });
-          } else if (now >= postCueGraceEnd) {
-            finalizeCueRecording({ analyze: recSpeechMs >= 160, background: false, rearm: true });
+          } else if (now >= postCueHardCap || (!activelySpeaking && now >= postCueGraceEnd)) {
+            finalizeCueRecording({ analyze: recSpeechMs >= 140, background: false, rearm: true });
           }
         } else if (!playing) {
-          if (recSpeechMs >= 180 && (now - recLastSpeechAt >= 1050 || now - recStartedAt >= 18000)) {
+          if (recSpeechMs >= 160 && (now - recLastSpeechAt >= 1050 || now - recStartedAt >= 18000)) {
             finalizeCueRecording({ analyze: true, background: false, rearm: true });
-          } else if (recSpeechMs < 180 && now - recStartedAt >= 12000) {
+          } else if (recSpeechMs < 160 && now - recStartedAt >= 12000) {
             finalizeCueRecording({ analyze: false, background: false, rearm: true });
           }
         } else if (now - recStartedAt >= 22000) {
-          finalizeCueRecording({ analyze: recSpeechMs >= 180, background: true, rearm: true });
+          finalizeCueRecording({ analyze: recSpeechMs >= 160, background: true, rearm: true });
         }
       }
 
@@ -1330,10 +1353,11 @@
           shadowMicManualOff = true;
           try { localStorage.setItem(MIC_OFF_KEY, '1'); } catch (_) {}
         }
+        shadowMicGen++;
         shadowMicOn = false;
         shadowMicBusy = false;
         shadowAnalyzeGen++;
-        shadowPendingCalls = 0;
+        shadowFgCalls = 0;
         setAnalyzingUi(false);
         releaseAudioHardware();
         closeMicMenu();
@@ -1371,38 +1395,49 @@
           }
         }
 
+        const myMicGen = ++shadowMicGen;
         shadowMicBusy = true;
         updateMicBtn();
         try {
           releaseAudioHardware();
           let devices = await refreshMicList();
+          if (!alive || myMicGen !== shadowMicGen) return;
           const hasLabels = devices.some(d => d.kind === 'audioinput' && d.label);
           let targetId = forceDeviceId || (hasLabels ? selectPreferredMic(devices, shadowMicId) : shadowMicId);
           let stream = await navigator.mediaDevices.getUserMedia(buildAudioConstraints(targetId));
-          if (!alive) {
+          if (!alive || myMicGen !== shadowMicGen) {
             stream.getTracks().forEach(t => t.stop());
             return;
           }
 
-          // Birinchi ruxsatdan keyin Bluetooth garnitura mikrofoniga tushib qolsa,
-          // A2DP ovoz sifati buzilmasligi uchun avtomatik ichki mikrofonga o'tamiz.
+          // Birinchi ruxsatdan keyin Bluetooth garnitura yoki Monitor loopback mikrofoniga
+          // tushib qolsa, A2DP ovoz sifati buzilmasligi uchun avtomatik ichki mikrofonga o'tamiz.
           devices = await refreshMicList();
+          if (!alive || myMicGen !== shadowMicGen) {
+            stream.getTracks().forEach(t => t.stop());
+            return;
+          }
           const openedTrack = stream.getAudioTracks()[0];
           const openedSettings = openedTrack?.getSettings ? openedTrack.getSettings() : {};
           const openedId = openedSettings.deviceId || '';
           const openedLabel = openedTrack?.label || '';
           if (!forceDeviceId && !shadowMicId) {
             const preferred = selectPreferredMic(devices, '');
-            if (preferred && preferred !== openedId && (isBluetoothMicLabel(openedLabel) || !hasLabels)) {
+            if (preferred && preferred !== openedId && (isBluetoothMicLabel(openedLabel) || isMonitorMicLabel(openedLabel) || !hasLabels)) {
               try {
                 const betterStream = await navigator.mediaDevices.getUserMedia(buildAudioConstraints(preferred));
+                if (!alive || myMicGen !== shadowMicGen) {
+                  betterStream.getTracks().forEach(t => t.stop());
+                  stream.getTracks().forEach(t => t.stop());
+                  return;
+                }
                 stream.getTracks().forEach(t => t.stop());
                 stream = betterStream;
               } catch (_) {}
             }
           }
 
-          if (!alive) {
+          if (!alive || myMicGen !== shadowMicGen) {
             stream.getTracks().forEach(t => t.stop());
             return;
           }
@@ -1415,7 +1450,8 @@
           if (AudioCtx) {
             shadowAudioCtx = new AudioCtx();
             if (shadowAudioCtx.state === 'suspended') {
-              try { await shadowAudioCtx.resume(); } catch (_) {}
+              // Autoplay siyosati tufayli bloklansa ham UI qotib qolmasin.
+              void shadowAudioCtx.resume().catch(() => {});
             }
             const srcNode = shadowAudioCtx.createMediaStreamSource(stream);
             shadowAnalyser = shadowAudioCtx.createAnalyser();
@@ -1423,7 +1459,7 @@
             shadowAnalyser.smoothingTimeConstant = 0.4;
             srcNode.connect(shadowAnalyser);
             shadowVadBuf = new Float32Array(shadowAnalyser.fftSize);
-            noiseFloor = 0.008;
+            noiseFloor = 0.004;
             shadowVadTimer = setInterval(runVadTick, 60);
           }
 
@@ -1434,6 +1470,7 @@
           updateMicBtn();
           startCueRecording(index);
         } catch (err) {
+          if (myMicGen !== shadowMicGen) return;
           shadowMicOn = false;
           shadowMicBusy = false;
           releaseAudioHardware();
@@ -1719,7 +1756,7 @@
           if (Number.isFinite(item.percentage)) {
             answered++;
             totalPct += item.percentage;
-            if (item.percentage === 100) perfect++;
+            if (item.percentage >= (isShadowing ? 95 : 100)) perfect++;
           }
         }
         if (!answered) return 'Mashq yakunlandi.';
@@ -1904,7 +1941,9 @@
             updateTimeline();
             if (isShadowing && shadowMicOn && shadowRecorder && shadowRecorder.state === 'recording') {
               postCueGrace = true;
-              postCueGraceEnd = Date.now() + (recSpeechMs >= 160 ? 3200 : 2200);
+              const now = Date.now();
+              postCueGraceEnd = now + (recSpeechMs >= 140 ? 2800 : 2400);
+              postCueHardCap = now + 14000;
             }
             (focusWriting ? input : view).focus({ preventScroll: true });
           }
@@ -1937,7 +1976,13 @@
           startSegment(targetIdx, false);
         }
       }
+      function resumeAudioOnGesture() {
+        if (shadowAudioCtx && shadowAudioCtx.state === 'suspended') {
+          void shadowAudioCtx.resume().catch(() => {});
+        }
+      }
       function onDocClick(event) {
+        resumeAudioOnGesture();
         if (micMenuEl && !micMenuEl.hidden && !event.target.closest('.yd-mic-wrap')) {
           closeMicMenu();
         }
@@ -1961,6 +2006,7 @@
           });
         }
         document.addEventListener('click', onDocClick);
+        document.addEventListener('keydown', resumeAudioOnGesture);
         if (navigator.mediaDevices?.addEventListener) {
           navigator.mediaDevices.addEventListener('devicechange', onDeviceChange);
         }
@@ -1993,6 +2039,7 @@
         document.removeEventListener('visibilitychange', onVisibilityChange);
         if (isShadowing) {
           document.removeEventListener('click', onDocClick);
+          document.removeEventListener('keydown', resumeAudioOnGesture);
           if (navigator.mediaDevices?.removeEventListener) {
             navigator.mediaDevices.removeEventListener('devicechange', onDeviceChange);
           }
