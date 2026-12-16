@@ -122,7 +122,95 @@
     return thumbnail(imageUrl(url), item.media_type === 'VIDEO' ? 'play' : 'image');
   }
 
+  var LOCAL_STATE = { loaded: false, accounts: [], activeHandle: '' };
+  var ACTIVE_ACC_KEY = 'ig_active_account_v1';
+
+  function getSavedHandle() {
+    try { return sessionStorage.getItem(ACTIVE_ACC_KEY) || ''; } catch (_) { return ''; }
+  }
+  function saveActiveHandle(handle) {
+    try { sessionStorage.setItem(ACTIVE_ACC_KEY, handle || ''); } catch (_) {}
+  }
+
+  function activeLocalAccount() {
+    if (!LOCAL_STATE.accounts.length) return null;
+    var found = LOCAL_STATE.accounts.find(function (a) {
+      return (a.handle || a.username) === LOCAL_STATE.activeHandle;
+    });
+    return found || LOCAL_STATE.accounts[0];
+  }
+
+  function fetchLocalSnapshot() {
+    return fetch(App.api + '?action=instagram_local_snapshot', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (res) {
+        var snap = res && res.snapshot;
+        var accs = snap && Array.isArray(snap.accounts) ? snap.accounts : [];
+        // shamsiyev.wn ni birinchi o'ringa qo'yamiz (eng faol asosiy akkaunt)
+        accs.sort(function (a, b) {
+          if (a.handle === 'shamsiyev.wn') return -1;
+          if (b.handle === 'shamsiyev.wn') return 1;
+          return (b.followers_count || 0) - (a.followers_count || 0);
+        });
+        LOCAL_STATE.accounts = accs;
+        LOCAL_STATE.loaded = true;
+        var saved = getSavedHandle();
+        if (saved && accs.some(function (a) { return (a.handle || a.username) === saved; })) {
+          LOCAL_STATE.activeHandle = saved;
+        } else if (accs.length) {
+          LOCAL_STATE.activeHandle = accs[0].handle || accs[0].username || '';
+        }
+        return LOCAL_STATE;
+      })
+      .catch(function () {
+        LOCAL_STATE.loaded = true;
+        return LOCAL_STATE;
+      });
+  }
+
   function igCall(action, body, opts) {
+    var acc = activeLocalAccount();
+    if (!acc) return App.call(action, body, opts);
+    var params = new URLSearchParams((opts && opts.query) || '');
+    if (action === 'instagram_meta_profile') {
+      return Promise.resolve({
+        account: {
+          id: acc.user_id || acc.handle,
+          username: acc.handle || acc.username,
+          name: acc.name || acc.handle,
+          followers_count: acc.followers_count || 0,
+          follows_count: acc.following_count || 0,
+          media_count: acc.posts_count || (acc.posts || []).length,
+          profile_picture_url: acc.avatar || ''
+        },
+        insights: []
+      });
+    }
+    if (action === 'instagram_meta_activity') {
+      var kind = params.get('kind') || 'followers';
+      if (kind === 'followers') {
+        var days = (acc.follower_days || []).map(function (d) {
+          return {
+            end_time: d.date + 'T23:59:59.000Z',
+            value: Number(d.gained_count) || 0,
+            unfollowed_count: Number(d.unfollowed_count) || 0,
+            followers: d.followers || [],
+            unfollowed: d.unfollowed || []
+          };
+        });
+        return Promise.resolve({ insights: [{ name: 'follower_count', values: days }] });
+      }
+      var likesTotal = (acc.posts || []).reduce(function (s, p) { return s + (Number(p.like_count) || 0); }, 0);
+      return Promise.resolve({ insights: [{ name: 'likes', value: likesTotal }] });
+    }
+    if (action === 'instagram_meta_library') {
+      var col = params.get('collection') || 'media';
+      if (col === 'stories') return Promise.resolve({ items: [], after: '' });
+      return Promise.resolve({ items: acc.posts || [], after: '' });
+    }
+    if (action === 'instagram_meta_comments') {
+      return Promise.resolve({ items: [], after: '' });
+    }
     return App.call(action, body, opts);
   }
 
@@ -142,7 +230,10 @@
       var account = data.account;
       if (!account) throw new Error('Meta profilini yuklab bo‘lmadi.');
       var handle = '@' + account.username;
-      var accountLink = link('https://www.instagram.com/' + encodeURIComponent(account.username) + '/', handle);
+      var labelText = Number.isFinite(account.followers_count) && account.followers_count > 0
+        ? handle + ' · ' + displayNumber(account.followers_count)
+        : handle;
+      var accountLink = link('https://www.instagram.com/' + encodeURIComponent(account.username) + '/', labelText);
       accountLink.prepend(thumbnail(imageUrl(account.profile_picture_url), 'user'));
       status.replaceChildren(accountLink);
       workspace.connect(account);
@@ -569,6 +660,11 @@
         });
       }
       tile.onclick = function () {
+        if (activeLocalAccount()) {
+          var u = safeUrl(item.permalink, function (h) { return h === 'instagram.com' || h === 'www.instagram.com'; });
+          if (u) window.open(u, '_blank', 'noopener,noreferrer');
+          return;
+        }
         focus(item, collection === 'stories' ? 'stories' : 'library');
       };
       return tile;
@@ -912,32 +1008,31 @@
 
   App.instagramPostLink = link;
 
-  function loadTopbarAccounts(container) {
+  function renderTopbarAccounts(container, onSelect) {
     if (!container) return;
-    fetch(App.api + '?action=instagram_local_snapshot', { cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (res) {
-        if (!container.isConnected) return;
-        var snap = res && res.snapshot;
-        var accs = snap && Array.isArray(snap.accounts) ? snap.accounts : [];
-        container.replaceChildren();
-        accs.forEach(function (acc) {
-          var handle = String(acc.handle || acc.username || '').replace(/^@/, '');
-          if (!handle) return;
-          var a = link('https://www.instagram.com/' + encodeURIComponent(handle) + '/', '@' + handle);
-          if (a) {
-            a.className = 'ig-local-tab';
-            container.appendChild(a);
-          }
-        });
-      })
-      .catch(function () {});
+    container.replaceChildren();
+    var active = activeLocalAccount();
+    var activeHandle = active ? (active.handle || active.username) : '';
+    LOCAL_STATE.accounts.forEach(function (acc) {
+      var handle = String(acc.handle || acc.username || '').replace(/^@/, '');
+      if (!handle) return;
+      var btn = element('button', '@' + handle, 'ig-local-tab' + (handle === activeHandle ? ' active' : ''));
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', String(handle === activeHandle));
+      btn.onclick = function () {
+        if (handle === LOCAL_STATE.activeHandle) return;
+        LOCAL_STATE.activeHandle = handle;
+        saveActiveHandle(handle);
+        onSelect(handle);
+      };
+      container.appendChild(btn);
+    });
   }
 
   App.instagramContent = function (root, section) {
     var topbarSlot = root.parentElement && root.parentElement.querySelector('[data-ig-topbar-slot]');
-    var accountControlsHtml = '<div class="ig-local-tabs" data-ig-local-accounts></div>' +
-      '<span class="ig-account-pill" data-ig-meta-account role="status">Ulanish tekshirilmoqda…</span>';
+    var accountControlsHtml = '<div class="ig-local-tabs" data-ig-local-accounts role="group" aria-label="Instagram akkauntlari"></div>' +
+      '<span class="ig-account-pill" data-ig-meta-account role="status">Yuklanmoqda…</span>';
     if (topbarSlot) topbarSlot.innerHTML = accountControlsHtml;
     root.innerHTML = (topbarSlot ? '' : '<div class="ig-head-right">' + accountControlsHtml + '</div>') + `
       <nav class="ig-work-nav" aria-label="Instagram bo‘limlari">
@@ -985,9 +1080,20 @@
       setTab(btn.dataset.igTab);
     });
     AppIcons.render(root);
-    loadTopbarAccounts((topbarSlot || root).querySelector('[data-ig-local-accounts]'));
-    refreshProfile('7');
-    browse(root, workspace, activity);
+    var accBox = (topbarSlot || root).querySelector('[data-ig-local-accounts]');
+    function startContent() {
+      if (!root.isConnected) return;
+      renderTopbarAccounts(accBox, function () {
+        App.instagramContent(root, section);
+      });
+      refreshProfile('7');
+      browse(root, workspace, activity);
+    }
+    if (LOCAL_STATE.loaded) {
+      startContent();
+    } else {
+      fetchLocalSnapshot().then(startContent);
+    }
     if (section === 'library' || section === 'stories') {
       setTab('library');
       if (section === 'stories') {
