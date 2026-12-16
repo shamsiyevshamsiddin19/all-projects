@@ -1297,9 +1297,10 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   100%{ transform:scale(1.48); opacity:0; }
 }
 .ls-orb.playing .ls-orb-ring{ animation:lsOrbPulse 1.05s cubic-bezier(.2,.7,.3,1) infinite; }
+.ls-orb.paused{ opacity:.48; }
 
 .ls-zen-input{
-  width:100%; max-width:310px;
+  width:100%; max-width:340px;
   background:transparent; border:none;
   border-bottom:1.5px solid rgba(255,255,255,.14);
   color:var(--text); outline:none;
@@ -1312,8 +1313,9 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .ls-zen-input::placeholder{ color:rgba(255,255,255,.16); font-weight:400; letter-spacing:.05em; }
 .ls-zen-input.is-ok{ border-bottom-color:var(--success) !important; color:var(--success) !important; }
 .ls-zen-input.is-err{ border-bottom-color:var(--danger) !important; color:var(--danger) !important; }
+.ls-zen-input.is-locked{ caret-color:transparent; }
 
-.ls-actions{ display:flex; align-items:center; justify-content:center; gap:10px; }
+.ls-actions{ display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:10px; }
 .ls-act-btn{
   padding:8px 16px; border-radius:10px; font-size:13px; font-weight:500;
   color:var(--muted); background:rgba(255,255,255,.03);
@@ -1324,6 +1326,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .ls-act-btn:hover{ color:var(--text); background:rgba(255,255,255,.07); border-color:rgba(255,255,255,.18); }
 .ls-act-btn.primary{ color:var(--text); background:rgba(255,255,255,.075); border-color:rgba(255,255,255,.15); }
 .ls-act-btn.primary:hover{ background:rgba(255,255,255,.125); border-color:rgba(255,255,255,.24); }
+.ls-act-btn.paused{ color:#fbbf24; border-color:rgba(251,191,36,.28); background:rgba(251,191,36,.08); }
 .ls-kbd{
   font-size:10.5px; color:var(--muted); opacity:.65;
   padding:1px 5px; border-radius:5px;
