@@ -85,6 +85,7 @@ const legacyCacheReadActions = <String>{
 };
 
 const onlineOnlyWriteActions = <String>{
+  'accent_feedback',
   'anon_pair',
   'anon_reply',
   'anon_retry',
@@ -103,7 +104,9 @@ const onlineOnlyWriteActions = <String>{
   'media_upload',
   'reja_upload',
   'save_app_icon',
+  'shadow_analyze',
   'sport_save_exercise',
+  'translate_sentences',
   'userbot_account_cancel',
   'userbot_account_code',
   'userbot_account_password',

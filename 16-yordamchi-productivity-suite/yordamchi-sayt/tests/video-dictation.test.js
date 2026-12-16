@@ -182,23 +182,27 @@ assert(source.includes('navigator.clipboard.readText()'));
 const shadowHelpersStart = source.indexOf('  const BT_MIC_RE');
 const shadowHelpersEnd = source.indexOf('  function readStorageJson(', shadowHelpersStart);
 assert(shadowHelpersStart >= 0 && shadowHelpersEnd > shadowHelpersStart);
-const { isBluetoothMicLabel, listSelectableMics, selectPreferredMic, shadowCaptionModel } = new Function(
+const { isBluetoothMicLabel, isMonitorMicLabel, listSelectableMics, selectPreferredMic, shadowCaptionModel } = new Function(
   source.slice(shadowHelpersStart, shadowHelpersEnd) +
-  '\nreturn { isBluetoothMicLabel, listSelectableMics, selectPreferredMic, shadowCaptionModel };'
+  '\nreturn { isBluetoothMicLabel, isMonitorMicLabel, listSelectableMics, selectPreferredMic, shadowCaptionModel };'
 )();
 
 assert.equal(isBluetoothMicLabel('HOCO W68 ANC Hands-Free'), true);
 assert.equal(isBluetoothMicLabel('BlueZ Headset (HFP)'), true);
 assert.equal(isBluetoothMicLabel('Built-in Audio Digital Microphone'), false);
+assert.equal(isMonitorMicLabel('Monitor of Built-in Audio Analog Stereo'), true);
+assert.equal(isMonitorMicLabel('Stereo Mix (Realtek)'), true);
+assert.equal(isMonitorMicLabel('Built-in Audio Digital Microphone'), false);
 assert.equal(
   selectPreferredMic([
     { kind: 'audioinput', deviceId: 'default', label: 'Default - HOCO W68 ANC' },
+    { kind: 'audioinput', deviceId: 'mon-1', label: 'Monitor of Built-in Audio Analog Stereo' },
     { kind: 'audioinput', deviceId: 'bt-1', label: 'HOCO W68 ANC Hands-Free' },
     { kind: 'audioinput', deviceId: 'dmic-1', label: 'Tiger Lake-LP Smart Sound Technology Digital Microphone' },
     { kind: 'audiooutput', deviceId: 'spk-1', label: 'HOCO W68 ANC' },
   ], ''),
   'dmic-1',
-  'Bluetooth garnitura o‘rniga noutbuk ichki mikrofoni tanlanishi shart'
+  'Bluetooth garnitura va Monitor loopback o‘rniga noutbuk ichki mikrofoni tanlanishi shart'
 );
 assert.equal(
   selectPreferredMic([
@@ -210,6 +214,7 @@ assert.equal(
 );
 assert.equal(listSelectableMics([
   { kind: 'audioinput', deviceId: 'default', label: 'Default' },
+  { kind: 'audioinput', deviceId: 'mon-1', label: 'Monitor of Built-in Audio Analog Stereo' },
   { kind: 'audioinput', deviceId: 'hw-1', label: 'Internal Mic' },
 ]).length, 1);
 
