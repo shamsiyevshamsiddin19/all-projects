@@ -324,11 +324,13 @@
     });
   }
 
+  var HIDDEN_DEFAULT_FOLDERS = [TEMA_ROOT, SLOVAR_ROOT, 'Повседневный словарь', 'Кино и сериалы'];
+
   function vocabSections(dict, lang, folder) {
     var isSlovarList = folder === SLOVAR_ROOT;
     var order = [], map = {}, root = [];
     var hid = hiddenCats(lang);
-    var hidF = hiddenFolders(lang);
+    var hidF = hiddenFolders(lang).concat(HIDDEN_DEFAULT_FOLDERS);
 
     dict.order.forEach(function (cat) {
       if (hid.indexOf(cat) >= 0) return;              // lug'at yashiringan
@@ -677,11 +679,9 @@
           App.arg({ v: 'vocab_browse', p: { lang: lang, folder: params.folder || '' } }) + '\' aria-label="Shu yerdagi so\'zlar" title="Shu yerdagi so\'zlar">' +
           (lang === 'russian' ? 'C' : 'V') + '</button>' +
         (isRO ? '' :
-        '<button class="icon-btn ghost" data-act="vocabDbOptions" data-arg=\'' + App.arg({ lang: lang, folder: params.folder || '' }) + '\' aria-label="Baza qo\'shish" title="Baza qo\'shish"><span data-icon="upload" data-icon-size="18"></span></button>' +
-        '<button class="icon-btn ghost" data-act="vocabSendSheet" data-arg=\'' + App.arg({ lang: lang }) + '\' aria-label="Boostdayga yuborish" title="Boostdayga yuborish"><span data-icon="message" data-icon-size="18"></span></button>') +
+        '<button class="icon-btn ghost" data-act="vocabDbOptions" data-arg=\'' + App.arg({ lang: lang, folder: params.folder || '' }) + '\' aria-label="Baza qo\'shish" title="Baza qo\'shish"><span data-icon="upload" data-icon-size="18"></span></button>') +
         '</div>') +
         (inFolder ? '<div class="lib-crumb" id="voc-crumb"></div>' : '') +
-        '<div id="vocab-mis-entry"></div>' +
         '<div id="vocab-list">' + (cached ? '' :
           '<div class="load-wrap" role="status"><div class="spinner" aria-hidden="true"></div><span>Lug‘at yuklanmoqda…</span></div>') +
         '</div>';
@@ -703,19 +703,6 @@
           App.icons(cb);
         }
       }
-
-      // Xatolar bo'limi — faqat xato so'zlar bo'lsa ko'rinadi
-      var mistakeBox = page.querySelector('#vocab-mis-entry');
-      loadMistakes(lang).then(function (list) {
-        var box = mistakeBox; if (!box.isConnected || !list.length) return;
-        box.innerHTML = '<div class="chat-list" style="margin-bottom:12px">' +
-          '<button class="chat-row" data-act="go" data-arg=\'' + App.arg({ v: 'vocab_mistakes', p: { lang: lang } }) + '\'>' +
-          '<span class="chat-av chat-av-num" style="background:#fff;color:var(--danger,#ef4444);font-size:18px;font-weight:800"><span data-icon="alert" data-icon-size="20"></span></span>' +
-          '<span class="chat-main"><span class="chat-title">Xatolar ustida ishlash</span>' +
-          '<span class="chat-sub">' + list.length + ' ta so\'z takrorlashni kutmoqda</span></span>' +
-          '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16"></span></button></div>';
-        App.icons(box);
-      }).catch(function () {});
 
       var listBox = page.querySelector('#vocab-list');
       function renderDict(dict) {
@@ -1471,64 +1458,6 @@
       }
     }
   });
-
-  App.actions.vocabSendSheet = function (a) {
-    if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
-    var lang = a.lang === 'russian' ? 'russian' : 'english';
-    getCatalog(lang).then(function (catalog) {
-      if (catalog.unavailable) { App.toast('Lug‘at ro‘yxati yuklanmadi.'); return; }
-      var cats = catalog.order;
-      var selected = {};
-      var today = new Date();
-      var todayStr = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
-      var html = '<p class="muted" style="font-size:12.5px;margin:0 0 12px">Kategoriyalardan birini (yoki bir nechtasini) tanlang, yoki pastda "Boshqa"ga o\'zingiz yozing.</p>' +
-        '<div id="vs-list">' + (cats.length ? cats.map(function (c) {
-          return '<button class="list-row vs-row" data-cat="' + App.esc(c) + '">' +
-            '<span class="li-ic vs-check" style="border:1px solid var(--border);background:none"></span>' +
-            '<div class="li-main"><div class="li-title">' + App.esc(c) + '</div></div></button>';
-        }).join('') : '<p class="muted" style="font-size:13px">Kategoriya yo\'q.</p>') + '</div>' +
-        '<label class="field" style="margin-top:12px"><span>Boshqa (ixtiyoriy, erkin matn)</span>' +
-        '<input class="input" id="vs-other" placeholder="Masalan: 20 ta yangi so\'z yodlash"></label>' +
-        '<div class="flex" style="gap:8px">' +
-        '<label class="field" style="flex:1"><span>Qaysi sanaga</span><input class="input" type="date" id="vs-date" value="' + todayStr + '" min="' + todayStr + '"></label>' +
-        '<label class="field" style="width:110px"><span>Vaqt</span><input class="input" type="time" id="vs-time" value="08:00"></label>' +
-        '</div>' +
-        '<button class="btn" id="vs-send" style="margin-top:4px">Yuborish</button>';
-      var sh = App.sheet(html, { title: (lang === 'russian' ? '🇷🇺 Rus tili' : '🇬🇧 Ingliz tili') + ' — yuborish' });
-      App.icons(sh);
-
-      sh.querySelectorAll('.vs-row').forEach(function (row) {
-        row.onclick = function () {
-          var cat = row.getAttribute('data-cat');
-          var on = !selected[cat];
-          selected[cat] = on;
-          var chk = row.querySelector('.vs-check');
-          chk.style.background = on ? 'var(--accent)' : 'none';
-          chk.innerHTML = on ? '<span data-icon="check" data-icon-size="13" style="color:#fff"></span>' : '';
-          App.icons(chk);
-        };
-      });
-
-      sh.querySelector('#vs-send').onclick = function () {
-        var items = Object.keys(selected).filter(function (c) { return selected[c]; }).map(function (c) { return { text: c }; });
-        var other = sh.querySelector('#vs-other').value.trim();
-        if (other) items.push({ text: other });
-        if (!items.length) return App.toast('Kamida bittasini tanlang yoki yozing');
-        var date = sh.querySelector('#vs-date').value;
-        if (!date) return App.toast('Sanani tanlang');
-        var time = sh.querySelector('#vs-time').value || '08:00';
-        if (!window.BoostPush) return App.toast('Boostday moduli yuklanmagan');
-        var btn = sh.querySelector('#vs-send'); btn.disabled = true; btn.textContent = 'Yuborilmoqda...';
-        var title = (lang === 'russian' ? '🇷🇺 Rus tili' : '🇬🇧 Ingliz tili') + ' mashg\'ulotlari';
-        BoostPush.pushTasks(lang, title, items, { date: date, time: time }).then(function () {
-          App.closeSheet(); App.toast('✅ ' + items.length + ' ta narsa ' + date + ' kuniga yuborildi');
-        }).catch(function (e) {
-          btn.disabled = false; btn.textContent = 'Yuborish';
-          App.toast('⚠️ ' + e.message);
-        });
-      };
-    }).catch(function (e) { App.toast('⚠️ ' + e.message); });
-  };
 
   App.actions.vocabAddCat = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
