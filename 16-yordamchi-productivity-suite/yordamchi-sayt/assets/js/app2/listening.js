@@ -42,7 +42,17 @@
     }
   };
 
-  var L = { lang: 'english', timer: 0, speed: 1, curr: '', cdInterval: null, alive: false, timeouts: [] };
+  var SPEEDS = [0.7, 0.8, 1.0, 1.2, 1.4];
+  var HINTS = {
+    '1-10': '7', '1-100': '48', '100-2100': '1420',
+    az: 'G', vowels: 'A', tel: '90 123 45 67',
+    name: 'Mike', time: '08:45', date: '16.12', money: '45000'
+  };
+  var L = {
+    lang: 'english', timer: 0, speed: 1, curr: '', cdInterval: null,
+    alive: false, timeouts: [], answered: false,
+    history: [], streak: 0, okCount: 0, total: 0
+  };
 
   /* ---------- Hayot sikli ----------
      Mashq TTS ovozi + ketma-ket setTimeout zanjirlari bilan ishlaydi
@@ -63,7 +73,46 @@
     L.timeouts.forEach(clearTimeout);
     L.timeouts = [];
     if (L.cdInterval) { clearInterval(L.cdInterval); L.cdInterval = null; }
+    var orb = App.el('ls-speaker');
+    if (orb) orb.classList.remove('playing');
     try { window.speechSynthesis.cancel(); } catch (e) {}
+  }
+
+  function lsRenderLog() {
+    var list = App.el('ls-log-list');
+    var accEl = App.el('ls-log-acc');
+    var stEl = App.el('ls-log-streak');
+    if (!list) return;
+    var isRu = L.lang === 'russian';
+    if (!L.history.length) {
+      list.innerHTML = '<div class="ls-log-empty">' + (isRu ? 'Слушайте и вводите ответ' : 'Eshitib javob yozing') + '</div>';
+    } else {
+      list.innerHTML = L.history.map(function (h) {
+        return '<div class="ls-log-row">' +
+          '<span class="ls-log-val ' + (h.ok ? 'ok' : 'err') + '">' + App.esc(h.val || '—') + '</span>' +
+          (h.ok
+            ? '<span class="ls-log-mark ok">✓</span>'
+            : '<span class="ls-log-mark err">→ ' + App.esc(h.target) + '</span>') +
+          '</div>';
+      }).join('');
+    }
+    if (accEl) {
+      accEl.textContent = L.total ? Math.round((L.okCount / L.total) * 100) + '%' : '—';
+    }
+    if (stEl) {
+      stEl.textContent = L.streak + (isRu ? ' подряд' : ' ta ketma-ket');
+    }
+  }
+
+  function lsRecord(val, ok) {
+    if (L.answered) return;
+    L.answered = true;
+    L.total++;
+    if (ok) { L.okCount++; L.streak++; }
+    else { L.streak = 0; }
+    L.history.unshift({ target: L.curr, val: val, ok: ok });
+    if (L.history.length > 8) L.history.length = 8;
+    lsRenderLog();
   }
 
   function ls(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
@@ -111,54 +160,105 @@
         : App.arg({ v: L.lang === 'russian' ? 'russian' : 'english' });
 
       var pageTitle = L.lang === 'russian' ? 'Письмо · Правописание' : 'Writing · Spelling';
+      var isRu = L.lang === 'russian';
+      var savedSpeed = parseFloat(ls('listening_speed_' + L.lang, '1')) || 1;
+      if (SPEEDS.indexOf(savedSpeed) === -1) savedSpeed = 1;
+      L.speed = savedSpeed;
+      L.timer = 0;
+      L.history = []; L.streak = 0; L.okCount = 0; L.total = 0;
 
       page.innerHTML =
         '<div class="topbar" style="margin:-16px -15px 12px">' +
         '<button class="icon-btn ghost" data-act="go" data-arg=\'' + backArg + '\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
         '<h1>' + pageTitle + '</h1>' +
-        '<button class="icon-btn ghost" data-act="lsSettings"><span data-icon="settings" data-icon-size="18"></span></button></div>' +
+        '<button class="icon-btn ghost" data-act="lsSettings" aria-label="Sozlamalar"><span data-icon="settings" data-icon-size="18"></span></button></div>' +
 
-        '<div class="list-label" style="margin-top:0">Mavzu</div>' +
-        '<select class="input" id="ls-topic">' + c.topics.map(function (t) {
-          return '<option value="' + t.v + '"' + (t.v === savedTopic ? ' selected' : '') + '>' + t.n + '</option>';
-        }).join('') + '</select>' +
+        '<div class="ls-split">' +
+          '<div class="ls-stage">' +
+            '<div class="ls-toolbar">' +
+              '<select class="ls-topic-sel" id="ls-topic" aria-label="Mavzu">' + c.topics.map(function (t) {
+                return '<option value="' + t.v + '"' + (t.v === savedTopic ? ' selected' : '') + '>' + t.n + '</option>';
+              }).join('') + '</select>' +
+              '<span class="ls-sep"></span>' +
+              '<div class="ls-pill-grp" id="ls-timer-pills">' +
+                [0, 2000, 3000, 5000, 7000].map(function (t) {
+                  return '<button class="ls-pill' + (t === 0 ? ' active' : '') + '" data-t="' + t + '">' + (t === 0 ? 'OFF' : (t / 1000) + 's') + '</button>';
+                }).join('') +
+              '</div>' +
+              '<span class="ls-sep"></span>' +
+              '<button class="ls-pill active ls-speed-btn" id="ls-speed-btn" title="' + (isRu ? 'Скорость речи' : 'Ovoz tezligi') + '">' + savedSpeed.toFixed(1) + 'x</button>' +
+            '</div>' +
 
-        '<div class="list-label">Vaqt (timer)</div>' +
-        '<div class="flex" style="gap:6px;flex-wrap:wrap" id="ls-timer-pills">' +
-        [0, 2000, 3000, 5000, 7000].map(function (t) {
-          return '<button class="chip-btn' + (t === 0 ? ' active' : '') + '" data-t="' + t + '">' + (t === 0 ? 'OFF' : (t / 1000) + 's') + '</button>';
-        }).join('') + '</div>' +
+            '<div class="ls-center">' +
+              '<button class="ls-orb" id="ls-speaker" aria-label="Ovozni eshitish">' +
+                '<span class="ls-orb-ring"></span>' +
+                '<span data-icon="volume" data-icon-size="28"></span>' +
+                '<div class="ls-countdown" id="ls-cd"></div>' +
+              '</button>' +
+              '<input class="ls-zen-input" id="ls-ans" placeholder="' + (HINTS[savedTopic] || (isRu ? 'Ответ...' : 'Javob...')) + '" autocomplete="off" spellcheck="false">' +
+            '</div>' +
 
-        '<div class="list-label">Tezlik</div>' +
-        '<div class="flex" style="gap:12px;margin-bottom:8px">' +
-        '<input type="range" id="ls-speed" min="0.5" max="1.5" step="0.1" value="1" style="flex:1;accent-color:var(--accent)">' +
-        '<span class="muted mono" id="ls-speed-val" style="font-size:13px;width:38px;flex-shrink:0">1.0x</span></div>' +
+            '<div class="ls-actions">' +
+              '<button class="ls-act-btn" id="ls-reset"><span data-icon="refresh" data-icon-size="15"></span>' + (isRu ? 'Повтор' : 'Qayta') + '<span class="ls-kbd">Tab</span></button>' +
+              '<button class="ls-act-btn primary" id="ls-next">' + (isRu ? 'Дальше' : 'Keyingisi') + '<span class="ls-kbd">Enter</span></button>' +
+            '</div>' +
+          '</div>' +
 
-        '<div style="text-align:center;margin:26px 0 18px">' +
-        '<button class="ls-speaker" id="ls-speaker" aria-label="Ovozni eshitish"><span data-icon="volume" data-icon-size="32"></span><div class="ls-countdown" id="ls-cd"></div></button>' +
-        '</div>' +
-        '<input class="input" id="ls-ans" placeholder="Javob..." autocomplete="off" style="text-align:center;font-size:18px;font-weight:700">' +
-        '<div class="btn-row" style="margin-top:14px">' +
-        '<button class="btn sec" id="ls-reset"><span data-icon="refresh" data-icon-size="16"></span>Qaytadan</button>' +
-        '<button class="btn" id="ls-next">Keyingisi</button>' +
+          '<aside class="ls-log">' +
+            '<div>' +
+              '<div class="ls-log-head">' +
+                '<span>' + (isRu ? 'История сеанса' : 'Seans tarixi') + '</span>' +
+                '<span class="ls-log-acc" id="ls-log-acc">—</span>' +
+              '</div>' +
+              '<div class="ls-log-list" id="ls-log-list"></div>' +
+            '</div>' +
+            '<div class="ls-log-foot">' +
+              '<span>' + (isRu ? 'Серия' : 'Seriya') + '</span>' +
+              '<span class="ls-log-streak" id="ls-log-streak">' + (isRu ? '0 подряд' : '0 ta ketma-ket') + '</span>' +
+            '</div>' +
+          '</aside>' +
         '</div>';
       App.icons(page);
+      lsRenderLog();
 
-      App.el('ls-topic').onchange = function () { localStorage.setItem('listening_topic_' + L.lang, this.value); lsNext(); };
-      page.querySelectorAll('#ls-timer-pills .chip-btn').forEach(function (b) {
+      App.el('ls-topic').onchange = function () {
+        localStorage.setItem('listening_topic_' + L.lang, this.value);
+        var inp = App.el('ls-ans');
+        if (inp) inp.placeholder = HINTS[this.value] || (isRu ? 'Ответ...' : 'Javob...');
+        lsNext();
+      };
+      page.querySelectorAll('#ls-timer-pills .ls-pill').forEach(function (b) {
         b.onclick = function () {
-          page.querySelectorAll('#ls-timer-pills .chip-btn').forEach(function (x) { x.classList.remove('active'); });
+          page.querySelectorAll('#ls-timer-pills .ls-pill').forEach(function (x) { x.classList.remove('active'); });
           b.classList.add('active'); L.timer = +b.getAttribute('data-t');
+          var inp = App.el('ls-ans'); if (inp) inp.focus();
         };
       });
-      App.el('ls-speed').oninput = function () { L.speed = +this.value; App.el('ls-speed-val').textContent = (+this.value).toFixed(1) + 'x'; };
+      App.el('ls-speed-btn').onclick = function () {
+        var idx = SPEEDS.indexOf(L.speed);
+        L.speed = SPEEDS[(idx + 1) % SPEEDS.length];
+        localStorage.setItem('listening_speed_' + L.lang, String(L.speed));
+        this.textContent = L.speed.toFixed(1) + 'x';
+        lsPlay();
+      };
       App.el('ls-speaker').onclick = lsPlay;
       App.el('ls-next').onclick = lsNext;
-      App.el('ls-reset').onclick = function () { var inp = App.el('ls-ans'); inp.value = ''; inp.style.borderColor = ''; inp.style.color = ''; inp.focus(); lsPlay(); };
+      App.el('ls-reset').onclick = function () {
+        var inp = App.el('ls-ans');
+        if (inp) { inp.value = ''; inp.classList.remove('is-ok', 'is-err'); inp.focus(); }
+        lsPlay();
+      };
       App.el('ls-ans').oninput = function () { lsCheckInput(this); };
-      App.el('ls-ans').onkeydown = function (e) { if (e.key === 'Enter') lsCheckForce(this); };
+      App.el('ls-ans').onkeydown = function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); lsCheckForce(this); }
+        else if (e.key === 'Tab') { e.preventDefault(); lsPlay(); }
+        else if (e.key === 'Escape') {
+          e.preventDefault();
+          this.value = ''; this.classList.remove('is-ok', 'is-err');
+          lsPlay();
+        }
+      };
 
-      L.timer = 0; L.speed = 1;
       lsStop();          // eski seansdan qolgan ovoz/taymer bo'lsa tozalanadi
       L.alive = true;
       lsNext();
@@ -212,16 +312,23 @@
     }
 
     L.curr = txt.toString();
+    L.answered = false;
     var inp = App.el('ls-ans');
-    if (inp) { inp.value = ''; inp.style.borderColor = ''; inp.style.color = ''; inp.focus(); }
+    if (inp) { inp.value = ''; inp.classList.remove('is-ok', 'is-err'); inp.focus(); }
     lsPlay();
   }
 
   function lsSpeak(text, rate, cb) {
     if (!L.alive) return;
+    var orb = App.el('ls-speaker');
+    if (orb) orb.classList.add('playing');
     var u = new SpeechSynthesisUtterance(text);
     u.lang = CFG[L.lang].ttsLang; u.rate = rate;
-    if (cb) u.onend = function () { if (L.alive) cb(); };
+    u.onend = u.onerror = function () {
+      var o = App.el('ls-speaker');
+      if (o) o.classList.remove('playing');
+      if (L.alive && cb) cb();
+    };
     window.speechSynthesis.speak(u);
   }
 
@@ -276,20 +383,23 @@
       else {
         clearInterval(L.cdInterval);
         cd.classList.remove('active'); cd.textContent = '';
-        inp.value = L.curr; inp.style.borderColor = 'var(--danger)'; inp.style.color = 'var(--danger)';
+        lsRecord(inp.value.trim() || '⏱', false);
+        inp.value = L.curr; inp.classList.remove('is-ok'); inp.classList.add('is-err');
         lsLater(lsNext, 1300);
       }
     }, 1000);
   }
 
   function lsCheckInput(el) {
+    if (L.answered) return;
     var re = CFG[L.lang].cleanRe;
     var val = el.value.trim().toLowerCase().replace(re, '');
     var ans = L.curr.toString().toLowerCase().replace(re, '');
     var type = App.el('ls-topic') ? App.el('ls-topic').value : '';
 
     if (val === ans) {
-      el.style.borderColor = 'var(--success)'; el.style.color = 'var(--success)';
+      el.classList.remove('is-err'); el.classList.add('is-ok');
+      lsRecord(el.value.trim(), true);
       if (L.cdInterval) clearInterval(L.cdInterval);
       var cd = App.el('ls-cd'); if (cd) cd.classList.remove('active');
       if (window.Activity) Activity.mark();
@@ -301,11 +411,13 @@
   }
 
   function lsCheckForce(el) {
+    if (L.answered) return;
     var re = CFG[L.lang].cleanRe;
     var val = el.value.trim().toLowerCase().replace(re, '');
     var ans = L.curr.toString().toLowerCase().replace(re, '');
     if (val !== ans) {
-      el.style.borderColor = 'var(--danger)'; el.style.color = 'var(--danger)'; el.value = L.curr;
+      lsRecord(el.value.trim() || '—', false);
+      el.classList.remove('is-ok'); el.classList.add('is-err'); el.value = L.curr;
       if (L.cdInterval) clearInterval(L.cdInterval);
       var cd = App.el('ls-cd'); if (cd) cd.classList.remove('active');
       lsLater(lsNext, 1300);
