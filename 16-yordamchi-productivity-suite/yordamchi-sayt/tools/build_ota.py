@@ -30,6 +30,8 @@ ROOT_INCLUDE_FILES = (
     "manifest.webmanifest",
     "favicon.ico",
     "service-worker.js",
+    "assets/data/lexicon-en.json",
+    "assets/data/lexicon-ru.json",
 )
 
 ASSET_INCLUDE_DIRS = (
