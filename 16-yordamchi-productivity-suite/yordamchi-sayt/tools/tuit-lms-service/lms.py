@@ -211,23 +211,177 @@ def parse_study_plan(document):
     return semesters
 
 
+def parse_course_activities_detail(document, semester, path, course_name):
+    tasks, grades, activities, counts = [], [], [], {}
+    table = document.select_one("#simple-table1") or document.find("table")
+    if not table:
+        return tasks, grades, activities
+    tbody = table.tbody or table
+    for row in tbody.find_all("tr", recursive=False):
+        cells = row.find_all("td", recursive=False)
+        if len(cells) < 5:
+            continue
+        kind = clean(cells[0])
+        teacher = clean(cells[1])
+        title_node = row.select_one(".sc-activity-title") or cells[2]
+        title = clean(title_node)
+        if not title or len(title) > 500:
+            continue
+
+        following = row.find_next_sibling("tr")
+        criteria = re.fullmatch(r"criteria-(\d+)", (following.get("id", "") if following else ""))
+        key = f"criteria:{criteria[1]}" if criteria else f"{kind}:{title}"
+        occurrence = counts.get(key, 0)
+        counts[key] = occurrence + 1
+        rec_id = record_id(semester, path, key, occurrence)
+        record = {"id": rec_id, "semester": semester, "course": course_name, "title": title}
+
+        due_raw = clean(row.select_one(".sc-deadline") or cells[3])
+        try:
+            due = parse_due(due_raw)
+        except FormatChanged:
+            due = None
+
+        file_cell = cells[5] if len(cells) > 5 else None
+        submitted = bool(
+            file_cell and any(
+                urljoin(ORIGIN, link["href"]).startswith(ORIGIN + "/uploads/activities/")
+                for link in file_cell.select("a[href]")
+            )
+        )
+
+        score_raw = clean(row.select_one(".sc-score") or cells[4])
+        ratio = RATIO.search(score_raw)
+        score_val, max_val = None, None
+        if ratio:
+            s_v, m_v = map(points, ratio.groups())
+            if m_v > 0:
+                score_val = s_v
+                max_val = m_v
+                if 0 <= s_v <= m_v:
+                    grades.append({**record, "score": s_v, "max": m_v})
+        else:
+            # Ba'zan "— / 5" yoki "/ 5" ko'rinishida faqat maksimal ball yoziladi
+            m_only = re.search(r"/\s*" + NUMBER, score_raw)
+            if m_only:
+                max_val = points(m_only.group(1))
+
+        is_done = bool(submitted or (score_val is not None and score_val > 0))
+        if due:
+            tasks.append({**record, "due": due, "done": is_done, "url": ORIGIN + path})
+
+        activities.append({
+            "id": rec_id,
+            "kind": kind,
+            "teacher": teacher,
+            "title": title,
+            "due": due,
+            "score": score_val,
+            "max": max_val,
+            "submitted": submitted,
+            "done": is_done,
+            "url": ORIGIN + path,
+        })
+    return tasks, grades, activities
+
+
+async def fetch_courses_ajax(request, semester_id):
+    query = urlencode({"semester_id": semester_id, "draw": 1, "start": 0, "length": 60})
+    response = await request.get(
+        ORIGIN + "/student/my-courses/data?" + query,
+        headers={"X-Requested-With": "XMLHttpRequest"},
+        timeout=12000,
+        max_redirects=0,
+    )
+    try:
+        if response.status == 403:
+            raise AccessBlocked()
+        if response.status in (401, 419):
+            raise SessionExpired()
+        if not response.ok:
+            return []
+        payload = await response.json()
+        rows = payload.get("data") if isinstance(payload, dict) else []
+        out = []
+        for r in (rows or []):
+            if not isinstance(r, dict) or not r.get("id"):
+                continue
+            cid = str(r["id"])
+            name = str(r.get("subject") or "").strip()
+            if not name:
+                continue
+            teachers_raw = str(r.get("teachers") or "").split("###")
+            teachers = list(dict.fromkeys(t.strip() for t in teachers_raw if t.strip()))
+            try:
+                att = int(r.get("attendance") or 0)
+            except (TypeError, ValueError):
+                att = 0
+            out.append({
+                "id": cid,
+                "path": f"/student/my-courses/show/{cid}",
+                "name": name,
+                "teacher": " · ".join(teachers[:2]),
+                "attendance": att,
+                "failed": bool(r.get("failed")),
+            })
+        return out
+    finally:
+        await response.dispose()
+
+
 async def collect(request):
-    semester, semester_id, courses = parse_courses(await load(request, "/student/my-courses"))
-    tasks, grades = [], []
+    page_soup = await load(request, "/student/my-courses")
+    semester, semester_id, html_courses = parse_courses(page_soup)
+    ajax_courses = await fetch_courses_ajax(request, semester_id)
+    if not ajax_courses and html_courses:
+        ajax_courses = [
+            {"id": p.rsplit("/", 1)[-1], "path": p, "name": name, "teacher": "", "attendance": 0, "failed": False}
+            for p, name in html_courses
+        ]
 
-    async def get_course(path, course):
-        return parse_activities(await load(request, path), semester, path, course)
+    tasks, grades, courses_out = [], [], []
 
-    for offset in range(0, len(courses), 3):
-        group = await asyncio.gather(*(get_course(*item) for item in courses[offset:offset + 3]))
-        for course_tasks, course_grades in group:
-            tasks.extend(course_tasks)
-            grades.extend(course_grades)
-    finals_query = urlencode({"semester_id": semester_id})
-    grades.extend(parse_finals(await load(request, "/student/finals?" + finals_query), semester))
+    async def get_course(c):
+        soup = await load(request, c["path"])
+        c_tasks, c_grades, acts = parse_course_activities_detail(soup, semester, c["path"], c["name"])
+        earned = round(sum(a["score"] for a in acts if isinstance(a["score"], (int, float))), 2)
+        max_pts = round(sum(a["max"] for a in acts if isinstance(a["max"], (int, float))), 2)
+        course_obj = {
+            "id": c["id"],
+            "name": c["name"],
+            "teacher": c["teacher"],
+            "attendance": c["attendance"],
+            "failed": c["failed"],
+            "url": ORIGIN + c["path"],
+            "earned": earned,
+            "max_points": max_pts,
+            "activities": acts,
+        }
+        return c_tasks, c_grades, course_obj
+
+    for offset in range(0, len(ajax_courses), 3):
+        group = await asyncio.gather(*(get_course(c) for c in ajax_courses[offset:offset + 3]))
+        for c_tasks, c_grades, course_obj in group:
+            tasks.extend(c_tasks)
+            grades.extend(c_grades)
+            courses_out.append(course_obj)
+
+    try:
+        finals_query = urlencode({"semester_id": semester_id})
+        grades.extend(parse_finals(await load(request, "/student/finals?" + finals_query), semester))
+    except Exception:
+        pass
+
     study_plan = []
     try:
         study_plan = parse_study_plan(await load(request, "/student/study-plan"))
     except Exception:
         study_plan = []
-    return {"semester": semester, "tasks": tasks, "grades": grades, "study_plan": study_plan}
+
+    return {
+        "semester": semester,
+        "tasks": tasks,
+        "grades": grades,
+        "courses": courses_out,
+        "study_plan": study_plan,
+    }
