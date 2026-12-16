@@ -122,160 +122,7 @@
     return thumbnail(imageUrl(url), item.media_type === 'VIDEO' ? 'play' : 'image');
   }
 
-  var DEMO_KEY = 'ig_demo_mode_v1';
-  function isDemoMode() {
-    try { return sessionStorage.getItem(DEMO_KEY) === '1'; } catch (_) { return false; }
-  }
-  function setDemoMode(on) {
-    try { sessionStorage.setItem(DEMO_KEY, on ? '1' : '0'); } catch (_) {}
-  }
-
-  var DEMO_FOLLOWERS_POOL = [
-    { name: 'Aziza Karimova', username: 'aziza.dev' },
-    { name: 'Bekzod Alimov', username: 'bekzod_ui' },
-    { name: 'Sardor Rahimov', username: 'sardor.py' },
-    { name: 'Dilnoza Tursunova', username: 'dilnoza.design' },
-    { name: 'Jasur Mirzayev', username: 'jasur_ml' },
-    { name: 'Madina Sobirova', username: 'madina.ux' },
-    { name: 'Otabek Qodirov', username: 'otabek.code' },
-    { name: 'Kamola Rustamova', username: 'kamola_art' },
-    { name: 'Timur Ismoilov', username: 'timur.tech' },
-    { name: 'Sevara Yusupova', username: 'sevara_studio' },
-    { name: 'Javohir Toshmatov', username: 'javohir.js' },
-    { name: 'Nodira Ergasheva', username: 'nodira.pm' },
-    { name: 'Bobur Xolmatov', username: 'bobur_ai' },
-    { name: 'Malika Saidova', username: 'malika.web' },
-    { name: 'Shohruh Abdullayev', username: 'shohruh.dev' },
-    { name: 'Zarina Mamatova', username: 'zarina_uiux' }
-  ];
-
-  function demoFollowersForDay(dayIndex, count, offset) {
-    var total = Math.min(8, Math.max(2, Math.round(count / 12)));
-    var list = [];
-    for (var k = 0; k < total; k++) {
-      var pick = DEMO_FOLLOWERS_POOL[(dayIndex * 5 + k * 3 + (offset || 0)) % DEMO_FOLLOWERS_POOL.length];
-      list.push({ name: pick.name, username: pick.username, avatar: '' });
-    }
-    return list;
-  }
-
-  function demoDaysSeries(daysCount, base, amp, seed, withFollowers) {
-    var n = Math.max(1, Number(daysCount) || 7);
-    var out = [];
-    var now = new Date();
-    now.setUTCHours(0, 0, 0, 0);
-    for (var i = n - 1; i >= 0; i--) {
-      var d = new Date(now.getTime() - i * 86400000);
-      var wave = Math.sin((i + seed) * 0.9) * 0.5 + Math.cos((i + seed) * 0.45) * 0.5;
-      var val = Math.max(1, Math.round(base + wave * amp + ((i * 37 + seed * 13) % Math.max(5, Math.round(amp * 0.45)))));
-      var row = { end_time: d.toISOString(), value: val };
-      if (withFollowers) {
-        var lost = Math.max(2, Math.round(val * 0.08) + ((i * 7 + seed) % 5));
-        row.followers = demoFollowersForDay(i, val, 0);
-        row.unfollowed_count = lost;
-        row.unfollowed = demoFollowersForDay(i, Math.min(lost * 10, 36), 8);
-      }
-      out.push(row);
-    }
-    return out;
-  }
-
-  function demoPosts() {
-    var now = Date.now();
-    var h = 3600000;
-    var items = [
-      { id: 'demo_1', media_type: 'VIDEO', media_product_type: 'REELS', like_count: 1480, comments_count: 64, agoH: 6, caption: 'Linux + Python bilan 30 daqiqada avtonom yordamchi qurish #python #backend #dev' },
-      { id: 'demo_2', media_type: 'CAROUSEL_ALBUM', media_product_type: 'FEED', like_count: 920, comments_count: 41, agoH: 26, caption: 'Dark UI dizaynida 5 ta oltin qoida: kontrast, tipografika va ritm #uiux #design' },
-      { id: 'demo_3', media_type: 'VIDEO', media_product_type: 'REELS', like_count: 2340, comments_count: 112, agoH: 52, caption: 'AI agentlarni ish jarayoniga ulash: kuniga 3 soat tejash usuli #ai #productivity' },
-      { id: 'demo_4', media_type: 'IMAGE', media_product_type: 'FEED', like_count: 615, comments_count: 23, agoH: 76, caption: 'Bugungi ish stoli va kod muhiti sozlamalari #workspace #coding' },
-      { id: 'demo_5', media_type: 'CAROUSEL_ALBUM', media_product_type: 'FEED', like_count: 1120, comments_count: 58, agoH: 104, caption: 'PostgreSQL tezligini 10x oshiradigan indekslash strategiyalari #sql #postgres' },
-      { id: 'demo_6', media_type: 'VIDEO', media_product_type: 'REELS', like_count: 1890, comments_count: 87, agoH: 132, caption: 'Shadowing usuli bilan ingliz tili talaffuzini 2 haftada oshirish #english #shadowing' },
-      { id: 'demo_7', media_type: 'VIDEO', media_product_type: 'FEED', like_count: 740, comments_count: 19, agoH: 158, caption: 'Yangi loyiha arxitekturasi: FastAPI + Vanilla JS + PWA #webdev #architecture' },
-      { id: 'demo_8', media_type: 'IMAGE', media_product_type: 'FEED', like_count: 530, comments_count: 16, agoH: 210, caption: 'TATU amaliy ishlarini tizimli rejalashtirish va 90+ ball strategiyasi #tatu #study' },
-      { id: 'demo_9', media_type: 'CAROUSEL_ALBUM', media_product_type: 'FEED', like_count: 1290, comments_count: 49, agoH: 280, caption: 'GitHub Activity Radar: muvozanatli profil qurish bo‘yicha qo‘llanma #github #git' },
-      { id: 'demo_10', media_type: 'VIDEO', media_product_type: 'REELS', like_count: 3150, comments_count: 145, agoH: 360, caption: '0 dan real servergacha deploy: Nginx, systemd va HTTPS #devops #linux' }
-    ];
-    return items.map(function (it) {
-      return {
-        id: it.id,
-        ticket: 'demo_ticket_' + it.id,
-        detail_ref: 'demo:' + it.id,
-        media_type: it.media_type,
-        media_product_type: it.media_product_type,
-        caption: it.caption,
-        like_count: it.like_count,
-        comments_count: it.comments_count,
-        timestamp: new Date(now - it.agoH * h).toISOString(),
-        permalink: 'https://www.instagram.com/demo.shamsiyev/',
-        media_url: '',
-        thumbnail_url: ''
-      };
-    });
-  }
-
-  function demoStories() {
-    var now = Date.now();
-    return [
-      { id: 'ds_1', detail_ref: 'demo:ds_1', media_type: 'IMAGE', caption: 'Yangi UI yangilanishi tayyor!', timestamp: new Date(now - 2 * 3600000).toISOString(), permalink: 'https://www.instagram.com/demo.shamsiyev/' },
-      { id: 'ds_2', detail_ref: 'demo:ds_2', media_type: 'VIDEO', caption: 'Server deploy jarayoni (jonli)', timestamp: new Date(now - 5 * 3600000).toISOString(), permalink: 'https://www.instagram.com/demo.shamsiyev/' },
-      { id: 'ds_3', detail_ref: 'demo:ds_3', media_type: 'IMAGE', caption: 'Savol-javob: qaysi mavzuda video qilaylik?', timestamp: new Date(now - 9 * 3600000).toISOString(), permalink: 'https://www.instagram.com/demo.shamsiyev/' },
-      { id: 'ds_4', detail_ref: 'demo:ds_4', media_type: 'VIDEO', caption: 'Bugungi natijalar va reja', timestamp: new Date(now - 14 * 3600000).toISOString(), permalink: 'https://www.instagram.com/demo.shamsiyev/' }
-    ];
-  }
-
-  function demoComments(ticket) {
-    var now = Date.now();
-    var all = [
-      { id: 'dc_1', username: 'aziza.dev', text: 'Juda zo‘r tushuntirilgan! Kodini GitHub’ga qo‘yasizmi?', timestamp: new Date(now - 1.5 * 3600000).toISOString(), hidden: false },
-      { id: 'dc_2', username: 'bekzod_ui', text: 'Dark UI rang palitrasi juda toza chiqibdi 🔥', timestamp: new Date(now - 3.2 * 3600000).toISOString(), hidden: false },
-      { id: 'dc_3', username: 'sardor.py', text: 'FastAPI va PostgreSQL bog‘lash bo‘yicha alohida video bo‘ladimi?', timestamp: new Date(now - 6.8 * 3600000).toISOString(), hidden: false },
-      { id: 'dc_4', username: 'dilnoza.design', text: 'Saqlab qo‘ydim, rahmat! 🙌', timestamp: new Date(now - 11.4 * 3600000).toISOString(), hidden: false },
-      { id: 'dc_5', username: 'jasur_ml', text: 'Qaysi AI modelini tavsiya qilasiz?', timestamp: new Date(now - 18.0 * 3600000).toISOString(), hidden: false }
-    ];
-    return { items: ticket === 'demo_ticket_demo_1' ? all.slice(0, 3) : all.slice(2, 5), after: '' };
-  }
-
   function igCall(action, body, opts) {
-    if (!isDemoMode()) return App.call(action, body, opts);
-    var params = new URLSearchParams((opts && opts.query) || '');
-    if (action === 'instagram_meta_profile') {
-      var days = params.get('days') || '7';
-      var mult = days === '30' ? 4.1 : (days === '14' ? 2.05 : 1);
-      return Promise.resolve({
-        account: {
-          id: 'demo_account',
-          username: 'demo.shamsiyev',
-          name: 'Demo Studio (Namuna)',
-          followers_count: 18420,
-          follows_count: 214,
-          media_count: 64,
-          profile_picture_url: ''
-        },
-        insights: [
-          { name: 'views', value: Math.round(142600 * mult) },
-          { name: 'accounts_engaged', value: Math.round(6420 * mult) },
-          { name: 'total_interactions', value: Math.round(9840 * mult) },
-          { name: 'profile_links_taps', value: Math.round(812 * mult) },
-          { name: 'reach', values: demoDaysSeries(days, 2950, 1450, 3) }
-        ]
-      });
-    }
-    if (action === 'instagram_meta_activity') {
-      var kind = params.get('kind') || 'followers';
-      var d = params.get('days') || '7';
-      var m = d === '30' ? 4.2 : (d === '14' ? 2.1 : 1);
-      if (kind === 'followers') {
-        return Promise.resolve({ insights: [{ name: 'follower_count', values: demoDaysSeries(d, 74, 42, 7, true) }] });
-      }
-      return Promise.resolve({ insights: [{ name: 'likes', value: Math.round(4280 * m) }] });
-    }
-    if (action === 'instagram_meta_library') {
-      var col = params.get('collection') || 'media';
-      return Promise.resolve({ items: col === 'stories' ? demoStories() : demoPosts(), after: '' });
-    }
-    if (action === 'instagram_meta_comments') {
-      return Promise.resolve(demoComments(params.get('ticket') || ''));
-    }
     return App.call(action, body, opts);
   }
 
@@ -386,7 +233,6 @@
       copy.append(element('strong', title), element('small', detail));
       row.append(avatar, copy);
       row.onclick = function () {
-        if (isDemoMode()) { App.toast('Demo nashr: ' + (item.caption || mediaKind(item)).slice(0, 60)); return; }
         App.go('manage/instagram-userbot', { post: item.detail_ref, section: 'activity-' + selected });
       };
       container.appendChild(row);
@@ -534,7 +380,6 @@
             var right = element('span', displayNumber(item.like_count) + ' ♥', 'ig-row-metric');
             row.append(cover(item), copy, right);
             row.onclick = function () {
-              if (isDemoMode()) { App.toast('Demo nashr: ' + (item.caption || mediaKind(item)).slice(0, 60)); return; }
               App.go('manage/instagram-userbot', { post: item.detail_ref, section: 'activity-likes' });
             };
             postList.appendChild(row);
@@ -568,7 +413,6 @@
           row.append(thumbnail('', 'message'), copy);
           if (isQ) row.appendChild(element('span', 'Savol', 'ig-q-pill'));
           row.onclick = function () {
-            if (isDemoMode()) { App.toast('Demo izoh (' + author + ')'); return; }
             App.go('manage/instagram-userbot', { post: item.post.detail_ref, section: 'activity-comments' });
           };
           list.appendChild(row);
@@ -725,7 +569,6 @@
         });
       }
       tile.onclick = function () {
-        if (isDemoMode()) { App.toast('Demo nashr: ' + (item.caption || kind).slice(0, 60)); return; }
         focus(item, collection === 'stories' ? 'stories' : 'library');
       };
       return tile;
@@ -1069,15 +912,32 @@
 
   App.instagramPostLink = link;
 
+  function loadTopbarAccounts(container) {
+    if (!container) return;
+    fetch(App.api + '?action=instagram_local_snapshot', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (res) {
+        if (!container.isConnected) return;
+        var snap = res && res.snapshot;
+        var accs = snap && Array.isArray(snap.accounts) ? snap.accounts : [];
+        container.replaceChildren();
+        accs.forEach(function (acc) {
+          var handle = String(acc.handle || acc.username || '').replace(/^@/, '');
+          if (!handle) return;
+          var a = link('https://www.instagram.com/' + encodeURIComponent(handle) + '/', '@' + handle);
+          if (a) {
+            a.className = 'ig-local-tab';
+            container.appendChild(a);
+          }
+        });
+      })
+      .catch(function () {});
+  }
+
   App.instagramContent = function (root, section) {
-    var demoOn = isDemoMode();
     var topbarSlot = root.parentElement && root.parentElement.querySelector('[data-ig-topbar-slot]');
-    var accountControlsHtml = `
-      <div class="ig-local-tabs" data-ig-mode-tabs role="group" aria-label="Akkaunt rejimi">
-        <button type="button" class="ig-local-tab${!demoOn ? ' active' : ''}" data-ig-mode="real" aria-pressed="${!demoOn}">Asosiy</button>
-        <button type="button" class="ig-local-tab${demoOn ? ' active' : ''}" data-ig-mode="demo" aria-pressed="${demoOn}">Demo akkaunt</button>
-      </div>
-      <span class="ig-account-pill" data-ig-meta-account role="status">Ulanish tekshirilmoqda…</span>`;
+    var accountControlsHtml = '<div class="ig-local-tabs" data-ig-local-accounts></div>' +
+      '<span class="ig-account-pill" data-ig-meta-account role="status">Ulanish tekshirilmoqda…</span>';
     if (topbarSlot) topbarSlot.innerHTML = accountControlsHtml;
     root.innerHTML = (topbarSlot ? '' : '<div class="ig-head-right">' + accountControlsHtml + '</div>') + `
       <nav class="ig-work-nav" aria-label="Instagram bo‘limlari">
@@ -1125,17 +985,7 @@
       setTab(btn.dataset.igTab);
     });
     AppIcons.render(root);
-    var modeTabs = (topbarSlot || root).querySelector('[data-ig-mode-tabs]');
-    if (modeTabs) {
-      modeTabs.onclick = function (event) {
-        var btn = event.target.closest('[data-ig-mode]');
-        if (!btn) return;
-        var wantDemo = btn.dataset.igMode === 'demo';
-        if (wantDemo === isDemoMode()) return;
-        setDemoMode(wantDemo);
-        App.instagramContent(root, section);
-      };
-    }
+    loadTopbarAccounts((topbarSlot || root).querySelector('[data-ig-local-accounts]'));
     refreshProfile('7');
     browse(root, workspace, activity);
     if (section === 'library' || section === 'stories') {
