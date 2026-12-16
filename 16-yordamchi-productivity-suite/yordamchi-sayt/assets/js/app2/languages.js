@@ -497,10 +497,11 @@
         var act = soon
           ? 'data-act="skillSoon" data-arg=\'' + App.arg({ n: sk.n }) + '\''
           : 'data-act="go" data-arg=\'' + App.arg({ v: sk.v, p: sk.p || {} }) + '\'';
+        var imgFile = sk.photo || (sk.img ? sk.img + '.jpg' : '');
         return '<button class="chat-row"' + shortcutHold(key, name) + ' ' + act + '>' +
           '<span class="chat-av">' +
-            ((sk.photo || sk.img)
-              ? '<img src="assets/img/skills/' + (sk.photo || sk.img) + '.jpg?v=20261216" alt="" loading="lazy">'
+            (imgFile
+              ? '<img src="assets/img/skills/' + imgFile + '?v=20261216b" alt="" loading="lazy">'
               : '<span class="chat-av-ic" data-icon="' + sk.ic + '" data-icon-size="22"></span>') +
           '</span>' +
           '<span class="chat-main">' +
@@ -524,13 +525,13 @@
      bo'limlarga foydalanuvchi materiallarini o'zi taxlab yuklaydi. */
   var LANGUAGE_SKILLS = {
     english: [
-    { n: 'Listening', ic: 'headphones', img: 'listening', photo: 'en-listening', d: 'YouTube diktanti — eshitib yozish', ready: true, v: 'video_dictation', p: { lang: 'english' } },
-    { n: 'Reading', ic: 'book', img: 'reading', photo: 'en-reading', d: 'Matn o\'qish — so\'z va gap tarjimasi bilan', ready: true, v: 'library', p: { sec: 'en_reading' } },
-    { n: 'Grammar', ic: 'edit', img: 'grammar', photo: 'en-grammar', d: 'Qoidalar, testlar va o\'yinlar', ready: true, v: 'grammar', p: { lang: 'english' } },
-    { n: 'Vocabulary', ic: 'list', img: 'vocabulary', photo: 'en-vocabulary', d: 'Lug\'at, flashcard va takrorlash', ready: true, v: 'vocab', p: { lang: 'english' } },
-    { n: 'Writing', ic: 'edit', img: 'writing', photo: 'en-writing', d: 'Spelling — raqam, harf, ism eshitib yozish', ready: true, v: 'listening_practice', p: { lang: 'english' } },
-    { n: 'Speaking', ic: 'mic', img: 'speaking', photo: 'en-speaking', d: 'Gapirish uchun material va iboralar', ready: true, v: 'library', p: { sec: 'en_speaking' } },
-    { n: 'Shadowing', ic: 'refresh', img: 'shadowing', photo: 'en-shadowing', d: 'Diktordan keyin takrorlash', ready: true, v: 'video_dictation', p: { lang: 'english', mode: 'shadowing' } }
+    { n: 'Listening', ic: 'headphones', img: 'listening', photo: 'en-listening.svg', d: 'YouTube diktanti — eshitib yozish', ready: true, v: 'video_dictation', p: { lang: 'english' } },
+    { n: 'Reading', ic: 'book', img: 'reading', photo: 'en-reading.svg', d: 'Matn o\'qish — so\'z va gap tarjimasi bilan', ready: true, v: 'library', p: { sec: 'en_reading' } },
+    { n: 'Grammar', ic: 'edit', img: 'grammar', photo: 'en-grammar.svg', d: 'Qoidalar, testlar va o\'yinlar', ready: true, v: 'grammar', p: { lang: 'english' } },
+    { n: 'Vocabulary', ic: 'list', img: 'vocabulary', photo: 'en-vocabulary.svg', d: 'Lug\'at, flashcard va takrorlash', ready: true, v: 'vocab', p: { lang: 'english' } },
+    { n: 'Writing', ic: 'edit', img: 'writing', photo: 'en-writing.svg', d: 'Spelling — raqam, harf, ism eshitib yozish', ready: true, v: 'listening_practice', p: { lang: 'english' } },
+    { n: 'Speaking', ic: 'mic', img: 'speaking', photo: 'en-speaking.svg', d: 'Gapirish uchun material va iboralar', ready: true, v: 'library', p: { sec: 'en_speaking' } },
+    { n: 'Shadowing', ic: 'refresh', img: 'shadowing', photo: 'en-shadowing.svg', d: 'Diktordan keyin takrorlash', ready: true, v: 'video_dictation', p: { lang: 'english', mode: 'shadowing' } }
   ],
     russian: [
     { n: '\u0413\u0440\u0430\u043c\u043c\u0430\u0442\u0438\u043a\u0430', ic: 'edit', img: 'grammar', d: '\u041f\u0440\u0430\u0432\u0438\u043b\u0430, \u0442\u0435\u0441\u0442\u044b \u0438 \u0438\u0433\u0440\u044b', ready: true, v: 'grammar', p: { lang: 'russian' } },
