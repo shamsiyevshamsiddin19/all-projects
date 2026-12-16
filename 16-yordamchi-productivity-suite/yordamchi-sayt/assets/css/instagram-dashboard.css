@@ -265,7 +265,9 @@
 
 .ig-dash-grid {display:block; margin-inline:0}
 .ig-dash-grid > * {margin-inline:0}
+.ig-dash-grid > .ig-box {background:transparent; border:0; border-radius:0; padding:4px 0 0}
 .ig-dash-grid > [hidden] {display:none !important}
+.ig-recent [data-ig-recent] {max-height:none; overflow:visible}
 .ig-work-nav button[data-ig-tab][aria-pressed="true"] {background:var(--accent); color:var(--accent-ink); border-color:var(--accent)}
 .ig-result-list {max-height:none; overflow:visible}
 .ig-stat-strip {display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin:12px 0 16px}
@@ -274,9 +276,24 @@
 .ig-stat-card small {font-size:11.5px; color:var(--hint); font-weight:600}
 .ig-stat-card strong {font-size:20px; font-weight:800; color:var(--text); line-height:1.15; letter-spacing:-.02em}
 .ig-stat-card span {font-size:11.5px; color:var(--muted)}
-.ig-day-bar {display:grid; grid-template-columns:64px 1fr auto; align-items:center; gap:12px; padding:8px 2px; border-bottom:1px solid var(--border-soft)}
-.ig-day-bar:last-child {border-bottom:none}
-.ig-day-lbl {font-size:12.5px; color:var(--text-2); font-weight:550}
+.ig-day-acc {border-bottom:1px solid var(--border-soft)}
+.ig-day-acc:last-child {border-bottom:none}
+.ig-day-bar {display:grid; grid-template-columns:86px 1fr auto; align-items:center; gap:12px; padding:10px 6px; border-radius:8px; cursor:pointer; list-style:none; transition:background-color .14s ease}
+.ig-day-bar::-webkit-details-marker {display:none}
+.ig-day-bar:hover {background:rgba(255,255,255,.035)}
+.ig-day-lbl {display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--text-2); font-weight:550}
+.ig-day-chev {display:inline-block; font-size:11px; color:var(--muted); transition:transform .16s ease}
+.ig-day-acc[open] .ig-day-chev {transform:rotate(90deg); color:var(--text)}
+.ig-day-drop {padding:4px 6px 12px 24px; display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:8px}
+.ig-follower-row {display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.025); border:1px solid var(--border-soft); text-decoration:none; color:var(--text); transition:background-color .14s ease, border-color .14s ease}
+.ig-follower-row:hover {background:rgba(255,255,255,.06); border-color:rgba(255,255,255,.18)}
+.ig-follower-av {width:34px; height:34px; border-radius:50%; flex-shrink:0; display:grid; place-items:center; background:rgba(255,255,255,.08); color:var(--text); font-size:13px; font-weight:700; overflow:hidden}
+.ig-follower-av img {width:100%; height:100%; object-fit:cover}
+.ig-follower-info {min-width:0; flex:1; display:flex; flex-direction:column}
+.ig-follower-info strong {font-size:13px; font-weight:650; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.ig-follower-info small {font-size:11.5px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.ig-follower-ext {font-size:12px; color:var(--muted); flex-shrink:0}
+.ig-follower-empty {margin:0; grid-column:1 / -1; font-size:12px; color:var(--muted)}
 .ig-mini-track {display:block; height:6px; border-radius:999px; background:rgba(255,255,255,.07); overflow:hidden; margin-top:4px}
 .ig-day-bar .ig-mini-track {margin-top:0}
 .ig-mini-track > i {display:block; height:100%; border-radius:999px; background:var(--accent)}
