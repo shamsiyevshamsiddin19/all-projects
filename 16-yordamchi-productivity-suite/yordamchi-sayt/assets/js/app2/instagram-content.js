@@ -740,29 +740,8 @@
       return tile;
     }
 
-    function renderLibrarySummary(rows) {
-      var box = root.querySelector('[data-ig-lib-summary]');
-      if (!box) return;
-      box.replaceChildren();
-      if (collection !== 'media' || !rows.length) { box.hidden = true; return; }
-      box.hidden = false;
-      var likes = rows.reduce(function (a, r) { return a + (Number(r.like_count) || 0); }, 0);
-      var comms = rows.reduce(function (a, r) { return a + (Number(r.comments_count) || 0); }, 0);
-      var avg = Math.round(likes / rows.length);
-      [
-        ['Nashrlar', displayNumber(rows.length), 'Filtr bo‘yicha'],
-        ['Jami layk', displayNumber(likes), 'O‘rtacha ' + displayNumber(avg) + ' / post'],
-        ['Jami izoh', displayNumber(comms), 'Jami faollik: ' + displayNumber(likes + comms)]
-      ].forEach(function (d) {
-        var c = element('div', '', 'ig-stat-card');
-        c.append(element('small', d[0]), element('strong', d[1]), element('span', d[2]));
-        box.appendChild(c);
-      });
-    }
-
     function renderItems() {
       var rows = collection === 'media' ? workspace.visible(items) : items;
-      renderLibrarySummary(rows);
       list.replaceChildren();
       rows.forEach(function (item) { list.appendChild(card(item)); });
       if (rows.length) {
@@ -1127,7 +1106,6 @@
           <div class="ig-filters" data-ig-meta-filters>
             <button type="button" data-ig-meta-collection="media" aria-pressed="true">Postlar va Reels</button>
             <button type="button" data-ig-meta-collection="stories" aria-pressed="false">Faol storylar</button></div>
-          <div class="ig-stat-strip" data-ig-lib-summary hidden></div>
           <p data-ig-meta-list-status role="status"></p><div class="ig-result-list" data-ig-meta-media></div>
           <button type="button" class="btn sec" data-ig-meta-more hidden>Yana yuklash</button>
         </section>
