@@ -110,7 +110,7 @@
     if (ok) { L.okCount++; L.streak++; }
     else { L.streak = 0; }
     L.history.unshift({ target: L.curr, val: val, ok: ok });
-    if (L.history.length > 8) L.history.length = 8;
+    if (L.history.length > 20) L.history.length = 20;
     lsRenderLog();
   }
 
