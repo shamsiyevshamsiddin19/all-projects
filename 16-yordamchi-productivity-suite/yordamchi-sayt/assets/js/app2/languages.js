@@ -501,7 +501,7 @@
         return '<button class="chat-row"' + shortcutHold(key, name) + ' ' + act + '>' +
           '<span class="chat-av">' +
             (imgFile
-              ? '<img src="assets/img/skills/' + imgFile + '?v=20261216b" alt="" loading="lazy">'
+              ? '<img src="assets/img/skills/' + imgFile + '?v=20261216c" alt="" loading="lazy">'
               : '<span class="chat-av-ic" data-icon="' + sk.ic + '" data-icon-size="22"></span>') +
           '</span>' +
           '<span class="chat-main">' +
@@ -534,13 +534,13 @@
     { n: 'Shadowing', ic: 'refresh', img: 'shadowing', photo: 'en-shadowing.svg', d: 'Diktordan keyin takrorlash', ready: true, v: 'video_dictation', p: { lang: 'english', mode: 'shadowing' } }
   ],
     russian: [
-    { n: '\u0413\u0440\u0430\u043c\u043c\u0430\u0442\u0438\u043a\u0430', ic: 'edit', img: 'grammar', d: '\u041f\u0440\u0430\u0432\u0438\u043b\u0430, \u0442\u0435\u0441\u0442\u044b \u0438 \u0438\u0433\u0440\u044b', ready: true, v: 'grammar', p: { lang: 'russian' } },
-    { n: '\u0421\u043b\u043e\u0432\u0430\u0440\u044c', ic: 'list', img: 'vocabulary', d: '\u0421\u043b\u043e\u0432\u0430, \u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0438 \u0438 \u043f\u043e\u0432\u0442\u043e\u0440\u0435\u043d\u0438\u0435', ready: true, v: 'vocab', p: { lang: 'russian' } },
-    { n: '\u0427\u0442\u0435\u043d\u0438\u0435', ic: 'book', img: 'reading', d: '\u0422\u0435\u043a\u0441\u0442 \u0441 \u043f\u0435\u0440\u0435\u0432\u043e\u0434\u043e\u043c \u0441\u043b\u043e\u0432 \u0438 \u043f\u0440\u0435\u0434\u043b\u043e\u0436\u0435\u043d\u0438\u0439', ready: true, v: 'library', p: { sec: 'ru_reading' } },
-    { n: '\u0410\u0443\u0434\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435', ic: 'headphones', img: 'listening', d: 'YouTube \u0434\u0438\u043a\u0442\u0430\u043d\u0442 \u2014 \u043f\u0440\u043e\u0441\u043b\u0443\u0448\u0438\u0432\u0430\u043d\u0438\u0435 \u0438 \u0437\u0430\u043f\u0438\u0441\u044c', ready: true, v: 'video_dictation', p: { lang: 'russian' } },
-    { n: '\u0413\u043e\u0432\u043e\u0440\u0435\u043d\u0438\u0435', ic: 'mic', img: 'speaking', d: '\u041c\u0430\u0442\u0435\u0440\u0438\u0430\u043b\u044b \u0438 \u0444\u0440\u0430\u0437\u044b \u0434\u043b\u044f \u0440\u0435\u0447\u0438', ready: true, v: 'library', p: { sec: 'ru_speaking' } },
-    { n: '\u041f\u0438\u0441\u044c\u043c\u043e', ic: 'edit', img: 'writing', d: '\u041f\u0440\u0430\u0432\u043e\u043f\u0438\u0441\u0430\u043d\u0438\u0435 \u0438 \u0434\u0438\u043a\u0442\u0430\u043d\u0442 \u043d\u0430 \u0441\u043b\u0443\u0445', ready: true, v: 'listening_practice', p: { lang: 'russian' } },
-    { n: '\u0428\u044d\u0434\u043e\u0443\u0438\u043d\u0433', ic: 'refresh', img: 'shadowing', d: '\u041f\u043e\u0432\u0442\u043e\u0440\u0435\u043d\u0438\u0435 \u0432\u0441\u043b\u0435\u0434 \u0437\u0430 \u0434\u0438\u043a\u0442\u043e\u0440\u043e\u043c', ready: true, v: 'video_dictation', p: { lang: 'russian', mode: 'shadowing' } }
+    { n: '\u0413\u0440\u0430\u043c\u043c\u0430\u0442\u0438\u043a\u0430', ic: 'edit', img: 'grammar', photo: 'ru-grammar.svg', d: '\u041f\u0440\u0430\u0432\u0438\u043b\u0430, \u0442\u0435\u0441\u0442\u044b \u0438 \u0438\u0433\u0440\u044b', ready: true, v: 'grammar', p: { lang: 'russian' } },
+    { n: '\u0421\u043b\u043e\u0432\u0430\u0440\u044c', ic: 'list', img: 'vocabulary', photo: 'ru-vocabulary.svg', d: '\u0421\u043b\u043e\u0432\u0430, \u043a\u0430\u0440\u0442\u043e\u0447\u043a\u0438 \u0438 \u043f\u043e\u0432\u0442\u043e\u0440\u0435\u043d\u0438\u0435', ready: true, v: 'vocab', p: { lang: 'russian' } },
+    { n: '\u0427\u0442\u0435\u043d\u0438\u0435', ic: 'book', img: 'reading', photo: 'ru-reading.svg', d: '\u0422\u0435\u043a\u0441\u0442 \u0441 \u043f\u0435\u0440\u0435\u0432\u043e\u0434\u043e\u043c \u0441\u043b\u043e\u0432 \u0438 \u043f\u0440\u0435\u0434\u043b\u043e\u0436\u0435\u043d\u0438\u0439', ready: true, v: 'library', p: { sec: 'ru_reading' } },
+    { n: '\u0410\u0443\u0434\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435', ic: 'headphones', img: 'listening', photo: 'ru-listening.svg', d: 'YouTube \u0434\u0438\u043a\u0442\u0430\u043d\u0442 \u2014 \u043f\u0440\u043e\u0441\u043b\u0443\u0448\u0438\u0432\u0430\u043d\u0438\u0435 \u0438 \u0437\u0430\u043f\u0438\u0441\u044c', ready: true, v: 'video_dictation', p: { lang: 'russian' } },
+    { n: '\u0413\u043e\u0432\u043e\u0440\u0435\u043d\u0438\u0435', ic: 'mic', img: 'speaking', photo: 'ru-speaking.svg', d: '\u041c\u0430\u0442\u0435\u0440\u0438\u0430\u043b\u044b \u0438 \u0444\u0440\u0430\u0437\u044b \u0434\u043b\u044f \u0440\u0435\u0447\u0438', ready: true, v: 'library', p: { sec: 'ru_speaking' } },
+    { n: '\u041f\u0438\u0441\u044c\u043c\u043e', ic: 'edit', img: 'writing', photo: 'ru-writing.svg', d: '\u041f\u0440\u0430\u0432\u043e\u043f\u0438\u0441\u0430\u043d\u0438\u0435 \u0438 \u0434\u0438\u043a\u0442\u0430\u043d\u0442 \u043d\u0430 \u0441\u043b\u0443\u0445', ready: true, v: 'listening_practice', p: { lang: 'russian' } },
+    { n: '\u0428\u044d\u0434\u043e\u0443\u0438\u043d\u0433', ic: 'refresh', img: 'shadowing', photo: 'ru-shadowing.svg', d: '\u041f\u043e\u0432\u0442\u043e\u0440\u0435\u043d\u0438\u0435 \u0432\u0441\u043b\u0435\u0434 \u0437\u0430 \u0434\u0438\u043a\u0442\u043e\u0440\u043e\u043c', ready: true, v: 'video_dictation', p: { lang: 'russian', mode: 'shadowing' } }
   ]
   };
 
