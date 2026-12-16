@@ -169,17 +169,43 @@
     return true;
   }
 
-  /* ---------- TATU 100-ballik tizim: yakuniy 50 ball + joriy 50 ball ---------- */
-  function needBadge(label, target, earned, remainingMax) {
-    var need = Math.max(0, Math.round((target - earned) * 100) / 100);
-    if (need <= 0) {
-      return '<span class="lmsx-need ok"><strong>' + label + '</strong> ✓ yopilgan</span>';
-    }
-    if (need > remainingMax) {
-      return '<span class="lmsx-need dead"><strong>' + label + '</strong> imkonsiz (max ' + numFmt.format(earned + remainingMax) + ')</span>';
-    }
-    var cls = need <= remainingMax * 0.55 ? 'ok' : (need <= remainingMax * 0.85 ? 'warn' : 'hot');
-    return '<span class="lmsx-need ' + cls + '"><strong>' + label + '</strong> +' + numFmt.format(need) + ' ball</span>';
+  var GOAL_MIN = 46;
+
+  function isPendingGrade(a) {
+    if (a.manual) return false;
+    return Boolean(a.submitted) && (a.score === null || a.score === 0);
+  }
+
+  function isUndone(a) {
+    if (a.manual) return !a.done;
+    return !a.submitted && !(typeof a.score === 'number' && a.score > 0);
+  }
+
+  function renderGoalLine(earned, currentMax) {
+    var maxVal = currentMax > 0 ? currentMax : 50;
+    var goal = Math.min(GOAL_MIN, maxVal);
+    var pct = Math.max(0, Math.min(100, (earned / maxVal) * 100));
+    var goalPct = Math.max(0, Math.min(100, (goal / maxVal) * 100));
+    var reached = earned >= goal;
+    var cls = reached ? 'ok' : (earned >= goal - 8 ? 'ora' : 'warn');
+    var diff = Math.max(0, Math.round((goal - earned) * 100) / 100);
+    return '<div class="lmsx-track-wrap">' +
+      '<div class="lmsx-pointer ' + cls + '" style="left:' + pct.toFixed(1) + '%">' +
+        '<span class="lmsx-ptr-val">' + numFmt.format(earned) + '</span>' +
+        '<span class="lmsx-ptr-arrow" aria-hidden="true">▼</span>' +
+      '</div>' +
+      '<div class="lmsx-track">' +
+        '<div class="lmsx-track-fill ' + cls + '" style="width:' + pct.toFixed(1) + '%"></div>' +
+        '<div class="lmsx-goal-mark' + (reached ? ' is-hit' : '') + '" style="left:' + goalPct.toFixed(1) + '%" title="Maqsad: eng kami ' + goal + ' ball"></div>' +
+      '</div>' +
+      '<div class="lmsx-track-scale">' +
+        '<span>0</span>' +
+        '<span class="lmsx-goal-lbl' + (reached ? ' is-hit' : '') + '" style="left:' + goalPct.toFixed(1) + '%">' +
+          (reached ? '✓ ' + goal : 'Maqsad ' + goal + ' (-' + numFmt.format(diff) + ')') +
+        '</span>' +
+        '<span>' + numFmt.format(maxVal) + '</span>' +
+      '</div>' +
+    '</div>';
   }
 
   function buildCoursesList(data) {
@@ -219,27 +245,22 @@
     return Array.from(byName.values());
   }
 
-  function renderCourseBlock(c, onlyIncomplete) {
+  function renderCourseBlock(c, filterMode) {
     var acts = c.activities || [];
-    var filtered = onlyIncomplete
-      ? acts.filter(function (a) {
-          if (a.manual) return !a.done;
-          if (typeof a.score === 'number' && typeof a.max === 'number') return a.score < a.max;
-          return !a.done;
-        })
-      : acts;
+    var filtered = filterMode === 'pending'
+      ? acts.filter(isPendingGrade)
+      : (filterMode === 'undone' ? acts.filter(isUndone) : acts);
 
-    // Joriy maks odatda 50 ball, yakuniy nazorat esa 50 ball (jami 100)
     var currentMax = c.max_points > 0 ? c.max_points : 50;
-    var finalMax = currentMax <= 50 ? 50 : Math.max(0, 100 - currentMax);
     var ungradedCurrentMax = 0;
     acts.forEach(function (a) {
       if (a.score === null && typeof a.max === 'number') ungradedCurrentMax += a.max;
     });
-    var remainingPossible = finalMax + ungradedCurrentMax;
-    var pct = currentMax > 0 ? Math.min(100, Math.round((c.earned / currentMax) * 100)) : 0;
-    var barCls = pct >= 85 ? 'ok' : (pct >= 60 ? 'ora' : 'err');
     var lostPts = Math.max(0, Math.round((currentMax - c.earned - ungradedCurrentMax) * 100) / 100);
+
+    var emptyMsg = filterMode === 'pending'
+      ? 'Tekshiruvda turgan topshiriq yo‘q'
+      : (filterMode === 'undone' ? 'Bajarilmagan topshiriq yo‘q ✓' : 'Topshiriq qo‘yilmagan');
 
     var taskRows = filtered.length
       ? filtered.map(function (a) {
@@ -253,11 +274,11 @@
             rowCls = full ? 'is-full' : (zero ? 'is-zero' : 'is-part');
             scoreHtml = '<span class="lmsx-score ' + rowCls + '">' + numFmt.format(a.score) + ' / ' + numFmt.format(a.max) + '</span>';
           } else if (typeof a.max === 'number') {
-            rowCls = isOver ? 'is-zero' : 'is-open';
-            scoreHtml = '<span class="lmsx-score ' + rowCls + '">— / ' + numFmt.format(a.max) + '</span>';
+            rowCls = a.submitted ? 'is-open' : (isOver ? 'is-zero' : 'is-open');
+            scoreHtml = '<span class="lmsx-score ' + rowCls + '">' + (a.submitted ? 'Tekshiruvda' : ('— / ' + numFmt.format(a.max))) + '</span>';
           } else {
             rowCls = a.done ? 'is-full' : (isOver ? 'is-zero' : 'is-open');
-            scoreHtml = '<span class="lmsx-score ' + rowCls + '">' + (a.done ? 'Bajarildi' : 'Ochiq') + '</span>';
+            scoreHtml = '<span class="lmsx-score ' + rowCls + '">' + (a.done ? 'Bajarildi' : 'Bajarilmagan') + '</span>';
           }
           var manualCtrls = a.manual && editable()
             ? '<button type="button" class="lmsx-mini" title="Holat" data-act="tuitLmsToggle" data-arg=\'' + App.arg({id: a.id}) + '\'>' + (a.done ? '↺' : '✓') + '</button>' +
@@ -271,7 +292,7 @@
             '<div class="lmsx-task-r">' + scoreHtml + manualCtrls + '</div>' +
           '</div>';
         }).join('')
-      : '<div class="lmsx-empty-sub">' + (onlyIncomplete ? 'Barcha topshiriqlardan to‘liq ball olingan ✓' : 'Topshiriq qo‘yilmagan') + '</div>';
+      : '<div class="lmsx-empty-sub">' + emptyMsg + '</div>';
 
     return '<section class="lmsx-course">' +
       '<div class="lmsx-c-head">' +
@@ -289,16 +310,10 @@
         '</div>' +
         '<div class="lmsx-c-score">' +
           '<div class="lmsx-c-num">' + numFmt.format(c.earned) + '<small> / ' + numFmt.format(currentMax) + '</small></div>' +
-          '<div class="lmsx-bar"><i class="' + barCls + '" style="width:' + pct + '%"></i></div>' +
         '</div>' +
       '</div>' +
 
-      '<div class="lmsx-needs">' +
-        '<span class="lmsx-needs-lbl">Yakuniydan (max ' + numFmt.format(finalMax) + ') kerak:</span>' +
-        needBadge('3 (60)', 60, c.earned, remainingPossible) +
-        needBadge('4 (70)', 70, c.earned, remainingPossible) +
-        needBadge('5 (90)', 90, c.earned, remainingPossible) +
-      '</div>' +
+      renderGoalLine(c.earned, currentMax) +
 
       '<div class="lmsx-tasks">' + taskRows + '</div>' +
     '</section>';
@@ -317,19 +332,14 @@
 
       var data = read();
       var courses = buildCoursesList(data);
-      var onlyIncomplete = params.filter === 'incomplete';
+      var filterMode = params.filter === 'pending' ? 'pending' : (params.filter === 'undone' ? 'undone' : 'all');
 
-      var totalTasks = 0, totalEarned = 0, totalMax = 0, incompleteCount = 0;
+      var totalTasks = 0, pendingCount = 0, undoneCount = 0;
       courses.forEach(function (c) {
-        totalEarned += c.earned;
-        totalMax += c.max_points;
         (c.activities || []).forEach(function (a) {
           totalTasks++;
-          if (typeof a.score === 'number' && typeof a.max === 'number') {
-            if (a.score < a.max) incompleteCount++;
-          } else if (!a.done) {
-            incompleteCount++;
-          }
+          if (isPendingGrade(a)) pendingCount++;
+          if (isUndone(a)) undoneCount++;
         });
       });
 
@@ -343,19 +353,15 @@
           '<header class="lmsx-head">' +
             '<div class="lmsx-head-l">' +
               '<button type="button" class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({v: 'tools'}) + '\' aria-label="Orqaga"><span data-icon="arrowLeft" data-icon-size="19"></span></button>' +
-              '<div>' +
-                '<div class="lmsx-title-row"><h1>TUIT-LMS</h1>' +
-                  '<span class="lmsx-live' + (isLive ? ' ok' : '') + '"><i class="lmsx-dot"></i>' + App.esc(syncMeta) + '</span>' +
-                '</div>' +
-                '<p class="lmsx-sub">' + App.esc(imported?.semester || 'Fanlar va topshiriqlar') +
-                  (courses.length ? ' · ' + courses.length + ' fan · ' + totalTasks + ' topshiriq · Jami ' + numFmt.format(totalEarned) + ' / ' + numFmt.format(totalMax) + ' ball' : '') +
-                '</p>' +
+              '<div class="lmsx-title-row"><h1>TUIT-LMS</h1>' +
+                '<span class="lmsx-live' + (isLive ? ' ok' : '') + '"><i class="lmsx-dot"></i>' + App.esc(syncMeta) + '</span>' +
               '</div>' +
             '</div>' +
             '<div class="lmsx-head-r">' +
               '<div class="lmsx-filter">' +
-                '<button type="button" class="lmsx-fbtn' + (!onlyIncomplete ? ' active' : '') + '" data-act="go" data-arg=\'' + App.arg({v: 'tools_lms', p: {filter: 'all'}}) + '\'>Barchasi (' + totalTasks + ')</button>' +
-                '<button type="button" class="lmsx-fbtn' + (onlyIncomplete ? ' active' : '') + '" data-act="go" data-arg=\'' + App.arg({v: 'tools_lms', p: {filter: 'incomplete'}}) + '\'>Kam ball / Ochiq (' + incompleteCount + ')</button>' +
+                '<button type="button" class="lmsx-fbtn' + (filterMode === 'all' ? ' active' : '') + '" data-act="go" data-arg=\'' + App.arg({v: 'tools_lms', p: {filter: 'all'}}) + '\'>Barchasi (' + totalTasks + ')</button>' +
+                '<button type="button" class="lmsx-fbtn' + (filterMode === 'pending' ? ' active' : '') + '" data-act="go" data-arg=\'' + App.arg({v: 'tools_lms', p: {filter: 'pending'}}) + '\'>Tekshiruvda (' + pendingCount + ')</button>' +
+                '<button type="button" class="lmsx-fbtn' + (filterMode === 'undone' ? ' active' : '') + '" data-act="go" data-arg=\'' + App.arg({v: 'tools_lms', p: {filter: 'undone'}}) + '\'>Bajarilmagan (' + undoneCount + ')</button>' +
               '</div>' +
               (canImport() ? '<button type="button" class="lmsx-btn" data-act="tuitLmsSync"><span data-icon="refresh" data-icon-size="14"></span>Yangilash</button>' : '') +
             '</div>' +
@@ -363,7 +369,7 @@
 
           '<div class="lmsx-grid">' +
             (courses.length
-              ? courses.map(function (c) { return renderCourseBlock(c, onlyIncomplete); }).join('')
+              ? courses.map(function (c) { return renderCourseBlock(c, filterMode); }).join('')
               : '<div class="lmsx-empty">Fanlar hali yuklanmagan. Lokal userbot sinxronlashini kuting yoki Yangilash tugmasini bosing.</div>') +
           '</div>' +
         '</div>';
