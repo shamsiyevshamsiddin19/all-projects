@@ -444,26 +444,7 @@
             list.appendChild(element('p', 'Bu davr uchun obuna statistikasi hali mavjud emas.', 'ig-activity-note'));
             return;
           }
-          var sum = rows.reduce(function (acc, r) { return acc + r.value; }, 0);
-          var lostSum = rows.reduce(function (acc, r) {
-            return acc + (Number.isFinite(r.unfollowed_count) ? r.unfollowed_count : 0);
-          }, 0);
-          var net = sum - lostSum;
-          var avgNet = Math.round(net / rows.length);
           var maxVal = Math.max(1, ...rows.map(function (r) { return r.value; }));
-
-          var summary = element('div', '', 'ig-stat-strip');
-          [
-            ['Qo‘shilgan', '+' + displayNumber(sum), 'So‘nggi ' + days + ' kun', 'is-plus'],
-            ['Chiqib ketgan', lostSum > 0 ? '-' + displayNumber(lostSum) : '0', 'So‘nggi ' + days + ' kun', lostSum > 0 ? 'is-minus' : ''],
-            ['Sof o‘sish', (net >= 0 ? '+' : '') + displayNumber(net), 'O‘rtacha ' + (avgNet >= 0 ? '+' : '') + displayNumber(avgNet) + ' / kun', net >= 0 ? 'is-plus' : 'is-minus']
-          ].forEach(function (cardData) {
-            var c = element('div', '', 'ig-stat-card');
-            var valNode = element('strong', cardData[1], cardData[3]);
-            c.append(element('small', cardData[0]), valNode, element('span', cardData[2]));
-            summary.appendChild(c);
-          });
-          list.appendChild(summary);
 
           function renderPersonRow(person, toneCls) {
             var uname = String(person.username || '').replace(/^@/, '');
@@ -540,24 +521,10 @@
       }
 
       if (selected === 'likes') {
-        var summaryBox = element('div', '', 'ig-stat-strip');
-        var totalCard = element('div', '', 'ig-stat-card');
-        totalCard.append(element('small', 'Jami layklar'), element('strong', '…'), element('span', 'So‘nggi ' + days + ' kun'));
-        summaryBox.appendChild(totalCard);
-
         var postList = element('div', '', 'ig-like-list');
         if (posts && posts.length) {
           var sorted = posts.slice().sort(function (a, b) { return (b.like_count || 0) - (a.like_count || 0); });
-          var postLikesSum = sorted.reduce(function (acc, p) { return acc + (Number(p.like_count) || 0); }, 0);
-          var avgLikes = Math.round(postLikesSum / sorted.length);
-          var topPost = sorted[0];
-          var maxLikes = Math.max(1, Number(topPost.like_count) || 1);
-
-          var avgCard = element('div', '', 'ig-stat-card');
-          avgCard.append(element('small', 'O‘rtacha / nashr'), element('strong', displayNumber(avgLikes)), element('span', sorted.length + ' ta nashr bo‘yicha'));
-          var topCard = element('div', '', 'ig-stat-card');
-          topCard.append(element('small', 'Eng ko‘p layk'), element('strong', displayNumber(topPost.like_count)), element('span', mediaKind(topPost) + ' · ' + shortDate(topPost.timestamp)));
-          summaryBox.append(avgCard, topCard);
+          var maxLikes = Math.max(1, Number(sorted[0].like_count) || 1);
 
           sorted.slice(0, 8).forEach(function (item, idx) {
             var eng = (Number(item.like_count) || 0) + (Number(item.comments_count) || 0);
@@ -583,21 +550,7 @@
           });
         } else if (postsError) postList.textContent = postsError;
 
-        list.replaceChildren(summaryBox, postList);
-        getData('likes:' + days, accountActivity).then(function (data) {
-          if (!active()) return;
-          var metric = (data.insights || []).find(function (item) { return item.name === 'likes'; });
-          var valNode = totalCard.querySelector('strong');
-          if (metric && Number.isFinite(metric.value) && metric.value >= 0) {
-            valNode.textContent = displayNumber(metric.value);
-          } else {
-            valNode.textContent = '—';
-          }
-        }).catch(function (error) {
-          if (!active()) return;
-          totalCard.querySelector('strong').textContent = '—';
-          totalCard.querySelector('span').textContent = error.message;
-        });
+        list.replaceChildren(postList);
         return;
       }
 
@@ -608,20 +561,6 @@
       getData('comments', recentComments).then(function (data) {
         if (!active()) return;
         list.replaceChildren();
-        var authors = new Set(data.rows.map(function (r) { return r.comment.username; }).filter(Boolean));
-        var questions = data.rows.filter(function (r) { return /[?？]/u.test(r.comment.text || ''); }).length;
-
-        var summary = element('div', '', 'ig-stat-strip');
-        [
-          ['So‘nggi izohlar', displayNumber(data.rows.length), 'Oxirgi ' + data.checked + ' ta nashrdan'],
-          ['Faol mualliflar', displayNumber(authors.size), 'Unikal foydalanuvchi'],
-          ['Savollar', displayNumber(questions), 'Javob kutayotgan']
-        ].forEach(function (cardData) {
-          var c = element('div', '', 'ig-stat-card');
-          c.append(element('small', cardData[0]), element('strong', cardData[1]), element('span', cardData[2]));
-          summary.appendChild(c);
-        });
-        list.appendChild(summary);
 
         if (!data.rows.length && !data.failures && data.checked) {
           list.appendChild(element('p', 'Izohlar hali yo‘q.', 'ig-activity-note'));
