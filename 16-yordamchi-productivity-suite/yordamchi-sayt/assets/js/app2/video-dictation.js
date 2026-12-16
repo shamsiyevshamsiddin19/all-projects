@@ -461,6 +461,67 @@
     return expWords.length - 1;
   }
 
+  const BT_MIC_RE = /\b(?:bluetooth|hands[- ]?free|headset|hfp|hsp|bluez|hoco|airpods|buds|earbuds|tws|jbl|sony\s*w[hf]|bose|anker|soundcore|marshall|beats|redmi\s*buds|qcy|edifier)\b/i;
+  const BUILTIN_MIC_RE = /\b(?:built[- ]?in|internal|digital\s*mic|dmic|laptop|integrated|hda|intel|amd|realtek|alc\d+|analog|macbook|array|webcam|usb)\b/i;
+
+  function isBluetoothMicLabel(label) {
+    return BT_MIC_RE.test(String(label || ''));
+  }
+
+  function listSelectableMics(devices) {
+    const inputs = (Array.isArray(devices) ? devices : []).filter(
+      d => d && d.kind === 'audioinput' && typeof d.deviceId === 'string' && d.deviceId
+    );
+    const specific = inputs.filter(d => d.deviceId !== 'default' && d.deviceId !== 'communications');
+    if (specific.length) return specific;
+    return inputs;
+  }
+
+  function selectPreferredMic(devices, savedId) {
+    const inputs = (Array.isArray(devices) ? devices : []).filter(
+      d => d && d.kind === 'audioinput' && typeof d.deviceId === 'string' && d.deviceId
+    );
+    if (!inputs.length) return '';
+    if (savedId && inputs.some(d => d.deviceId === savedId)) return savedId;
+    const specific = inputs.filter(d => d.deviceId !== 'default' && d.deviceId !== 'communications');
+    const pool = specific.length ? specific : inputs;
+    const nonBt = pool.filter(d => !isBluetoothMicLabel(d.label));
+    const builtin = nonBt.find(d => BUILTIN_MIC_RE.test(String(d.label || '')));
+    if (builtin) return builtin.deviceId;
+    if (nonBt.length) return nonBt[0].deviceId;
+    const def = inputs.find(d => d.deviceId === 'default' && !isBluetoothMicLabel(d.label));
+    if (def) return def.deviceId;
+    return pool[0].deviceId;
+  }
+
+  function pickRecorderMime() {
+    if (typeof MediaRecorder === 'undefined') return '';
+    const candidates = [
+      'audio/webm;codecs=opus',
+      'audio/webm',
+      'audio/ogg;codecs=opus',
+      'audio/mp4',
+    ];
+    if (typeof MediaRecorder.isTypeSupported !== 'function') return '';
+    return candidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
+  }
+
+  function shadowCaptionModel(shadowWords, expected) {
+    const expWords = String(expected || '').normalize('NFC').trim().split(/\s+/).filter(Boolean);
+    const hasResult = Array.isArray(shadowWords) && shadowWords.length > 0;
+    return expWords.map((text, idx) => {
+      const item = hasResult ? shadowWords[idx] : null;
+      const rawStatus = item && typeof item.status === 'string' ? item.status : 'pending';
+      const status = ['ok', 'accent', 'wrong', 'missed'].includes(rawStatus) ? rawStatus : 'pending';
+      return {
+        text,
+        status,
+        heard: item && typeof item.heard === 'string' ? item.heard : '',
+        issue: item && typeof item.issue === 'string' ? item.issue : '',
+      };
+    });
+  }
+
   function readStorageJson(key, fallback) {
     try {
       const bridge = window.RemoteStorageBridge;
@@ -888,13 +949,14 @@
       const ICO_EYE_OFF = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
       const isShadowing = mode === 'shadowing';
       const ICO_MIC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>';
+      const ICO_CHEV_DOWN = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
       page.innerHTML = floatingBack(ENTRY, { lang, ...(isShadowing ? { mode } : {}) }, title) + '<section class="yd yd-practice" tabindex="-1">' +
         '<div class="yd-progress"><span class="yd-position"></span><span class="yd-time muted"></span></div>' +
         '<progress aria-label="Mashq jarayoni"></progress>' +
         '<div class="yd-viewer"><div class="yd-viewer-shield" aria-hidden="true"></div><span class="yd-vol-pill" aria-live="polite" hidden></span></div>' +
         '<p class="yd-status muted" role="status"></p>' +
         '<div class="yd-typing" lang="' + code + '"><div class="yd-dual" aria-hidden="true"></div>' +
-        '<label class="yd-caption"><span class="yd-caption-display" aria-hidden="true"></span>' +
+        '<label class="yd-caption' + (isShadowing ? ' is-shadow' : '') + '"><span class="yd-caption-display" aria-hidden="true"></span>' +
         '<textarea name="answer" rows="1" maxlength="700" aria-label="Subtitrni shu yerga yozing" autocomplete="off" autocapitalize="off" spellcheck="false"' + (isShadowing ? ' readonly tabindex="-1"' : '') + '></textarea></label>' +
         '<div class="yd-accent-tip" aria-live="polite"></div>' +
         '<div class="yd-feedback" aria-live="polite"></div></div>' +
@@ -903,7 +965,9 @@
         '<span class="yd-ctrl-sep" aria-hidden="true"></span>' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="previous" aria-label="Oldingi gap" title="Oldingi (←)">' + ICO_PREV + '</button>' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic yd-ctrl-play" data-yd-act="toggle" aria-label="Ijro yoki pauza" title="Pauza / Ijro">' + ICO_PLAY + '</button>' +
-        (isShadowing ? '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic yd-ctrl-mic" data-yd-act="mic" aria-pressed="false" aria-label="Mikrofon" title="Mikrofon (M)">' + ICO_MIC + '</button>' : '') +
+        (isShadowing ? '<span class="yd-mic-wrap"><button type="button" class="btn sec yd-ctrl yd-ctrl-ic yd-ctrl-mic" data-yd-act="mic" aria-pressed="false" aria-label="Mikrofon" title="Mikrofon (M)">' + ICO_MIC + '</button>' +
+          '<button type="button" class="btn sec yd-ctrl yd-ctrl-mic-pick" data-yd-act="micPick" aria-expanded="false" aria-label="Mikrofon tanlash" title="Mikrofon tanlash" hidden>' + ICO_CHEV_DOWN + '</button>' +
+          '<div class="yd-mic-menu" role="menu" hidden></div></span>' : '') +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="replay" aria-label="Qayta eshitish" title="Qayta (Tab)">' + ICO_REPLAY + '</button>' +
         '<button type="button" class="btn sec yd-ctrl yd-ctrl-ic" data-yd-act="next" aria-label="Keyingi gap" title="Keyingi (→)">' + ICO_NEXT + '</button>' +
         '<span class="yd-ctrl-sep" aria-hidden="true"></span>' +
@@ -914,6 +978,7 @@
       const view = page.querySelector('.yd-practice');
       const select = selector => view.querySelector(selector);
       const input = select('[name="answer"]');
+      const captionEl = select('.yd-caption');
       const captionDisplay = select('.yd-caption-display');
       const dualEl = select('.yd-dual');
       const accentTipEl = select('.yd-accent-tip');
@@ -922,6 +987,8 @@
       const prevBtn = select('[data-yd-act="previous"]');
       const toggleBtn = select('[data-yd-act="toggle"]');
       const micBtn = select('[data-yd-act="mic"]');
+      const micPickBtn = select('[data-yd-act="micPick"]');
+      const micMenuEl = select('.yd-mic-menu');
       const fullBtn = select('[data-yd-act="full"]');
       const maskBtn = select('[data-yd-act="mask"]');
       const transBtn = select('[data-yd-act="trans"]');
@@ -945,7 +1012,12 @@
         for (const [k, v] of Object.entries(session.attempts)) {
           const idx = Number(k);
           if (Number.isInteger(idx) && idx >= 0 && idx < segments.length && v && typeof v.text === 'string') {
-            attempts.set(idx, { text: v.text, percentage: Number.isFinite(v.percentage) ? v.percentage : undefined });
+            attempts.set(idx, {
+              text: v.text,
+              percentage: Number.isFinite(v.percentage) ? v.percentage : undefined,
+              ...(Array.isArray(v.shadowWords) ? { shadowWords: v.shadowWords } : {}),
+              ...(typeof v.tip === 'string' && v.tip ? { tip: v.tip } : {}),
+            });
           }
         }
       }
@@ -955,12 +1027,29 @@
       let index = savedIndex, ready = false, playing = false, finished = false, active = false, fullMode = false, token = 0;
       let currentTime = segments[index].start, duration = Number(session.duration) || 0;
       let focusWriting = !isShadowing;
-      let alive = true, timer, playbackTimer, volTimer, shadowTipTimer, shadowRestartTimer;
-      let shadowRec = null, shadowRecToken = 0, shadowMicOn = false, shadowMicManualOff = false;
-      let shadowFinal = '', shadowInterim = '', shadowTipKey = '', shadowSkipUntil = 0;
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      let alive = true, timer, playbackTimer, volTimer;
+
+      // Shadowing audio engine (MediaRecorder + Web Audio VAD + Gemini Multimodal)
+      const canRecordAudio = Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function' && typeof MediaRecorder !== 'undefined');
+      let shadowMicOn = false, shadowMicBusy = false, shadowMicManualOff = false;
+      let shadowMicId = '', shadowActiveDeviceId = '', shadowAvailableMics = [];
+      let shadowStream = null, shadowAudioCtx = null, shadowAnalyser = null, shadowVadBuf = null;
+      let shadowVadTimer = null, shadowRecorder = null, shadowChunks = [], shadowMime = '';
+      let shadowRecGen = 0, shadowAnalyzeGen = 0, shadowPendingCalls = 0;
+      let recStartedAt = 0, recSpeechMs = 0, recLastSpeechAt = 0, recPeakRms = 0;
+      let recCueIdx = -1, recExpected = '', postCueGrace = false, postCueGraceEnd = 0, noiseFloor = 0.008;
+      const MIC_OFF_KEY = 'yd-shadow-mic-off';
+      const MIC_ID_KEY = 'yd-shadow-mic-id';
       if (isShadowing) {
-        try { shadowMicManualOff = localStorage.getItem('yd-shadow-mic-off') === '1'; } catch (_) {}
+        try {
+          shadowMicManualOff = localStorage.getItem(MIC_OFF_KEY) === '1';
+          shadowMicId = localStorage.getItem(MIC_ID_KEY) || '';
+        } catch (_) {}
+      }
+
+      function setAnalyzingUi(on) {
+        if (micBtn) micBtn.classList.toggle('is-analyzing', on);
+        if (captionEl) captionEl.classList.toggle('is-analyzing', on);
       }
 
       function updateMicBtn() {
@@ -968,195 +1057,416 @@
         micBtn.classList.toggle('is-live', shadowMicOn);
         micBtn.setAttribute('aria-pressed', String(shadowMicOn));
         micBtn.title = shadowMicOn ? 'Mikrofonni o‘chirish (M)' : 'Mikrofonni yoqish (M)';
-        micBtn.disabled = !SpeechRec;
-      }
-
-      function resetShadowCue() {
-        shadowFinal = '';
-        shadowInterim = '';
-        shadowTipKey = '';
-        shadowSkipUntil = Date.now() + 220;
-        clearTimeout(shadowTipTimer);
-        if (accentTipEl) accentTipEl.textContent = '';
-        if (isShadowing && shadowMicOn && shadowRec) {
-          restartShadowMicFresh();
+        micBtn.disabled = !canRecordAudio || shadowMicBusy;
+        if (!shadowMicOn) micBtn.style.setProperty('--mic-lvl', '0');
+        if (micPickBtn) {
+          micPickBtn.hidden = shadowAvailableMics.length < 2;
         }
       }
 
-      function scheduleAccentTip() {
-        if (!isShadowing || !accentTipEl) return;
-        clearTimeout(shadowTipTimer);
-        const cueIdx = index;
-        const expected = segments[cueIdx]?.text || '';
-        const spoken = (shadowFinal + ' ' + shadowInterim).trim();
-        if (!spoken) return;
-        const res = shadowMatchModel(spoken, expected);
-        if (!res.hasIssues || (res.pct !== undefined && res.pct >= 96)) {
-          accentTipEl.textContent = '';
+      function closeMicMenu() {
+        if (!micMenuEl || !micPickBtn) return;
+        micMenuEl.hidden = true;
+        micPickBtn.setAttribute('aria-expanded', 'false');
+      }
+
+      function renderMicMenu() {
+        if (!micMenuEl || !micPickBtn) return;
+        if (shadowAvailableMics.length < 2) {
+          micPickBtn.hidden = true;
+          closeMicMenu();
           return;
         }
-        const key = cueIdx + ':' + spoken.toLowerCase();
-        if (key === shadowTipKey) return;
-        shadowTipTimer = setTimeout(() => {
-          if (!alive || index !== cueIdx) return;
-          shadowTipKey = key;
-          App.call('accent_feedback', { lang, expected, spoken }, { timeout: 9000 })
-            .then(r => {
-              if (!alive || index !== cueIdx) return;
-              const tip = r && typeof r.tip === 'string' ? r.tip.trim() : '';
-              if (tip) accentTipEl.textContent = tip;
-            })
-            .catch(() => {});
-        }, 1050);
+        micPickBtn.hidden = false;
+        const frag = document.createDocumentFragment();
+        const activeId = shadowActiveDeviceId || shadowMicId;
+        shadowAvailableMics.forEach((dev, i) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'yd-mic-opt' + (dev.deviceId === activeId ? ' is-selected' : '');
+          btn.setAttribute('role', 'menuitemradio');
+          btn.setAttribute('aria-checked', String(dev.deviceId === activeId));
+          btn.dataset.micId = dev.deviceId;
+          const cleanLabel = (dev.label || ('Mikrofon ' + (i + 1))).replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '').trim();
+          btn.textContent = cleanLabel || ('Mikrofon ' + (i + 1));
+          frag.append(btn);
+        });
+        micMenuEl.replaceChildren(frag);
       }
 
-      function detachShadowRec(rec) {
-        if (!rec) return;
-        rec.onresult = null;
-        rec.onerror = null;
-        rec.onend = null;
-        rec.onstart = null;
-        try { rec.abort(); } catch (_) { try { rec.stop(); } catch (_) {} }
+      async function refreshMicList() {
+        if (!isShadowing || !navigator.mediaDevices?.enumerateDevices) return [];
+        try {
+          const all = await navigator.mediaDevices.enumerateDevices();
+          if (!alive) return [];
+          shadowAvailableMics = listSelectableMics(all);
+          renderMicMenu();
+          updateMicBtn();
+          return all;
+        } catch (_) {
+          return [];
+        }
+      }
+
+      function blobToBase64(blob) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            const res = typeof reader.result === 'string' ? reader.result : '';
+            const comma = res.indexOf(',');
+            resolve(comma >= 0 ? res.slice(comma + 1) : res);
+          };
+          reader.onerror = () => reject(reader.error || new Error('Audio o‘qilmadi'));
+          reader.readAsDataURL(blob);
+        });
+      }
+
+      function discardRecorder() {
+        shadowRecGen++;
+        const rec = shadowRecorder;
+        shadowRecorder = null;
+        shadowChunks = [];
+        recSpeechMs = 0;
+        recLastSpeechAt = 0;
+        recPeakRms = 0;
+        postCueGrace = false;
+        if (rec) {
+          rec.ondataavailable = null;
+          rec.onstop = null;
+          rec.onerror = null;
+          if (rec.state !== 'inactive') {
+            try { rec.stop(); } catch (_) {}
+          }
+        }
+      }
+
+      function startCueRecording(cueIdx) {
+        if (!isShadowing || !alive || !shadowMicOn || !shadowStream) return;
+        const liveTrack = shadowStream.getAudioTracks().find(t => t.readyState === 'live');
+        if (!liveTrack) return;
+        discardRecorder();
+        const myGen = shadowRecGen;
+        const mime = pickRecorderMime();
+        shadowMime = mime;
+        const opts = { audioBitsPerSecond: 32000 };
+        if (mime) opts.mimeType = mime;
+        let rec;
+        try {
+          rec = new MediaRecorder(shadowStream, opts);
+        } catch (_) {
+          try { rec = new MediaRecorder(shadowStream); } catch (_) { return; }
+        }
+        shadowChunks = [];
+        recStartedAt = Date.now();
+        recSpeechMs = 0;
+        recLastSpeechAt = 0;
+        recPeakRms = 0;
+        recCueIdx = cueIdx;
+        recExpected = segments[cueIdx]?.text || '';
+        postCueGrace = false;
+        postCueGraceEnd = 0;
+        rec.ondataavailable = ev => {
+          if (myGen !== shadowRecGen) return;
+          if (ev.data && ev.data.size > 0) shadowChunks.push(ev.data);
+        };
+        rec.onerror = () => {
+          if (myGen !== shadowRecGen) return;
+          shadowRecorder = null;
+        };
+        shadowRecorder = rec;
+        try {
+          rec.start(250);
+        } catch (_) {
+          shadowRecorder = null;
+        }
+      }
+
+      function submitShadowAudio(blob, targetIdx, expected, foreground) {
+        if (!alive || !expected || !blob || blob.size < 400) return;
+        const myAnalyzeGen = foreground ? ++shadowAnalyzeGen : shadowAnalyzeGen;
+        shadowPendingCalls++;
+        if (foreground) setAnalyzingUi(true);
+        blobToBase64(blob)
+          .then(b64 => {
+            if (!alive || !b64) return null;
+            return App.call('shadow_analyze', {
+              lang,
+              expected,
+              mime_type: blob.type || shadowMime || 'audio/webm',
+              audio_base64: b64,
+            }, { timeout: 25000 });
+          })
+          .then(res => {
+            if (!alive || !res || !res.speech_detected) return;
+            if (foreground && targetIdx === index && myAnalyzeGen !== shadowAnalyzeGen) return;
+            const entry = {
+              text: typeof res.heard === 'string' ? res.heard : '',
+              percentage: Number.isFinite(res.score) ? res.score : undefined,
+              shadowWords: Array.isArray(res.words) ? res.words : [],
+              tip: typeof res.tip === 'string' ? res.tip.trim() : '',
+            };
+            attempts.set(targetIdx, entry);
+            persistProgress();
+            if (targetIdx === index) {
+              renderCaption();
+              showFeedback(entry.percentage);
+              if (accentTipEl) accentTipEl.textContent = entry.tip;
+              writeStatus('');
+            }
+          })
+          .catch(err => {
+            if (!alive || !foreground || targetIdx !== index) return;
+            const msg = err && err.message ? String(err.message) : '';
+            if (msg && msg !== 'OFFLINE_503') writeStatus(msg);
+          })
+          .finally(() => {
+            shadowPendingCalls = Math.max(0, shadowPendingCalls - 1);
+            if (shadowPendingCalls === 0) setAnalyzingUi(false);
+          });
+      }
+
+      function finalizeCueRecording({ analyze = true, background = false, rearm = false } = {}) {
+        const rec = shadowRecorder;
+        const speechMs = recSpeechMs;
+        const peakRms = recPeakRms;
+        const targetIdx = recCueIdx;
+        const expected = recExpected;
+        const mime = (rec && rec.mimeType) || shadowMime || 'audio/webm';
+        shadowRecorder = null;
+        postCueGrace = false;
+        recSpeechMs = 0;
+        recLastSpeechAt = 0;
+        recPeakRms = 0;
+
+        const chunksRef = shadowChunks;
+        shadowChunks = [];
+        shadowRecGen++;
+
+        const shouldSend = analyze && speechMs >= 140 && peakRms >= 0.014 && targetIdx >= 0 && Boolean(expected);
+        if (!rec || rec.state === 'inactive') {
+          if (shouldSend && chunksRef.length) {
+            submitShadowAudio(new Blob(chunksRef, { type: mime }), targetIdx, expected, !background);
+          }
+          if (rearm && shadowMicOn && alive) startCueRecording(index);
+          return;
+        }
+
+        rec.ondataavailable = ev => {
+          if (ev.data && ev.data.size > 0) chunksRef.push(ev.data);
+        };
+        rec.onstop = () => {
+          if (shouldSend && chunksRef.length) {
+            const blob = new Blob(chunksRef, { type: mime });
+            submitShadowAudio(blob, targetIdx, expected, !background);
+          }
+          if (rearm && shadowMicOn && alive && !shadowRecorder) startCueRecording(index);
+        };
+        try {
+          rec.stop();
+        } catch (_) {
+          if (rearm && shadowMicOn && alive) startCueRecording(index);
+        }
+      }
+
+      function runVadTick() {
+        if (!alive || !shadowMicOn || !shadowAnalyser || !shadowVadBuf) return;
+        shadowAnalyser.getFloatTimeDomainData(shadowVadBuf);
+        let sum = 0;
+        for (let i = 0; i < shadowVadBuf.length; i++) sum += shadowVadBuf[i] * shadowVadBuf[i];
+        const rms = Math.sqrt(sum / shadowVadBuf.length);
+
+        const lvl = Math.min(1, rms * 14);
+        if (micBtn) micBtn.style.setProperty('--mic-lvl', lvl.toFixed(2));
+
+        const speechThreshold = Math.max(0.015, Math.min(0.045, noiseFloor * 2.5));
+        if (rms < speechThreshold * 0.85) {
+          noiseFloor = noiseFloor * 0.96 + rms * 0.04;
+        }
+
+        if (!shadowRecorder || shadowRecorder.state !== 'recording') return;
+        const now = Date.now();
+        if (rms >= speechThreshold) {
+          recSpeechMs += 60;
+          recLastSpeechAt = now;
+          if (rms > recPeakRms) recPeakRms = rms;
+        }
+
+        if (postCueGrace) {
+          if (recSpeechMs >= 160 && now - recLastSpeechAt >= 900) {
+            finalizeCueRecording({ analyze: true, background: false, rearm: true });
+          } else if (now >= postCueGraceEnd) {
+            finalizeCueRecording({ analyze: recSpeechMs >= 160, background: false, rearm: true });
+          }
+        } else if (!playing) {
+          if (recSpeechMs >= 180 && (now - recLastSpeechAt >= 1050 || now - recStartedAt >= 18000)) {
+            finalizeCueRecording({ analyze: true, background: false, rearm: true });
+          } else if (recSpeechMs < 180 && now - recStartedAt >= 12000) {
+            finalizeCueRecording({ analyze: false, background: false, rearm: true });
+          }
+        } else if (now - recStartedAt >= 22000) {
+          finalizeCueRecording({ analyze: recSpeechMs >= 180, background: true, rearm: true });
+        }
+      }
+
+      function releaseAudioHardware() {
+        clearInterval(shadowVadTimer);
+        shadowVadTimer = null;
+        discardRecorder();
+        if (shadowAudioCtx) {
+          try { shadowAudioCtx.close(); } catch (_) {}
+          shadowAudioCtx = null;
+        }
+        shadowAnalyser = null;
+        shadowVadBuf = null;
+        if (shadowStream) {
+          try { shadowStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+          shadowStream = null;
+        }
+        shadowActiveDeviceId = '';
       }
 
       function stopShadowMic(manual = false) {
         if (manual) {
           shadowMicManualOff = true;
-          try { localStorage.setItem('yd-shadow-mic-off', '1'); } catch (_) {}
+          try { localStorage.setItem(MIC_OFF_KEY, '1'); } catch (_) {}
         }
-        shadowRecToken++;
         shadowMicOn = false;
-        clearTimeout(shadowRestartTimer);
-        detachShadowRec(shadowRec);
-        shadowRec = null;
+        shadowMicBusy = false;
+        shadowAnalyzeGen++;
+        shadowPendingCalls = 0;
+        setAnalyzingUi(false);
+        releaseAudioHardware();
+        closeMicMenu();
         updateMicBtn();
       }
 
-      function restartShadowMicFresh() {
-        if (!isShadowing || !SpeechRec || !alive || shadowMicManualOff) return;
-        shadowRecToken++;
-        clearTimeout(shadowRestartTimer);
-        detachShadowRec(shadowRec);
-        shadowRec = null;
-        shadowMicOn = false;
-        shadowRestartTimer = setTimeout(() => {
-          if (!alive || shadowMicManualOff) return;
-          startShadowMic(false);
-        }, 90);
+      function buildAudioConstraints(deviceId) {
+        const c = {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        };
+        if (deviceId) c.deviceId = { ideal: deviceId };
+        return { audio: c };
       }
 
-      function startShadowMic(manual = false) {
+      async function startShadowMic(manual = false, forceDeviceId = '') {
         if (!isShadowing || !alive) return;
-        if (!SpeechRec) {
-          if (manual) writeStatus('Bu brauzerda ovozni tanish (SpeechRecognition) qo‘llab-quvvatlanmaydi.');
+        if (!canRecordAudio) {
+          if (manual) writeStatus('Bu brauzerda mikrofon yozish qo‘llab-quvvatlanmaydi.');
           return;
         }
         if (manual) {
           shadowMicManualOff = false;
-          try { localStorage.setItem('yd-shadow-mic-off', '0'); } catch (_) {}
+          try { localStorage.setItem(MIC_OFF_KEY, '0'); } catch (_) {}
           writeStatus('');
         }
-        if (shadowMicOn && shadowRec) return;
-        clearTimeout(shadowRestartTimer);
-        detachShadowRec(shadowRec);
-        shadowRec = null;
-        const myToken = ++shadowRecToken;
-
-        const beginRec = () => {
-          if (!alive || myToken !== shadowRecToken) return;
-          try {
-            const rec = new SpeechRec();
-            rec.lang = lang === 'russian' ? 'ru-RU' : 'en-US';
-            rec.continuous = true;
-            rec.interimResults = true;
-            rec.maxAlternatives = 1;
-            rec.onstart = () => {
-              if (!alive || myToken !== shadowRecToken) return;
-              shadowMicOn = true;
-              writeStatus('');
-              updateMicBtn();
-            };
-            rec.onresult = ev => {
-              if (!alive || myToken !== shadowRecToken || !shadowMicOn) return;
-              if (Date.now() < shadowSkipUntil) return;
-              let fin = '', inter = '';
-              for (let i = ev.resultIndex; i < ev.results.length; i++) {
-                const t = ev.results[i][0]?.transcript || '';
-                if (ev.results[i].isFinal) fin += ' ' + t;
-                else inter += ' ' + t;
-              }
-              if (fin.trim()) shadowFinal = (shadowFinal + ' ' + fin).trim();
-              shadowInterim = inter.trim();
-              const combined = (shadowFinal + ' ' + shadowInterim).trim();
-              if (!combined) return;
-              const res = shadowMatchModel(combined, segments[index].text);
-              attempts.set(index, { text: combined, percentage: res.pct });
-              renderCaption();
-              showFeedback(res.pct);
-              persistProgress();
-              scheduleAccentTip();
-            };
-            rec.onerror = ev => {
-              if (myToken !== shadowRecToken) return;
-              if (ev.error === 'no-speech' || ev.error === 'aborted') return;
-              stopShadowMic(false);
-              if (ev.error === 'audio-capture') {
-                writeStatus('Mikrofon qurilmasi topilmadi — tizim ovoz sozlamasidan Input (Mikrofon) ni tekshiring.');
-              } else if (ev.error === 'network') {
-                writeStatus('Ovoz tanish xizmatiga ulanib bo‘lmadi (internet yoki VPN ni tekshiring).');
-              } else if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
-                writeStatus('Mikrofonni yoqish uchun pastdagi 🎤 tugmasini bosing (yoki ruxsatni tekshiring).');
-              } else {
-                writeStatus('Mikrofon xatosi: ' + ev.error);
-              }
-            };
-            rec.onend = () => {
-              if (!alive || myToken !== shadowRecToken) return;
-              shadowRec = null;
-              if (!shadowMicOn || shadowMicManualOff || document.hidden) {
-                shadowMicOn = false;
-                updateMicBtn();
-                return;
-              }
-              clearTimeout(shadowRestartTimer);
-              shadowRestartTimer = setTimeout(() => {
-                if (!alive || myToken !== shadowRecToken || shadowMicManualOff || document.hidden) return;
-                shadowMicOn = false;
-                startShadowMic(false);
-              }, 160);
-            };
-            shadowRec = rec;
-            shadowMicOn = true;
-            updateMicBtn();
-            rec.start();
-          } catch (_) {
-            if (myToken !== shadowRecToken) return;
-            shadowMicOn = false;
-            shadowRec = null;
-            updateMicBtn();
+        if (shadowMicBusy) return;
+        if (shadowMicOn && shadowStream && !forceDeviceId) {
+          const live = shadowStream.getAudioTracks().some(t => t.readyState === 'live');
+          if (live) {
+            if (!shadowRecorder) startCueRecording(index);
+            return;
           }
-        };
-
-        if (manual && navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
-          navigator.mediaDevices.getUserMedia({ audio: true })
-            .then(stream => {
-              try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
-              beginRec();
-            })
-            .catch(err => {
-              if (!alive || myToken !== shadowRecToken) return;
-              const code = err && err.name ? err.name : '';
-              if (code === 'NotFoundError' || code === 'DevicesNotFoundError') {
-                writeStatus('Mikrofon qurilmasi topilmadi — tizim ovoz sozlamasidan Input ni tanlang.');
-              } else if (code === 'NotAllowedError' || code === 'PermissionDeniedError') {
-                writeStatus('Mikrofon ruxsati berilmagan — brauzer sozlamasidan ruxsat bering.');
-              } else {
-                beginRec();
-              }
-            });
-          return;
         }
-        beginRec();
+
+        shadowMicBusy = true;
+        updateMicBtn();
+        try {
+          releaseAudioHardware();
+          let devices = await refreshMicList();
+          const hasLabels = devices.some(d => d.kind === 'audioinput' && d.label);
+          let targetId = forceDeviceId || (hasLabels ? selectPreferredMic(devices, shadowMicId) : shadowMicId);
+          let stream = await navigator.mediaDevices.getUserMedia(buildAudioConstraints(targetId));
+          if (!alive) {
+            stream.getTracks().forEach(t => t.stop());
+            return;
+          }
+
+          // Birinchi ruxsatdan keyin Bluetooth garnitura mikrofoniga tushib qolsa,
+          // A2DP ovoz sifati buzilmasligi uchun avtomatik ichki mikrofonga o'tamiz.
+          devices = await refreshMicList();
+          const openedTrack = stream.getAudioTracks()[0];
+          const openedSettings = openedTrack?.getSettings ? openedTrack.getSettings() : {};
+          const openedId = openedSettings.deviceId || '';
+          const openedLabel = openedTrack?.label || '';
+          if (!forceDeviceId && !shadowMicId) {
+            const preferred = selectPreferredMic(devices, '');
+            if (preferred && preferred !== openedId && (isBluetoothMicLabel(openedLabel) || !hasLabels)) {
+              try {
+                const betterStream = await navigator.mediaDevices.getUserMedia(buildAudioConstraints(preferred));
+                stream.getTracks().forEach(t => t.stop());
+                stream = betterStream;
+              } catch (_) {}
+            }
+          }
+
+          if (!alive) {
+            stream.getTracks().forEach(t => t.stop());
+            return;
+          }
+
+          const finalTrack = stream.getAudioTracks()[0];
+          shadowActiveDeviceId = finalTrack?.getSettings?.().deviceId || targetId || '';
+          shadowStream = stream;
+
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            shadowAudioCtx = new AudioCtx();
+            if (shadowAudioCtx.state === 'suspended') {
+              try { await shadowAudioCtx.resume(); } catch (_) {}
+            }
+            const srcNode = shadowAudioCtx.createMediaStreamSource(stream);
+            shadowAnalyser = shadowAudioCtx.createAnalyser();
+            shadowAnalyser.fftSize = 1024;
+            shadowAnalyser.smoothingTimeConstant = 0.4;
+            srcNode.connect(shadowAnalyser);
+            shadowVadBuf = new Float32Array(shadowAnalyser.fftSize);
+            noiseFloor = 0.008;
+            shadowVadTimer = setInterval(runVadTick, 60);
+          }
+
+          shadowMicOn = true;
+          shadowMicBusy = false;
+          writeStatus('');
+          renderMicMenu();
+          updateMicBtn();
+          startCueRecording(index);
+        } catch (err) {
+          shadowMicOn = false;
+          shadowMicBusy = false;
+          releaseAudioHardware();
+          updateMicBtn();
+          if (!alive) return;
+          const code = err && err.name ? err.name : '';
+          if (code === 'NotFoundError' || code === 'DevicesNotFoundError') {
+            writeStatus('Mikrofon qurilmasi topilmadi.');
+          } else if (code === 'NotAllowedError' || code === 'PermissionDeniedError') {
+            if (manual) writeStatus('Mikrofon ruxsati berilmagan.');
+          } else if (manual) {
+            writeStatus('Mikrofon ishga tushmadi.');
+          }
+        }
+      }
+
+      function resetShadowCue({ analyzePrevious = false } = {}) {
+        if (!isShadowing) return;
+        shadowAnalyzeGen++;
+        if (accentTipEl) accentTipEl.textContent = '';
+        if (shadowMicOn && shadowStream) {
+          if (analyzePrevious) {
+            finalizeCueRecording({ analyze: true, background: true, rearm: false });
+          } else {
+            discardRecorder();
+          }
+          startCueRecording(index);
+        }
+      }
+
+      function onDeviceChange() {
+        if (!isShadowing || !alive) return;
+        void refreshMicList();
       }
 
       function onVisibilityChange() {
@@ -1164,7 +1474,7 @@
         if (document.hidden) {
           if (shadowMicOn) stopShadowMic(false);
         } else if (playing && !shadowMicManualOff) {
-          startShadowMic(false);
+          void startShadowMic(false);
         }
       }
       const controlsEl = select('.yd-controls');
@@ -1242,44 +1552,67 @@
       function renderCaption() {
         const expected = segments[index].text;
         const frag = document.createDocumentFragment();
-        let typedText = input.value;
         if (isShadowing) {
-          const combined = (shadowFinal + ' ' + shadowInterim).trim();
-          if (combined) {
-            const sm = shadowMatchModel(combined, expected);
-            let lastSpoken = -1;
-            sm.words.forEach((w, idx) => { if (w.state !== 'pending') lastSpoken = idx; });
-            if (lastSpoken >= 0) {
-              typedText = sm.words.slice(0, lastSpoken + 1).map(w => {
-                if (w.state === 'ok') return w.text;
-                if (w.heard) return w.heard;
-                return '';
-              }).join(' ');
-            } else {
-              typedText = '';
+          const saved = attempts.get(index);
+          const hasResult = Array.isArray(saved?.shadowWords) && saved.shadowWords.length > 0;
+          const wordsList = shadowCaptionModel(saved?.shadowWords, expected);
+          const useSpoken = !hasResult && playing && spokenWordIdx >= 0;
+          wordsList.forEach((word, wIdx) => {
+            const span = document.createElement('span');
+            const isFocusWord = useSpoken && wIdx === spokenWordIdx;
+            const clickable = word.status === 'accent' || word.status === 'wrong';
+            span.className = 'yd-mt-word is-sh-' + word.status +
+              (isFocusWord ? ' is-active' : '') +
+              (clickable ? ' is-clickable' : '');
+            if (clickable) {
+              const parts = [];
+              if (word.heard && cleanLookupWord(word.heard) !== cleanLookupWord(word.text)) {
+                parts.push('«' + word.heard + '»');
+              }
+              if (word.issue) parts.push(word.issue);
+              if (parts.length) {
+                const detail = word.text + ': ' + parts.join(' — ');
+                span.title = detail;
+                span.dataset.shDetail = detail;
+              }
             }
-          } else {
-            typedText = '';
-          }
+            for (const ch of Array.from(word.text)) {
+              const letter = document.createElement('span');
+              const isAlnum = /[\p{L}\p{N}]/u.test(ch);
+              const hideChar = maskMode && (word.status === 'pending' || word.status === 'missed') && isAlnum;
+              const chState = word.status === 'ok' ? 'correct'
+                : word.status === 'accent' ? 'accent'
+                : word.status === 'wrong' ? 'wrong'
+                : word.status === 'missed' ? 'missed'
+                : 'pending';
+              letter.className = 'yd-mt-ch is-' + chState + (hideChar ? ' is-masked' : '');
+              letter.textContent = hideChar ? '_' : ch;
+              span.append(letter);
+            }
+            frag.append(span);
+            if (wIdx < wordsList.length - 1) frag.append(' ');
+          });
+          captionDisplay.replaceChildren(frag);
+          renderDual();
+          return;
         }
+        const typedText = input.value;
         const model = monkeytypeModel(typedText, expected);
-        const useSpoken = !isShadowing && !typedText.trim() && spokenWordIdx >= 0;
+        const useSpoken = !typedText.trim() && spokenWordIdx >= 0;
         model.words.forEach((word, wIdx) => {
           const isFocusWord = useSpoken ? (wIdx === spokenWordIdx) : word.active;
           const span = document.createElement('span');
           span.className = 'yd-mt-word' + (isFocusWord ? ' is-active' : '') + (word.error ? ' is-error' : '');
           for (const item of word.chars) {
             if (item.state === 'caret') {
-              if (!isShadowing) {
-                const caret = document.createElement('span');
-                caret.className = 'yd-caption-caret';
-                span.append(caret);
-              }
+              const caret = document.createElement('span');
+              caret.className = 'yd-caption-caret';
+              span.append(caret);
             } else {
               const letter = document.createElement('span');
               const hideChar = maskMode && item.state === 'pending' && /[\p{L}\p{N}]/u.test(item.ch);
               letter.className = 'yd-mt-ch is-' + item.state + (hideChar ? ' is-masked' : '');
-              letter.textContent = hideChar ? '_' : ((maskMode || isShadowing) && item.state === 'wrong' && item.typedCh ? item.typedCh : item.ch);
+              letter.textContent = hideChar ? '_' : (maskMode && item.state === 'wrong' && item.typedCh ? item.typedCh : item.ch);
               span.append(letter);
             }
           }
@@ -1290,16 +1623,17 @@
         renderDual();
       }
       function showFeedback(percentage) {
-        feedback.textContent = Number.isFinite(percentage) ? (percentage === 100 ? 'To‘g‘ri' : percentage + '% moslik') : '';
-        feedback.dataset.quality = percentage === 100 ? 'correct' : 'retry';
+        const perfect = Number.isFinite(percentage) && (isShadowing ? percentage >= 95 : percentage === 100);
+        feedback.textContent = Number.isFinite(percentage) ? (perfect ? 'To‘g‘ri' : percentage + '% moslik') : '';
+        feedback.dataset.quality = perfect ? 'correct' : 'retry';
       }
-      function renderSegment() {
+      function renderSegment(opts = {}) {
         select('.yd-position').textContent = (index + 1) + ' / ' + segments.length + ' gap';
         select('.yd-position').title = segments[index].estimated ? 'Gap chegarasi YouTube transkriptidan taxminiy aniqlangan.' : 'Gap chegarasi subtitr vaqtidan olingan.';
         const saved = attempts.get(index);
         if (isShadowing) {
-          resetShadowCue();
-          if (saved?.text) shadowFinal = saved.text;
+          resetShadowCue({ analyzePrevious: Boolean(opts.analyzePrevious) });
+          if (accentTipEl) accentTipEl.textContent = saved?.tip || '';
         }
         input.value = saved?.text || '';
         if (!input.value.trim()) spokenWordIdx = 0;
@@ -1318,7 +1652,7 @@
         showFeedback(percentage);
         persistProgress();
       }
-      function startSegment(next, focusInput = true) {
+      function startSegment(next, focusInput = true, opts = {}) {
         if (!ready || next < 0 || next >= segments.length) return;
         clearTimeout(playbackTimer);
         fullMode = false;
@@ -1331,7 +1665,7 @@
         playing = true;
         token++;
         persistProgress();
-        renderSegment();
+        renderSegment(opts);
         send('segment', { start: cue.start, end: cue.end, token });
         writeStatus('');
         playbackTimer = setTimeout(() => {
@@ -1426,7 +1760,21 @@
         }
         if (name === 'mic') {
           if (shadowMicOn) stopShadowMic(true);
-          else startShadowMic(true);
+          else void startShadowMic(true);
+          return;
+        }
+        if (name === 'micPick') {
+          if (!micMenuEl || !micPickBtn) return;
+          const opening = micMenuEl.hidden;
+          if (opening) {
+            void refreshMicList().then(() => {
+              if (!alive || shadowAvailableMics.length < 2) return;
+              micMenuEl.hidden = false;
+              micPickBtn.setAttribute('aria-expanded', 'true');
+            });
+          } else {
+            closeMicMenu();
+          }
           return;
         }
         if (name === 'hint') { if (!isShadowing) revealHint(); return; }
@@ -1440,23 +1788,24 @@
         }
         if (name === 'volumeUp') { send('volume', { delta: 10 }); return; }
         if (name === 'volumeDown') { send('volume', { delta: -10 }); return; }
-        if (name === 'previous') startSegment(index - 1, focusInput);
+        if (name === 'previous') startSegment(index - 1, focusInput, { analyzePrevious: false });
         if (name === 'replay') {
           if (isShadowing) attempts.delete(index);
-          startSegment(index, focusInput);
+          startSegment(index, focusInput, { analyzePrevious: false });
         }
         if (name === 'toggle') {
           toggle(focusInput);
-          if (isShadowing && playing && !shadowMicManualOff) startShadowMic(false);
+          if (isShadowing && playing && !shadowMicManualOff) void startShadowMic(false);
         }
         if (name === 'full') {
           toggleFull();
-          if (isShadowing && !shadowMicManualOff) startShadowMic(false);
+          if (isShadowing && !shadowMicManualOff) void startShadowMic(false);
         }
         if (name === 'next') {
           if (!isShadowing) saveInput(true);
-          if (index + 1 < segments.length) startSegment(index + 1, focusInput);
+          if (index + 1 < segments.length) startSegment(index + 1, focusInput, { analyzePrevious: isShadowing });
           else {
+            if (isShadowing && shadowMicOn) finalizeCueRecording({ analyze: true, background: false, rearm: false });
             fullMode = false;
             send('pause', { token });
             playing = false;
@@ -1519,12 +1868,15 @@
             if (liveIdx !== index) {
               index = liveIdx;
               spokenWordIdx = 0;
-              renderSegment();
+              renderSegment({ analyzePrevious: isShadowing });
             }
           } else {
             currentTime = Math.max(segments[index].start, Math.min(segments[index].end, data.time));
           }
-          if (transMode && !input.value.trim()) {
+          const trackWord = isShadowing
+            ? !(attempts.get(index)?.shadowWords?.length)
+            : (transMode && !input.value.trim());
+          if (trackWord) {
             const cue = segments[index];
             const nextWord = spokenWordIndex(cue.text, currentTime, cue.start, cue.end);
             if (nextWord !== spokenWordIdx) {
@@ -1539,7 +1891,7 @@
           playing = true;
           updateControls();
           writeStatus('');
-          if (isShadowing && !shadowMicManualOff) startShadowMic(false);
+          if (isShadowing && !shadowMicManualOff) void startShadowMic(false);
         }
         if (data.type === 'paused' || data.type === 'finished' || data.type === 'blocked') {
           clearTimeout(playbackTimer);
@@ -1550,6 +1902,10 @@
           if (finished) {
             if (Number.isFinite(data.time)) currentTime = Math.max(segments[index].start, Math.min(duration || Infinity, data.time));
             updateTimeline();
+            if (isShadowing && shadowMicOn && shadowRecorder && shadowRecorder.state === 'recording') {
+              postCueGrace = true;
+              postCueGraceEnd = Date.now() + (recSpeechMs >= 160 ? 3200 : 2200);
+            }
             (focusWriting ? input : view).focus({ preventScroll: true });
           }
           if (data.type === 'blocked') writeStatus('Ijro etish uchun «Ijro» tugmasini bosing (yoki Esc → Space).');
@@ -1581,6 +1937,35 @@
           startSegment(targetIdx, false);
         }
       }
+      function onDocClick(event) {
+        if (micMenuEl && !micMenuEl.hidden && !event.target.closest('.yd-mic-wrap')) {
+          closeMicMenu();
+        }
+      }
+      if (isShadowing) {
+        captionEl.addEventListener('click', event => {
+          const wordEl = event.target.closest('[data-sh-detail]');
+          if (wordEl && accentTipEl) {
+            accentTipEl.textContent = wordEl.dataset.shDetail;
+          }
+        });
+        if (micMenuEl) {
+          micMenuEl.addEventListener('click', event => {
+            const opt = event.target.closest('[data-mic-id]');
+            if (!opt) return;
+            const chosen = opt.dataset.micId || '';
+            shadowMicId = chosen;
+            try { localStorage.setItem(MIC_ID_KEY, chosen); } catch (_) {}
+            closeMicMenu();
+            void startShadowMic(true, chosen);
+          });
+        }
+        document.addEventListener('click', onDocClick);
+        if (navigator.mediaDevices?.addEventListener) {
+          navigator.mediaDevices.addEventListener('devicechange', onDeviceChange);
+        }
+        void refreshMicList();
+      }
       select('progress').addEventListener('click', event => seekToRatio(event.clientX));
       select('.yd-viewer-shield').addEventListener('click', () => action('toggle', false));
       controlsEl.addEventListener('click', event => {
@@ -1603,11 +1988,15 @@
         clearTimeout(timer);
         clearTimeout(playbackTimer);
         clearTimeout(volTimer);
-        clearTimeout(shadowTipTimer);
-        clearTimeout(shadowRestartTimer);
         window.removeEventListener('keydown', keydown);
         window.removeEventListener('message', receive);
         document.removeEventListener('visibilitychange', onVisibilityChange);
+        if (isShadowing) {
+          document.removeEventListener('click', onDocClick);
+          if (navigator.mediaDevices?.removeEventListener) {
+            navigator.mediaDevices.removeEventListener('devicechange', onDeviceChange);
+          }
+        }
         iframe.remove();
       };
     },
