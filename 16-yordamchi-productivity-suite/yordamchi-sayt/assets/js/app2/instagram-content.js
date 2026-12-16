@@ -149,11 +149,11 @@
     { name: 'Zarina Mamatova', username: 'zarina_uiux' }
   ];
 
-  function demoFollowersForDay(dayIndex, count) {
-    var total = Math.min(8, Math.max(3, Math.round(count / 12)));
+  function demoFollowersForDay(dayIndex, count, offset) {
+    var total = Math.min(8, Math.max(2, Math.round(count / 12)));
     var list = [];
     for (var k = 0; k < total; k++) {
-      var pick = DEMO_FOLLOWERS_POOL[(dayIndex * 5 + k * 3) % DEMO_FOLLOWERS_POOL.length];
+      var pick = DEMO_FOLLOWERS_POOL[(dayIndex * 5 + k * 3 + (offset || 0)) % DEMO_FOLLOWERS_POOL.length];
       list.push({ name: pick.name, username: pick.username, avatar: '' });
     }
     return list;
@@ -169,7 +169,12 @@
       var wave = Math.sin((i + seed) * 0.9) * 0.5 + Math.cos((i + seed) * 0.45) * 0.5;
       var val = Math.max(1, Math.round(base + wave * amp + ((i * 37 + seed * 13) % Math.max(5, Math.round(amp * 0.45)))));
       var row = { end_time: d.toISOString(), value: val };
-      if (withFollowers) row.followers = demoFollowersForDay(i, val);
+      if (withFollowers) {
+        var lost = Math.max(2, Math.round(val * 0.08) + ((i * 7 + seed) % 5));
+        row.followers = demoFollowersForDay(i, val, 0);
+        row.unfollowed_count = lost;
+        row.unfollowed = demoFollowersForDay(i, Math.min(lost * 10, 36), 8);
+      }
       out.push(row);
     }
     return out;
@@ -280,7 +285,7 @@
     var numbers = root.querySelector('[data-ig-meta-numbers]');
     var selector = root.querySelector('[data-ig-period]');
     var accountMetrics = root.querySelector('[data-ig-meta-insights]');
-    function active() { return root.isConnected && latest() && selector.value === days; }
+    function active() { return root.isConnected && latest() && (!selector || selector.value === days); }
     if (reach) reach.textContent = 'Qamrov yuklanmoqda…';
     if (accountMetrics) accountMetrics.textContent = 'Statistika yuklanmoqda…';
     if (numbers) numbers.setAttribute('aria-busy', 'true');
@@ -439,73 +444,92 @@
             return;
           }
           var sum = rows.reduce(function (acc, r) { return acc + r.value; }, 0);
-          var avg = Math.round(sum / rows.length);
-          var best = rows.reduce(function (a, b) { return b.value > a.value ? b : a; }, rows[0]);
-          var bestDay = new Date(best.end_time.slice(0, 10) + 'T12:00:00');
-          bestDay.setDate(bestDay.getDate() - 1);
-          var maxVal = Math.max(1, best.value);
+          var lostSum = rows.reduce(function (acc, r) {
+            return acc + (Number.isFinite(r.unfollowed_count) ? r.unfollowed_count : 0);
+          }, 0);
+          var net = sum - lostSum;
+          var avgNet = Math.round(net / rows.length);
+          var maxVal = Math.max(1, ...rows.map(function (r) { return r.value; }));
 
           var summary = element('div', '', 'ig-stat-strip');
           [
-            ['Jami yangi obuna', '+' + displayNumber(sum), 'So‘nggi ' + days + ' kun'],
-            ['Kunlik o‘rtacha', '+' + displayNumber(avg), 'Har kuni'],
-            ['Eng faol kun', '+' + displayNumber(best.value), shortDate(bestDay)]
+            ['Qo‘shilgan', '+' + displayNumber(sum), 'So‘nggi ' + days + ' kun', 'is-plus'],
+            ['Chiqib ketgan', lostSum > 0 ? '-' + displayNumber(lostSum) : '0', 'So‘nggi ' + days + ' kun', lostSum > 0 ? 'is-minus' : ''],
+            ['Sof o‘sish', (net >= 0 ? '+' : '') + displayNumber(net), 'O‘rtacha ' + (avgNet >= 0 ? '+' : '') + displayNumber(avgNet) + ' / kun', net >= 0 ? 'is-plus' : 'is-minus']
           ].forEach(function (cardData) {
             var c = element('div', '', 'ig-stat-card');
-            c.append(element('small', cardData[0]), element('strong', cardData[1]), element('span', cardData[2]));
+            var valNode = element('strong', cardData[1], cardData[3]);
+            c.append(element('small', cardData[0]), valNode, element('span', cardData[2]));
             summary.appendChild(c);
           });
           list.appendChild(summary);
+
+          function renderPersonRow(person, toneCls) {
+            var uname = String(person.username || '').replace(/^@/, '');
+            var href = uname ? 'https://www.instagram.com/' + encodeURIComponent(uname) + '/' : '';
+            var item = element(href ? 'a' : 'div', '', 'ig-follower-row ' + toneCls);
+            if (href) {
+              item.href = href;
+              item.target = '_blank';
+              item.rel = 'noopener noreferrer';
+            }
+            var av = element('span', '', 'ig-follower-av');
+            var imgUrl = imageUrl(person.avatar);
+            if (imgUrl) {
+              var img = element('img');
+              img.src = imgUrl;
+              img.alt = '';
+              img.loading = 'lazy';
+              img.referrerPolicy = 'no-referrer';
+              av.appendChild(img);
+            } else {
+              av.textContent = (person.name || uname || '?').trim().slice(0, 1).toUpperCase();
+            }
+            var info = element('span', '', 'ig-follower-info');
+            info.append(
+              element('strong', person.name || uname || 'Foydalanuvchi'),
+              element('small', uname ? '@' + uname : '')
+            );
+            item.append(av, info, element('span', '↗', 'ig-follower-ext'));
+            return item;
+          }
 
           rows.forEach(function (row) {
             var details = element('details', '', 'ig-day-acc');
             var summaryRow = element('summary', '', 'ig-activity-day ig-day-bar');
             var day = new Date(row.end_time.slice(0, 10) + 'T12:00:00');
             day.setDate(day.getDate() - 1);
+            var lost = Number.isFinite(row.unfollowed_count) ? row.unfollowed_count : 0;
             var barWrap = element('span', '', 'ig-mini-track');
             var fill = element('i');
             fill.style.width = Math.max(4, Math.round((row.value / maxVal) * 100)) + '%';
             barWrap.appendChild(fill);
             var dateCell = element('span', '', 'ig-day-lbl');
             dateCell.append(element('span', '▸', 'ig-day-chev'), document.createTextNode(shortDate(day)));
-            summaryRow.append(dateCell, barWrap, element('b', '+' + displayNumber(row.value)));
+            var nums = element('span', '', 'ig-day-nums');
+            nums.append(element('b', '+' + displayNumber(row.value), 'is-plus'));
+            if (lost > 0) nums.append(element('b', '-' + displayNumber(lost), 'is-minus'));
+            summaryRow.append(dateCell, barWrap, nums);
             details.appendChild(summaryRow);
 
-            var drop = element('div', '', 'ig-day-drop');
-            var people = Array.isArray(row.followers) ? row.followers : [];
-            if (people.length) {
-              people.forEach(function (person) {
-                var uname = String(person.username || '').replace(/^@/, '');
-                var href = uname ? 'https://www.instagram.com/' + encodeURIComponent(uname) + '/' : '';
-                var item = element(href ? 'a' : 'div', '', 'ig-follower-row');
-                if (href) {
-                  item.href = href;
-                  item.target = '_blank';
-                  item.rel = 'noopener noreferrer';
-                }
-                var av = element('span', '', 'ig-follower-av');
-                var imgUrl = imageUrl(person.avatar);
-                if (imgUrl) {
-                  var img = element('img');
-                  img.src = imgUrl;
-                  img.alt = '';
-                  img.loading = 'lazy';
-                  img.referrerPolicy = 'no-referrer';
-                  av.appendChild(img);
-                } else {
-                  var ini = (person.name || uname || '?').trim().slice(0, 1).toUpperCase();
-                  av.textContent = ini;
-                }
-                var info = element('span', '', 'ig-follower-info');
-                info.append(
-                  element('strong', person.name || uname || 'Foydalanuvchi'),
-                  element('small', uname ? '@' + uname : '')
-                );
-                item.append(av, info, element('span', '↗', 'ig-follower-ext'));
-                drop.appendChild(item);
-              });
+            var drop = element('div', '', 'ig-day-drop-wrap');
+            var gained = Array.isArray(row.followers) ? row.followers : [];
+            var left = Array.isArray(row.unfollowed) ? row.unfollowed : [];
+            if (gained.length || left.length) {
+              if (gained.length) {
+                var gHead = element('div', 'Qo‘shilganlar (+' + displayNumber(row.value) + ')', 'ig-drop-title is-plus');
+                var gGrid = element('div', '', 'ig-day-drop');
+                gained.forEach(function (p) { gGrid.appendChild(renderPersonRow(p, 'is-plus')); });
+                drop.append(gHead, gGrid);
+              }
+              if (left.length) {
+                var lHead = element('div', 'Chiqib ketganlar (-' + displayNumber(lost || left.length) + ')', 'ig-drop-title is-minus');
+                var lGrid = element('div', '', 'ig-day-drop');
+                left.forEach(function (p) { lGrid.appendChild(renderPersonRow(p, 'is-minus')); });
+                drop.append(lHead, lGrid);
+              }
             } else {
-              drop.appendChild(element('p', 'Meta API kunlik sonni beradi; alohida obunachilar profili bu hisobotda taqdim etilmaydi.', 'ig-follower-empty'));
+              drop.appendChild(element('p', 'Meta API kunlik sonni beradi; alohida qo‘shilgan va chiqib ketganlar ro‘yxati bu hisobotda taqdim etilmaydi.', 'ig-follower-empty'));
             }
             details.appendChild(drop);
             list.appendChild(details);
@@ -1151,7 +1175,6 @@
       <nav class="ig-work-nav" aria-label="Instagram bo‘limlari">
         <button type="button" data-ig-tab="recent" aria-pressed="true">Faollik</button>
         <button type="button" data-ig-tab="library" aria-pressed="false">Kutubxona</button>
-        <label><span>Davr</span><select data-ig-period><option value="7">7 kun</option><option value="14">14 kun</option><option value="30">30 kun</option></select></label>
         <button type="button" class="ig-text-button" data-ig-profile-refresh aria-label="Profil statistikasini yangilash" title="Profil statistikasini yangilash"><span data-icon="refresh" data-icon-size="16"></span></button>
       </nav>
       <div class="ig-dash-grid">
