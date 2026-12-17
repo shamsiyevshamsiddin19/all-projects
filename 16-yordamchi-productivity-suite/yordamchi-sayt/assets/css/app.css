@@ -4468,35 +4468,42 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   grid-template-columns: repeat(var(--vb-cols, 5), minmax(0, 1fr));
 }
 
-/* Ustun soniga qarab shrift va qator bo'shlig'i ekranga moslashadi */
+/* Ustun soniga qarab shrift va qator bo'shlig'i ekranga moslashadi + --vb-scale zoom */
+#vb-content { --vb-scale: 1; }
+#vb-content .vb-w { font-size: calc(clamp(9.5px, 1.05vw, 14px) * var(--vb-scale, 1)); }
+#vb-content .vb-w.len-m { font-size: calc(clamp(8.5px, 0.95vw, 12.5px) * var(--vb-scale, 1)); }
+#vb-content .vb-w.len-l { font-size: calc(clamp(7.5px, 0.85vw, 11.5px) * var(--vb-scale, 1)); }
+#vb-content .vb-w.is-dict .vb-w-main { font-size: calc(14px * var(--vb-scale, 1)); }
+#vb-content .vb-w.is-dict .vb-w-sub { font-size: calc(12.5px * var(--vb-scale, 1)); }
+
 #vb-content[data-cols="1"] .vb-grid { gap: 4px 0; }
-#vb-content[data-cols="1"] .vb-w { font-size: clamp(17px, 2.2vw, 22px); padding: 10px 6px; }
-#vb-content[data-cols="1"] .vb-w.is-dict { padding: 11px 6px; }
-#vb-content[data-cols="1"] .vb-w.is-dict .vb-w-main { font-size: clamp(16px, 1.9vw, 20px); }
-#vb-content[data-cols="1"] .vb-w.is-dict .vb-w-sub { font-size: clamp(14.5px, 1.6vw, 17px); }
+#vb-content[data-cols="1"] .vb-w { font-size: calc(clamp(20px, 2.4vw, 28px) * var(--vb-scale, 1)); padding: 11px 6px; }
+#vb-content[data-cols="1"] .vb-w.is-dict { padding: 12px 6px; }
+#vb-content[data-cols="1"] .vb-w.is-dict .vb-w-main { font-size: calc(clamp(18px, 2.1vw, 24px) * var(--vb-scale, 1)); }
+#vb-content[data-cols="1"] .vb-w.is-dict .vb-w-sub { font-size: calc(clamp(16px, 1.75vw, 20px) * var(--vb-scale, 1)); }
 
-#vb-content[data-cols="2"] .vb-grid { gap: 4px 20px; }
-#vb-content[data-cols="2"] .vb-w { font-size: clamp(15px, 1.8vw, 19px); padding: 9px 5px; }
-#vb-content[data-cols="2"] .vb-w.is-dict { padding: 10px 5px; }
-#vb-content[data-cols="2"] .vb-w.is-dict .vb-w-main { font-size: clamp(14.5px, 1.55vw, 17.5px); }
-#vb-content[data-cols="2"] .vb-w.is-dict .vb-w-sub { font-size: clamp(13px, 1.35vw, 15.5px); }
+#vb-content[data-cols="2"] .vb-grid { gap: 4px 22px; }
+#vb-content[data-cols="2"] .vb-w { font-size: calc(clamp(18px, 2.1vw, 25px) * var(--vb-scale, 1)); padding: 10px 5px; }
+#vb-content[data-cols="2"] .vb-w.is-dict { padding: 11px 5px; }
+#vb-content[data-cols="2"] .vb-w.is-dict .vb-w-main { font-size: calc(clamp(16.5px, 1.8vw, 21px) * var(--vb-scale, 1)); }
+#vb-content[data-cols="2"] .vb-w.is-dict .vb-w-sub { font-size: calc(clamp(14.5px, 1.5vw, 18px) * var(--vb-scale, 1)); }
 
-#vb-content[data-cols="3"] .vb-grid { gap: 3px 18px; }
-#vb-content[data-cols="3"] .vb-w { font-size: clamp(13.5px, 1.5vw, 17px); padding: 8px 4px; }
-#vb-content[data-cols="3"] .vb-w.is-dict { padding: 9px 4px; }
-#vb-content[data-cols="3"] .vb-w.is-dict .vb-w-main { font-size: clamp(13.5px, 1.3vw, 15.5px); }
-#vb-content[data-cols="3"] .vb-w.is-dict .vb-w-sub { font-size: clamp(12px, 1.15vw, 14px); }
+#vb-content[data-cols="3"] .vb-grid { gap: 4px 20px; }
+#vb-content[data-cols="3"] .vb-w { font-size: calc(clamp(16.5px, 1.8vw, 22px) * var(--vb-scale, 1)); padding: 9px 5px; }
+#vb-content[data-cols="3"] .vb-w.is-dict { padding: 10px 4px; }
+#vb-content[data-cols="3"] .vb-w.is-dict .vb-w-main { font-size: calc(clamp(15px, 1.55vw, 18.5px) * var(--vb-scale, 1)); }
+#vb-content[data-cols="3"] .vb-w.is-dict .vb-w-sub { font-size: calc(clamp(13.5px, 1.3vw, 16px) * var(--vb-scale, 1)); }
 
-#vb-content[data-cols="4"] .vb-grid { gap: 3px 16px; }
-#vb-content[data-cols="4"] .vb-w { font-size: clamp(12.5px, 1.3vw, 15.5px); padding: 7px 4px; }
-#vb-content[data-cols="4"] .vb-w.is-dict .vb-w-main { font-size: clamp(12.5px, 1.15vw, 14.5px); }
-#vb-content[data-cols="4"] .vb-w.is-dict .vb-w-sub { font-size: clamp(11.5px, 1vw, 13px); }
+#vb-content[data-cols="4"] .vb-grid { gap: 3px 18px; }
+#vb-content[data-cols="4"] .vb-w { font-size: calc(clamp(15px, 1.6vw, 20px) * var(--vb-scale, 1)); padding: 8px 4px; }
+#vb-content[data-cols="4"] .vb-w.is-dict .vb-w-main { font-size: calc(clamp(14px, 1.35vw, 16.5px) * var(--vb-scale, 1)); }
+#vb-content[data-cols="4"] .vb-w.is-dict .vb-w-sub { font-size: calc(clamp(12.5px, 1.15vw, 14.5px) * var(--vb-scale, 1)); }
 
-#vb-content[data-cols="5"] .vb-grid { gap: 2px 14px; }
-#vb-content[data-cols="5"] .vb-w { font-size: clamp(11.5px, 1.15vw, 14.5px); padding: 6px 3px; }
+#vb-content[data-cols="5"] .vb-grid { gap: 3px 16px; }
+#vb-content[data-cols="5"] .vb-w { font-size: calc(clamp(14px, 1.45vw, 18.5px) * var(--vb-scale, 1)); padding: 7px 4px; }
 
-#vb-content[data-cols="6"] .vb-grid { gap: 2px 12px; }
-#vb-content[data-cols="6"] .vb-w { font-size: clamp(10.5px, 1.05vw, 13.5px); padding: 5px 3px; }
+#vb-content[data-cols="6"] .vb-grid { gap: 2px 14px; }
+#vb-content[data-cols="6"] .vb-w { font-size: calc(clamp(13px, 1.3vw, 16.5px) * var(--vb-scale, 1)); padding: 6px 3px; }
 
 .vb-w.is-dict {
   display: flex;

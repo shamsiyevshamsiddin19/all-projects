@@ -189,23 +189,75 @@
       } else {
         App.vocabData.get(B.lang).then(renderData);
       }
+
+      bindZoomKeys(page);
+    },
+    leave: function () {
+      unbindZoomKeys();
     }
   });
+
+  var zoomKeyHandler = null;
+  function unbindZoomKeys() {
+    if (zoomKeyHandler) {
+      window.removeEventListener('keydown', zoomKeyHandler, true);
+      zoomKeyHandler = null;
+    }
+  }
+  function stepZoom(page, delta) {
+    var cur = typeof B.scale === 'number' ? B.scale : readViewCfg().scale;
+    var next = delta === 0 ? 1 : Math.round(Math.min(2.5, Math.max(0.7, cur + delta)) * 10) / 10;
+    B.scale = next;
+    writeViewCfg({ style: B.viewStyle || 'words', cols: B.cols || 0, scale: B.scale });
+    applyGridPrefs(App.el('vb-content'));
+    var lbl = App.el('vb-zoom-val');
+    if (lbl) lbl.textContent = Math.round(B.scale * 100) + '%';
+    var btn = App.el('vb-flip');
+    if (btn) {
+      btn.classList.toggle('flipped', B.flip || B.viewStyle === 'dict' || B.cols > 0 || B.scale !== 1);
+      var t = btn.querySelector('.vb-flip-txt');
+      if (t) t.textContent = viewBtnLabel();
+    }
+    App.toast('Shrift: ' + Math.round(B.scale * 100) + '%');
+  }
+  function bindZoomKeys(page) {
+    unbindZoomKeys();
+    zoomKeyHandler = function (e) {
+      if (!(e.ctrlKey || e.metaKey || e.altKey)) return;
+      var k = e.key;
+      if (k === '+' || k === '=' || k === 'Add') {
+        e.preventDefault();
+        e.stopPropagation();
+        stepZoom(page, 0.1);
+      } else if (k === '-' || k === '_' || k === 'Subtract') {
+        e.preventDefault();
+        e.stopPropagation();
+        stepZoom(page, -0.1);
+      } else if (k === '0') {
+        e.preventDefault();
+        e.stopPropagation();
+        stepZoom(page, 0);
+      }
+    };
+    window.addEventListener('keydown', zoomKeyHandler, true);
+  }
 
   var VIEW_CFG_KEY = 'vb_view_cfg_v1';
   function readViewCfg() {
     try {
       var raw = JSON.parse(localStorage.getItem(VIEW_CFG_KEY) || '{}') || {};
+      var sc = Number(raw.scale);
       return {
         style: raw.style === 'dict' ? 'dict' : 'words',
-        cols: Number.isInteger(raw.cols) && raw.cols >= 0 && raw.cols <= 10 ? raw.cols : 0
+        cols: Number.isInteger(raw.cols) && raw.cols >= 0 && raw.cols <= 10 ? raw.cols : 0,
+        scale: Number.isFinite(sc) && sc >= 0.7 && sc <= 2.5 ? Math.round(sc * 10) / 10 : 1
       };
     } catch (_) {
-      return { style: 'words', cols: 0 };
+      return { style: 'words', cols: 0, scale: 1 };
     }
   }
   function writeViewCfg(cfg) {
-    try { localStorage.setItem(VIEW_CFG_KEY, JSON.stringify({ style: cfg.style, cols: cfg.cols })); } catch (_) {}
+    try { localStorage.setItem(VIEW_CFG_KEY, JSON.stringify({ style: cfg.style, cols: cfg.cols, scale: cfg.scale || 1 })); } catch (_) {}
   }
 
   function viewBtnLabel() {
@@ -214,12 +266,14 @@
     var parts = [styleTxt];
     if (B.viewStyle === 'dict') parts.push(langTxt);
     if (B.cols > 0) parts.push(B.cols + ' ustun');
+    if (B.scale && B.scale !== 1) parts.push(Math.round(B.scale * 100) + '%');
     return parts.join(' · ');
   }
 
   function applyGridPrefs(host) {
     if (!host) return;
     host.classList.toggle('vb-is-dict', B.viewStyle === 'dict');
+    host.style.setProperty('--vb-scale', String(B.scale || 1));
     if (B.cols > 0) {
       host.classList.add('vb-custom-cols');
       host.setAttribute('data-cols', String(B.cols));
@@ -236,6 +290,7 @@
     var fLabel = isEn ? 'EN → UZ' : 'RU → UZ';
     var rLabel = isEn ? 'UZ → EN' : 'UZ → RU';
     var colChoices = [0, 1, 2, 3, 4, 5, 6, 8, 10];
+    var pct = Math.round((B.scale || 1) * 100);
     var html =
       '<div class="vb-cfg">' +
         '<div class="vb-cfg-sec">' +
@@ -260,13 +315,26 @@
             }).join('') +
           '</div>' +
         '</div>' +
+        '<div class="vb-cfg-sec">' +
+          '<div class="vb-cfg-lbl">Shrift masshtabi (Ctrl/Alt + / − / 0)</div>' +
+          '<div class="vb-cfg-row">' +
+            '<button type="button" class="vb-cfg-pill is-num" data-vzoom="-0.1" aria-label="Kichraytirish">−</button>' +
+            '<button type="button" class="vb-cfg-pill" id="vb-zoom-val" data-vzoom="0" title="100% ga qaytarish">' + pct + '%</button>' +
+            '<button type="button" class="vb-cfg-pill is-num" data-vzoom="0.1" aria-label="Kattalashtirish">+</button>' +
+          '</div>' +
+        '</div>' +
       '</div>';
     var sh = App.sheet(html, { title: 'Ko‘rinish sozlamalari' });
     sh.addEventListener('click', function (ev) {
+      var zBtn = ev.target.closest('[data-vzoom]');
+      if (zBtn) {
+        stepZoom(page, parseFloat(zBtn.getAttribute('data-vzoom')));
+        return;
+      }
       var stBtn = ev.target.closest('[data-vstyle]');
       if (stBtn) {
         B.viewStyle = stBtn.getAttribute('data-vstyle') === 'dict' ? 'dict' : 'words';
-        writeViewCfg({ style: B.viewStyle, cols: B.cols });
+        writeViewCfg({ style: B.viewStyle, cols: B.cols, scale: B.scale });
         sh.querySelectorAll('[data-vstyle]').forEach(function (b) { b.classList.toggle('active', b === stBtn); });
         syncViewUi(page);
         return;
@@ -282,7 +350,7 @@
       var colBtn = ev.target.closest('[data-vcols]');
       if (colBtn) {
         B.cols = parseInt(colBtn.getAttribute('data-vcols'), 10) || 0;
-        writeViewCfg({ style: B.viewStyle, cols: B.cols });
+        writeViewCfg({ style: B.viewStyle, cols: B.cols, scale: B.scale });
         sh.querySelectorAll('[data-vcols]').forEach(function (b) { b.classList.toggle('active', b === colBtn); });
         syncViewUi(page);
       }
@@ -292,7 +360,7 @@
   function syncViewUi(page) {
     var btn = App.el('vb-flip');
     if (btn) {
-      btn.classList.toggle('flipped', B.flip || B.viewStyle === 'dict' || B.cols > 0);
+      btn.classList.toggle('flipped', B.flip || B.viewStyle === 'dict' || B.cols > 0 || (B.scale && B.scale !== 1));
       var t = btn.querySelector('.vb-flip-txt');
       if (t) t.textContent = viewBtnLabel();
     }
@@ -303,6 +371,7 @@
     var cfg = readViewCfg();
     if (B.viewStyle === undefined) B.viewStyle = cfg.style;
     if (B.cols === undefined) B.cols = cfg.cols;
+    if (B.scale === undefined) B.scale = cfg.scale;
     var box = App.el('vb-body'); if (!box) return;
     box.innerHTML =
       '<div class="vb-tabs">' +
