@@ -264,11 +264,32 @@
       '<span data-icon="folder" data-icon-size="16"></span></span>';
   }
 
+  function folderParent(p) {
+    var s = String(p || ''); var i = s.lastIndexOf('/');
+    return i < 0 ? '' : s.slice(0, i);
+  }
+  function folderBase(p) {
+    var s = String(p || ''); var i = s.lastIndexOf('/');
+    return i < 0 ? s : s.slice(i + 1);
+  }
+  function folderChildSeg(cur, path) {
+    var p = String(path || '');
+    if (cur) {
+      if (p.indexOf(cur + '/') !== 0) return null;
+      p = p.slice(cur.length + 1);
+    }
+    if (!p) return null;
+    var i = p.indexOf('/');
+    return i < 0 ? p : p.slice(0, i);
+  }
   function existingFolders() {
     var set = Object.create(null);
     Object.keys(Q.folders || {}).forEach(function (k) {
       var f = String(Q.folders[k] || '').trim();
-      if (f) set[f] = true;
+      while (f) {
+        set[f] = true;
+        f = folderParent(f);
+      }
     });
     return Object.keys(set).sort();
   }
@@ -383,12 +404,13 @@
     render: function (page, params) {
       params = params || {};
       var folder = String(params.folder || '').trim();
+      var parentFolder = folderParent(folder);
       var isRO = window.Auth && Auth.isReadOnly && Auth.isReadOnly();
       var addArg = App.arg({ folder: folder });
       var addBtn = isRO ? '' :
         '<button class="icon-btn ghost" data-act="fanAdd" data-arg=\'' + addArg + '\' aria-label="Fan qo\'shish"><span data-icon="plus" data-icon-size="20"></span></button>';
       page.innerHTML = (folder
-        ? topbar(displayQuizName(folder), 'fanlar', {}, addBtn)
+        ? topbar(displayQuizName(folderBase(folder)), 'fanlar', parentFolder ? { folder: parentFolder } : {}, addBtn)
         : '<div class="topbar" style="margin:-16px -15px 12px"><h1>Testlar</h1>' + addBtn + '</div>') +
         '<div id="fan-list"><div class="load-wrap"><div class="spinner"></div></div></div>';
       App.icons(page);
@@ -403,58 +425,44 @@
           bySubject[r.subject].count += r.count; bySubject[r.subject].dbs += 1;
         });
         var allSubjects = Object.keys(bySubject).sort();
-
-        if (folder) {
-          var inFolder = allSubjects.filter(function (s) { return bySubject[s].folder === folder; });
-          if (!inFolder.length) {
-            box.innerHTML = '<div class="fan-empty">' +
-              App.empty({ icon: 'folder', title: 'Papka bo‘sh', text: isRO ? '' : 'Bu papkaga yangi fan qo‘shing.' }) +
-              (isRO ? '' : '<button type="button" class="btn sec" data-act="fanAdd" data-arg=\'' + addArg + '\'>Fan qo‘shish</button>') +
-              '</div>';
-            App.icons(box);
-            return;
-          }
-          box.innerHTML = inFolder.map(function (s) {
-            var d = bySubject[s];
-            return '<button class="list-row" data-act="go" data-arg=\'' + App.arg({ v: 'fanlar_subject', p: { subject: s } }) + '\'>' +
-              quizListIcon(s) +
-              '<div class="li-main"><div class="li-title">' + App.esc(displayQuizName(s)) + '</div><div class="li-sub">' + d.dbs + ' baza · ' + d.count + ' savol</div></div>' +
-              '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>';
-          }).join('');
-          App.icons(box);
-          return;
-        }
-
         var folderStats = Object.create(null);
-        var rootSubjects = [];
+        var directSubjects = [];
         allSubjects.forEach(function (s) {
           var d = bySubject[s];
-          if (d.folder) {
-            folderStats[d.folder] = folderStats[d.folder] || { fans: 0, dbs: 0, count: 0 };
-            folderStats[d.folder].fans += 1;
-            folderStats[d.folder].dbs += d.dbs;
-            folderStats[d.folder].count += d.count;
-          } else {
-            rootSubjects.push(s);
+          if (d.folder === folder) {
+            directSubjects.push(s);
+            return;
           }
+          var seg = folderChildSeg(folder, d.folder);
+          if (!seg) return;
+          var childPath = folder ? folder + '/' + seg : seg;
+          folderStats[childPath] = folderStats[childPath] || { fans: 0, dbs: 0, count: 0 };
+          folderStats[childPath].fans += 1;
+          folderStats[childPath].dbs += d.dbs;
+          folderStats[childPath].count += d.count;
         });
-        var folderNames = Object.keys(folderStats).sort();
-        if (!folderNames.length && !rootSubjects.length) {
+        var folderPaths = Object.keys(folderStats).sort();
+        if (!folderPaths.length && !directSubjects.length) {
           box.innerHTML = '<div class="fan-empty">' +
-            App.empty({ icon: 'book', title: 'Hali fanlar yo‘q', text: isRO ? '' : 'Testlarni fan bo‘yicha tartiblang.' }) +
-            (isRO ? '' : '<button type="button" class="btn sec" data-act="fanAdd">Fan qo‘shish</button>') +
+            App.empty({
+              icon: folder ? 'folder' : 'book',
+              title: folder ? 'Papka bo‘sh' : 'Hali fanlar yo‘q',
+              text: isRO ? '' : (folder ? 'Bu papkaga yangi fan qo‘shing.' : 'Testlarni fan bo‘yicha tartiblang.')
+            }) +
+            (isRO ? '' : '<button type="button" class="btn sec" data-act="fanAdd" data-arg=\'' + addArg + '\'>Fan qo‘shish</button>') +
             '</div>';
           App.icons(box);
           return;
         }
-        var html = folderNames.map(function (f) {
-          var fs = folderStats[f];
-          return '<button class="list-row" data-act="go" data-arg=\'' + App.arg({ v: 'fanlar', p: { folder: f } }) + '\'>' +
-            folderListIcon(f) +
-            '<div class="li-main"><div class="li-title">' + App.esc(displayQuizName(f)) + '</div><div class="li-sub">' + fs.fans + ' fan · ' + fs.dbs + ' baza · ' + fs.count + ' savol</div></div>' +
+        var html = folderPaths.map(function (fp) {
+          var fs = folderStats[fp];
+          var label = folderBase(fp);
+          return '<button class="list-row" data-act="go" data-arg=\'' + App.arg({ v: 'fanlar', p: { folder: fp } }) + '\'>' +
+            folderListIcon(label) +
+            '<div class="li-main"><div class="li-title">' + App.esc(displayQuizName(label)) + '</div><div class="li-sub">' + fs.fans + ' bo‘lim · ' + fs.dbs + ' baza · ' + fs.count + ' savol</div></div>' +
             '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>';
         }).join('');
-        html += rootSubjects.map(function (s) {
+        html += directSubjects.map(function (s) {
           var d = bySubject[s];
           return '<button class="list-row" data-act="go" data-arg=\'' + App.arg({ v: 'fanlar_subject', p: { subject: s } }) + '\'>' +
             quizListIcon(s) +
@@ -479,7 +487,7 @@
     }).join('') + '</datalist>';
     var html =
       '<label class="field"><span>Fan nomi</span><input class="input" id="fan-name-in" placeholder="Masalan: Matematika"></label>' +
-      '<label class="field"><span>Papka (ixtiyoriy)</span><input class="input" id="fan-folder-in" list="fan-folder-list" placeholder="Masalan: TUIT (bo‘sh = asosiy)" value="' + App.esc(displayQuizName(presetFolder)) + '">' + dl + '</label>' +
+      '<label class="field"><span>Papka (ixtiyoriy)</span><input class="input" id="fan-folder-in" list="fan-folder-list" placeholder="Masalan: TUIT yoki Rus-tili/Grammatika" value="' + App.esc(displayQuizName(presetFolder)) + '">' + dl + '</label>' +
       '<div class="btn-row"><button type="button" class="btn sec" data-act="closeSheet">Bekor</button>' +
       '<button type="button" class="btn" id="fan-save-btn">Saqlash</button></div>';
     var sh = App.sheet(html, { title: 'Yangi fan' });
