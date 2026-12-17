@@ -4563,6 +4563,106 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
 }
 
+/* Tezkor aytish (vocab_rapid) — minimal ritmik mashq */
+.btn.m-rapid {
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  color: #fff;
+  border-color: transparent;
+}
+.vr-top-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.vr-pill-btn,
+.vr-sec-sel {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  font-family: var(--mono);
+  cursor: pointer;
+}
+.vr-stage {
+  min-height: calc(100dvh - 120px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 16px 12px 32px;
+  gap: 18px;
+}
+.vr-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-family: var(--mono);
+  color: var(--hint);
+}
+.vr-word-btn {
+  border: none;
+  background: none;
+  color: var(--text);
+  font-family: inherit;
+  font-size: clamp(30px, 5.2vw, 58px);
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  max-width: 780px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.vr-ans {
+  font-size: clamp(16px, 2.2vw, 24px);
+  font-weight: 550;
+  color: var(--accent);
+  min-height: 1.4em;
+}
+.vr-bar-track {
+  width: min(460px, 86vw);
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.vr-bar-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  will-change: transform;
+}
+.vr-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.vr-play-btn {
+  min-width: 148px;
+  height: 42px;
+  border-radius: 999px;
+}
+.vr-ctl-btn {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 999px;
+}
+.vr-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--hint);
+}
+
 .vb-w {
   border: none; background: none; padding: 5px 2px; cursor: pointer;
   color: var(--text); font-family: inherit;

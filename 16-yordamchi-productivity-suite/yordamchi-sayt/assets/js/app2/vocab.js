@@ -1994,6 +1994,7 @@
   var practiceMethods = [
     ['vocab_reels', 'play', 'Reels', 'btn-reels-ig'],
     ['vocab_flash', 'refresh', 'Flashcardlar', 'sec m-flash'],
+    ['vocab_rapid', 'zap', 'Tezkor aytish', 'sec m-rapid'],
     ['vocab_dict', 'book', 'Lug\'at (so\'z va tarjima)', 'sec m-dict'],
     ['vocab_speaker', 'volume', 'Tinglash (Speaker)', 'sec m-speaker'],
     ['vocab_list', 'list', 'So\'zlar ro\'yxati', 'sec m-list']
@@ -2185,6 +2186,214 @@
   }
 
   /* ---------- Tinglash (Speaker): bosilsa o'qiydi, Auto Play ketma-ket ---------- */
+  var RAPID_CFG_KEY = 'vocab_rapid_cfg_v1';
+  var rapidState = null;
+  function rapidReadCfg() {
+    try {
+      var r = JSON.parse(localStorage.getItem(RAPID_CFG_KEY) || '{}') || {};
+      var sec = Number(r.sec);
+      return {
+        sec: Number.isFinite(sec) && sec >= 0.5 && sec <= 30 ? sec : 3,
+        dir: r.dir === 'for' ? 'for' : 'uz'
+      };
+    } catch (_) {
+      return { sec: 3, dir: 'uz' };
+    }
+  }
+  function rapidWriteCfg(cfg) {
+    try { localStorage.setItem(RAPID_CFG_KEY, JSON.stringify({ sec: cfg.sec, dir: cfg.dir })); } catch (_) {}
+  }
+  function rapidShuffle(arr) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+    }
+    return a;
+  }
+  function rapidCleanup() {
+    if (!rapidState) return;
+    if (rapidState.raf) cancelAnimationFrame(rapidState.raf);
+    if (rapidState.onKey) window.removeEventListener('keydown', rapidState.onKey);
+    rapidState = null;
+  }
+
+  App.view('vocab_rapid', {
+    nav: 'languages',
+    leave: function () { rapidCleanup(); },
+    render: function (page, params) {
+      rapidCleanup();
+      var lang = params.lang === 'russian' ? 'russian' : 'english', cat = params.cat;
+      var isEn = lang === 'english';
+      var start = function () {
+        var baseWords = rangedWords(lang, cat);
+        if (!baseWords.length) {
+          App.toast('Filtrga mos so‘z yo‘q');
+          App.go('vocab_practice', { lang: lang, cat: cat });
+          return;
+        }
+        var cfg = rapidReadCfg();
+        var secOpts = [1, 1.5, 2, 2.5, 3, 4, 5, 7, 10];
+        if (secOpts.indexOf(cfg.sec) < 0) secOpts.push(cfg.sec);
+        secOpts.sort(function (a, b) { return a - b; });
+        var dirLabel = function () {
+          return cfg.dir === 'uz' ? (isEn ? 'UZ → EN' : 'UZ → RU') : (isEn ? 'EN → UZ' : 'RU → UZ');
+        };
+        var rightHtml =
+          '<div class="vr-top-tools">' +
+            '<button type="button" class="vr-pill-btn" id="vr-dir" title="Til yo‘nalishini almashtirish">' + dirLabel() + '</button>' +
+            '<select class="vr-sec-sel" id="vr-sec" aria-label="Soniyalar">' +
+              secOpts.map(function (s) {
+                return '<option value="' + s + '"' + (s === cfg.sec ? ' selected' : '') + '>' + s + ' s</option>';
+              }).join('') +
+            '</select>' +
+          '</div>';
+        var title = String(cat || '').split('/').pop() || 'Tezkor aytish';
+        page.innerHTML = topbar(title, 'vocab_practice', { lang: lang, cat: cat }, rightHtml) +
+          '<div class="vr-stage">' +
+            '<div class="vr-meta"><span id="vr-count">1 / ' + baseWords.length + '</span><span id="vr-round"></span></div>' +
+            '<button type="button" class="vr-word-btn" id="vr-word" title="Javobni ko‘rish uchun bosing"></button>' +
+            '<div class="vr-ans" id="vr-ans" hidden></div>' +
+            '<div class="vr-bar-track"><div class="vr-bar-fill" id="vr-fill"></div></div>' +
+            '<div class="vr-controls">' +
+              '<button type="button" class="btn vr-play-btn" id="vr-play"><span data-icon="play" data-icon-size="16"></span><span id="vr-play-txt">Boshlash</span></button>' +
+              '<button type="button" class="btn sec vr-ctl-btn" id="vr-next" title="Keyingi (→)"><span data-icon="skipFwd" data-icon-size="16"></span></button>' +
+              '<button type="button" class="btn sec vr-ctl-btn" id="vr-shuf" title="Qayta aralashtirish"><span data-icon="shuffle" data-icon-size="16"></span></button>' +
+            '</div>' +
+            '<p class="vr-hint">Space — pauza/davom · → — keyingi · so‘zga bosing — tarjima</p>' +
+          '</div>';
+        App.icons(page);
+
+        var st = {
+          list: rapidShuffle(baseWords),
+          idx: 0,
+          round: 1,
+          running: false,
+          elapsed: 0,
+          lastTs: 0,
+          raf: 0,
+          revealed: false,
+          onKey: null
+        };
+        rapidState = st;
+
+        var wordEl = page.querySelector('#vr-word');
+        var ansEl = page.querySelector('#vr-ans');
+        var countEl = page.querySelector('#vr-count');
+        var roundEl = page.querySelector('#vr-round');
+        var fillEl = page.querySelector('#vr-fill');
+        var playBtn = page.querySelector('#vr-play');
+        var playTxt = page.querySelector('#vr-play-txt');
+        var dirBtn = page.querySelector('#vr-dir');
+        var secSel = page.querySelector('#vr-sec');
+
+        function currentWord() { return st.list[st.idx] || st.list[0]; }
+        function paintWord() {
+          var w = currentWord();
+          var prompt = cfg.dir === 'uz' ? (w.uz || w.ru) : (w.ru || w.uz);
+          var answer = cfg.dir === 'uz' ? (w.ru || '') : (w.uz || '');
+          wordEl.textContent = prompt;
+          ansEl.textContent = answer;
+          ansEl.hidden = !st.revealed;
+          countEl.textContent = (st.idx + 1) + ' / ' + st.list.length;
+          roundEl.textContent = st.round > 1 ? (st.round + '-tur') : '';
+          var pct = Math.max(0, Math.min(100, (1 - st.elapsed / (cfg.sec * 1000)) * 100));
+          fillEl.style.transform = 'scaleX(' + (pct / 100).toFixed(4) + ')';
+        }
+        function advance() {
+          st.idx += 1;
+          if (st.idx >= st.list.length) {
+            st.list = rapidShuffle(baseWords);
+            st.idx = 0;
+            st.round += 1;
+          }
+          st.elapsed = 0;
+          st.revealed = false;
+          paintWord();
+        }
+        function syncPlayBtn() {
+          playTxt.textContent = st.running ? 'Pauza' : (st.elapsed > 0 ? 'Davom' : 'Boshlash');
+          var ic = playBtn.querySelector('[data-icon]');
+          if (ic) {
+            ic.setAttribute('data-icon', st.running ? 'pause' : 'play');
+            App.icons(playBtn);
+          }
+        }
+        function tick(ts) {
+          if (!st.running || rapidState !== st) return;
+          if (!st.lastTs) st.lastTs = ts;
+          var dt = Math.min(250, ts - st.lastTs);
+          st.lastTs = ts;
+          st.elapsed += dt;
+          var dur = cfg.sec * 1000;
+          if (st.elapsed >= dur) {
+            advance();
+          } else {
+            fillEl.style.transform = 'scaleX(' + Math.max(0, 1 - st.elapsed / dur).toFixed(4) + ')';
+          }
+          st.raf = requestAnimationFrame(tick);
+        }
+        function setRunning(on) {
+          st.running = on;
+          if (st.raf) { cancelAnimationFrame(st.raf); st.raf = 0; }
+          if (on) {
+            st.lastTs = 0;
+            st.raf = requestAnimationFrame(tick);
+          }
+          syncPlayBtn();
+        }
+
+        wordEl.onclick = function () {
+          st.revealed = !st.revealed;
+          ansEl.hidden = !st.revealed;
+        };
+        playBtn.onclick = function () { setRunning(!st.running); };
+        page.querySelector('#vr-next').onclick = function () { advance(); };
+        page.querySelector('#vr-shuf').onclick = function () {
+          st.list = rapidShuffle(baseWords);
+          st.idx = 0;
+          st.elapsed = 0;
+          st.revealed = false;
+          paintWord();
+          App.toast('Aralashtirildi');
+        };
+        dirBtn.onclick = function () {
+          cfg.dir = cfg.dir === 'uz' ? 'for' : 'uz';
+          rapidWriteCfg(cfg);
+          dirBtn.textContent = dirLabel();
+          st.revealed = false;
+          paintWord();
+        };
+        secSel.onchange = function () {
+          cfg.sec = parseFloat(secSel.value) || 3;
+          rapidWriteCfg(cfg);
+          st.elapsed = 0;
+          paintWord();
+        };
+
+        st.onKey = function (e) {
+          if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+          if (e.code === 'Space') {
+            e.preventDefault();
+            setRunning(!st.running);
+          } else if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            advance();
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            st.revealed = !st.revealed;
+            ansEl.hidden = !st.revealed;
+          }
+        };
+        window.addEventListener('keydown', st.onKey);
+
+        paintWord();
+        setRunning(true);
+      };
+      withCategory(page, lang, cat, start);
+    }
+  });
+
   var SPK = { playing: false, idx: -1, timer: null, list: [], lang: 'russian', cat: '', startedAt: 0, logged: false };
   App.view('vocab_speaker', {
     nav: 'languages',
