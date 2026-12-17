@@ -2,10 +2,11 @@
   'use strict';
 
   var ROTATION_MS = 5 * 60 * 1000;
-  var QUICK_KEY = 'yordamchi_home_quick_v1';
-  var QUICK_DEFAULT = ['timer', 'ru_vocab', 'en_vocab', 'kun', 'lms'];
+  var QUICK_KEY = 'yordamchi_home_quick_v2';
+  var QUICK_DEFAULT = ['timer', 'predlog', 'ru_vocab', 'en_vocab', 'kun', 'lms'];
   var QUICK_CATALOG = [
     { id: 'timer', label: 'Taymer', icon: 'clock', view: 'tools_timer' },
+    { id: 'predlog', label: 'Predlog va pristavkalar', icon: 'fileText', view: 'fanlar', params: { folder: 'Rus-tili/Grammatika/Predlog_va_pristavkalar' } },
     { id: 'ru_vocab', label: 'Rus tili 1–8000', icon: 'book', view: 'vocab_browse', params: { lang: 'russian', folder: '1-8000' } },
     { id: 'en_vocab', label: 'Ingliz tili 1–8000', icon: 'globe', view: 'vocab_browse', params: { lang: 'english', folder: '1-8000' } },
     { id: 'kun', label: 'Kun hisobi', icon: 'calendar', view: 'kun' },
