@@ -2217,6 +2217,31 @@
     rapidState = null;
   }
 
+  function rapidClockSvg() {
+    var ticks = '';
+    for (var i = 0; i < 60; i++) {
+      var major = i % 5 === 0;
+      var a = i * 6;
+      ticks += '<line x1="100" y1="' + (major ? '9' : '11') + '" x2="100" y2="' + (major ? '18' : '15') +
+        '" stroke="#ffffff" stroke-width="' + (major ? '2.2' : '1') + '" opacity="' + (major ? '0.95' : '0.45') +
+        '" transform="rotate(' + a + ' 100 100)"/>';
+    }
+    var nums = '';
+    for (var n = 1; n <= 12; n++) {
+      var rad = (n * 30 - 90) * Math.PI / 180;
+      var x = (100 + 69 * Math.cos(rad)).toFixed(1);
+      var y = (100 + 69 * Math.sin(rad) + 6).toFixed(1);
+      nums += '<text x="' + x + '" y="' + y + '" fill="#ffffff" font-size="17" font-weight="700" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif">' + n + '</text>';
+    }
+    return '<svg class="vr-clock-svg" viewBox="0 0 200 200" aria-hidden="true">' +
+      '<circle cx="100" cy="100" r="94" fill="#000000" stroke="#ffffff" stroke-width="3"/>' +
+      ticks + nums +
+      '<path id="vr-hand-short" d="M100 100 L95 72 L100 50 L105 72 Z" fill="#ffffff" opacity="0.92"/>' +
+      '<path id="vr-hand-main" d="M100 104 L97 38 L100 20 L103 38 Z" fill="#ffffff"/>' +
+      '<circle cx="100" cy="100" r="6" fill="#ffffff"/>' +
+      '</svg>';
+  }
+
   App.view('vocab_rapid', {
     nav: 'languages',
     leave: function () { rapidCleanup(); },
@@ -2232,7 +2257,7 @@
           return;
         }
         var cfg = rapidReadCfg();
-        var secOpts = [1, 1.5, 2, 2.5, 3, 4, 5, 7, 10];
+        var secOpts = [1, 1.5, 2, 2.5, 3, 4, 5, 7, 10, 15, 20, 30];
         if (secOpts.indexOf(cfg.sec) < 0) secOpts.push(cfg.sec);
         secOpts.sort(function (a, b) { return a - b; });
         var dirLabel = function () {
@@ -2251,15 +2276,16 @@
         page.innerHTML = topbar(title, 'vocab_practice', { lang: lang, cat: cat }, rightHtml) +
           '<div class="vr-stage">' +
             '<div class="vr-meta"><span id="vr-count">1 / ' + baseWords.length + '</span><span id="vr-round"></span></div>' +
+            '<div class="vr-clock-wrap">' + rapidClockSvg() + '</div>' +
             '<button type="button" class="vr-word-btn" id="vr-word" title="Javobni ko‘rish uchun bosing"></button>' +
             '<div class="vr-ans" id="vr-ans" hidden></div>' +
-            '<div class="vr-bar-track"><div class="vr-bar-fill" id="vr-fill"></div></div>' +
             '<div class="vr-controls">' +
+              '<button type="button" class="btn sec vr-ctl-btn" id="vr-prev" title="Oldingi (← yoki <)"><span data-icon="skipBack" data-icon-size="16"></span></button>' +
               '<button type="button" class="btn vr-play-btn" id="vr-play"><span data-icon="play" data-icon-size="16"></span><span id="vr-play-txt">Boshlash</span></button>' +
-              '<button type="button" class="btn sec vr-ctl-btn" id="vr-next" title="Keyingi (→)"><span data-icon="skipFwd" data-icon-size="16"></span></button>' +
+              '<button type="button" class="btn sec vr-ctl-btn" id="vr-next" title="Keyingi (→, > yoki Enter)"><span data-icon="skipFwd" data-icon-size="16"></span></button>' +
               '<button type="button" class="btn sec vr-ctl-btn" id="vr-shuf" title="Qayta aralashtirish"><span data-icon="shuffle" data-icon-size="16"></span></button>' +
             '</div>' +
-            '<p class="vr-hint">Space — pauza/davom · → — keyingi · so‘zga bosing — tarjima</p>' +
+            '<p class="vr-hint">← / &lt; — oldingi · → / &gt; / Enter — keyingi · Space — pauza</p>' +
           '</div>';
         App.icons(page);
 
@@ -2280,13 +2306,22 @@
         var ansEl = page.querySelector('#vr-ans');
         var countEl = page.querySelector('#vr-count');
         var roundEl = page.querySelector('#vr-round');
-        var fillEl = page.querySelector('#vr-fill');
+        var handMain = page.querySelector('#vr-hand-main');
+        var handShort = page.querySelector('#vr-hand-short');
         var playBtn = page.querySelector('#vr-play');
         var playTxt = page.querySelector('#vr-play-txt');
         var dirBtn = page.querySelector('#vr-dir');
         var secSel = page.querySelector('#vr-sec');
 
         function currentWord() { return st.list[st.idx] || st.list[0]; }
+        function paintClock() {
+          var dur = cfg.sec * 1000;
+          var frac = Math.max(0, Math.min(1, st.elapsed / dur));
+          var deg = frac * 360;
+          var shortDeg = (st.idx * 30 + frac * 30) % 360;
+          if (handMain) handMain.setAttribute('transform', 'rotate(' + deg.toFixed(2) + ' 100 100)');
+          if (handShort) handShort.setAttribute('transform', 'rotate(' + shortDeg.toFixed(2) + ' 100 100)');
+        }
         function paintWord() {
           var w = currentWord();
           var prompt = cfg.dir === 'uz' ? (w.uz || w.ru) : (w.ru || w.uz);
@@ -2296,8 +2331,7 @@
           ansEl.hidden = !st.revealed;
           countEl.textContent = (st.idx + 1) + ' / ' + st.list.length;
           roundEl.textContent = st.round > 1 ? (st.round + '-tur') : '';
-          var pct = Math.max(0, Math.min(100, (1 - st.elapsed / (cfg.sec * 1000)) * 100));
-          fillEl.style.transform = 'scaleX(' + (pct / 100).toFixed(4) + ')';
+          paintClock();
         }
         function advance() {
           st.idx += 1;
@@ -2305,6 +2339,16 @@
             st.list = rapidShuffle(baseWords);
             st.idx = 0;
             st.round += 1;
+          }
+          st.elapsed = 0;
+          st.revealed = false;
+          paintWord();
+        }
+        function prev() {
+          if (st.idx > 0) {
+            st.idx -= 1;
+          } else {
+            st.idx = st.list.length - 1;
           }
           st.elapsed = 0;
           st.revealed = false;
@@ -2328,7 +2372,7 @@
           if (st.elapsed >= dur) {
             advance();
           } else {
-            fillEl.style.transform = 'scaleX(' + Math.max(0, 1 - st.elapsed / dur).toFixed(4) + ')';
+            paintClock();
           }
           st.raf = requestAnimationFrame(tick);
         }
@@ -2347,6 +2391,7 @@
           ansEl.hidden = !st.revealed;
         };
         playBtn.onclick = function () { setRunning(!st.running); };
+        page.querySelector('#vr-prev').onclick = function () { prev(); };
         page.querySelector('#vr-next').onclick = function () { advance(); };
         page.querySelector('#vr-shuf').onclick = function () {
           st.list = rapidShuffle(baseWords);
@@ -2375,13 +2420,12 @@
           if (e.code === 'Space') {
             e.preventDefault();
             setRunning(!st.running);
-          } else if (e.key === 'ArrowRight') {
+          } else if (e.key === 'ArrowLeft' || e.key === '<' || e.key === ',') {
+            e.preventDefault();
+            prev();
+          } else if (e.key === 'ArrowRight' || e.key === '>' || e.key === '.' || e.key === 'Enter') {
             e.preventDefault();
             advance();
-          } else if (e.key === 'Enter') {
-            e.preventDefault();
-            st.revealed = !st.revealed;
-            ansEl.hidden = !st.revealed;
           }
         };
         window.addEventListener('keydown', st.onKey);
