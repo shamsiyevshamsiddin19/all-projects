@@ -95,6 +95,14 @@ def create_fan(request: Request, body: dict):
         raise ApiError("Papka nomi 191 belgidan oshmasin.", 400)
     if _has_folder_column():
         if folder:
+            parent_base = folder.rsplit("/", 1)[-1]
+            parent_folder = folder.rsplit("/", 1)[0] if "/" in folder else ""
+            if parent_base and parent_base != subject:
+                db.execute(
+                    "DELETE FROM quiz_subjects WHERE subject_name = :pb AND folder_name = :pf "
+                    "AND NOT EXISTS (SELECT 1 FROM quiz_bases WHERE subject_name = :pb)",
+                    {"pb": parent_base, "pf": parent_folder},
+                )
             db.execute(
                 "INSERT INTO quiz_subjects (subject_name, folder_name) VALUES (:subject, :folder) "
                 "ON CONFLICT (subject_name) DO UPDATE SET folder_name = EXCLUDED.folder_name",
