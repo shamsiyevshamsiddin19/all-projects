@@ -1995,9 +1995,8 @@
     ['vocab_reels', 'play', 'Reels', 'btn-reels-ig'],
     ['vocab_flash', 'refresh', 'Flashcardlar', 'sec m-flash'],
     ['vocab_rapid', 'zap', 'Tezkor aytish', 'sec m-rapid'],
-    ['vocab_dict', 'book', 'Lug\'at (so\'z va tarjima)', 'sec m-dict'],
     ['vocab_speaker', 'volume', 'Tinglash (Speaker)', 'sec m-speaker'],
-    ['vocab_list', 'list', 'So\'zlar ro\'yxati', 'sec m-list']
+    ['vocab_dict', 'book', 'Lug\'at (so\'z va tarjima)', 'sec m-dict']
   ];
 
   App.vocabData.practiceMethods = practiceMethods;
@@ -2022,7 +2021,7 @@
                  App.vocabText.isTemp(lang, cat);
       var rightTopHtml =
         browseBtnHtml(lang, cat) +
-        '<button class="icon-btn ghost" data-act="vocabExportCatMD" data-arg=\'' + App.arg({ lang: lang, cat: cat }) + '\' aria-label="MD yuklab olish" title=".md qilib yuklab olish"><span data-icon="download" data-icon-size="18"></span></button>' +
+        '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({ v: 'vocab_list', p: { lang: lang, cat: cat } }) + '\' aria-label="So\'zlar ro\'yxati" title="So\'zlar ro\'yxati"><span data-icon="list" data-icon-size="18"></span></button>' +
         (isRO ? '' : '<button class="icon-btn ghost" data-act="vocabCatManage" data-arg=\'' + App.arg({ lang: lang, cat: cat }) + '\' aria-label="Boshqarish" title="Kategoriyani boshqarish"><span data-icon="settings" data-icon-size="18"></span></button>');
 
       if (!hasCategory(lang, cat)) {
