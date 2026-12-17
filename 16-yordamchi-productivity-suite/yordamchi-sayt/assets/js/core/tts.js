@@ -31,14 +31,68 @@
   var VOICE_KEY = 'tts_voice_v1_';        // + til kodi
   var MAX_CHUNK = 180;                    // bir bo'lakdagi eng ko'p belgi
 
-  var state = { gen: 0, keepAlive: null, primed: false, readyP: null };
+  var state = { gen: 0, keepAlive: null, primed: false, readyP: null, audio: null };
 
   function synth() { return root.speechSynthesis; }
-  function ok() { return !!(root.speechSynthesis && root.SpeechSynthesisUtterance); }
+  function synthOk() { return !!(root.speechSynthesis && root.SpeechSynthesisUtterance); }
+  function ok() { return synthOk() || typeof root.Audio === 'function'; }
+
+  function stopAudio() {
+    if (!state.audio) return;
+    try {
+      state.audio.onended = null;
+      state.audio.onerror = null;
+      state.audio.pause();
+      state.audio.removeAttribute('src');
+    } catch (e) {}
+    state.audio = null;
+  }
+
+  function ttsAudioUrl(text, lang) {
+    var base = '';
+    if (root.API_BASE) {
+      base = String(root.API_BASE).replace(/\/api\/api\.php.*$/, '').replace(/\/$/, '');
+    } else if (root.location && root.location.protocol !== 'http:' && root.location.protocol !== 'https:') {
+      base = 'https://y.shamsiyev.uz';
+    }
+    var tl = String(lang || 'en').toLowerCase().indexOf('ru') === 0 ? 'ru' : 'en';
+    return base + '/api/api.php?action=tts_audio&lang=' + encodeURIComponent(tl) + '&text=' + encodeURIComponent(text);
+  }
+
+  function speakAudio(text, lang, opts, myGen, fire) {
+    stopAudio();
+    if (myGen !== state.gen) return;
+    try {
+      var a = new root.Audio(ttsAudioUrl(text, lang));
+      state.audio = a;
+      if (opts.rate) a.playbackRate = opts.rate;
+      if (opts.volume != null) a.volume = opts.volume;
+      a.onended = function () {
+        if (state.audio === a) state.audio = null;
+        if (myGen !== state.gen) return;
+        fire(null);
+      };
+      a.onerror = function () {
+        if (state.audio === a) state.audio = null;
+        if (myGen !== state.gen) return;
+        fire(new Error('tts-audio-error'));
+      };
+      var p = a.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(function (err) {
+          if (state.audio === a) state.audio = null;
+          if (myGen !== state.gen) return;
+          fire(err || new Error('tts-play-error'));
+        });
+      }
+    } catch (e) {
+      fire(e);
+    }
+  }
 
   /* ---------- 1. Ovozlar ro'yxati tayyor bo'lishini kutish ---------- */
   function ready() {
-    if (!ok()) return Promise.resolve([]);
+    if (!synthOk()) return Promise.resolve([]);
     if (state.readyP) return state.readyP;
     state.readyP = new Promise(function (resolve) {
       var got = synth().getVoices();
@@ -219,6 +273,7 @@
     if (!clean) { fire(null); return; }
 
     var myGen = ++state.gen;
+    stopAudio();
     var lang = opts.lang;
     if (!lang || lang === 'auto') {
       lang = (/[а-яёА-ЯЁ]/.test(clean)) ? 'ru-RU' : 'en-US';
@@ -231,6 +286,10 @@
     ready().then(function () {
       if (myGen !== state.gen) return;              // orada bekor qilindi
       var voice = opts.voice || pick(lang);
+      if (!synthOk() || !voice) {
+        speakAudio(clean, lang, opts, myGen, fire);
+        return;
+      }
       var parts = chunk(clean);
       var i = 0;
 
@@ -276,13 +335,14 @@
   function cancel() {
     state.gen++;
     stopKeepAlive();
-    try { synth().cancel(); } catch (e) {}
+    stopAudio();
+    try { if (synthOk()) synth().cancel(); } catch (e) {}
   }
 
   root.TTS = {
     ok: ok, ready: ready, voicesFor: voicesFor, pick: pick,
     setVoice: setVoice, savedVoiceURI: savedVoiceURI,
     normalize: normalize, chunk: chunk,
-    speak: speak, cancel: cancel, prime: prime
+    speak: speak, cancel: cancel, stop: cancel, prime: prime
   };
 })(window);
