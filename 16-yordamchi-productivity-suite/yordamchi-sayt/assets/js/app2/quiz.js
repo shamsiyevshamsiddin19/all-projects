@@ -423,6 +423,7 @@
         structure.forEach(function (r) {
           bySubject[r.subject] = bySubject[r.subject] || { count: 0, dbs: 0, folder: String(Q.folders[r.subject] || '').trim() };
           bySubject[r.subject].count += r.count; bySubject[r.subject].dbs += 1;
+          bySubject[r.subject].onlyFull = bySubject[r.subject].dbs === 1 ? r.full : '';
         });
         var allSubjects = Object.keys(bySubject).sort();
         var folderStats = Object.create(null);
@@ -464,9 +465,15 @@
         }).join('');
         html += directSubjects.map(function (s) {
           var d = bySubject[s];
-          return '<button class="list-row" data-act="go" data-arg=\'' + App.arg({ v: 'fanlar_subject', p: { subject: s } }) + '\'>' +
+          var target = (d.dbs === 1 && d.onlyFull)
+            ? { v: 'quiz_dashboard', p: { db: d.onlyFull, direct: '1' } }
+            : { v: 'fanlar_subject', p: { subject: s } };
+          var subText = (d.dbs === 1 && d.onlyFull)
+            ? (d.count + ' savol')
+            : (d.dbs + ' baza · ' + d.count + ' savol');
+          return '<button class="list-row" data-act="go" data-arg=\'' + App.arg(target) + '\'>' +
             quizListIcon(s) +
-            '<div class="li-main"><div class="li-title">' + App.esc(displayQuizName(s)) + '</div><div class="li-sub">' + d.dbs + ' baza · ' + d.count + ' savol</div></div>' +
+            '<div class="li-main"><div class="li-title">' + App.esc(displayQuizName(s)) + '</div><div class="li-sub">' + subText + '</div></div>' +
             '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>';
         }).join('');
         box.innerHTML = html;
@@ -869,11 +876,17 @@
     nav: 'fanlar',
     render: function (page, params) {
       var full = params.db || '';
+      var subj = subjectOf(full);
+      var isDirect = params.direct === '1';
       var arg = App.arg({ db: full });
       var rightHtml =
         '<button type="button" class="icon-btn ghost" data-act="quizActions" data-arg=\'' + arg + '\' ' +
         'aria-label="Baza amallari" aria-haspopup="dialog"><span data-icon="moreH" data-icon-size="20" style="display:inline-flex;transform:rotate(90deg)"></span></button>';
-      page.innerHTML = topbar(qwBaseLabel(full), 'fanlar_subject', { subject: subjectOf(full) }, rightHtml) +
+      var backFolder = String((Q.folders && Q.folders[subj]) || '').trim();
+      var backView = isDirect ? 'fanlar' : 'fanlar_subject';
+      var backParams = isDirect ? (backFolder ? { folder: backFolder } : {}) : { subject: subj };
+      var title = isDirect ? displayQuizName(subj) : qwBaseLabel(full);
+      page.innerHTML = topbar(title, backView, backParams, rightHtml) +
         '<div class="stat-strip" id="qd-stats"></div>' +
         '<div class="btn-row" style="flex-direction:column;gap:10px">' +
         '<button type="button" class="btn sec sm" style="width:auto;align-self:flex-start" data-act="quizRange" data-arg=\'' + arg + '\'>' +
