@@ -1740,8 +1740,7 @@ class _YordamchiSectionState extends State<_YordamchiSection> {
         setState(() {
           _appToken = cfg['app_token'] as String?;
           _autoUpload = (cfg['auto_upload'] as bool?) ?? true;
-          _rootFolder =
-              (cfg['root_folder'] as String?) ??
+          _rootFolder = (cfg['root_folder'] as String?) ??
               'Кино и сериалы/Фильмы на русском';
         });
       } catch (_) {}
@@ -1752,13 +1751,11 @@ class _YordamchiSectionState extends State<_YordamchiSection> {
   Future<void> _saveConfig() async {
     final file = File(_configPath);
     await file.parent.create(recursive: true);
-    await file.writeAsString(
-      json.encode({
-        'app_token': _appToken,
-        'auto_upload': _autoUpload,
-        'root_folder': _rootFolder,
-      }),
-    );
+    await file.writeAsString(json.encode({
+      'app_token': _appToken,
+      'auto_upload': _autoUpload,
+      'root_folder': _rootFolder,
+    }));
   }
 
   Future<void> _showConnectDialog() async {
@@ -1768,18 +1765,14 @@ class _YordamchiSectionState extends State<_YordamchiSection> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF1E293B),
-        title: const Text(
-          'Yordamchi ulash',
-          style: TextStyle(color: Colors.white),
-        ),
+        title: const Text('Yordamchi ulash',
+            style: TextStyle(color: Colors.white)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'App token',
-              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
-            ),
+            const Text('App token',
+                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
             const SizedBox(height: 4),
             TextField(
               controller: ctrl,
@@ -1792,10 +1785,8 @@ class _YordamchiSectionState extends State<_YordamchiSection> {
               ),
             ),
             const SizedBox(height: 12),
-            const Text(
-              'Asosiy papka',
-              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
-            ),
+            const Text('Asosiy papka',
+                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
             const SizedBox(height: 4),
             TextField(
               controller: folderCtrl,
@@ -1812,10 +1803,7 @@ class _YordamchiSectionState extends State<_YordamchiSection> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text(
-              'Bekor',
-              style: TextStyle(color: Color(0xFF94A3B8)),
-            ),
+            child: const Text('Bekor', style: TextStyle(color: Color(0xFF94A3B8))),
           ),
           TextButton(
             onPressed: () async {
@@ -1828,10 +1816,8 @@ class _YordamchiSectionState extends State<_YordamchiSection> {
               await _saveConfig();
               if (ctx.mounted) Navigator.pop(ctx);
             },
-            child: const Text(
-              'Saqlash',
-              style: TextStyle(color: Color(0xFF38BDF8)),
-            ),
+            child: const Text('Saqlash',
+                style: TextStyle(color: Color(0xFF38BDF8))),
           ),
         ],
       ),
@@ -1847,14 +1833,11 @@ class _YordamchiSectionState extends State<_YordamchiSection> {
       children: [
         Row(
           children: [
-            const Text(
-              'Yordamchi lug\'at',
-              style: TextStyle(
-                color: Color(0xFFCBD5E1),
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            const Text('Yordamchi lug\'at',
+                style: TextStyle(
+                    color: Color(0xFFCBD5E1),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600)),
             const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -1879,11 +1862,12 @@ class _YordamchiSectionState extends State<_YordamchiSection> {
               ),
               label: Text(
                 connected ? 'O\'zgartirish' : 'Ulash',
-                style: const TextStyle(fontSize: 12, color: Color(0xFF38BDF8)),
+                style:
+                    const TextStyle(fontSize: 12, color: Color(0xFF38BDF8)),
               ),
               style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              ),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4)),
             ),
           ],
         ),
@@ -1891,16 +1875,15 @@ class _YordamchiSectionState extends State<_YordamchiSection> {
           const SizedBox(height: 6),
           Text(
             'Papka: $_rootFolder',
-            style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
+            style: const TextStyle(
+                color: Color(0xFF64748B), fontSize: 11),
             overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 8),
           Row(
             children: [
-              const Text(
-                'Avtomatik yuklash',
-                style: TextStyle(color: Color(0xFFCBD5E1), fontSize: 12),
-              ),
+              const Text('Avtomatik yuklash',
+                  style: TextStyle(color: Color(0xFFCBD5E1), fontSize: 12)),
               const Spacer(),
               Switch(
                 value: _autoUpload,
