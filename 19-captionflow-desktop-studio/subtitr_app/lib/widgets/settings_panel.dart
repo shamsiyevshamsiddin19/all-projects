@@ -443,6 +443,7 @@ class SettingsPanel extends StatelessWidget {
                 appearance: appearance,
                 enabled: !isRunning,
                 onChanged: onAppearanceChanged,
+                requiresMkv: isSoftsub && appearance.position == 'center',
                 showOrigStyle:
                     mode != 'translated' && mode != 'softsub_translated',
               ),
@@ -459,11 +460,12 @@ class SettingsPanel extends StatelessWidget {
                   duration: const Duration(milliseconds: 300),
                   child: _ModePreview(
                     key: ValueKey(
-                      '$mode|${appearance.subColor}|${appearance.origStyle}|$voice|$ducking',
+                      '$mode|${appearance.subColor}|${appearance.origStyle}|${appearance.position}|$voice|$ducking',
                     ),
                     mode: mode,
                     subColor: appearance.subColor,
                     origStyle: appearance.origStyle,
+                    position: appearance.position,
                     voice: voice,
                     ducking: ducking,
                   ),
@@ -873,12 +875,14 @@ class _AppearanceRow extends StatelessWidget {
     required this.enabled,
     required this.onChanged,
     this.showOrigStyle = true,
+    required this.requiresMkv,
   });
 
   final AppearanceSettings appearance;
   final bool enabled;
   final ValueChanged<AppearanceSettings> onChanged;
   final bool showOrigStyle;
+  final bool requiresMkv;
 
   static const _colors = {
     '#94A3B8': 'Kulrang',
@@ -904,10 +908,11 @@ class _AppearanceRow extends StatelessWidget {
     return [
       Expanded(
         child: _MiniDropdown<String>(
-          label: 'Format',
-          value: appearance.container,
+          key: ValueKey(requiresMkv),
+          label: requiresMkv ? 'Format (CC)' : 'Format',
+          value: requiresMkv ? 'mkv' : appearance.container,
           items: const {'auto': 'Avto', 'mp4': 'MP4', 'mkv': 'MKV'},
-          enabled: enabled,
+          enabled: enabled && !requiresMkv,
           onChanged: (v) => onChanged(appearance.copyWith(container: v)),
         ),
       ),
@@ -931,7 +936,7 @@ class _AppearanceRow extends StatelessWidget {
         child: _MiniDropdown<String>(
           label: 'Joyi',
           value: appearance.position,
-          items: const {'bottom': 'Past', 'top': 'Tepa'},
+          items: const {'bottom': 'Past', 'center': 'O‘rta', 'top': 'Tepa'},
           enabled: enabled,
           onChanged: (v) => onChanged(appearance.copyWith(position: v)),
         ),
@@ -980,6 +985,7 @@ class _AppearanceRow extends StatelessWidget {
 
 class _MiniDropdown<T> extends StatelessWidget {
   const _MiniDropdown({
+    super.key,
     required this.label,
     required this.value,
     required this.items,
@@ -1021,6 +1027,7 @@ class _ModePreview extends StatelessWidget {
   final String mode;
   final String subColor;
   final String origStyle;
+  final String position;
   final String voice;
   final double ducking;
 
@@ -1029,6 +1036,7 @@ class _ModePreview extends StatelessWidget {
     required this.mode,
     this.subColor = '#39FF14',
     this.origStyle = 'box',
+    required this.position,
     this.voice = 'uz-UZ-SardorNeural',
     this.ducking = 0.18,
   });
@@ -1037,6 +1045,29 @@ class _ModePreview extends StatelessWidget {
     final hex = subColor.replaceAll('#', '');
     final value = int.tryParse(hex, radix: 16);
     return value == null ? const Color(0xFF39FF14) : Color(0xFF000000 | value);
+  }
+
+  Widget _positionSubtitle({
+    required Widget child,
+    required double verticalPadding,
+    double horizontalPadding = 0,
+    double? topPadding,
+  }) {
+    final alignment = switch (position) {
+      'top' => Alignment.topCenter,
+      'center' => Alignment.center,
+      _ => Alignment.bottomCenter,
+    };
+    return Positioned.fill(
+      left: horizontalPadding,
+      right: horizontalPadding,
+      top: position == 'top' ? topPadding ?? verticalPadding : verticalPadding,
+      bottom: verticalPadding,
+      child: Align(
+        alignment: alignment,
+        child: FittedBox(fit: BoxFit.scaleDown, child: child),
+      ),
+    );
   }
 
   @override
@@ -1132,10 +1163,10 @@ class _ModePreview extends StatelessWidget {
                   ),
                 ),
               ),
-              Positioned(
-                bottom: 20,
-                left: 16,
-                right: 16,
+              _positionSubtitle(
+                horizontalPadding: 16,
+                verticalPadding: 20,
+                topPadding: 48,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1421,10 +1452,8 @@ class _ModePreview extends StatelessWidget {
                     ],
                   ),
                 ),
-              Positioned(
-                bottom: 16,
-                left: 0,
-                right: 0,
+              _positionSubtitle(
+                verticalPadding: 16,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [

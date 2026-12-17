@@ -37,6 +37,7 @@ void main() {
   Widget harness({
     required String mode,
     String voice = 'uz-UZ-SardorNeural',
+    AppearanceSettings appearance = const AppearanceSettings(),
     double ducking = 0.18,
     Size size = const Size(500, 800),
     ValueChanged<String>? onModeChanged,
@@ -54,7 +55,7 @@ void main() {
             mode: mode,
             sourceLang: 'en',
             targetLang: 'uz',
-            appearance: const AppearanceSettings(),
+            appearance: appearance,
             voice: voice,
             ducking: ducking,
             isRunning: false,
@@ -72,6 +73,34 @@ void main() {
 
   
 
+
+  testWidgets('Yumshoq subtitr o‘rtada joylashadi va MKV tanlanadi', (
+    tester,
+  ) async {
+    var appearance = const AppearanceSettings(container: 'mp4');
+
+    Future<void> openPanel() async {
+      await tester.pumpWidget(
+        harness(
+          mode: 'softsub',
+          appearance: appearance,
+          onAppearanceChanged: (value) => appearance = value,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await openPanel();
+    await tester.tap(find.text('Past'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('O‘rta'));
+    await tester.pumpAndSettle();
+
+    expect(appearance.position, 'center');
+    await openPanel();
+    expect(find.text('MKV'), findsOneWidget);
+    expect(find.text('Format (CC)'), findsOneWidget);
+  });
 
   testWidgets('Eng tepada 3 ta rejim tugmasi mavjud', (tester) async {
     await tester.pumpWidget(harness(mode: 'dual_vocab'));

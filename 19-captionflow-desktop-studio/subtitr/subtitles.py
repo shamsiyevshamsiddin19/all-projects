@@ -12,6 +12,8 @@ from .core import FFMPEG, ROOT, Segment, Word, _env_float, emit, log, normalize_
 from .media import probe_audio_codec, probe_duration_seconds, probe_resolution, seconds_to_ass_time
 
 
+SUBTITLE_ALIGNMENTS = {"bottom": 2, "center": 5, "top": 8}
+
 _ASS_CONTROL_SLASH_RE = re.compile(r"\\(?=[Nnh])")
 
 
@@ -206,7 +208,7 @@ def write_ass(
     ham kattaroq olinadi va o'z rangida (`trans_color`) chiqadi."""
     dual = show_original and translated is not None
     layout = layout_for(width, height, dual=dual, font_scale=font_scale)
-    alignment = 8 if position == "top" else 2  # ASS: 8=tepa markaz, 2=past markaz
+    alignment = SUBTITLE_ALIGNMENTS.get(position, SUBTITLE_ALIGNMENTS["bottom"])
     line_h = layout["line_h"]
     gap = max(2, round(layout["font"] * 0.12))
     with path.open("w", encoding="utf-8") as f:
@@ -233,7 +235,16 @@ def write_ass(
                 # olmagani uchun quti pastki (yoki tepada: yuqori) chekkasi
                 # tarjima qatoriga bir necha piksel kirib ketar edi.
                 gap_box = gap + layout["box_pad"]
-                if alignment == 8:  # tepada: asl yuqorida
+                orig_position = trans_position = ""
+                if position == "center":
+                    orig_v = trans_v = 0
+                    if orig_lines and trans_lines:
+                        # Ikkita alohida hodisani bir blok sifatida markazlaymiz.
+                        orig_y = round((height - len(trans_lines) * line_h - gap_box) / 2)
+                        trans_y = round((height + len(orig_lines) * line_h + gap_box) / 2)
+                        orig_position = r"{\pos(%d,%d)}" % (width // 2, orig_y)
+                        trans_position = r"{\pos(%d,%d)}" % (width // 2, trans_y)
+                elif position == "top":
                     orig_v = layout["margin_v"]
                     trans_v = orig_v + (
                         len(orig_lines) * line_h + gap_box if orig_lines else 0
@@ -245,12 +256,12 @@ def write_ass(
                     )
                 if orig_lines:
                     body = r"\N".join(ass_escape(x) for x in orig_lines)
-                    f.write(f"Dialogue: 0,{start},{end},Bottom,,0,0,{orig_v},,{body}\n")
+                    f.write(f"Dialogue: 0,{start},{end},Bottom,,0,0,{orig_v},,{orig_position}{body}\n")
                 if trans_lines:
                     body = inline_color(trans_color) + r"\N".join(
                         ass_escape(x) for x in trans_lines
                     )
-                    f.write(f"Dialogue: 0,{start},{end},Trans,,0,0,{trans_v},,{body}\n")
+                    f.write(f"Dialogue: 0,{start},{end},Trans,,0,0,{trans_v},,{trans_position}{body}\n")
                 continue
 
             lines: list[str] = []
