@@ -245,7 +245,7 @@
         if (entries.length) {
           return normalizeDict(lang, {
             order: [cat],
-            items: entries.map(function (e) { return { cat: cat, ru: e.word, uz: e.uz }; })
+            items: entries.map(function (e) { return { category: cat, word_ru: e.word, word_uz: e.uz }; })
           });
         }
         return getCategory(lang, cat, true);
@@ -286,7 +286,7 @@
           if (!entries.length) return { unavailable: true };
           return normalizeDict(lang, {
             order: [cat],
-            items: entries.map(function (e) { return { cat: cat, ru: e.word, uz: e.uz }; })
+            items: entries.map(function (e) { return { category: cat, word_ru: e.word, word_uz: e.uz }; })
           });
         }).catch(function () { return { unavailable: true }; });
       }
@@ -1995,9 +1995,7 @@
     ['vocab_reels', 'play', 'Reels', 'btn-reels-ig'],
     ['vocab_flash', 'refresh', 'Flashcardlar', 'sec m-flash'],
     ['vocab_dict', 'book', 'Lug\'at (so\'z va tarjima)', 'sec m-dict'],
-    ['vocab_memo', 'check', 'Yodlash (svayp)', 'sec m-memo'],
     ['vocab_speaker', 'volume', 'Tinglash (Speaker)', 'sec m-speaker'],
-    ['vocab_quiz', 'target', 'Test (4 variantdan)', 'sec m-quiz'],
     ['vocab_list', 'list', 'So\'zlar ro\'yxati', 'sec m-list']
   ];
 
