@@ -79,10 +79,16 @@ def get_structure(request: Request, body: dict):
     return success({"structure": structure, "subjects": sorted(subjects), "folders": folders})
 
 
+def _normalize_folder_path(value) -> str:
+    raw = "" if value is None else str(value).strip().replace("\\", "/")
+    parts = [normalize_quiz_segment(seg) for seg in raw.split("/")]
+    return "/".join(p for p in parts if p)
+
+
 def create_fan(request: Request, body: dict):
     require_admin(request)
     subject = normalize_quiz_segment(body.get("name"))
-    folder = normalize_quiz_segment(body.get("folder") or "")
+    folder = _normalize_folder_path(body.get("folder") or "")
     if not subject or len(subject) > 191:
         raise ApiError("Fan nomi 1–191 belgidan iborat bo‘lsin.", 400)
     if len(folder) > 191:
@@ -111,7 +117,7 @@ def create_fan(request: Request, body: dict):
 def move_fan(request: Request, body: dict):
     require_admin(request)
     subject = normalize_quiz_segment(body.get("fan") or body.get("subject"))
-    folder = normalize_quiz_segment(body.get("folder") or "")
+    folder = _normalize_folder_path(body.get("folder") or "")
     if not subject:
         raise ApiError("Fan nomi bo‘sh.", 400)
     if len(folder) > 191:
