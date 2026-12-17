@@ -58,7 +58,7 @@
             '</button>';
         }).join('') +
         '</div>';
-      var sheet = App.sheet('Tezkor tugmalar', html);
+      var sheet = App.sheet(html, { title: 'Tezkor tugmalar' });
       App.icons(sheet);
       var grid = sheet.querySelector('#home-qpick-grid');
       if (grid) {

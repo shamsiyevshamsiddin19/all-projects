@@ -34,10 +34,22 @@ def _ensure_base(name) -> dict:
     if base:
         return base
     db.execute(
+        "INSERT INTO quiz_subjects (subject_name) VALUES (:s) ON CONFLICT DO NOTHING",
+        {"s": parsed["subject"]},
+    )
+    db.execute(
         "INSERT INTO quiz_bases (full_name, subject_name, base_name) VALUES (:f, :s, :b)",
         {"f": parsed["full"], "s": parsed["subject"], "b": parsed["base"]},
     )
     return _require_base(parsed["full"])
+
+
+def _has_folder_column() -> bool:
+    try:
+        db.fetch_all("SELECT folder_name FROM quiz_subjects LIMIT 1")
+        return True
+    except Exception:
+        return False
 
 
 def get_structure(request: Request, body: dict):
@@ -51,21 +63,67 @@ def get_structure(request: Request, body: dict):
         {"subject": r["subject_name"], "name": r["base_name"], "full": r["full_name"], "count": int(r["question_count"])}
         for r in rows
     ]
-    subjects = {row["subject_name"] for row in db.fetch_all("SELECT subject_name FROM quiz_subjects")}
+    folders: dict[str, str] = {}
+    subjects: set[str] = set()
+    if _has_folder_column():
+        for row in db.fetch_all("SELECT subject_name, folder_name FROM quiz_subjects"):
+            sname = row["subject_name"]
+            subjects.add(sname)
+            fname = s(row.get("folder_name"))
+            if fname:
+                folders[sname] = fname
+    else:
+        for row in db.fetch_all("SELECT subject_name FROM quiz_subjects"):
+            subjects.add(row["subject_name"])
     subjects.update(item["subject"] for item in structure)
-    return success({"structure": structure, "subjects": sorted(subjects)})
+    return success({"structure": structure, "subjects": sorted(subjects), "folders": folders})
 
 
 def create_fan(request: Request, body: dict):
     require_admin(request)
     subject = normalize_quiz_segment(body.get("name"))
+    folder = normalize_quiz_segment(body.get("folder") or "")
     if not subject or len(subject) > 191:
         raise ApiError("Fan nomi 1–191 belgidan iborat bo‘lsin.", 400)
+    if len(folder) > 191:
+        raise ApiError("Papka nomi 191 belgidan oshmasin.", 400)
+    if _has_folder_column():
+        if folder:
+            db.execute(
+                "INSERT INTO quiz_subjects (subject_name, folder_name) VALUES (:subject, :folder) "
+                "ON CONFLICT (subject_name) DO UPDATE SET folder_name = EXCLUDED.folder_name",
+                {"subject": subject, "folder": folder},
+            )
+        else:
+            db.execute(
+                "INSERT INTO quiz_subjects (subject_name, folder_name) VALUES (:subject, '') "
+                "ON CONFLICT DO NOTHING",
+                {"subject": subject},
+            )
+    else:
+        db.execute(
+            "INSERT INTO quiz_subjects (subject_name) VALUES (:subject) ON CONFLICT DO NOTHING",
+            {"subject": subject},
+        )
+    return success({"subject": subject, "folder": folder})
+
+
+def move_fan(request: Request, body: dict):
+    require_admin(request)
+    subject = normalize_quiz_segment(body.get("fan") or body.get("subject"))
+    folder = normalize_quiz_segment(body.get("folder") or "")
+    if not subject:
+        raise ApiError("Fan nomi bo‘sh.", 400)
+    if len(folder) > 191:
+        raise ApiError("Papka nomi 191 belgidan oshmasin.", 400)
+    if not _has_folder_column():
+        raise ApiError("Papka funksiyasi uchun baza yangilanmagan.", 500)
     db.execute(
-        "INSERT INTO quiz_subjects (subject_name) VALUES (:subject) ON CONFLICT DO NOTHING",
-        {"subject": subject},
+        "INSERT INTO quiz_subjects (subject_name, folder_name) VALUES (:subject, :folder) "
+        "ON CONFLICT (subject_name) DO UPDATE SET folder_name = EXCLUDED.folder_name",
+        {"subject": subject, "folder": folder},
     )
-    return success({"subject": subject})
+    return success({"subject": subject, "folder": folder})
 
 
 def create_db(request: Request, body: dict):
@@ -73,6 +131,10 @@ def create_db(request: Request, body: dict):
     parsed = parse_quiz_full_name(body.get("name") or "")
     if parsed["full"] == "":
         raise ApiError("Baza nomi bo'sh.")
+    db.execute(
+        "INSERT INTO quiz_subjects (subject_name) VALUES (:s) ON CONFLICT DO NOTHING",
+        {"s": parsed["subject"]},
+    )
     db.execute(
         "INSERT INTO quiz_bases (full_name, subject_name, base_name) VALUES (:f, :s, :b) "
         "ON CONFLICT (full_name) DO UPDATE SET updated_at = CURRENT_TIMESTAMP",
@@ -90,7 +152,16 @@ def rename_fan(request: Request, body: dict):
     if old_subject == new_subject:
         return success({"renamed": 0})
 
-    params = {"old": old_subject, "new": new_subject}
+    has_folder = _has_folder_column()
+    old_folder = ""
+    if has_folder:
+        existing = db.fetch_one(
+            "SELECT folder_name FROM quiz_subjects WHERE subject_name = :old LIMIT 1",
+            {"old": old_subject},
+        )
+        old_folder = s(existing.get("folder_name")) if existing else ""
+
+    params = {"old": old_subject, "new": new_subject, "folder": old_folder}
     try:
         with db.tx() as conn:
             removed = conn.execute(text("DELETE FROM quiz_subjects WHERE subject_name = :old"), params)
@@ -99,16 +170,26 @@ def rename_fan(request: Request, body: dict):
                 "full_name = CAST(:new AS VARCHAR) || '__' || base_name, updated_at = CURRENT_TIMESTAMP "
                 "WHERE subject_name = :old"
             ), params)
+            conn.execute(text(
+                "UPDATE quiz_results SET base_full = CAST(:new AS VARCHAR) || SUBSTR(base_full, LENGTH(:old) + 1) "
+                "WHERE base_full LIKE CAST(:old AS VARCHAR) || '__%'"
+            ), params)
             if removed.rowcount or moved.rowcount:
-                conn.execute(text(
-                    "INSERT INTO quiz_subjects (subject_name) VALUES (:new) ON CONFLICT DO NOTHING"
-                ), params)
+                if has_folder:
+                    conn.execute(text(
+                        "INSERT INTO quiz_subjects (subject_name, folder_name) VALUES (:new, :folder) "
+                        "ON CONFLICT (subject_name) DO UPDATE SET folder_name = EXCLUDED.folder_name"
+                    ), params)
+                else:
+                    conn.execute(text(
+                        "INSERT INTO quiz_subjects (subject_name) VALUES (:new) ON CONFLICT DO NOTHING"
+                    ), params)
             renamed = moved.rowcount or removed.rowcount
     except IntegrityError as exc:
         if getattr(exc.orig, "pgcode", None) != "23505" and getattr(exc.orig, "sqlstate", None) != "23505":
             raise
         raise ApiError("Yangi fan nomi bilan to‘qnashuv bor.", 409) from exc
-    return success({"renamed": renamed})
+    return success({"renamed": renamed, "folder": old_folder})
 
 
 def delete_fan(request: Request, body: dict):
