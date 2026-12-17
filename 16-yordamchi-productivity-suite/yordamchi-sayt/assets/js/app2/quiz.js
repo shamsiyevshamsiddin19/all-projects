@@ -4,6 +4,7 @@
 
   var Q = {
     subjects: [],
+    folders: Object.create(null), // {subjectName: folderName}
     structure: null,           // [{subject, name, full, count}]
     data: null,                // {questions, solved, flags} — joriy baza
     db: '',
@@ -227,6 +228,7 @@
     if (Q.structure && !force) return Promise.resolve(Q.structure);
     return App.call('get_structure').then(function (j) {
       Q.subjects = Array.isArray(j.subjects) ? j.subjects : [];
+      Q.folders = (j.folders && typeof j.folders === 'object') ? j.folders : Object.create(null);
       Q.structure = j.structure || [];
       return Q.structure;
     });
@@ -250,6 +252,25 @@
   function quizListIcon(name, parent) {
     return '<span class="li-ic" aria-hidden="true" style="width:28px;height:28px;background:none;border-radius:50%;overflow:hidden">' +
       subjectIcon(name, parent) + '</span>';
+  }
+
+  function folderListIcon(name) {
+    var low = String(name || '').replace(/_+/g, ' ').trim().toLowerCase();
+    if (/^(tuit|tatu)\b/.test(low)) {
+      return '<span class="li-ic" aria-hidden="true" style="width:30px;height:30px;padding:2px;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.25)">' +
+        '<img src="assets/icons/tuit-logo.png" alt="" width="26" height="26" style="width:100%;height:100%;object-fit:contain;display:block"></span>';
+    }
+    return '<span class="li-ic" aria-hidden="true" style="width:30px;height:30px;border-radius:8px;background:rgba(59,130,246,.16);color:#60a5fa">' +
+      '<span data-icon="folder" data-icon-size="16"></span></span>';
+  }
+
+  function existingFolders() {
+    var set = Object.create(null);
+    Object.keys(Q.folders || {}).forEach(function (k) {
+      var f = String(Q.folders[k] || '').trim();
+      if (f) set[f] = true;
+    });
+    return Object.keys(set).sort();
   }
 
   /* ---------- Fan/baza ikonkasi ----------
@@ -359,24 +380,66 @@
      ========================================================= */
   App.view('fanlar', {
     nav: 'fanlar',
-    render: function (page) {
+    render: function (page, params) {
+      params = params || {};
+      var folder = String(params.folder || '').trim();
       var isRO = window.Auth && Auth.isReadOnly && Auth.isReadOnly();
-      page.innerHTML = '<div class="topbar" style="margin:-16px -15px 12px"><h1>Testlar</h1>' +
-        (isRO ? '' : '<button class="icon-btn ghost" data-act="fanAdd" aria-label="Fan qo\'shish"><span data-icon="plus" data-icon-size="20"></span></button>') + '</div>' +
+      var addArg = App.arg({ folder: folder });
+      var addBtn = isRO ? '' :
+        '<button class="icon-btn ghost" data-act="fanAdd" data-arg=\'' + addArg + '\' aria-label="Fan qo\'shish"><span data-icon="plus" data-icon-size="20"></span></button>';
+      page.innerHTML = (folder
+        ? topbar(displayQuizName(folder), 'fanlar', {}, addBtn)
+        : '<div class="topbar" style="margin:-16px -15px 12px"><h1>Testlar</h1>' + addBtn + '</div>') +
         '<div id="fan-list"><div class="load-wrap"><div class="spinner"></div></div></div>';
       App.icons(page);
       loadStructure(true).then(function (structure) {
         var box = App.el('fan-list'); if (!box) return;
         var bySubject = Object.create(null);
         Q.subjects.forEach(function (name) {
-          bySubject[name] = { count: 0, dbs: 0 };
+          bySubject[name] = { count: 0, dbs: 0, folder: String(Q.folders[name] || '').trim() };
         });
         structure.forEach(function (r) {
-          bySubject[r.subject] = bySubject[r.subject] || { name: r.subject, count: 0, dbs: 0 };
+          bySubject[r.subject] = bySubject[r.subject] || { count: 0, dbs: 0, folder: String(Q.folders[r.subject] || '').trim() };
           bySubject[r.subject].count += r.count; bySubject[r.subject].dbs += 1;
         });
-        var subjects = Object.keys(bySubject).sort();
-        if (!subjects.length) {
+        var allSubjects = Object.keys(bySubject).sort();
+
+        if (folder) {
+          var inFolder = allSubjects.filter(function (s) { return bySubject[s].folder === folder; });
+          if (!inFolder.length) {
+            box.innerHTML = '<div class="fan-empty">' +
+              App.empty({ icon: 'folder', title: 'Papka bo‘sh', text: isRO ? '' : 'Bu papkaga yangi fan qo‘shing.' }) +
+              (isRO ? '' : '<button type="button" class="btn sec" data-act="fanAdd" data-arg=\'' + addArg + '\'>Fan qo‘shish</button>') +
+              '</div>';
+            App.icons(box);
+            return;
+          }
+          box.innerHTML = inFolder.map(function (s) {
+            var d = bySubject[s];
+            return '<button class="list-row" data-act="go" data-arg=\'' + App.arg({ v: 'fanlar_subject', p: { subject: s } }) + '\'>' +
+              quizListIcon(s) +
+              '<div class="li-main"><div class="li-title">' + App.esc(displayQuizName(s)) + '</div><div class="li-sub">' + d.dbs + ' baza · ' + d.count + ' savol</div></div>' +
+              '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>';
+          }).join('');
+          App.icons(box);
+          return;
+        }
+
+        var folderStats = Object.create(null);
+        var rootSubjects = [];
+        allSubjects.forEach(function (s) {
+          var d = bySubject[s];
+          if (d.folder) {
+            folderStats[d.folder] = folderStats[d.folder] || { fans: 0, dbs: 0, count: 0 };
+            folderStats[d.folder].fans += 1;
+            folderStats[d.folder].dbs += d.dbs;
+            folderStats[d.folder].count += d.count;
+          } else {
+            rootSubjects.push(s);
+          }
+        });
+        var folderNames = Object.keys(folderStats).sort();
+        if (!folderNames.length && !rootSubjects.length) {
           box.innerHTML = '<div class="fan-empty">' +
             App.empty({ icon: 'book', title: 'Hali fanlar yo‘q', text: isRO ? '' : 'Testlarni fan bo‘yicha tartiblang.' }) +
             (isRO ? '' : '<button type="button" class="btn sec" data-act="fanAdd">Fan qo‘shish</button>') +
@@ -384,30 +447,70 @@
           App.icons(box);
           return;
         }
-        box.innerHTML = subjects.map(function (s) {
+        var html = folderNames.map(function (f) {
+          var fs = folderStats[f];
+          return '<button class="list-row" data-act="go" data-arg=\'' + App.arg({ v: 'fanlar', p: { folder: f } }) + '\'>' +
+            folderListIcon(f) +
+            '<div class="li-main"><div class="li-title">' + App.esc(displayQuizName(f)) + '</div><div class="li-sub">' + fs.fans + ' fan · ' + fs.dbs + ' baza · ' + fs.count + ' savol</div></div>' +
+            '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>';
+        }).join('');
+        html += rootSubjects.map(function (s) {
           var d = bySubject[s];
           return '<button class="list-row" data-act="go" data-arg=\'' + App.arg({ v: 'fanlar_subject', p: { subject: s } }) + '\'>' +
             quizListIcon(s) +
             '<div class="li-main"><div class="li-title">' + App.esc(displayQuizName(s)) + '</div><div class="li-sub">' + d.dbs + ' baza · ' + d.count + ' savol</div></div>' +
             '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>';
         }).join('');
+        box.innerHTML = html;
+        App.icons(box);
+      }).catch(function (err) {
+        var box = App.el('fan-list'); if (!box) return;
+        box.innerHTML = App.empty({ icon: 'alert', title: 'Yuklab bo‘lmadi', text: (err && err.message) || 'Tarmoq xatosi' });
         App.icons(box);
       });
     }
   });
-  App.actions.fanAdd = function () {
+  App.actions.fanAdd = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
-    App.prompt({ title: 'Yangi fan', label: 'Fan nomi (masalan: Matematika)' }, function (name) {
-      App.call('create_fan', { name: name }).then(function (result) {
+    var presetFolder = (a && a.folder) ? String(a.folder).trim() : '';
+    var folders = existingFolders();
+    var dl = '<datalist id="fan-folder-list">' + folders.map(function (f) {
+      return '<option value="' + App.esc(displayQuizName(f)) + '">';
+    }).join('') + '</datalist>';
+    var html =
+      '<label class="field"><span>Fan nomi</span><input class="input" id="fan-name-in" placeholder="Masalan: Matematika"></label>' +
+      '<label class="field"><span>Papka (ixtiyoriy)</span><input class="input" id="fan-folder-in" list="fan-folder-list" placeholder="Masalan: TUIT (bo‘sh = asosiy)" value="' + App.esc(displayQuizName(presetFolder)) + '">' + dl + '</label>' +
+      '<div class="btn-row"><button type="button" class="btn sec" data-act="closeSheet">Bekor</button>' +
+      '<button type="button" class="btn" id="fan-save-btn">Saqlash</button></div>';
+    var sh = App.sheet(html, { title: 'Yangi fan' });
+    var nameIn = sh.querySelector('#fan-name-in');
+    var folderIn = sh.querySelector('#fan-folder-in');
+    var saveBtn = sh.querySelector('#fan-save-btn');
+    setTimeout(function () { nameIn.focus(); }, 280);
+    function submit() {
+      var name = nameIn.value.trim();
+      if (!name) { App.toast('Fan nomini kiriting'); nameIn.focus(); return; }
+      var folderVal = folderIn.value.trim();
+      saveBtn.disabled = true;
+      App.call('create_fan', { name: name, folder: folderVal }).then(function (result) {
         if (!result.subject) {
           App.toast('Fan sinxronlash navbatida');
           return;
         }
+        App.closeSheet();
         Q.structure = null;
+        if (result.folder) Q.folders[result.subject] = result.folder;
         App.toast('Fan saqlandi');
         App.go('fanlar_subject', { subject: result.subject });
-      }).catch(function (error) { App.toast(error.message); });
-    });
+      }).catch(function (error) {
+        App.toast((error && error.message) || 'Fan saqlanmadi');
+      }).finally(function () {
+        saveBtn.disabled = false;
+      });
+    }
+    saveBtn.onclick = submit;
+    nameIn.onkeydown = function (e) { if (e.key === 'Enter') submit(); };
+    folderIn.onkeydown = function (e) { if (e.key === 'Enter') submit(); };
   };
 
   /* =========================================================
@@ -418,22 +521,32 @@
     render: function (page, params) {
       var subject = params.subject || '';
       var isRO = window.Auth && Auth.isReadOnly && Auth.isReadOnly();
+      var initialFolder = String((Q.folders && Q.folders[subject]) || '').trim();
       var menu = isRO ? '' :
         '<button type="button" class="icon-btn ghost" data-act="fanActions" data-arg=\'' +
         App.arg({ subject: subject }) + '\' aria-label="Fan amallari" aria-haspopup="dialog">' +
         '<span data-icon="moreH" data-icon-size="20" style="display:inline-flex;transform:rotate(90deg)"></span></button>';
-      page.innerHTML = topbar(displayQuizName(subject), 'fanlar', {}, menu) +
+      page.innerHTML = topbar(displayQuizName(subject), 'fanlar', initialFolder ? { folder: initialFolder } : {}, menu) +
         '<div id="db-list"><div class="load-wrap"><div class="spinner"></div></div></div>';
       App.icons(page);
       loadStructure().then(function (structure) {
         var box = App.el('db-list'); if (!box) return;
+        var resolvedFolder = String((Q.folders && Q.folders[subject]) || '').trim();
+        var backBtn = page.querySelector('.topbar [data-act="go"]');
+        if (backBtn && resolvedFolder !== initialFolder) {
+          backBtn.setAttribute('data-arg', App.arg({ v: 'fanlar', p: resolvedFolder ? { folder: resolvedFolder } : {} }));
+        }
         var dbs = structure.filter(function (r) { return r.subject === subject; });
         if (!dbs.length) {
-          box.innerHTML = App.empty({
-            icon: 'file',
-            title: 'Baza yo‘q',
-            text: isRO ? '' : '⋮ menyusidan «Yangi baza»ni tanlang.'
-          });
+          box.innerHTML = '<div class="fan-empty">' +
+            App.empty({
+              icon: 'file',
+              title: 'Baza yo‘q',
+              text: isRO ? '' : 'Savollar bazasini qo‘shing.'
+            }) +
+            (isRO ? '' : '<button type="button" class="btn sec" data-act="dbAdd" data-arg=\'' + App.arg({ subject: subject }) + '\'>Yangi baza qo‘shish</button>') +
+            '</div>';
+          App.icons(box);
           return;
         }
         box.innerHTML = dbs.map(function (d) {
@@ -441,8 +554,12 @@
             quizListIcon(d.name, subject) +
             '<button class="li-main li-btn" data-act="go" data-arg=\'' + App.arg({ v: 'quiz_dashboard', p: { db: d.full } }) + '\'>' +
             '<div class="li-title">' + App.esc(displayQuizName(d.name)) + '</div><div class="li-sub">' + d.count + ' savol</div></button>' +
-            '<button class="icon-btn ghost" style="width:30px;height:30px" data-act="dbManage" data-arg=\'' + App.arg({ full: d.full, name: d.name }) + '\'><span data-icon="edit" data-icon-size="14"></span></button></div>';
+            (isRO ? '' : '<button class="icon-btn ghost" style="width:30px;height:30px" data-act="dbManage" data-arg=\'' + App.arg({ full: d.full, name: d.name }) + '\'><span data-icon="edit" data-icon-size="14"></span></button>') + '</div>';
         }).join('');
+        App.icons(box);
+      }).catch(function (err) {
+        var box = App.el('db-list'); if (!box) return;
+        box.innerHTML = App.empty({ icon: 'alert', title: 'Yuklab bo‘lmadi', text: (err && err.message) || 'Tarmoq xatosi' });
         App.icons(box);
       });
     }
@@ -631,7 +748,9 @@
   App.actions.dbDelete = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
     App.confirm('"' + displayQuizName(a.name) + '" bazasi butunlay o\'chiriladi.', function () {
-      App.call('delete_db', { name: a.full }).then(function () { loadStructure(true).then(App.reload); });
+      App.call('delete_db', { name: a.full })
+        .then(function () { loadStructure(true).then(App.reload); })
+        .catch(function (e) { App.toast('⚠️ ' + e.message); });
     }, { danger: true, yes: 'O\'chirish' });
   };
 
@@ -651,22 +770,61 @@
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
     var html =
       '<button class="list-row" data-act="fanRename" data-arg=\'' + App.arg(a) + '\'><span class="li-ic" data-icon="edit" data-icon-size="15"></span><div class="li-main"><div class="li-title">Nomini o\'zgartirish</div></div></button>' +
+      '<button class="list-row" data-act="fanMove" data-arg=\'' + App.arg(a) + '\'><span class="li-ic" data-icon="folder" data-icon-size="15"></span><div class="li-main"><div class="li-title">Papkaga ko\'chirish</div></div></button>' +
       '<button class="list-row" data-act="fanDelete" data-arg=\'' + App.arg(a) + '\'><span class="li-ic" style="background:var(--danger-soft);color:var(--danger)" data-icon="trash" data-icon-size="15"></span><div class="li-main"><div class="li-title" style="color:var(--danger)">Fanni (barcha bazalari bilan) o\'chirish</div></div></button>';
     App.sheet(html, { title: displayQuizName(a.subject) });
+  };
+  App.actions.fanMove = function (a) {
+    if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
+    App.closeSheet();
+    var cur = String((Q.folders && Q.folders[a.subject]) || '').trim();
+    var folders = existingFolders();
+    var dl = '<datalist id="fan-move-list">' + folders.map(function (f) {
+      return '<option value="' + App.esc(displayQuizName(f)) + '">';
+    }).join('') + '</datalist>';
+    var html =
+      '<label class="field"><span>Papka nomi (bo‘sh = asosiy ro‘yxat)</span>' +
+      '<input class="input" id="fan-move-in" list="fan-move-list" placeholder="Masalan: TUIT" value="' + App.esc(displayQuizName(cur)) + '">' + dl + '</label>' +
+      '<div class="btn-row"><button type="button" class="btn sec" data-act="closeSheet">Bekor</button>' +
+      '<button type="button" class="btn" id="fan-move-ok">Saqlash</button></div>';
+    var sh = App.sheet(html, { title: 'Papkaga ko\'chirish' });
+    var inp = sh.querySelector('#fan-move-in');
+    var ok = sh.querySelector('#fan-move-ok');
+    setTimeout(function () { inp.focus(); }, 280);
+    function submit() {
+      ok.disabled = true;
+      App.call('move_fan', { fan: a.subject, folder: inp.value.trim() }).then(function (res) {
+        App.closeSheet();
+        Q.structure = null;
+        if (res.folder) Q.folders[a.subject] = res.folder; else delete Q.folders[a.subject];
+        App.toast(res.folder ? '«' + displayQuizName(res.folder) + '» papkasiga ko‘chirildi' : 'Asosiy ro‘yxatga chiqarildi');
+        App.go('fanlar', res.folder ? { folder: res.folder } : {});
+      }).catch(function (e) { App.toast('⚠️ ' + e.message); })
+        .finally(function () { ok.disabled = false; });
+    }
+    ok.onclick = submit;
+    inp.onkeydown = function (e) { if (e.key === 'Enter') submit(); };
   };
   App.actions.fanRename = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
     App.closeSheet();
     App.prompt({ title: 'Fan nomini o\'zgartirish', label: 'Yangi nom', value: displayQuizName(a.subject) }, function (name) {
       App.call('rename_fan', { old: a.subject, new: name.replace(/\s+/g, '_') })
-        .then(function () { Q.structure = null; App.go('fanlar'); })
+        .then(function (res) {
+          var folder = (res && res.folder) || String((Q.folders && Q.folders[a.subject]) || '').trim();
+          Q.structure = null;
+          App.go('fanlar', folder ? { folder: folder } : {});
+        })
         .catch(function (e) { App.toast('⚠️ ' + e.message); });
     });
   };
   App.actions.fanDelete = function (a) {
     if (window.Auth && Auth.isReadOnly && Auth.isReadOnly()) { App.toast("Faqat administrator uchun"); return; }
     App.confirm('"' + displayQuizName(a.subject) + '" fani va undagi BARCHA bazalar o\'chiriladi.', function () {
-      App.call('delete_fan', { fan: a.subject }).then(function () { Q.structure = null; App.go('fanlar'); });
+      var folder = String((Q.folders && Q.folders[a.subject]) || '').trim();
+      App.call('delete_fan', { fan: a.subject })
+        .then(function () { Q.structure = null; App.go('fanlar', folder ? { folder: folder } : {}); })
+        .catch(function (e) { App.toast('⚠️ ' + e.message); });
     }, { danger: true, yes: 'O\'chirish' });
   };
 

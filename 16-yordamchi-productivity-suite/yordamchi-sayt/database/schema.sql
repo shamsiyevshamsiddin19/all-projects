@@ -108,7 +108,8 @@ CREATE TABLE IF NOT EXISTS sport_media (
 CREATE INDEX IF NOT EXISTS idx_sport_media_exercise ON sport_media (exercise_id, sort_order);
 
 CREATE TABLE IF NOT EXISTS quiz_subjects (
-    subject_name VARCHAR(191) PRIMARY KEY
+    subject_name VARCHAR(191) PRIMARY KEY,
+    folder_name VARCHAR(191) NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS quiz_bases (
