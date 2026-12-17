@@ -2176,10 +2176,18 @@
   }
 
   function speakWord(txt, lang) {
+    if (!txt) return;
+    var ttsLang = (LABEL[lang] && LABEL[lang].tts1) ? LABEL[lang].tts1 : (lang === 'russian' ? 'ru-RU' : 'en-US');
+    if (window.TTS && typeof window.TTS.speak === 'function') {
+      try {
+        window.TTS.speak(txt, { lang: ttsLang });
+        return;
+      } catch (_) {}
+    }
     try {
       window.speechSynthesis.cancel();
       var u = new SpeechSynthesisUtterance(txt);
-      u.lang = LABEL[lang].tts1; u.rate = 0.95;
+      u.lang = ttsLang; u.rate = 0.95;
       window.speechSynthesis.speak(u);
     } catch (e) {}
   }
