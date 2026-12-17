@@ -10,6 +10,7 @@ from .cache import cache_usage, clear_cache, prune_transcript_cache
 from .core import KINO_DIR, LOG_DIR, OUT_DIR, TMP_DIR, clean_orphan_tmp, current_log_file, emit, ensure_dirs, init_utf8, install_signal_handlers, log, redact, setup_logging
 from .media import DEFAULT_QUALITY, QUALITY_HEIGHTS, download_video, playlist_entries, prune_download_cache, scan, update_ytdlp
 from .pipeline import install_deps, prepare_session, preview_frame, process, render_session, retranslate_session_segment, subtitle_file
+from .subtitles import SUBTITLE_ALIGNMENTS
 from .yordamchi_sync import (
     DEFAULT_BASE_URL,
     DEFAULT_ROOT_FOLDER,
@@ -41,7 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_process.add_argument("--source-lang", default="auto")
     p_process.add_argument("--target-lang", default="uz")
     p_process.add_argument("--font-scale", type=float, default=1.0)
-    p_process.add_argument("--position", default="bottom", choices=["bottom", "top"])
+    p_process.add_argument("--position", default="bottom", choices=SUBTITLE_ALIGNMENTS)
     p_process.add_argument("--sub-color", default="#FFE680")
     p_process.add_argument("--orig-style", default="box", choices=["box", "plain"])
     p_process.add_argument("--quality", default=DEFAULT_QUALITY, choices=list(QUALITY_HEIGHTS))
@@ -104,7 +105,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_prev.add_argument("--out", required=True)
     p_prev.add_argument("--render-mode", default=None)
     p_prev.add_argument("--font-scale", type=float, default=1.0)
-    p_prev.add_argument("--position", default="bottom", choices=["bottom", "top"])
+    p_prev.add_argument("--position", default="bottom", choices=SUBTITLE_ALIGNMENTS)
     p_prev.add_argument("--sub-color", default="#FFE680")
     p_prev.add_argument("--orig-style", default="box", choices=["box", "plain"])
     p_prev.add_argument("--preview-height", type=int, default=540)
@@ -116,7 +117,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_sub.add_argument("--out", required=True)
     p_sub.add_argument("--render-mode", default=None)
     p_sub.add_argument("--font-scale", type=float, default=1.0)
-    p_sub.add_argument("--position", default="bottom", choices=["bottom", "top"])
+    p_sub.add_argument("--position", default="bottom", choices=SUBTITLE_ALIGNMENTS)
     p_sub.add_argument("--sub-color", default="#FFE680")
     p_sub.add_argument("--orig-style", default="box", choices=["box", "plain"])
 
@@ -124,7 +125,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_render.add_argument("--session", required=True)
     p_render.add_argument("--segments", default=None)
     p_render.add_argument("--font-scale", type=float, default=1.0)
-    p_render.add_argument("--position", default="bottom", choices=["bottom", "top"])
+    p_render.add_argument("--position", default="bottom", choices=SUBTITLE_ALIGNMENTS)
     p_render.add_argument("--sub-color", default="#FFE680")
     p_render.add_argument("--orig-style", default="box", choices=["box", "plain"])
     p_render.add_argument("--quality", default=DEFAULT_QUALITY, choices=list(QUALITY_HEIGHTS))

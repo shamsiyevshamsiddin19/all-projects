@@ -118,7 +118,7 @@ class AppearanceSettings {
   });
 
   final double fontScale; // 0.85 kichik, 1.0 o'rta, 1.2 katta
-  final String position; // 'bottom' | 'top'
+  final String position; // 'bottom' | 'center' | 'top'
   final String subColor; // tarjima qatori rangi (hex)
   final String origStyle; // asl matn uslubi: 'box' (sariq quti) yoki 'plain'
   final String quality; // video sifati: '720' | '1080' | '1440' | '2160'

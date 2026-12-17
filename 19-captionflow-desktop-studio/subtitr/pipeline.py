@@ -498,7 +498,12 @@ def _render_outputs(
         # - MP4: Hardsub (videoga yopishtirilgan) rejimlarida barcha telefonlar,
         #   brauzerlar va ijtimoiy tarmoqlar uchun universal standart.
         pref_container = str(job.get("container", "")).strip().lower()
-        if pref_container in {"mkv", ".mkv"}:
+        if position == "center" and render_mode.startswith("softsub"):
+            # MP4 uchun ASS mov_text ga aylantirilganda joylashuv yo'qoladi.
+            out_suffix = ".mkv"
+            if pref_container in {"mp4", ".mp4"}:
+                emit("progress", message="O‘rta joylashuvni saqlash uchun MKV tanlandi", progress=0.69)
+        elif pref_container in {"mkv", ".mkv"}:
             out_suffix = ".mkv"
         elif pref_container in {"mp4", ".mp4"}:
             out_suffix = ".mp4"

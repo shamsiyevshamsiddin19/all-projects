@@ -86,6 +86,34 @@ class SoftsubPipelineTests(unittest.TestCase):
         burn.assert_not_called()
         self.assertEqual(result["outputs"][-1]["kind"], "video")
 
+    def test_centered_softsub_uses_mkv_when_mp4_was_selected(self):
+        with tempfile.TemporaryDirectory() as raw_dir:
+            root = Path(raw_dir)
+            source = root / "source.mp4"
+            source.touch()
+            job = {
+                "video": str(source),
+                "mode": "softsub_dual",
+                "container": "mp4",
+                "segments": [{"start": 0, "end": 1, "original": "Hello", "translated": "Salom"}],
+            }
+            with (
+                patch.object(m_pipe, "OUT_DIR", root),
+                patch.object(m_pipe, "TMP_DIR", root),
+                patch.object(m_pipe, "ensure_dirs"),
+                patch.object(m_pipe, "require_tool"),
+                patch.object(m_pipe, "attach_soft_subtitles") as attach,
+            ):
+                result = m_pipe._render_outputs(job, position="center")
+            self.assertEqual(attach.call_args.args[2].suffix, ".mkv")
+            ass = Path(result["outputs"][0]["path"]).read_text(encoding="utf-8")
+            styles = [line.split(",") for line in ass.splitlines()
+                      if line.startswith(("Style: Bottom,", "Style: Trans,"))]
+            self.assertEqual([style[18] for style in styles], ["5", "5"])
+            # 1280x720 standart o'lchamdagi ikki qator markazning ikki tomonida.
+            self.assertRegex(ass, r"Bottom,[^\n]+\\pos\(640,3[0-5][0-9]\)")
+            self.assertRegex(ass, r"Trans,[^\n]+\\pos\(640,3[6-9][0-9]\)")
+
     def test_explicit_container_override_respected(self):
         job = {
             "video": "source.avi",
