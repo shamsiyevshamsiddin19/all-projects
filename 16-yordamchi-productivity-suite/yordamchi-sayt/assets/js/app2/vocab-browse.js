@@ -192,7 +192,115 @@
     }
   });
 
+  var VIEW_CFG_KEY = 'vb_view_cfg_v1';
+  function readViewCfg() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(VIEW_CFG_KEY) || '{}') || {};
+      return {
+        style: raw.style === 'dict' ? 'dict' : 'words',
+        cols: Number.isInteger(raw.cols) && raw.cols >= 0 && raw.cols <= 10 ? raw.cols : 0
+      };
+    } catch (_) {
+      return { style: 'words', cols: 0 };
+    }
+  }
+  function writeViewCfg(cfg) {
+    try { localStorage.setItem(VIEW_CFG_KEY, JSON.stringify({ style: cfg.style, cols: cfg.cols })); } catch (_) {}
+  }
+
+  function viewBtnLabel() {
+    var langTxt = flipLabel();
+    var styleTxt = B.viewStyle === 'dict' ? 'Lug‘at' : langTxt;
+    var parts = [styleTxt];
+    if (B.viewStyle === 'dict') parts.push(langTxt);
+    if (B.cols > 0) parts.push(B.cols + ' ustun');
+    return parts.join(' · ');
+  }
+
+  function applyGridPrefs(host) {
+    if (!host) return;
+    host.classList.toggle('vb-is-dict', B.viewStyle === 'dict');
+    if (B.cols > 0) {
+      host.classList.add('vb-custom-cols');
+      host.style.setProperty('--vb-cols', String(B.cols));
+    } else {
+      host.classList.remove('vb-custom-cols');
+      host.style.removeProperty('--vb-cols');
+    }
+  }
+
+  function openViewSettings(page) {
+    var isEn = B.lang === 'english';
+    var fLabel = isEn ? 'EN → UZ' : 'RU → UZ';
+    var rLabel = isEn ? 'UZ → EN' : 'UZ → RU';
+    var colChoices = [0, 1, 2, 3, 4, 5, 6, 8, 10];
+    var html =
+      '<div class="vb-cfg">' +
+        '<div class="vb-cfg-sec">' +
+          '<div class="vb-cfg-lbl">Ko‘rinish uslubi</div>' +
+          '<div class="vb-cfg-row">' +
+            '<button type="button" class="vb-cfg-pill' + (B.viewStyle === 'words' ? ' active' : '') + '" data-vstyle="words">Faqat so‘zlar</button>' +
+            '<button type="button" class="vb-cfg-pill' + (B.viewStyle === 'dict' ? ' active' : '') + '" data-vstyle="dict">Lug‘at (tarjima bilan)</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="vb-cfg-sec">' +
+          '<div class="vb-cfg-lbl">Til yo‘nalishi</div>' +
+          '<div class="vb-cfg-row">' +
+            '<button type="button" class="vb-cfg-pill' + (!B.flip ? ' active' : '') + '" data-vflip="0">' + fLabel + '</button>' +
+            '<button type="button" class="vb-cfg-pill' + (B.flip ? ' active' : '') + '" data-vflip="1">' + rLabel + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="vb-cfg-sec">' +
+          '<div class="vb-cfg-lbl">Ustunlar soni</div>' +
+          '<div class="vb-cfg-row is-wrap">' +
+            colChoices.map(function (n) {
+              return '<button type="button" class="vb-cfg-pill is-num' + (B.cols === n ? ' active' : '') + '" data-vcols="' + n + '">' + (n === 0 ? 'Avto' : n) + '</button>';
+            }).join('') +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    var sh = App.sheet(html, { title: 'Ko‘rinish sozlamalari' });
+    sh.addEventListener('click', function (ev) {
+      var stBtn = ev.target.closest('[data-vstyle]');
+      if (stBtn) {
+        B.viewStyle = stBtn.getAttribute('data-vstyle') === 'dict' ? 'dict' : 'words';
+        writeViewCfg({ style: B.viewStyle, cols: B.cols });
+        sh.querySelectorAll('[data-vstyle]').forEach(function (b) { b.classList.toggle('active', b === stBtn); });
+        syncViewUi(page);
+        return;
+      }
+      var flBtn = ev.target.closest('[data-vflip]');
+      if (flBtn) {
+        B.flip = flBtn.getAttribute('data-vflip') === '1';
+        writeFlip(B.flip);
+        sh.querySelectorAll('[data-vflip]').forEach(function (b) { b.classList.toggle('active', b === flBtn); });
+        syncViewUi(page);
+        return;
+      }
+      var colBtn = ev.target.closest('[data-vcols]');
+      if (colBtn) {
+        B.cols = parseInt(colBtn.getAttribute('data-vcols'), 10) || 0;
+        writeViewCfg({ style: B.viewStyle, cols: B.cols });
+        sh.querySelectorAll('[data-vcols]').forEach(function (b) { b.classList.toggle('active', b === colBtn); });
+        syncViewUi(page);
+      }
+    });
+  }
+
+  function syncViewUi(page) {
+    var btn = App.el('vb-flip');
+    if (btn) {
+      btn.classList.toggle('flipped', B.flip || B.viewStyle === 'dict' || B.cols > 0);
+      var t = btn.querySelector('.vb-flip-txt');
+      if (t) t.textContent = viewBtnLabel();
+    }
+    paintContent(page);
+  }
+
   function paint(page) {
+    var cfg = readViewCfg();
+    if (B.viewStyle === undefined) B.viewStyle = cfg.style;
+    if (B.cols === undefined) B.cols = cfg.cols;
     var box = App.el('vb-body'); if (!box) return;
     box.innerHTML =
       '<div class="vb-tabs">' +
@@ -206,14 +314,13 @@
         tabBtn('groups', 'Guruhlar') +
         tabBtn('learned', 'O\'rganilganlar') +
       '</div>' +
-      /* Chapda — tomonni almashtirish, o'ngda — qidiruv. Almashtirish
-         tugmasi qidiruvdan MUHIMROQ: u ro'yxatning butun ma'nosini
-         o'zgartiradi, qidiruv esa faqat toraytiradi. */
+      /* Chapda — yagona ko'rinish sozlamalari (uslub, ustunlar, RU/UZ),
+         o'ngda — qidiruv. */
       '<div class="vb-bar">' +
-        '<button class="vb-flip' + (B.flip ? ' flipped' : '') + '" id="vb-flip" ' +
-          'aria-label="Tilni almashtirish" title="Qaysi til ko\'rinishini almashtirish">' +
-          '<span class="vb-flip-txt">' + App.esc(flipLabel()) + '</span>' +
-          '<span class="vb-flip-ic" data-icon="refresh" data-icon-size="14"></span>' +
+        '<button type="button" class="vb-flip' + ((B.flip || B.viewStyle === 'dict' || B.cols > 0) ? ' flipped' : '') + '" id="vb-flip" ' +
+          'aria-label="Ko\'rinish sozlamalari" title="Uslub, ustunlar va til yo\'nalishi">' +
+          '<span class="vb-flip-ic" data-icon="sliders" data-icon-size="14"></span>' +
+          '<span class="vb-flip-txt">' + App.esc(viewBtnLabel()) + '</span>' +
         '</button>' +
         '<div class="vb-search">' +
           '<span data-icon="search" data-icon-size="15"></span>' +
@@ -230,25 +337,7 @@
 
     var flipBtn = box.querySelector('#vb-flip');
     if (flipBtn) flipBtn.onclick = function () {
-      B.flip = !B.flip;
-      writeFlip(B.flip);
-      /* Animatsiya: butun ro'yxat qayta chizilgani bilinmasin — kataklar
-         "ag'darilib" yangi tomonini ko'rsatadi. Sinf qo'shilib, chizish
-         keyingi kadrga qoldiriladi, aks holda brauzer o'tishni
-         umuman ko'rsatmasdi. */
-      var content = App.el('vb-content');
-      if (content) content.classList.add('vb-turning');
-      flipBtn.classList.toggle('flipped', B.flip);
-      var t = flipBtn.querySelector('.vb-flip-txt');
-      if (t) t.textContent = flipLabel();
-      setTimeout(function () {
-        paintContent(page);
-        var c2 = App.el('vb-content');
-        if (c2) {
-          c2.classList.add('vb-turning');
-          requestAnimationFrame(function () { c2.classList.remove('vb-turning'); });
-        }
-      }, 130);
+      openViewSettings(page);
     };
 
     var inp = box.querySelector('#vb-q');
@@ -289,6 +378,7 @@
   function paintContent(page) {
     hideTip();
     var host = App.el('vb-content'); if (!host) return;
+    applyGridPrefs(host);
     if (B.tab === 'saved') return paintSaved(host, page);
     if (B.tab === 'groups') return paintGroups(host, page);
     if (B.tab === 'learned') return paintMastery(host, page, true);
@@ -302,19 +392,23 @@
     var mastered = ws && ws.isMastered(w.ru);
     var saved = ws && ws.isSaved(w.ru);
     var color = ws ? ws.colorOf(w.ru) : '';
-    /* Uzun so'zga kichikroq o'lcham. O'lchash bilan qilinmadi: 8000+
-       katakni o'lchash sahifani qotirardi. Harf soni yetarli aniq
-       ko'rsatkich — ustun eni barcha kataklarda bir xil. */
-    /* `data-ru` HAR DOIM asl (chet tilidagi) so'z: barcha holat va
-       amallar shu kalit orqali ishlaydi. Almashtirish faqat KO'RINISHNI
-       o'zgartiradi — aks holda tomonni almashtirgan zahoti barcha
-       belgilar (o'rgandim, rang) yo'qolib qolardi. */
+    var style = color ? ' style="--wcolor:' + color + '"' : '';
+
+    if (B.viewStyle === 'dict') {
+      var primary = B.flip ? (w.uz || w.ru) : (w.ru || '');
+      var secondary = B.flip ? (w.ru || '') : (w.uz || '');
+      var dcls = 'vb-w is-dict' + (mastered ? ' done' : '') + (saved ? ' saved' : '') + (color ? ' tinted' : '');
+      return '<button type="button" class="' + dcls + '" data-ru="' + App.esc(w.ru) + '"' + style + '>' +
+        '<span class="vb-w-main">' + App.esc(primary) + '</span>' +
+        '<span class="vb-w-sub">' + App.esc(secondary) + '</span>' +
+        '</button>';
+    }
+
     var face = faceOf(w);
     var n = (face || '').length;
     var sizeCls = n >= 16 ? ' len-l' : (n >= 11 ? ' len-m' : '');
     var cls = 'vb-w' + sizeCls + (mastered ? ' done' : '') + (saved ? ' saved' : '');
-    var style = color ? ' style="--wcolor:' + color + '"' : '';
-    return '<button class="' + cls + (color ? ' tinted' : '') + '" data-ru="' + App.esc(w.ru) + '"' +
+    return '<button type="button" class="' + cls + (color ? ' tinted' : '') + '" data-ru="' + App.esc(w.ru) + '"' +
       style + '>' + App.esc(face) + '</button>';
   }
 
