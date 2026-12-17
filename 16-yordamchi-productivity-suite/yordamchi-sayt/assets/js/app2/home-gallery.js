@@ -7,7 +7,7 @@
   var QUICK_CATALOG = [
     { id: 'timer', label: 'Taymer', icon: 'clock', view: 'tools_timer' },
     { id: 'predlog', label: 'Predlog va pristavkalar', icon: 'fileText', view: 'fanlar', params: { folder: 'Rus-tili/Grammatika/Predlog_va_pristavkalar' } },
-    { id: 'ru_vocab', label: 'Rus tili 1–8000', icon: 'book', view: 'vocab_browse', params: { lang: 'russian', folder: '1-8000' } },
+    { id: 'ru_vocab', label: 'Rus tili 1–1000', icon: 'book', view: 'vocab', params: { lang: 'russian', folder: '1-8000/1-1000' } },
     { id: 'en_vocab', label: 'Ingliz tili 1–8000', icon: 'globe', view: 'vocab_browse', params: { lang: 'english', folder: '1-8000' } },
     { id: 'kun', label: 'Kun hisobi', icon: 'calendar', view: 'kun' },
     { id: 'lms', label: 'TUIT-LMS', icon: 'target', view: 'tools_lms' },
