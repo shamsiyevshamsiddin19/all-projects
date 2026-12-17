@@ -222,9 +222,11 @@
     host.classList.toggle('vb-is-dict', B.viewStyle === 'dict');
     if (B.cols > 0) {
       host.classList.add('vb-custom-cols');
+      host.setAttribute('data-cols', String(B.cols));
       host.style.setProperty('--vb-cols', String(B.cols));
     } else {
       host.classList.remove('vb-custom-cols');
+      host.removeAttribute('data-cols');
       host.style.removeProperty('--vb-cols');
     }
   }

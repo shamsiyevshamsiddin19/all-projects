@@ -4468,6 +4468,36 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   grid-template-columns: repeat(var(--vb-cols, 5), minmax(0, 1fr));
 }
 
+/* Ustun soniga qarab shrift va qator bo'shlig'i ekranga moslashadi */
+#vb-content[data-cols="1"] .vb-grid { gap: 4px 0; }
+#vb-content[data-cols="1"] .vb-w { font-size: clamp(17px, 2.2vw, 22px); padding: 10px 6px; }
+#vb-content[data-cols="1"] .vb-w.is-dict { padding: 11px 6px; }
+#vb-content[data-cols="1"] .vb-w.is-dict .vb-w-main { font-size: clamp(16px, 1.9vw, 20px); }
+#vb-content[data-cols="1"] .vb-w.is-dict .vb-w-sub { font-size: clamp(14.5px, 1.6vw, 17px); }
+
+#vb-content[data-cols="2"] .vb-grid { gap: 4px 20px; }
+#vb-content[data-cols="2"] .vb-w { font-size: clamp(15px, 1.8vw, 19px); padding: 9px 5px; }
+#vb-content[data-cols="2"] .vb-w.is-dict { padding: 10px 5px; }
+#vb-content[data-cols="2"] .vb-w.is-dict .vb-w-main { font-size: clamp(14.5px, 1.55vw, 17.5px); }
+#vb-content[data-cols="2"] .vb-w.is-dict .vb-w-sub { font-size: clamp(13px, 1.35vw, 15.5px); }
+
+#vb-content[data-cols="3"] .vb-grid { gap: 3px 18px; }
+#vb-content[data-cols="3"] .vb-w { font-size: clamp(13.5px, 1.5vw, 17px); padding: 8px 4px; }
+#vb-content[data-cols="3"] .vb-w.is-dict { padding: 9px 4px; }
+#vb-content[data-cols="3"] .vb-w.is-dict .vb-w-main { font-size: clamp(13.5px, 1.3vw, 15.5px); }
+#vb-content[data-cols="3"] .vb-w.is-dict .vb-w-sub { font-size: clamp(12px, 1.15vw, 14px); }
+
+#vb-content[data-cols="4"] .vb-grid { gap: 3px 16px; }
+#vb-content[data-cols="4"] .vb-w { font-size: clamp(12.5px, 1.3vw, 15.5px); padding: 7px 4px; }
+#vb-content[data-cols="4"] .vb-w.is-dict .vb-w-main { font-size: clamp(12.5px, 1.15vw, 14.5px); }
+#vb-content[data-cols="4"] .vb-w.is-dict .vb-w-sub { font-size: clamp(11.5px, 1vw, 13px); }
+
+#vb-content[data-cols="5"] .vb-grid { gap: 2px 14px; }
+#vb-content[data-cols="5"] .vb-w { font-size: clamp(11.5px, 1.15vw, 14.5px); padding: 6px 3px; }
+
+#vb-content[data-cols="6"] .vb-grid { gap: 2px 12px; }
+#vb-content[data-cols="6"] .vb-w { font-size: clamp(10.5px, 1.05vw, 13.5px); padding: 5px 3px; }
+
 .vb-w.is-dict {
   display: flex;
   align-items: baseline;
