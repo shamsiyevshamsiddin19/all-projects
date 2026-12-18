@@ -390,7 +390,35 @@
     return { order: order, map: map, root: root };
   }
 
+  var bookVerbTranslations = null;
+  function loadBookVerbTranslations() {
+    if (bookVerbTranslations) return bookVerbTranslations;
+    bookVerbTranslations = fetch('assets/md_books/229_ta_fel_MUKAMMAL.md').then(function (response) {
+      if (!response.ok) throw new Error('Fe’llar lug‘ati yuklanmadi.');
+      return response.text();
+    }).then(function (markdown) {
+      var entries = new Map();
+      parseMdToDictCategories(markdown, 'Fe’llar').forEach(function (category) {
+        category.words.forEach(function (word) {
+          entries.set(word.ru, word.uz);
+          var forms = word.ru.match(/^(.+?)\s*\(([^)]+)\)$/);
+          if (forms) {
+            entries.set(forms[1].trim(), word.uz);
+            entries.set(forms[2].trim(), word.uz);
+          }
+        });
+      });
+      entries.set('испортиться', 'buzilmoq, aynimoq');
+      return entries;
+    }).catch(function () {
+      bookVerbTranslations = null;
+      return new Map();
+    });
+    return bookVerbTranslations;
+  }
+
   App.vocabData = {
+    bookVerbTranslations: loadBookVerbTranslations,
     sections: vocabSections,
     get: getDict,
     catalog: getCatalog,
