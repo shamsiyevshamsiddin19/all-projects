@@ -653,11 +653,18 @@
     toolbar += '</div>';
 
     var children = state.places.filter(function (place) { return place.parent === B.savedPlace; });
+    var counts = new Map();
+    savedWords.forEach(function (word) {
+      var placeId = state.words[word];
+      if (placeId) counts.set(placeId, (counts.get(placeId) || 0) + 1);
+    });
     var placesHtml = children.map(function (place) {
       var id = App.esc(place.id);
       var name = App.esc(place.name);
+      var count = counts.get(place.id) || 0;
       var menu = place.kind === 'group'
-        ? '<button type="button" class="icon-btn ghost vb-saved-place-menu" data-saved-manage="' + id + '"' +
+        ? '<span class="vb-saved-place-count" title="' + count + ' ta so‘z">' + count + '</span>' +
+          '<button type="button" class="icon-btn ghost vb-saved-place-menu" data-saved-manage="' + id + '"' +
           ' aria-label="' + name + ' guruhi amallari" aria-haspopup="dialog">' +
           '<span data-icon="moreH" data-icon-size="20"></span></button>'
         : '';
