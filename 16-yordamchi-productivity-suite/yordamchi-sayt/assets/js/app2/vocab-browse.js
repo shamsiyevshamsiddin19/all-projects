@@ -88,7 +88,12 @@
   App.view('vocab_browse', {
     nav: 'languages',
     render: function (page, params) {
-      B.lang = params.lang === 'english' ? 'english' : 'russian';
+      var lang = params.lang === 'english' ? 'english' : 'russian';
+      if (B.mode === 'save' && B.lang !== lang) {
+        B.mode = '';
+        B.quickDestination = null;
+      }
+      B.lang = lang;
       B.tab = params.tab || 'all';
       B.q = '';
       B.savedPlace = '';
@@ -727,7 +732,15 @@
       { title: folder ? 'Yangi jild' : 'Yangi guruh' }
     );
     var form = sh.querySelector('form');
+    bindSavedPlaceForm(form, kind, parent, function () {
+      App.closeSheet();
+      paintContent(page);
+    });
+  }
+
+  function bindSavedPlaceForm(form, kind, parent, onCreated) {
     var input = form.elements.placeName;
+    input.setCustomValidity('');
     input.oninput = function () { input.setCustomValidity(''); };
     form.onsubmit = function (event) {
       event.preventDefault();
@@ -744,23 +757,34 @@
         App.toast('Jild topilmadi.');
         return;
       }
-      state.places.push({ id: crypto.randomUUID(), parent: parent, name: name, kind: kind });
-      if (!writeSavedPlaces(state)) return;
-      App.closeSheet();
-      paintContent(page);
+      var place = { id: crypto.randomUUID(), parent: parent, name: name, kind: kind };
+      state.places.push(place);
+      if (writeSavedPlaces(state)) onCreated(place, state.places);
     };
     input.focus();
   }
 
-  function openSavedMove(words, page) {
-    var state = readSavedPlaces();
-    var byId = new Map(state.places.map(function (place) { return [place.id, place]; }));
-    var destinations = [{ id: '', label: 'Saqlanganlar bosh sahifasi' }].concat(
-      state.places.map(function (place) {
+  function savedDestinations(places) {
+    var byId = new Map(places.map(function (place) { return [place.id, place]; }));
+    return [{ id: '', label: 'Saqlanganlar bosh sahifasi' }].concat(
+      places.map(function (place) {
         return { id: place.id, label: savedPlacePath(place, byId).join(' / ') +
           (place.kind === 'group' ? ' (guruh)' : ' (jild)') };
       }).sort(function (a, b) { return a.label.localeCompare(b.label, 'uz'); })
-    ).filter(function (destination) { return destination.id !== B.savedPlace; });
+    );
+  }
+
+  function savedDestinationSelect(destinations) {
+    return '<select class="input" name="destination" required><option value="">Joy tanlang</option>' +
+      destinations.map(function (destination) {
+        return '<option value="place:' + App.esc(destination.id) + '">' + App.esc(destination.label) + '</option>';
+      }).join('') + '</select>';
+  }
+
+  function openSavedMove(words, page) {
+    var destinations = savedDestinations(readSavedPlaces().places).filter(function (destination) {
+      return destination.id !== B.savedPlace;
+    });
     if (!destinations.length) {
       App.toast('Avval jild yoki guruh yarating.');
       return;
@@ -768,10 +792,7 @@
 
     var sh = App.sheet(
       '<form><label class="field"><span>Qayerga ko‘chirilsin?</span>' +
-      '<select class="input" name="destination" required><option value="">Joy tanlang</option>' +
-      destinations.map(function (destination) {
-        return '<option value="place:' + App.esc(destination.id) + '">' + App.esc(destination.label) + '</option>';
-      }).join('') + '</select></label>' +
+      savedDestinationSelect(destinations) + '</label>' +
       '<div class="btn-row"><button type="button" class="btn sec" data-act="closeSheet">Bekor</button>' +
       '<button type="submit" class="btn">Ko‘chirish</button></div></form>',
       { title: words.length === 1 ? words[0] + ' · Ko‘chirish' : words.length + ' ta so‘zni ko‘chirish' }
@@ -890,7 +911,7 @@
         /* Tez rejim yoqilgan bo'lsa oynacha ochilmaydi — amal darrov
            qo'llanadi va ro'yxat joyida yangilanadi. */
         if (B.mode) {
-          applyMode(w.ru, el);
+          applyMode(w.ru, el, page);
           if (B.tab === 'saved') paintContent(page);
           return;
         }
@@ -926,7 +947,7 @@
 
   function modeLabel(m) {
     if (m === 'master') return 'O\'rgandim';
-    if (m === 'save') return 'Saqlash';
+    if (m === 'save') return 'Saqlash → ' + B.quickDestination.label;
     if (m) {
       var ws = WS();
       var hit = ws && ws.COLORS.filter(function (c) { return c.hex === m; })[0];
@@ -948,10 +969,12 @@
   /* Bosilgan so'zga joriy rejimni qo'llaydi. Butun ro'yxat qayta
      chizilmaydi — 8000 katakni qayta yasash sezilarli sekinlik berardi;
      faqat shu katakning ko'rinishi yangilanadi. */
-  function applyMode(ru, el) {
+  function applyMode(ru, el, page) {
     var ws = WS(); if (!ws) return;
     if (B.mode === 'master') ws.toggleMastered(ru);
-    else if (B.mode === 'save') ws.toggleSaved(ru);
+    else if (B.mode === 'save') {
+      if (!quickSaveWord(ru, ws, page)) return;
+    }
     else ws.setColor(ru, ws.colorOf(ru) === B.mode ? '' : B.mode);
 
     var mastered = ws.isMastered(ru), saved = ws.isSaved(ru), color = ws.colorOf(ru);
@@ -959,6 +982,105 @@
     el.classList.toggle('saved', saved);
     el.classList.toggle('tinted', !!color);
     if (color) el.style.setProperty('--wcolor', color); else el.style.removeProperty('--wcolor');
+  }
+
+  function quickSaveWord(word, ws, page) {
+    var state = readSavedPlaces();
+    var destination = B.quickDestination.id;
+    if (destination && !state.places.some(function (place) { return place.id === destination; })) {
+      B.mode = '';
+      B.quickDestination = null;
+      syncModeBtn(page);
+      App.toast('Tanlangan joy topilmadi. Yangi joy tanlang.');
+      openQuickSave(page);
+      return false;
+    }
+
+    var alreadySaved = ws.savedList().indexOf(word) >= 0;
+    var moved = (state.words[word] || '') !== destination;
+    if (moved) {
+      if (destination) state.words[word] = destination; else delete state.words[word];
+      if (!writeSavedPlaces(state)) return false;
+    }
+    if (!alreadySaved) {
+      ws.toggleSaved(word);
+      if (ws.savedList().indexOf(word) < 0) {
+        App.toast('So‘zni saqlab bo‘lmadi. Qayta urinib ko‘ring.');
+        return false;
+      }
+    }
+    if (moved || !alreadySaved) App.toast(word + ' · ' + (alreadySaved ? 'Ko‘chirildi' : 'Saqlandi'));
+    return true;
+  }
+
+  function setMode(page, mode, destination) {
+    B.mode = mode;
+    B.quickDestination = destination || null;
+    App.closeSheet();
+    syncModeBtn(page);
+    if (mode && B.savedSelection) {
+      B.savedSelection = null;
+      paintContent(page);
+    }
+    App.toast(mode ? 'Tez rejim: ' + modeLabel(mode) : 'Tez rejim o‘chirildi');
+  }
+
+  function openQuickSave(page) {
+    var places = readSavedPlaces().places;
+    var sh = App.sheet(
+      '<form data-quick-pick><label class="field"><span>So‘zlar qayerga saqlansin?</span>' +
+      savedDestinationSelect(savedDestinations(places)) + '</label>' +
+      '<div class="vb-saved-tools">' +
+        savedButton('folder', 'folderPlus', 'Yangi jild') + savedButton('group', 'plus', 'Yangi guruh') +
+      '</div>' +
+      '<div class="btn-row"><button type="button" class="btn sec" data-act="closeSheet">Bekor</button>' +
+      '<button type="submit" class="btn">Tanlash</button></div></form>' +
+      '<form data-quick-create hidden><label class="field"><span data-quick-label></span>' +
+      '<input class="input" name="placeName" maxlength="80" required></label>' +
+      '<div class="muted" data-quick-parent></div>' +
+      '<div class="btn-row"><button type="button" class="btn sec" data-quick-back>Orqaga</button>' +
+      '<button type="submit" class="btn">Yaratish va tanlash</button></div></form>',
+      { title: 'Tezkor saqlash' }
+    );
+    var pick = sh.querySelector('[data-quick-pick]');
+    var create = sh.querySelector('[data-quick-create]');
+    var select = pick.elements.destination;
+    var initial = B.quickDestination ? B.quickDestination.id : (B.tab === 'saved' ? B.savedPlace : '');
+    select.value = 'place:' + initial;
+    if (select.selectedIndex < 0) select.selectedIndex = 0;
+
+    pick.onsubmit = function (event) {
+      event.preventDefault();
+      var id = select.value.slice(6);
+      var destination = savedDestinations(readSavedPlaces().places).find(function (place) { return place.id === id; });
+      if (destination) setMode(page, 'save', destination);
+      else App.toast('Tanlangan joy topilmadi.');
+    };
+
+    pick.querySelectorAll('[data-saved-action]').forEach(function (button) {
+      button.onclick = function () {
+        var byId = new Map(readSavedPlaces().places.map(function (place) { return [place.id, place]; }));
+        var selected = byId.get(select.value.slice(6));
+        var parent = selected ? (selected.kind === 'folder' ? selected.id : selected.parent) : '';
+        var kind = button.dataset.savedAction;
+        create.querySelector('[data-quick-label]').textContent = kind === 'folder' ? 'Jild nomi' : 'Guruh nomi';
+        create.querySelector('[data-quick-parent]').textContent =
+          savedPlacePath(byId.get(parent), byId).join(' / ') || 'Saqlanganlar bosh sahifasi';
+        create.reset();
+        pick.hidden = true;
+        create.hidden = false;
+        bindSavedPlaceForm(create, kind, parent, function (place, latestPlaces) {
+          var destination = savedDestinations(latestPlaces).find(function (item) { return item.id === place.id; });
+          setMode(page, 'save', destination);
+          if (B.tab === 'saved') paintContent(page);
+        });
+      };
+    });
+    create.querySelector('[data-quick-back]').onclick = function () {
+      create.hidden = true;
+      pick.hidden = false;
+      select.focus();
+    };
   }
 
   function openModePicker(page) {
@@ -973,28 +1095,25 @@
           '<i>Hech qayerda chiqmaydi</i></button>' +
         '<button class="vb-act' + (B.mode === 'save' ? ' on' : '') + '" data-m="save">' +
           '<span data-icon="bookmark" data-icon-size="17"></span><b>Saqlash</b>' +
-          '<i>Hozir o\'rganaman</i></button>' +
-        (saved && B.tab === 'saved'
-          ? '<button type="button" class="vb-act" data-a="move"><span data-icon="folder" data-icon-size="17"></span>' +
-            '<b>Ko‘chirish</b><i>Jild yoki guruhga</i></button>' : '') +
+          '<i>' + (B.quickDestination ? 'Joyni o‘zgartirish' : 'Jild yoki guruhga') + '</i></button>' +
       '</div>' +
+      (B.mode
+        ? '<div class="vb-saved-tools"><button type="button" class="btn sec sm" data-m="">Rejimni o‘chirish</button></div>'
+        : '') +
       '<div class="vb-act-lbl">Rang bilan guruhlash</div>' +
       '<div class="vb-colors">' +
         ws.COLORS.map(function (c) {
           return '<button class="vb-color' + (B.mode === c.hex ? ' on' : '') + '" data-m="' + c.hex +
             '" title="' + App.esc(c.name) + '" style="background:' + c.hex + '"></button>';
         }).join('') +
-        '<button class="vb-color none' + (B.mode ? '' : ' on') + '" data-m="" title="Rejimni o\'chirish">✕</button>' +
       '</div>';
     var sh = App.sheet(html, { title: 'Tez rejim' });
     App.icons(sh);
     sh.querySelectorAll('[data-m]').forEach(function (b) {
       b.onclick = function () {
         var m = b.getAttribute('data-m');
-        B.mode = (B.mode === m) ? '' : m;      // qayta bosilsa o'chadi
-        App.closeSheet();
-        syncModeBtn(page);
-        App.toast(B.mode ? 'Tez rejim: ' + modeLabel(B.mode) : 'Tez rejim o\'chirildi');
+        if (m === 'save') openQuickSave(page);
+        else setMode(page, B.mode === m ? '' : m);
       };
     });
   }
