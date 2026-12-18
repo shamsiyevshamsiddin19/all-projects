@@ -4380,6 +4380,30 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 
 
 
+/* Saqlangan so‘zlarning jildlari va tanlash amallari. */
+.vb-saved-tools {
+  display: flex; align-items: center; flex-wrap: wrap;
+  gap: 6px; margin: 0 0 12px;
+}
+.vb-saved-tools .vb-saved-btn { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 6px; }
+.vb-saved-btn:disabled { opacity: .45; cursor: default; }
+.vb-saved-path { color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
+.vb-saved-places { display: grid; margin-bottom: 12px; }
+.vb-saved-place {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 10px 4px; color: var(--text); text-align: left;
+  background: transparent; border: 0; border-bottom: 1px solid var(--border); cursor: pointer;
+}
+.vb-saved-place:hover { background: var(--card); }
+.vb-saved-place > span:first-child { flex: none; }
+.vb-saved-place > span:nth-child(2) { flex: 1; overflow-wrap: anywhere; }
+.vb-w[aria-pressed="true"] {
+  background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent);
+}
+@media (pointer: coarse) {
+  .vb-saved-tools .vb-saved-btn, .vb-saved-place { min-height: 44px; }
+}
+
 /* Qidiruv qatori: chapda tilni almashtirish, o'ngda qidiruv maydoni. */
 .vb-bar { display: flex; align-items: stretch; gap: 8px; margin-bottom: 14px; }
 .vb-bar .vb-search { flex: 1; margin-bottom: 0; }
