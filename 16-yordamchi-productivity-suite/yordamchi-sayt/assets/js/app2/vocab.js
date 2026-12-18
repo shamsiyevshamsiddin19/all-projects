@@ -708,18 +708,11 @@
       var backParams = inFolder ? { lang: lang, folder: up } : null;
       var cached = cachedCatalog(lang) || App.vocabData.cached(lang);
 
-      /* Tugmalar BITTA ixcham qatorda — yozuvsiz, faqat belgi.
-         Foydalanuvchi qaysi tugma nima qilishini biladi, ekran joyi esa
-         ro'yxatga kerak. */
-      var isRO = window.Auth && Auth.isReadOnly && Auth.isReadOnly();
       page.innerHTML = topbar(inFolder ? lastSeg(inFolder) : LABEL[lang].hub, backView, backParams,
         '<div class="voc-acts">' +
-        '<button class="icon-btn ghost" data-act="go" data-arg=\'' + App.arg({ v: 'vocab_md_list', p: { lang: lang } }) + '\' aria-label="MD Kitoblar" title="MD Kitoblar" style="font-weight:800;font-size:16.5px;color:var(--accent,#007aff);width:34px;height:34px;line-height:1">D</button>' +
         '<button class="icon-btn ghost voc-key" data-act="go" data-arg=\'' +
           App.arg({ v: 'vocab_browse', p: { lang: lang, folder: params.folder || '' } }) + '\' aria-label="Shu yerdagi so\'zlar" title="Shu yerdagi so\'zlar">' +
           (lang === 'russian' ? 'C' : 'V') + '</button>' +
-        (isRO ? '' :
-        '<button class="icon-btn ghost" data-act="vocabDbOptions" data-arg=\'' + App.arg({ lang: lang, folder: params.folder || '' }) + '\' aria-label="Baza qo\'shish" title="Baza qo\'shish"><span data-icon="upload" data-icon-size="18"></span></button>') +
         '</div>') +
         (inFolder ? '<div class="lib-crumb" id="voc-crumb"></div>' : '') +
         '<div id="vocab-list">' + (cached ? '' :
@@ -849,7 +842,7 @@
           html = App.empty({ icon: 'list', title: 'Bo\'sh papka', text: '' });
         }
         
-        /* MD fayllar alohida 'vocab_md_list' (D tugmasi) sahifasiga ko'chirildi */
+        /* MD fayllar alohida 'vocab_md_list' sahifasida ochiladi. */
         
         /* Yashiringanlar — FAQAT o'sha narsa yashirilgan papkada ko'rinadi.
            Ilgari global ro'yxat ishlatilgani uchun bu qator har bir papkada,
