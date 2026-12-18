@@ -199,6 +199,7 @@
 
       bindZoomKeys(page);
       savedRefresh = function () {
+        syncModeBtn(page);
         if (B.tab === 'saved' && page.querySelector('#vb-content')) paintContent(page);
       };
       window.addEventListener('remote-storage:refreshed', savedRefresh);
@@ -641,6 +642,7 @@
         '<span class="vb-saved-path">' + App.esc(savedPlacePath(current, byId).join(' / ')) + '</span>';
     }
     if (!current) toolbar += savedButton('group', 'plus', 'Yangi guruh');
+    else if (current.kind === 'group') toolbar += savedButton('manage', 'moreH', 'Guruh amallari');
     if (selection) {
       toolbar += savedButton('all', 'check', 'Barchasini tanlash') +
         savedButton('move', 'folder', 'Ko‘chirish (' + selection.size + ')') +
@@ -683,7 +685,8 @@
     });
     var actions = {
       parent: function () { visit(current.parent); },
-      group: function () { createSavedGroup(page); },
+      group: function () { openSavedGroupForm(page); },
+      manage: function () { openSavedGroupActions(page, current, visit); },
       select: function () { B.savedSelection = new Set(); paintContent(page); },
       cancel: function () { B.savedSelection = null; paintContent(page); },
       all: function () { B.savedSelection = new Set(seen); paintContent(page); },
@@ -717,21 +720,59 @@
     });
   }
 
-  function createSavedGroup(page) {
+  function openSavedGroupActions(page, group, visit) {
+    var sh = App.sheet(
+      '<div class="vb-saved-tools">' +
+      savedButton('rename', 'edit', 'Nomini o‘zgartirish') +
+      savedButton('delete', 'trash', 'Guruhni o‘chirish') +
+      '</div>',
+      { title: group.name }
+    );
+    sh.querySelector('[data-saved-action="rename"]').onclick = function () {
+      openSavedGroupForm(page, group);
+    };
+    sh.querySelector('[data-saved-action="delete"]').onclick = function () {
+      App.confirm('«' + group.name + '» guruhi o‘chirilsinmi? So‘zlar «Hozir o‘rganyapman» ro‘yxatiga qaytadi.', function () {
+        var state = readSavedPlaces();
+        var index = state.places.findIndex(function (place) {
+          return place.id === group.id && place.kind === 'group';
+        });
+        if (index < 0) {
+          App.toast('Guruh topilmadi.');
+          visit('');
+          return;
+        }
+        state.places.splice(index, 1);
+        /* Joylashuvni olib tashlash xatcho‘plar ro‘yxatiga tegmaydi. */
+        Object.keys(state.words).forEach(function (word) {
+          if (state.words[word] === group.id) delete state.words[word];
+        });
+        if (!writeSavedPlaces(state)) return;
+        syncModeBtn(page);
+        visit('');
+        App.toast('Guruh o‘chirildi.');
+      }, { title: 'Guruhni o‘chirish', yes: 'O‘chirish', danger: true });
+    };
+  }
+
+  function openSavedGroupForm(page, group) {
     var sh = App.sheet(
       '<form><label class="field"><span>Guruh nomi</span><input class="input" name="placeName" maxlength="80" required></label>' +
       '<div class="btn-row"><button type="button" class="btn sec" data-act="closeSheet">Bekor</button>' +
-      '<button type="submit" class="btn">Yaratish</button></div></form>',
-      { title: 'Yangi guruh' }
+      '<button type="submit" class="btn">' + (group ? 'Saqlash' : 'Yaratish') + '</button></div></form>',
+      { title: group ? 'Guruh nomini o‘zgartirish' : 'Yangi guruh' }
     );
     var form = sh.querySelector('form');
+    if (group) form.elements.placeName.value = group.name;
     bindSavedGroupForm(form, function () {
       App.closeSheet();
+      syncModeBtn(page);
       paintContent(page);
-    });
+      if (group) App.toast('Guruh nomi yangilandi.');
+    }, group && group.id);
   }
 
-  function bindSavedGroupForm(form, onCreated) {
+  function bindSavedGroupForm(form, onSaved, groupId) {
     var input = form.elements.placeName;
     input.setCustomValidity('');
     input.oninput = function () { input.setCustomValidity(''); };
@@ -739,16 +780,29 @@
       event.preventDefault();
       var name = input.value.trim().normalize('NFC');
       var state = readSavedPlaces();
+      var group = groupId && state.places.find(function (place) {
+        return place.id === groupId && place.kind === 'group';
+      });
+      if (groupId && !group) {
+        App.toast('Guruh topilmadi.');
+        return;
+      }
+      var parent = group ? group.parent : '';
       if (!name || state.places.some(function (place) {
-        return !place.parent && place.name.toLowerCase() === name.toLowerCase();
+        return place.id !== groupId && place.parent === parent &&
+          place.name.normalize('NFC').toLowerCase() === name.toLowerCase();
       })) {
         input.setCustomValidity(name ? 'Bu nom band.' : 'Nom kiriting.');
         input.reportValidity();
         return;
       }
-      var group = { id: crypto.randomUUID(), parent: '', name: name, kind: 'group' };
-      state.places.push(group);
-      if (writeSavedPlaces(state)) onCreated(group);
+      if (group) {
+        group.name = name;
+      } else {
+        group = { id: crypto.randomUUID(), parent: '', name: name, kind: 'group' };
+        state.places.push(group);
+      }
+      if (writeSavedPlaces(state)) onSaved(group);
     };
     input.focus();
   }
@@ -947,6 +1001,13 @@
   function syncModeBtn(page) {
     var btn = (page || document).querySelector('#vb-mode');
     if (!btn) return;
+    if (B.mode === 'save') {
+      var id = B.quickDestination.id;
+      B.quickDestination = savedGroups(readSavedPlaces().places).find(function (group) {
+        return group.id === id;
+      }) || null;
+      if (!B.quickDestination) B.mode = '';
+    }
     var on = !!B.mode;
     btn.classList.toggle('on', on);
     btn.style.color = (B.mode && B.mode.charAt(0) === '#') ? B.mode : '';
@@ -1009,7 +1070,7 @@
       B.savedSelection = null;
       paintContent(page);
     }
-    App.toast(mode ? 'Tez rejim: ' + modeLabel(mode) : 'Tez rejim o‘chirildi');
+    App.toast(B.mode ? 'Tez rejim: ' + modeLabel(B.mode) : 'Tez rejim o‘chirildi');
   }
 
   function openQuickSave(page) {
