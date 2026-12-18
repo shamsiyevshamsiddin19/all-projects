@@ -203,10 +203,15 @@
         if (B.tab === 'saved' && page.querySelector('#vb-content')) paintContent(page);
       };
       window.addEventListener('remote-storage:refreshed', savedRefresh);
+      window.addEventListener('scroll', repositionTip, true);
     },
     leave: function () {
       unbindZoomKeys();
       window.removeEventListener('remote-storage:refreshed', savedRefresh);
+      window.removeEventListener('scroll', repositionTip, true);
+      hideTip();
+      if (tipEl) tipEl.remove();
+      tipEl = null;
       savedRefresh = null;
     }
   });
@@ -413,8 +418,7 @@
           '<input class="vb-inp" id="vb-q" placeholder="So\'z qidirish..." value="' + App.esc(B.q) + '">' +
         '</div>' +
       '</div>' +
-      '<div id="vb-content"></div>' +
-      '<div class="vb-pop" id="vb-pop" hidden></div>';
+      '<div id="vb-content"></div>';
     App.icons(box);
 
     box.querySelectorAll('.vb-tab').forEach(function (t) {
@@ -739,8 +743,10 @@
       move.lastChild.textContent = 'Ko‘chirish (' + selection.size + ')';
     }
     syncSelection();
+    var byWord = new Map(words.map(function (entry) { return [entry.ru, entry]; }));
     host.querySelectorAll('.vb-w').forEach(function (button) {
       var word = button.dataset.ru;
+      bindWordTip(button, byWord.get(word));
       button.setAttribute('aria-pressed', String(selection.has(word)));
       button.onclick = function () {
         if (selection.has(word)) selection.delete(word); else selection.add(word);
@@ -964,11 +970,7 @@
         el.addEventListener(ev, stop);
       });
 
-      /* Kompyuterda: sichqoncha ustiga kelsa tarjima darhol chiqadi */
-      el.onpointerenter = function (event) {
-        if (event.pointerType === 'mouse') showTip(el, w);
-      };
-      el.onpointerleave = hideTip;
+      bindWordTip(el, w);
 
       el.onclick = function (e) {
         if (fired) {
@@ -991,27 +993,90 @@
     });
   }
 
-  var tipEl = null;
-  function showTip(el, w) {
-    if (!w.uz) return;
-    tipEl = App.el('vb-pop'); if (!tipEl) return;
-    /* Oynachada TO'LIQ tarjima turadi (katakchada qisqartirilgani emas) —
-       ko'p ma'noli so'zning qolgan ma'nolari shu yerdan ko'rinadi. */
-    tipEl.innerHTML = '<b>' + App.esc(faceOf(w)) + '</b><span>' + App.esc(backOf(w)) + '</span>';
-    tipEl.hidden = false;
-    place(tipEl, el);
+  /* Saqlangan yoki ranglangan so‘z joriy lug‘at bo‘limidan tashqarida
+     bo‘lsa, tarjimasini kitobdan yoki to‘liq lug‘atdan olamiz. */
+  var dictionaryIndexes = new WeakMap();
+  function resolveTranslation(word) {
+    if (word.uz) return Promise.resolve(word.uz);
+    var lang = B.lang;
+    var dict = App.vocabData;
+    var book = lang === 'russian' && dict.bookVerbTranslations
+      ? dict.bookVerbTranslations() : Promise.resolve(new Map());
+    return book.then(function (entries) {
+      if (entries.has(word.ru)) return entries.get(word.ru);
+      return dict.get(lang).then(function (data) {
+        if (!data || data.unavailable) return '';
+        var index = dictionaryIndexes.get(data);
+        if (!index) {
+          index = new Map();
+          Object.keys(data.data).forEach(function (category) {
+            data.data[category].forEach(function (entry) {
+              if (entry.uz && !index.has(entry.ru)) index.set(entry.ru, entry.uz);
+            });
+          });
+          dictionaryIndexes.set(data, index);
+        }
+        return index.get(word.ru) || '';
+      });
+    }).catch(function () { return ''; });
   }
-  function hideTip() { if (tipEl) tipEl.hidden = true; }
 
-  function place(pop, el) {
-    var r = el.getBoundingClientRect();
-    pop.style.left = '0px'; pop.style.top = '0px';
-    var pr = pop.getBoundingClientRect();
-    var left = Math.min(Math.max(8, r.left + r.width / 2 - pr.width / 2), window.innerWidth - pr.width - 8);
-    var top = r.top - pr.height - 8;
-    if (top < 8) top = r.bottom + 8;           // tepada joy bo'lmasa pastga
-    pop.style.left = Math.round(left) + 'px';
-    pop.style.top = Math.round(top + window.scrollY) + 'px';
+  var tipEl = null;
+  var tipAnchor = null;
+  function bindWordTip(el, word) {
+    el.onpointerenter = function (event) {
+      if (event.pointerType !== 'touch') showTip(el, word);
+    };
+    el.onpointerleave = hideTip;
+    el.onfocus = function () {
+      if (el.matches(':focus-visible')) showTip(el, word);
+    };
+    el.onblur = hideTip;
+  }
+
+  function showTip(el, word) {
+    tipAnchor = el;
+    if (word.uz) renderTip(word);
+    else resolveTranslation(word).then(function (translation) {
+      if (translation && tipAnchor === el && el.isConnected) {
+        renderTip({ ru: word.ru, uz: translation });
+      }
+    });
+  }
+
+  function renderTip(word) {
+    if (!tipEl) {
+      tipEl = document.createElement('div');
+      tipEl.className = 'vb-pop';
+      tipEl.id = 'vb-pop';
+      tipEl.setAttribute('role', 'tooltip');
+      document.body.appendChild(tipEl);
+    }
+    tipEl.innerHTML = '<b>' + App.esc(faceOf(word)) + '</b><span>' + App.esc(backOf(word)) + '</span>';
+    tipEl.hidden = false;
+    repositionTip();
+  }
+
+  function repositionTip() {
+    if (!tipEl || tipEl.hidden || !tipAnchor) return;
+    var r = tipAnchor.getBoundingClientRect();
+    if (!tipAnchor.isConnected || r.bottom < 0 || r.top > window.innerHeight) {
+      hideTip();
+      return;
+    }
+    tipEl.style.left = '0px';
+    tipEl.style.top = '0px';
+    var pop = tipEl.getBoundingClientRect();
+    var left = Math.max(8, Math.min(r.left + (r.width - pop.width) / 2, window.innerWidth - pop.width - 8));
+    var top = r.top - pop.height - 8;
+    if (top < 8) top = Math.max(8, Math.min(r.bottom + 8, window.innerHeight - pop.height - 8));
+    tipEl.style.left = Math.round(left) + 'px';
+    tipEl.style.top = Math.round(top) + 'px';
+  }
+
+  function hideTip() {
+    tipAnchor = null;
+    if (tipEl) tipEl.hidden = true;
   }
 
   /* ---------- Tez rejim ---------- */
@@ -1270,7 +1335,7 @@
 
     var html =
       '<div class="vb-act-head"><b>' + App.esc(w.ru) + '</b>' +
-      (w.uz ? '<span>' + App.esc(w.uz) + '</span>' : '') + '</div>' +
+      '<span data-vb-translation' + (w.uz ? '' : ' hidden') + '>' + App.esc(w.uz) + '</span></div>' +
       '<div class="vb-act-row">' +
         '<button class="vb-act' + (mastered ? ' on' : '') + '" data-a="master">' +
           '<span data-icon="check" data-icon-size="17"></span>' +
@@ -1298,6 +1363,12 @@
 
     var sh = App.sheet(html, { title: 'So\'z' });
     App.icons(sh);
+    if (!w.uz) resolveTranslation(w).then(function (translation) {
+      if (!translation || !sh.classList.contains('show')) return;
+      var label = sh.querySelector('[data-vb-translation]');
+      label.textContent = translation;
+      label.hidden = false;
+    });
 
     /* ENTER — eng ko'p ishlatiladigan amal, ya'ni "O'rgandim".
        Ro'yxatni ko'rib chiqishda qo'lni sichqonchadan uzmasdan tez

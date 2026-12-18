@@ -4759,7 +4759,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 /* Tarjima qalqib chiquvchi oynachasi — brauzerning `title` kechikishi
    ro'yxatni ko'rib chiqishni sekinlashtiradi, shuning uchun o'zimizniki. */
 .vb-pop {
-  position: absolute; z-index: 9000; pointer-events: none;
+  position: fixed; z-index: 9000; pointer-events: none;
   background: var(--bg-elev); border: 1px solid var(--border);
   border-radius: 10px; padding: 8px 11px; box-shadow: var(--shadow);
   display: flex; flex-direction: column; gap: 2px; max-width: 260px;
