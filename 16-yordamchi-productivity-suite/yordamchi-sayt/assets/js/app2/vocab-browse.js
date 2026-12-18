@@ -634,6 +634,18 @@
       return true;
     });
 
+    /* Nomlangan guruhda asosiy lug‘atda topilmagan saqlangan so‘zlar
+       ham turadi, masalan kitob mashqlaridan olingan fe’llar. */
+    if (current && current.kind === 'group') {
+      savedWords.forEach(function (word) {
+        if (state.words[word] !== current.id || seen.has(word)) return;
+        var entry = { ru: word, uz: '' };
+        if (!matches(entry)) return;
+        seen.add(word);
+        words.push(entry);
+      });
+    }
+
     var selection = B.savedSelection;
     if (selection) selection.forEach(function (word) { if (!seen.has(word)) selection.delete(word); });
     var toolbar = '<div class="vb-saved-tools">';
