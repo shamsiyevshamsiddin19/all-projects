@@ -91,6 +91,8 @@
       B.lang = params.lang === 'english' ? 'english' : 'russian';
       B.tab = params.tab || 'all';
       B.q = '';
+      B.savedPlace = '';
+      B.savedSelection = null;
       B.searchResult = null;
       B.folder = params.folder || '';
       B.flip = readFlip();
@@ -191,12 +193,19 @@
       }
 
       bindZoomKeys(page);
+      savedRefresh = function () {
+        if (B.tab === 'saved' && page.querySelector('#vb-content')) paintContent(page);
+      };
+      window.addEventListener('remote-storage:refreshed', savedRefresh);
     },
     leave: function () {
       unbindZoomKeys();
+      window.removeEventListener('remote-storage:refreshed', savedRefresh);
+      savedRefresh = null;
     }
   });
 
+  var savedRefresh = null;
   var zoomKeyHandler = null;
   function unbindZoomKeys() {
     if (zoomKeyHandler) {
@@ -403,7 +412,11 @@
     App.icons(box);
 
     box.querySelectorAll('.vb-tab').forEach(function (t) {
-      t.onclick = function () { B.tab = t.getAttribute('data-t'); paint(page); };
+      t.onclick = function () {
+        B.tab = t.getAttribute('data-t');
+        B.savedSelection = null;
+        paint(page);
+      };
     });
 
     var flipBtn = box.querySelector('#vb-flip');
@@ -557,19 +570,234 @@
     return out;
   }
 
+  /* Jildlar til bo‘yicha saqlanadi. Eski xatcho‘plar ro‘yxati so‘zning
+     saqlanganligini belgilaydi, bu kalit esa faqat uning joyini yozadi. */
+  function readSavedPlaces() {
+    var value;
+    try { value = JSON.parse(localStorage.getItem(savedPlacesKey()) || '{}'); } catch (e) {}
+    value = value || {};
+    return {
+      places: Array.isArray(value.places) ? value.places : [],
+      words: Object.assign(Object.create(null), value.words)
+    };
+  }
+
+  function savedPlacesKey() {
+    return 'vocab_saved_places_v1_' + B.lang;
+  }
+
+  function writeSavedPlaces(state) {
+    try {
+      localStorage.setItem(savedPlacesKey(), JSON.stringify(state));
+      return true;
+    } catch (e) {
+      App.toast('O‘zgarishni saqlab bo‘lmadi. Qayta urinib ko‘ring.');
+      return false;
+    }
+  }
+
+  function savedPlacePath(place, byId) {
+    var path = [];
+    while (place) {
+      path.unshift(place.name);
+      place = byId.get(place.parent);
+    }
+    return path;
+  }
+
+  function savedButton(action, icon, label) {
+    return '<button type="button" class="vb-cfg-pill vb-saved-btn" data-saved-action="' + action + '">' +
+      '<span data-icon="' + icon + '" data-icon-size="15"></span>' + label + '</button>';
+  }
+
   function paintSaved(host, page) {
     var ws = WS();
-    var words = allWords().filter(function (w) { return ws && ws.isSaved(w.ru) && matches(w); });
-    if (!words.length) {
-      host.innerHTML = App.empty({
-        icon: 'bookmark', title: 'Saqlangan so\'z yo\'q',
-        text: 'Lug\'atdan so\'z tanlab "Saqlash" tugmasini bosing — hozir o\'rganayotganlaringiz shu yerda to\'planadi.'
-      });
-      App.icons(host); return;
+    var savedWords = new Set(ws ? ws.savedList() : []);
+    var state = readSavedPlaces();
+    var byId = new Map(state.places.map(function (place) { return [place.id, place]; }));
+    if (B.savedPlace && !byId.has(B.savedPlace)) {
+      B.savedPlace = '';
+      B.savedSelection = null;
     }
-    host.innerHTML = '<div class="vb-sec"><div class="vb-sec-h"><span>Hozir o\'rganyapman</span>' +
-      '<i>' + words.length + '</i></div><div class="vb-grid">' + words.map(chip).join('') + '</div></div>';
-    bindWords(host, page);
+    var current = byId.get(B.savedPlace);
+    var seen = new Set();
+    var words = allWords().filter(function (w) {
+      var location = byId.has(state.words[w.ru]) ? state.words[w.ru] : '';
+      if (!savedWords.has(w.ru) || location !== B.savedPlace || !matches(w) || seen.has(w.ru)) return false;
+      seen.add(w.ru);
+      return true;
+    });
+
+    var selection = B.savedSelection;
+    if (selection) selection.forEach(function (word) { if (!seen.has(word)) selection.delete(word); });
+    var toolbar = '<div class="vb-saved-tools">';
+    if (current) {
+      toolbar += savedButton('parent', 'arrowLeft', 'Orqaga') +
+        '<span class="vb-saved-path">' + App.esc(savedPlacePath(current, byId).join(' / ')) + '</span>';
+    }
+    if (!current || current.kind === 'folder') {
+      toolbar += savedButton('folder', 'folderPlus', 'Yangi jild') +
+        savedButton('group', 'plus', 'Yangi guruh');
+    }
+    if (selection) {
+      toolbar += savedButton('all', 'check', 'Barchasini tanlash') +
+        savedButton('move', 'folder', 'Ko‘chirish (' + selection.size + ')') +
+        savedButton('cancel', 'x', 'Bekor qilish');
+    } else if (words.length) {
+      toolbar += savedButton('select', 'check', 'Tanlash');
+    }
+    toolbar += '</div>';
+
+    var children = state.places.filter(function (place) { return place.parent === B.savedPlace; });
+    var placesHtml = children.map(function (place) {
+      return '<button type="button" class="vb-saved-place" data-saved-place="' + App.esc(place.id) + '">' +
+        '<span data-icon="' + (place.kind === 'folder' ? 'folder' : 'list') + '" data-icon-size="17"></span>' +
+        '<span>' + App.esc(place.name) + '</span></button>';
+    }).join('');
+    var content = words.length
+      ? '<div class="vb-sec"><div class="vb-sec-h"><span>' + (current ? 'So‘zlar' : 'Hozir o‘rganyapman') +
+        '</span><i>' + words.length + '</i></div><div class="vb-grid">' + words.map(chip).join('') + '</div></div>'
+      : App.empty({
+        icon: B.q ? 'search' : 'bookmark',
+        title: B.q ? 'So‘z topilmadi' : 'Saqlangan so‘z yo‘q',
+        text: !B.q && !current && !children.length
+          ? 'Lug‘atdan so‘z tanlab, «Saqlash» tugmasini bosing.' : ''
+      });
+
+    host.innerHTML = toolbar + (placesHtml ? '<div class="vb-saved-places">' + placesHtml + '</div>' : '') + content;
+    App.icons(host);
+
+    function visit(id) {
+      B.savedPlace = id;
+      B.savedSelection = null;
+      B.q = '';
+      var input = page.querySelector('#vb-q');
+      if (input) input.value = '';
+      paintContent(page);
+    }
+
+    host.querySelectorAll('[data-saved-place]').forEach(function (button) {
+      button.onclick = function () { visit(button.dataset.savedPlace); };
+    });
+    var actions = {
+      parent: function () { visit(current.parent); },
+      folder: function () { createSavedPlace('folder', page); },
+      group: function () { createSavedPlace('group', page); },
+      select: function () { B.savedSelection = new Set(); paintContent(page); },
+      cancel: function () { B.savedSelection = null; paintContent(page); },
+      all: function () { B.savedSelection = new Set(seen); paintContent(page); },
+      move: function () { openSavedMove(Array.from(selection), page); }
+    };
+    host.querySelectorAll('[data-saved-action]').forEach(function (button) {
+      button.onclick = actions[button.dataset.savedAction];
+    });
+
+    if (!selection) {
+      bindWords(host, page);
+      return;
+    }
+
+    var selectAll = host.querySelector('[data-saved-action="all"]');
+    var move = host.querySelector('[data-saved-action="move"]');
+    function syncSelection() {
+      selectAll.disabled = selection.size === words.length;
+      move.disabled = selection.size === 0;
+      move.lastChild.textContent = 'Ko‘chirish (' + selection.size + ')';
+    }
+    syncSelection();
+    host.querySelectorAll('.vb-w').forEach(function (button) {
+      var word = button.dataset.ru;
+      button.setAttribute('aria-pressed', String(selection.has(word)));
+      button.onclick = function () {
+        if (selection.has(word)) selection.delete(word); else selection.add(word);
+        button.setAttribute('aria-pressed', String(selection.has(word)));
+        syncSelection();
+      };
+    });
+  }
+
+  function createSavedPlace(kind, page) {
+    var folder = kind === 'folder';
+    var parent = B.savedPlace;
+    var sh = App.sheet(
+      '<form><label class="field"><span>' + (folder ? 'Jild nomi' : 'Guruh nomi') +
+      '</span><input class="input" name="placeName" maxlength="80" required></label>' +
+      '<div class="btn-row"><button type="button" class="btn sec" data-act="closeSheet">Bekor</button>' +
+      '<button type="submit" class="btn">Yaratish</button></div></form>',
+      { title: folder ? 'Yangi jild' : 'Yangi guruh' }
+    );
+    var form = sh.querySelector('form');
+    var input = form.elements.placeName;
+    input.oninput = function () { input.setCustomValidity(''); };
+    form.onsubmit = function (event) {
+      event.preventDefault();
+      var name = input.value.trim().normalize('NFC');
+      var state = readSavedPlaces();
+      if (!name || state.places.some(function (place) {
+        return place.parent === parent && place.name.toLowerCase() === name.toLowerCase();
+      })) {
+        input.setCustomValidity(name ? 'Bu nom shu jildda band.' : 'Nom kiriting.');
+        input.reportValidity();
+        return;
+      }
+      if (parent && !state.places.some(function (place) { return place.id === parent && place.kind === 'folder'; })) {
+        App.toast('Jild topilmadi.');
+        return;
+      }
+      state.places.push({ id: crypto.randomUUID(), parent: parent, name: name, kind: kind });
+      if (!writeSavedPlaces(state)) return;
+      App.closeSheet();
+      paintContent(page);
+    };
+    input.focus();
+  }
+
+  function openSavedMove(words, page) {
+    var state = readSavedPlaces();
+    var byId = new Map(state.places.map(function (place) { return [place.id, place]; }));
+    var destinations = [{ id: '', label: 'Saqlanganlar bosh sahifasi' }].concat(
+      state.places.map(function (place) {
+        return { id: place.id, label: savedPlacePath(place, byId).join(' / ') +
+          (place.kind === 'group' ? ' (guruh)' : ' (jild)') };
+      }).sort(function (a, b) { return a.label.localeCompare(b.label, 'uz'); })
+    ).filter(function (destination) { return destination.id !== B.savedPlace; });
+    if (!destinations.length) {
+      App.toast('Avval jild yoki guruh yarating.');
+      return;
+    }
+
+    var sh = App.sheet(
+      '<form><label class="field"><span>Qayerga ko‘chirilsin?</span>' +
+      '<select class="input" name="destination" required><option value="">Joy tanlang</option>' +
+      destinations.map(function (destination) {
+        return '<option value="place:' + App.esc(destination.id) + '">' + App.esc(destination.label) + '</option>';
+      }).join('') + '</select></label>' +
+      '<div class="btn-row"><button type="button" class="btn sec" data-act="closeSheet">Bekor</button>' +
+      '<button type="submit" class="btn">Ko‘chirish</button></div></form>',
+      { title: words.length === 1 ? words[0] + ' · Ko‘chirish' : words.length + ' ta so‘zni ko‘chirish' }
+    );
+    var form = sh.querySelector('form');
+    form.onsubmit = function (event) {
+      event.preventDefault();
+      var destination = form.elements.destination.value.slice(6);
+      var latest = readSavedPlaces();
+      if (destination && !latest.places.some(function (place) { return place.id === destination; })) {
+        App.toast('Tanlangan joy topilmadi.');
+        return;
+      }
+      var savedWords = new Set(WS().savedList());
+      var moved = 0;
+      words.forEach(function (word) {
+        if (!savedWords.has(word) || (latest.words[word] || '') === destination) return;
+        if (destination) latest.words[word] = destination; else delete latest.words[word];
+        moved++;
+      });
+      if (moved && !writeSavedPlaces(latest)) return;
+      B.savedSelection = null;
+      App.closeSheet();
+      App.toast(moved ? moved + ' ta so‘z ko‘chirildi.' : 'Ko‘chiriladigan so‘z qolmadi.');
+      paintContent(page);
+    };
   }
 
   function paintGroups(host, page) {
@@ -631,6 +859,7 @@
             el.classList.toggle('done', on);
             if (on) el.classList.remove('saved');
             App.toast(on ? '✓ Yodlangan: ' + w.ru : 'Yodlanganlik olindi: ' + w.ru);
+            if (B.tab === 'saved') paintContent(page);
           }
         }, 550);
       });
@@ -660,7 +889,11 @@
         hideTip();
         /* Tez rejim yoqilgan bo'lsa oynacha ochilmaydi — amal darrov
            qo'llanadi va ro'yxat joyida yangilanadi. */
-        if (B.mode) { applyMode(w.ru, el); return; }
+        if (B.mode) {
+          applyMode(w.ru, el);
+          if (B.tab === 'saved') paintContent(page);
+          return;
+        }
         openActions(el, w, page);
       };
     });
@@ -741,6 +974,9 @@
         '<button class="vb-act' + (B.mode === 'save' ? ' on' : '') + '" data-m="save">' +
           '<span data-icon="bookmark" data-icon-size="17"></span><b>Saqlash</b>' +
           '<i>Hozir o\'rganaman</i></button>' +
+        (saved && B.tab === 'saved'
+          ? '<button type="button" class="vb-act" data-a="move"><span data-icon="folder" data-icon-size="17"></span>' +
+            '<b>Ko‘chirish</b><i>Jild yoki guruhga</i></button>' : '') +
       '</div>' +
       '<div class="vb-act-lbl">Rang bilan guruhlash</div>' +
       '<div class="vb-colors">' +
@@ -854,6 +1090,9 @@
           '<b>' + (saved ? 'Saqlangan' : 'Saqlash') + '</b>' +
           '<i>Hozir o\'rganaman</i>' +
         '</button>' +
+        (saved && B.tab === 'saved'
+          ? '<button type="button" class="vb-act" data-a="move"><span data-icon="folder" data-icon-size="17"></span>' +
+            '<b>Ko‘chirish</b><i>Jild yoki guruhga</i></button>' : '') +
       '</div>' +
       '<div class="vb-act-lbl">Rang bilan guruhlash</div>' +
       '<div class="vb-colors">' +
@@ -873,7 +1112,7 @@
        belgilash mumkin bo'lsin. Oynacha yopilganda tinglagich ham
        olib tashlanadi (aks holda ular yig'ilib qolardi). */
     function onKey(e) {
-      if (e.key !== 'Enter') return;
+      if (e.key !== 'Enter' || !sh.classList.contains('show') || sh.contains(e.target)) return;
       e.preventDefault();
       var on = ws.toggleMastered(w.ru);
       App.toast(on ? '✓ O\'rgandim — endi mashqlarda chiqmaydi' : 'Belgi olib tashlandi');
@@ -893,6 +1132,11 @@
     sh.querySelectorAll('.vb-act').forEach(function (b) {
       b.onclick = function () {
         var a = b.getAttribute('data-a');
+        if (a === 'move') {
+          document.removeEventListener('keydown', onKey, true);
+          openSavedMove([w.ru], page);
+          return;
+        }
         if (a === 'master') {
           var on = ws.toggleMastered(w.ru);
           App.toast(on ? '✓ O\'rgandim — endi mashqlarda chiqmaydi' : 'Belgi olib tashlandi');
