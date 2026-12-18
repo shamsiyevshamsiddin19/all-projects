@@ -1139,20 +1139,28 @@
       return false;
     }
 
-    var alreadySaved = ws.savedList().indexOf(word) >= 0;
-    var moved = (state.words[word] || '') !== destination;
-    if (moved) {
-      state.words[word] = destination;
+    var alreadySaved = ws.savedList().includes(word);
+    var previousPlace = state.words[word] || '';
+    var removing = alreadySaved && previousPlace === destination;
+    var nextPlace = removing ? '' : destination;
+    var placementChanged = previousPlace !== nextPlace;
+    if (placementChanged) {
+      if (nextPlace) state.words[word] = nextPlace; else delete state.words[word];
       if (!writeSavedPlaces(state)) return false;
     }
-    if (!alreadySaved) {
+
+    if (removing || !alreadySaved) {
       ws.toggleSaved(word);
-      if (ws.savedList().indexOf(word) < 0) {
-        App.toast('So‘zni saqlab bo‘lmadi. Qayta urinib ko‘ring.');
+      if (ws.savedList().includes(word) !== !removing) {
+        if (placementChanged) {
+          if (previousPlace) state.words[word] = previousPlace; else delete state.words[word];
+          writeSavedPlaces(state);
+        }
+        App.toast('Saqlanganlik holatini o‘zgartirib bo‘lmadi. Qayta urinib ko‘ring.');
         return false;
       }
     }
-    if (moved || !alreadySaved) App.toast(word + ' · ' + (alreadySaved ? 'Ko‘chirildi' : 'Saqlandi'));
+    App.toast(word + ' · ' + (removing ? 'Guruhdan chiqarildi' : (alreadySaved ? 'Ko‘chirildi' : 'Saqlandi')));
     return true;
   }
 
