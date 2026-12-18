@@ -93,8 +93,8 @@
     isMastered: function (ru) { return !!masteredSet()[ru]; },
     toggleMastered: function (ru) {
       var on = toggleInList(K_MASTERED, 'mastered', ru);
-      /* O'rganib bo'lingan so'z "hozir o'rganyapman" ro'yxatida turishi
-         mantiqsiz — ikkisi bir vaqtda yoqilmaydi. */
+      /* «O‘rgandim» amali so‘zni hozirgi saqlanganlar ro‘yxatidan chiqaradi.
+         Yodlangan so‘zni keyin yana saqlash mumkin. */
       if (on && this.isSaved(ru)) toggleInList(K_SAVED, 'saved', ru);
       return on;
     },
@@ -103,9 +103,7 @@
     /* --- Saqlangan (hozir o'rganilayotgan) --- */
     isSaved: function (ru) { return !!savedSet()[ru]; },
     toggleSaved: function (ru) {
-      var on = toggleInList(K_SAVED, 'saved', ru);
-      if (on && this.isMastered(ru)) toggleInList(K_MASTERED, 'mastered', ru);
-      return on;
+      return toggleInList(K_SAVED, 'saved', ru);
     },
     savedList: function () { return readList(K_SAVED); },
 

@@ -857,14 +857,21 @@ const texts = (t) => prosodyParts(t).map((p) => p.text);
 
   ws.toggleMastered(W);
   check('o\'rgandim yoqiladi', ws.isMastered(W));
-  // Ikkisi bir vaqtda yoqilmasligi kerak: o'rganib bo'lingan so'z
-  // "hozir o'rganyapman" ro'yxatida turishi mantiqsiz.
   check('o\'rgandim saqlanganni o\'chiradi', !ws.isSaved(W));
+
+  const masteryBeforeSave = store.vocab_mastered_v1;
+  ws.toggleSaved(W);
+  check('yodlangan so‘z qayta saqlanadi', ws.isSaved(W));
+  check('saqlash yodlanganlikni saqlaydi', ws.isMastered(W));
+  eq('saqlash yodlanganlar yozuvini o‘zgartirmaydi', store.vocab_mastered_v1, masteryBeforeSave);
 
   /* ENG MUHIM SHART: o'rganilgan so'z mashqqa TUSHMAYDI.
      Aynan shu narsa "galichka" ning ma'nosi. */
   const left = ws.forPractice([{ ru: W }, { ru: 'другое' }]).map((x) => x.ru);
   eq('o\'rganilgan so\'z mashqdan chiqadi', left, ['другое']);
+
+  ws.toggleSaved(W);
+  check('saqlanganlardan chiqarish yodlanganlikni saqlaydi', !ws.isSaved(W) && ws.isMastered(W));
 
   ws.setColor(W, '#ef4444');
   eq('rang saqlanadi', ws.colorOf(W), '#ef4444');
