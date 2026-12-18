@@ -640,10 +640,7 @@
       toolbar += savedButton('parent', 'arrowLeft', 'Orqaga') +
         '<span class="vb-saved-path">' + App.esc(savedPlacePath(current, byId).join(' / ')) + '</span>';
     }
-    if (!current || current.kind === 'folder') {
-      toolbar += savedButton('folder', 'folderPlus', 'Yangi jild') +
-        savedButton('group', 'plus', 'Yangi guruh');
-    }
+    if (!current) toolbar += savedButton('group', 'plus', 'Yangi guruh');
     if (selection) {
       toolbar += savedButton('all', 'check', 'Barchasini tanlash') +
         savedButton('move', 'folder', 'Ko‘chirish (' + selection.size + ')') +
@@ -686,8 +683,7 @@
     });
     var actions = {
       parent: function () { visit(current.parent); },
-      folder: function () { createSavedPlace('folder', page); },
-      group: function () { createSavedPlace('group', page); },
+      group: function () { createSavedGroup(page); },
       select: function () { B.savedSelection = new Set(); paintContent(page); },
       cancel: function () { B.savedSelection = null; paintContent(page); },
       all: function () { B.savedSelection = new Set(seen); paintContent(page); },
@@ -721,24 +717,21 @@
     });
   }
 
-  function createSavedPlace(kind, page) {
-    var folder = kind === 'folder';
-    var parent = B.savedPlace;
+  function createSavedGroup(page) {
     var sh = App.sheet(
-      '<form><label class="field"><span>' + (folder ? 'Jild nomi' : 'Guruh nomi') +
-      '</span><input class="input" name="placeName" maxlength="80" required></label>' +
+      '<form><label class="field"><span>Guruh nomi</span><input class="input" name="placeName" maxlength="80" required></label>' +
       '<div class="btn-row"><button type="button" class="btn sec" data-act="closeSheet">Bekor</button>' +
       '<button type="submit" class="btn">Yaratish</button></div></form>',
-      { title: folder ? 'Yangi jild' : 'Yangi guruh' }
+      { title: 'Yangi guruh' }
     );
     var form = sh.querySelector('form');
-    bindSavedPlaceForm(form, kind, parent, function () {
+    bindSavedGroupForm(form, function () {
       App.closeSheet();
       paintContent(page);
     });
   }
 
-  function bindSavedPlaceForm(form, kind, parent, onCreated) {
+  function bindSavedGroupForm(form, onCreated) {
     var input = form.elements.placeName;
     input.setCustomValidity('');
     input.oninput = function () { input.setCustomValidity(''); };
@@ -747,31 +740,24 @@
       var name = input.value.trim().normalize('NFC');
       var state = readSavedPlaces();
       if (!name || state.places.some(function (place) {
-        return place.parent === parent && place.name.toLowerCase() === name.toLowerCase();
+        return !place.parent && place.name.toLowerCase() === name.toLowerCase();
       })) {
-        input.setCustomValidity(name ? 'Bu nom shu jildda band.' : 'Nom kiriting.');
+        input.setCustomValidity(name ? 'Bu nom band.' : 'Nom kiriting.');
         input.reportValidity();
         return;
       }
-      if (parent && !state.places.some(function (place) { return place.id === parent && place.kind === 'folder'; })) {
-        App.toast('Jild topilmadi.');
-        return;
-      }
-      var place = { id: crypto.randomUUID(), parent: parent, name: name, kind: kind };
-      state.places.push(place);
-      if (writeSavedPlaces(state)) onCreated(place, state.places);
+      var group = { id: crypto.randomUUID(), parent: '', name: name, kind: 'group' };
+      state.places.push(group);
+      if (writeSavedPlaces(state)) onCreated(group);
     };
     input.focus();
   }
 
-  function savedDestinations(places) {
+  function savedGroups(places) {
     var byId = new Map(places.map(function (place) { return [place.id, place]; }));
-    return [{ id: '', label: 'Saqlanganlar bosh sahifasi' }].concat(
-      places.map(function (place) {
-        return { id: place.id, label: savedPlacePath(place, byId).join(' / ') +
-          (place.kind === 'group' ? ' (guruh)' : ' (jild)') };
-      }).sort(function (a, b) { return a.label.localeCompare(b.label, 'uz'); })
-    );
+    return places.filter(function (place) { return place.kind === 'group'; }).map(function (group) {
+      return { id: group.id, label: savedPlacePath(group, byId).join(' / ') };
+    }).sort(function (a, b) { return a.label.localeCompare(b.label, 'uz'); });
   }
 
   function savedDestinationSelect(destinations) {
@@ -782,11 +768,12 @@
   }
 
   function openSavedMove(words, page) {
-    var destinations = savedDestinations(readSavedPlaces().places).filter(function (destination) {
-      return destination.id !== B.savedPlace;
+    var destinations = savedGroups(readSavedPlaces().places).filter(function (group) {
+      return group.id !== B.savedPlace;
     });
+    if (B.savedPlace) destinations.unshift({ id: '', label: 'Saqlanganlar bosh sahifasi' });
     if (!destinations.length) {
-      App.toast('Avval jild yoki guruh yarating.');
+      App.toast('Avval guruh yarating.');
       return;
     }
 
@@ -802,7 +789,7 @@
       event.preventDefault();
       var destination = form.elements.destination.value.slice(6);
       var latest = readSavedPlaces();
-      if (destination && !latest.places.some(function (place) { return place.id === destination; })) {
+      if (destination && !latest.places.some(function (place) { return place.id === destination && place.kind === 'group'; })) {
         App.toast('Tanlangan joy topilmadi.');
         return;
       }
@@ -987,7 +974,7 @@
   function quickSaveWord(word, ws, page) {
     var state = readSavedPlaces();
     var destination = B.quickDestination.id;
-    if (destination && !state.places.some(function (place) { return place.id === destination; })) {
+    if (!state.places.some(function (place) { return place.id === destination && place.kind === 'group'; })) {
       B.mode = '';
       B.quickDestination = null;
       syncModeBtn(page);
@@ -999,7 +986,7 @@
     var alreadySaved = ws.savedList().indexOf(word) >= 0;
     var moved = (state.words[word] || '') !== destination;
     if (moved) {
-      if (destination) state.words[word] = destination; else delete state.words[word];
+      state.words[word] = destination;
       if (!writeSavedPlaces(state)) return false;
     }
     if (!alreadySaved) {
@@ -1026,19 +1013,17 @@
   }
 
   function openQuickSave(page) {
-    var places = readSavedPlaces().places;
+    var groups = savedGroups(readSavedPlaces().places);
     var sh = App.sheet(
-      '<form data-quick-pick><label class="field"><span>So‘zlar qayerga saqlansin?</span>' +
-      savedDestinationSelect(savedDestinations(places)) + '</label>' +
-      '<div class="vb-saved-tools">' +
-        savedButton('folder', 'folderPlus', 'Yangi jild') + savedButton('group', 'plus', 'Yangi guruh') +
-      '</div>' +
+      '<form data-quick-pick hidden><label class="field"><span>Qaysi guruhga saqlansin?</span>' +
+      savedDestinationSelect(groups) + '</label>' +
+      '<div class="vb-saved-tools">' + savedButton('group', 'plus', 'Yangi guruh') + '</div>' +
       '<div class="btn-row"><button type="button" class="btn sec" data-act="closeSheet">Bekor</button>' +
       '<button type="submit" class="btn">Tanlash</button></div></form>' +
-      '<form data-quick-create hidden><label class="field"><span data-quick-label></span>' +
+      '<form data-quick-create hidden><label class="field"><span>Guruh nomi</span>' +
       '<input class="input" name="placeName" maxlength="80" required></label>' +
-      '<div class="muted" data-quick-parent></div>' +
-      '<div class="btn-row"><button type="button" class="btn sec" data-quick-back>Orqaga</button>' +
+      '<div class="btn-row"><button type="button" class="btn sec" data-quick-back>' +
+      (groups.length ? 'Orqaga' : 'Bekor') + '</button>' +
       '<button type="submit" class="btn">Yaratish va tanlash</button></div></form>',
       { title: 'Tezkor saqlash' }
     );
@@ -1052,35 +1037,32 @@
     pick.onsubmit = function (event) {
       event.preventDefault();
       var id = select.value.slice(6);
-      var destination = savedDestinations(readSavedPlaces().places).find(function (place) { return place.id === id; });
-      if (destination) setMode(page, 'save', destination);
-      else App.toast('Tanlangan joy topilmadi.');
+      var group = savedGroups(readSavedPlaces().places).find(function (item) { return item.id === id; });
+      if (group) setMode(page, 'save', group);
+      else App.toast('Tanlangan guruh topilmadi.');
     };
 
-    pick.querySelectorAll('[data-saved-action]').forEach(function (button) {
-      button.onclick = function () {
-        var byId = new Map(readSavedPlaces().places.map(function (place) { return [place.id, place]; }));
-        var selected = byId.get(select.value.slice(6));
-        var parent = selected ? (selected.kind === 'folder' ? selected.id : selected.parent) : '';
-        var kind = button.dataset.savedAction;
-        create.querySelector('[data-quick-label]').textContent = kind === 'folder' ? 'Jild nomi' : 'Guruh nomi';
-        create.querySelector('[data-quick-parent]').textContent =
-          savedPlacePath(byId.get(parent), byId).join(' / ') || 'Saqlanganlar bosh sahifasi';
-        create.reset();
-        pick.hidden = true;
-        create.hidden = false;
-        bindSavedPlaceForm(create, kind, parent, function (place, latestPlaces) {
-          var destination = savedDestinations(latestPlaces).find(function (item) { return item.id === place.id; });
-          setMode(page, 'save', destination);
-          if (B.tab === 'saved') paintContent(page);
-        });
-      };
-    });
+    function showCreate() {
+      create.reset();
+      pick.hidden = true;
+      create.hidden = false;
+      bindSavedGroupForm(create, function (group) {
+        setMode(page, 'save', { id: group.id, label: group.name });
+        if (B.tab === 'saved') paintContent(page);
+      });
+    }
+
+    pick.querySelector('[data-saved-action="group"]').onclick = showCreate;
     create.querySelector('[data-quick-back]').onclick = function () {
+      if (!groups.length) {
+        App.closeSheet();
+        return;
+      }
       create.hidden = true;
       pick.hidden = false;
       select.focus();
     };
+    if (groups.length) pick.hidden = false; else showCreate();
   }
 
   function openModePicker(page) {
@@ -1095,7 +1077,7 @@
           '<i>Hech qayerda chiqmaydi</i></button>' +
         '<button class="vb-act' + (B.mode === 'save' ? ' on' : '') + '" data-m="save">' +
           '<span data-icon="bookmark" data-icon-size="17"></span><b>Saqlash</b>' +
-          '<i>' + (B.quickDestination ? 'Joyni o‘zgartirish' : 'Jild yoki guruhga') + '</i></button>' +
+          '<i>' + (B.quickDestination ? 'Guruhni o‘zgartirish' : 'Guruhga saqlash') + '</i></button>' +
       '</div>' +
       (B.mode
         ? '<div class="vb-saved-tools"><button type="button" class="btn sec sm" data-m="">Rejimni o‘chirish</button></div>'
@@ -1211,7 +1193,7 @@
         '</button>' +
         (saved && B.tab === 'saved'
           ? '<button type="button" class="vb-act" data-a="move"><span data-icon="folder" data-icon-size="17"></span>' +
-            '<b>Ko‘chirish</b><i>Jild yoki guruhga</i></button>' : '') +
+            '<b>Ko‘chirish</b><i>Guruhga</i></button>' : '') +
       '</div>' +
       '<div class="vb-act-lbl">Rang bilan guruhlash</div>' +
       '<div class="vb-colors">' +
