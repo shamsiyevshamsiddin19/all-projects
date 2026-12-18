@@ -122,8 +122,6 @@
         '<h1>' + App.esc(B.folder ? leafSeg(B.folder) : LANGS[B.lang].name) + '</h1>' +
         '<button class="icon-btn ghost vb-mode-btn" id="vb-mode" style="margin-left:auto" ' +
         'title="Tez rejim"><span data-icon="edit" data-icon-size="18"></span></button>' +
-        '<button class="icon-btn ghost" id="vb-other" ' +
-        'title="Boshqa tilga o\'tish">' + (B.lang === 'russian' ? 'V' : 'C') + '</button>' +
         '</div>' +
         '<div id="vb-body"><div class="load-wrap"><div class="spinner"></div></div></div>';
       App.icons(page);
@@ -131,14 +129,6 @@
       var modeBtn = page.querySelector('#vb-mode');
       if (modeBtn) modeBtn.onclick = function () { openModePicker(page); };
       syncModeBtn(page);
-
-      var other = page.querySelector('#vb-other');
-      if (other) other.onclick = function () {
-        /* Papka tashlanadi: yo'llar ikki tilda bir xil bo'lsa ham
-           (`1-8000/...`), "Тематический 9000" faqat rus tilida bor —
-           papka saqlansa ingliz tilida bo'sh ekran chiqardi. */
-        App.go('vocab_browse', { lang: B.lang === 'russian' ? 'english' : 'russian' });
-      };
 
       var body = page.querySelector('#vb-body');
       function renderData(res) {
