@@ -4389,12 +4389,18 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .vb-saved-btn:disabled { opacity: .45; cursor: default; }
 .vb-saved-path { color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
 .vb-saved-places { display: grid; margin-bottom: 12px; }
+.vb-saved-place-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  border-bottom: 1px solid var(--border);
+}
 .vb-saved-place {
-  display: flex; align-items: center; gap: 10px; width: 100%;
+  display: flex; align-items: center; gap: 10px;
   padding: 10px 4px; color: var(--text); text-align: left;
-  background: transparent; border: 0; border-bottom: 1px solid var(--border); cursor: pointer;
+  background: transparent; border: 0; cursor: pointer;
 }
 .vb-saved-place:hover { background: var(--card); }
+.vb-saved-place-menu { align-self: center; }
+.vb-saved-place-menu > span { display: inline-flex; transform: rotate(90deg); }
 .vb-saved-place > span:first-child { flex: none; }
 .vb-saved-place > span:nth-child(2) { flex: 1; overflow-wrap: anywhere; }
 .vb-w[aria-pressed="true"] {
@@ -4402,6 +4408,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 }
 @media (pointer: coarse) {
   .vb-saved-tools .vb-saved-btn, .vb-saved-place { min-height: 44px; }
+  .vb-saved-place-menu { min-width: 44px; min-height: 44px; }
 }
 
 /* Qidiruv qatori: chapda tilni almashtirish, o'ngda qidiruv maydoni. */
