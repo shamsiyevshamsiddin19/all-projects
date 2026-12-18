@@ -654,9 +654,17 @@
 
     var children = state.places.filter(function (place) { return place.parent === B.savedPlace; });
     var placesHtml = children.map(function (place) {
-      return '<button type="button" class="vb-saved-place" data-saved-place="' + App.esc(place.id) + '">' +
+      var id = App.esc(place.id);
+      var name = App.esc(place.name);
+      var menu = place.kind === 'group'
+        ? '<button type="button" class="icon-btn ghost vb-saved-place-menu" data-saved-manage="' + id + '"' +
+          ' aria-label="' + name + ' guruhi amallari" aria-haspopup="dialog">' +
+          '<span data-icon="moreH" data-icon-size="20"></span></button>'
+        : '';
+      return '<div class="vb-saved-place-row">' +
+        '<button type="button" class="vb-saved-place" data-saved-place="' + id + '">' +
         '<span data-icon="' + (place.kind === 'folder' ? 'folder' : 'list') + '" data-icon-size="17"></span>' +
-        '<span>' + App.esc(place.name) + '</span></button>';
+        '<span>' + name + '</span></button>' + menu + '</div>';
     }).join('');
     var content = words.length
       ? '<div class="vb-sec"><div class="vb-sec-h"><span>' + (current ? 'So‘zlar' : 'Hozir o‘rganyapman') +
@@ -682,6 +690,9 @@
 
     host.querySelectorAll('[data-saved-place]').forEach(function (button) {
       button.onclick = function () { visit(button.dataset.savedPlace); };
+    });
+    host.querySelectorAll('[data-saved-manage]').forEach(function (button) {
+      button.onclick = function () { openSavedGroupActions(page, byId.get(button.dataset.savedManage), visit); };
     });
     var actions = {
       parent: function () { visit(current.parent); },
