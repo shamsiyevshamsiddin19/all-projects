@@ -1526,6 +1526,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
      360px balandlikdan oshib ketishi mumkin — kesib tashlash o'rniga
      aylantiriladi. */
   overflow-y:auto;
+  touch-action:pan-y;
 }
 .fc-face-content { display:flex; flex-direction:column; align-items:center; margin-block:auto; overflow-wrap:anywhere; }
 .fc-face .fc-lbl{ font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--text-2); margin-bottom:10px; }
