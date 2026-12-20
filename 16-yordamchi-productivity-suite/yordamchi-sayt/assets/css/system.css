@@ -103,3 +103,31 @@
 .tg-cleaner-connect input { flex: 1 1 200px; min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; }
 body:has(.tg-cleaner.is-mini) .side, body:has(.tg-cleaner.is-mini) .botnav { display: none; }
 body:has(.tg-cleaner.is-mini) .main { padding-bottom: 12px; }
+
+.tg-schedule-entry { gap: 12px; }
+.tg-schedule-form fieldset { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.tg-schedule-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; }
+.tg-schedule-form label { display: grid; gap: 6px; min-width: 0; color: var(--text-2); font-size: 13px; }
+.tg-schedule-form :is(select, input[type="datetime-local"], textarea) {
+  width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--border);
+  border-radius: 10px; background: var(--bg); color: var(--text); font: inherit;
+}
+.tg-schedule-form textarea { resize: vertical; }
+.tg-schedule-form :is(button[type="submit"], .tg-schedule-pick) { justify-self: start; }
+.tg-schedule-form .tg-schedule-pick {
+  display: flex; position: relative; align-items: center; gap: 8px;
+  min-height: 42px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px;
+}
+.tg-schedule-pick:focus-within { outline: 2px solid var(--accent); }
+.tg-schedule-pick input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.tg-schedule-files { margin: 0; padding: 0 0 0 25px; }
+.tg-schedule-files li { min-width: 0; padding: 4px 0; }
+.tg-schedule-files li span { overflow-wrap: anywhere; }
+.tg-schedule-files .icon-btn { width: 32px; height: 32px; margin-inline-start: 8px; }
+.tg-schedule-post {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px;
+  padding: 12px 0; border-bottom: 1px solid var(--border-soft);
+}
+.tg-schedule-post h3 { margin: 0 0 4px; font-size: 14px; overflow-wrap: anywhere; }
+.tg-schedule-post p { overflow-wrap: anywhere; }
+.tg-schedule-snippet { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }

@@ -17,7 +17,7 @@
     root.querySelector('.tg-cleaner-handle').textContent = '@' + username;
     links.querySelector('[data-open]').href = url;
     links.querySelector('[data-group]').href = url + '?startgroup&admin=delete_messages';
-    links.querySelector('[data-channel]').href = url + '?startchannel&admin=delete_messages';
+    links.querySelector('[data-channel]').href = url + '?startchannel&admin=delete_messages+post_messages';
     links.hidden = false;
   }
 
@@ -59,6 +59,10 @@
       if (!window.Auth || !Auth.isAdmin()) return;
       var mini = params.tg === '1';
       if (mini) activateMiniApp();
+      if (params.panel === 'posts') {
+        window.TelegramSchedule.render(page, params);
+        return;
+      }
       page.innerHTML =
         '<section class="tg-cleaner' + (mini ? ' is-mini' : '') + '">' +
         '<header class="topbar tg-cleaner-head">' +
@@ -67,6 +71,10 @@
         '<div><h1>Telegram bot</h1><span class="tg-cleaner-handle muted"></span></div>' +
         '<button type="button" class="icon-btn ghost" data-reload aria-label="Yangilash" title="Yangilash">' + icon('refresh') + '</button></header>' +
         '<div class="tg-cleaner-body">' +
+        '<button class="list-row tg-schedule-entry" data-act="go" data-arg=\'' +
+          App.arg({ v: 'manage/telegram-cleaner', p: { panel: 'posts', tg: params.tg } }) +
+        '\'>' + icon('calendar') + '<span class="li-main"><span class="li-title">Kanal postlarini rejalash</span>' +
+        '<span class="li-sub">Matn, rasm va video albomlar</span></span></button>' +
         '<section class="tg-cleaner-panel"><h2>Xizmat xabarlarini tozalash</h2>' +
         '<p>Bot rasm yoki nom o‘zgarishi, a’zolar kirishi va chiqishi kabi Telegram xizmat xabarlarini avtomatik o‘chiradi.</p>' +
         '<div class="tg-cleaner-links" hidden>' +
