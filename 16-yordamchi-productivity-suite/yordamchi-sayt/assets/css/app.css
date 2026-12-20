@@ -1439,8 +1439,12 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   flex-direction: column;
   width: min(100%, 620px);
   margin-inline: auto;
-  --fc-good: light-dark(#21623e, #9eddb5);
-  --fc-bad: light-dark(#a23440, #f0a7ac);
+  --fc-good: light-dark(#1d4ed8, #80acff);
+  --fc-bad: light-dark(#b91c2b, #ff8891);
+  --fc-blue: #2458d5;
+  --fc-blue-hover: #1e49b4;
+  --fc-red: #c62536;
+  --fc-red-hover: #a81c2c;
 }
 .fc-status {
   display: flex;
@@ -1491,10 +1495,11 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 }
 .fc-session .fc-auto-toggle { min-width: 0; min-height: 44px; padding-inline: 4px; }
 .fc-session .fc-auto-toggle[aria-pressed="true"] {
-  color: var(--fc-good);
-  background: color-mix(in srgb, var(--fc-good) 12%, var(--card));
-  border-color: color-mix(in srgb, var(--fc-good) 38%, var(--border));
+  color: #fff;
+  background: var(--fc-blue);
+  border-color: var(--fc-blue);
 }
+.fc-session .fc-auto-toggle[aria-pressed="true"]:hover { background: var(--fc-blue-hover); }
 .fc-auto-time {
   position: relative;
   display: grid;
@@ -1539,10 +1544,10 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   .fc-session .fc-undo-row { gap: 5px; }
 }
 .fc-session .fc-grade { margin-top: 0; }
-.fc-grade .btn { min-height: 48px; color: var(--grade); background: color-mix(in srgb, var(--grade) 12%, var(--card)); border: 1px solid color-mix(in srgb, var(--grade) 30%, var(--border)); }
-.fc-grade .btn:hover { background: color-mix(in srgb, var(--grade) 22%, var(--card)); }
-#fc-bad-btn { --grade: var(--fc-bad); }
-#fc-good-btn { --grade: var(--fc-good); }
+.fc-grade .btn { min-height: 48px; color: #fff; background: var(--grade); border: 1px solid var(--grade); }
+.fc-grade .btn:hover { background: var(--grade-hover); }
+#fc-bad-btn { --grade: var(--fc-red); --grade-hover: var(--fc-red-hover); }
+#fc-good-btn { --grade: var(--fc-blue); --grade-hover: var(--fc-blue-hover); }
 #fc-mute[aria-pressed="true"] { color: var(--success); }
 
 /* Karta o'rami. Ilgari uslublar JS ichida yozilgan edi; bu yerga
