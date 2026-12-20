@@ -16,7 +16,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from .config import settings
 from .errors import ApiError, json_response, register_exception_handlers
 from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, instagram, kun_reminders, language_topics, media, misc, quiz, reja, server_status, sport, storage, translate, tts, tuit_lms, userbot, video_transcripts
-from .handlers import day_summary, instagram_analytics, instagram_content, instagram_publish, instagram_userbot
+from .handlers import day_summary, telegram_cleaner, instagram_analytics, instagram_content, instagram_publish, instagram_userbot
 from . import app_tokens, db, idempotency, security
 from .owner import owner_context
 
@@ -338,6 +338,9 @@ async def api_entry(request: Request):
     ):
         raise ApiError("So‘rov usuli noto‘g‘ri.", 405)
 
+    if action == "telegram_cleaner_webhook":
+        return await telegram_cleaner.webhook(request)
+
     # So'rov toshqinidan himoya (kichik serverni yiqilishdan saqlaydi).
     security.check_request_rate(request)
 
@@ -360,6 +363,16 @@ async def api_entry(request: Request):
 
     if action.startswith("instagram_meta_"):
         return await _instagram_meta_action(request, action.removeprefix("instagram_meta_"))
+
+    if action == "telegram_cleaner_list" and request.method == "GET":
+        security.require_admin(request)
+        return await run_in_threadpool(telegram_cleaner.list_chats)
+    if action in {"telegram_cleaner_toggle", "telegram_cleaner_connect"} and request.method == "POST":
+        security.require_admin(request)
+        if not idempotency.key_from(request):
+            raise ApiError("So‘rov kaliti kerak.", 422)
+        async with request.form(max_files=0, max_fields=2, max_part_size=4096) as form:
+            return await run_in_threadpool(telegram_cleaner.configure_chat, action, form)
 
     # --- Boostday bot (alohida xizmatga proxy, async) ---
     if action.startswith("boost_"):

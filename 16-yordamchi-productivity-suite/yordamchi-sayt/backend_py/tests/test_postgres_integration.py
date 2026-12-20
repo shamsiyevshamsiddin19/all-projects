@@ -282,3 +282,59 @@ def test_day_summary_private_media_and_retry(postgres_schema, monkeypatch, tmp_p
         assert removed.status_code == 200
         assert client.get(media_url).status_code == 404
         assert list(day_summary.MEDIA_DIR.iterdir()) == []
+
+
+def test_telegram_cleaner_authorization_and_service_events(postgres_schema, monkeypatch):
+    from app.handlers import telegram_cleaner
+
+    monkeypatch.setattr(settings, "TG_CLEANER_WEBHOOK_SECRET", "test-webhook-auth")
+    monkeypatch.setattr(settings, "TG_CLEANER_OWNER_ID", 456)
+    calls = []
+
+    def telegram(method, payload):
+        calls.append((method, payload))
+        return True
+
+    monkeypatch.setattr(telegram_cleaner, "_telegram", telegram)
+    webhook = "/api?action=telegram_cleaner_webhook"
+    headers = {"X-Telegram-Bot-Api-Secret-Token": "test-webhook-auth"}
+    chat = {"id": -1000000000012, "type": "channel", "title": "Sinov"}
+    member = {"status": "administrator", "can_delete_messages": True}
+
+    def membership(update_id, actor, info=member):
+        return {"update_id": update_id, "my_chat_member": {
+            "chat": chat, "date": 1800000000, "from": {"id": actor}, "new_chat_member": info,
+        }}
+
+    def post(message_id, **fields):
+        return {"channel_post": {"chat": chat, "message_id": message_id, **fields}}
+
+    with TestClient(app, base_url="https://testserver") as client:
+        assert client.post(webhook, json=membership(1, 456)).status_code == 403
+        assert client.get("/api?action=telegram_cleaner_list").status_code == 401
+        login(client, monkeypatch)
+
+        assert client.post(webhook, headers=headers, json=membership(1, 123)).status_code == 200
+        client.post(webhook, headers=headers, json=post(1, new_chat_photo=[{"file_id": "photo"}]))
+        assert calls == []
+
+        assert client.post(webhook, headers=headers, json=membership(2, 456)).status_code == 200
+        client.post(webhook, headers=headers, json=post(2, text="Oddiy xabar"))
+        client.post(webhook, headers=headers, json=post(3, photo=[{"file_id": "photo"}]))
+        client.post(webhook, headers=headers, json=post(4, is_automatic_forward=True, new_chat_title="Forward"))
+        assert calls == []
+        client.post(webhook, headers=headers, json=post(5, new_chat_photo=[{"file_id": "photo"}]))
+        assert calls == [("deleteMessage", {"chat_id": chat["id"], "message_id": 5})]
+        listed = client.get("/api?action=telegram_cleaner_list").json()["chats"][0]
+        assert listed["enabled"] and listed["deleted_count"] == 1
+
+        paused = client.post(
+            "/api?action=telegram_cleaner_toggle",
+            files={"chat_id": (None, str(chat["id"])), "enabled": (None, "0")},
+            headers={"X-Idempotency-Key": str(uuid4())},
+        )
+        assert paused.status_code == 200
+        client.post(webhook, headers=headers, json=membership(3, 456))
+        client.post(webhook, headers=headers, json=post(6, delete_chat_photo=True))
+        assert len(calls) == 1
+        assert not client.get("/api?action=telegram_cleaner_list").json()["chats"][0]["enabled"]

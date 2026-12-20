@@ -430,7 +430,7 @@
       if (r.indexOf('*') >= 0 || r.indexOf(view) >= 0) return true;
       var VIEW_GROUP_MAP = {
         tools: 'tools', gpa: 'tools', tools_timer: 'tools',
-        manage: 'manage', 'manage/telegram-userbot': 'manage', 'manage/instagram-userbot': 'manage',
+        manage: 'manage', 'manage/telegram-userbot': 'manage', 'manage/telegram-cleaner': 'manage', 'manage/instagram-userbot': 'manage',
         languages: 'languages', english: 'languages', russian: 'languages',
         grammar: 'languages', grammar_topic: 'languages', ru_phrase_practice: 'languages', library: 'languages',
         library_doc: 'languages', reading_doc: 'languages', listening_doc: 'languages',

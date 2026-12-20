@@ -68,3 +68,38 @@
     font-size: 12.5px;
   }
 }
+
+/* Telegram bot */
+.tg-cleaner { width: min(100%, 900px); margin: 0 auto; }
+.tg-cleaner-head { margin: -16px 0 14px; padding-inline: 0; }
+.tg-cleaner-head > div { flex: 1; min-width: 0; }
+.tg-cleaner-handle { display: block; margin-top: 3px; font-size: 12px; }
+.tg-cleaner-body { display: grid; gap: 12px; }
+.tg-cleaner-panel { min-width: 0; padding: clamp(12px, 3vw, 20px); border: 1px solid var(--border); border-radius: 14px; background: var(--card); }
+.tg-cleaner-panel h2 { margin: 0 0 8px; font-size: 16px; }
+.tg-cleaner-panel p { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.55; }
+.tg-cleaner-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.tg-cleaner [hidden] { display: none; }
+.tg-cleaner .btn { width: auto; min-height: 40px; gap: 6px; text-decoration: none; }
+.tg-cleaner-panel .tg-cleaner-help { margin-top: 12px; color: var(--hint); font-size: 12px; }
+.tg-cleaner-chats { display: grid; }
+.tg-cleaner-chat {
+  display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center;
+  gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--border-soft);
+}
+.tg-cleaner-chat-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--card-2); }
+.tg-cleaner-chat-info h3 { margin: 0 0 3px; font-size: 14px; overflow-wrap: anywhere; }
+.tg-cleaner-chat-info p { font-size: 12px; }
+.tg-cleaner-chat-action { display: grid; align-items: center; justify-items: end; gap: 6px; }
+.tg-cleaner-state { color: var(--hint); font-size: 11px; }
+.tg-cleaner-state.is-active { color: var(--success); }
+.tg-cleaner-panel .tg-cleaner-error { color: var(--danger, #e78282); }
+.tg-cleaner-status { margin-top: 10px !important; }
+.tg-cleaner-status:empty { display: none; }
+.tg-cleaner-connect { margin-top: 14px; font-size: 13px; }
+.tg-cleaner-connect summary { cursor: pointer; width: fit-content; }
+.tg-cleaner-connect form { display: grid; gap: 5px; margin-top: 10px; }
+.tg-cleaner-connect form > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.tg-cleaner-connect input { flex: 1 1 200px; min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; }
+body:has(.tg-cleaner.is-mini) .side, body:has(.tg-cleaner.is-mini) .botnav { display: none; }
+body:has(.tg-cleaner.is-mini) .main { padding-bottom: 12px; }
