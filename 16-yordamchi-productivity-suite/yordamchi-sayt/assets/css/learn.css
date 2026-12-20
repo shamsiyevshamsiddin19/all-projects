@@ -1405,10 +1405,9 @@ body.lm-noscroll .lm-pull{ display:none; }
 }
 
 .vr-timers { display: flex; align-items: center; gap: 6px; }
-.vr-timer-setting { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); font-size: 12px; }
 @media (max-width: 600px) {
   .topbar:has(.vr-top-tools) { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; }
   .vr-top-tools { grid-column: 1 / -1; min-width: 0; margin-left: 0; flex-wrap: wrap; }
   .vr-timers { flex-wrap: wrap; }
-  .vr-timer-setting .vr-sec-sel { padding-inline: 6px; }
+  .vr-timers .vr-sec-sel { padding-inline: 6px; }
 }
