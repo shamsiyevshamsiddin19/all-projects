@@ -1434,6 +1434,62 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 
 /* ---------- Flashcard (Lug'at svayp mashqi) ---------- */
 
+.fc-session {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 620px);
+  margin-inline: auto;
+  --fc-good: light-dark(#21623e, #9eddb5);
+  --fc-bad: light-dark(#a23440, #f0a7ac);
+}
+.fc-status {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  color: var(--text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#fc-idx { margin-inline-end: auto; color: var(--text); font-weight: 650; }
+.fc-tally { white-space: nowrap; }
+.fc-tally-good { color: var(--fc-good); }
+.fc-tally-bad {
+  min-height: 32px;
+  padding-inline: 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fc-bad);
+  font: inherit;
+  cursor: pointer;
+}
+.fc-tally-bad:hover { background: var(--card-2); }
+.fc-progress {
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  flex: none;
+  margin: 2px 0 12px;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--card-2);
+  color: var(--fc-good);
+}
+.fc-progress::-webkit-progress-bar { background: var(--card-2); }
+.fc-progress::-webkit-progress-value { background: var(--fc-good); border-radius: 8px; }
+.fc-progress::-moz-progress-bar { background: var(--fc-good); border-radius: 8px; }
+.fc-session .fc-undo-row { gap: 8px; align-items: center; margin: 10px 0 12px; }
+.fc-session .fc-undo { width: 44px; height: 44px; border-radius: 12px; }
+.fc-session .fc-reveal { flex: 1; min-width: 0; min-height: 44px; padding-inline: 6px; }
+.fc-session .fc-grade { margin-top: 0; }
+.fc-grade .btn { min-height: 48px; color: var(--grade); background: color-mix(in srgb, var(--grade) 12%, var(--card)); border: 1px solid color-mix(in srgb, var(--grade) 30%, var(--border)); }
+.fc-grade .btn:hover { background: color-mix(in srgb, var(--grade) 22%, var(--card)); }
+#fc-bad-btn { --grade: var(--fc-bad); }
+#fc-good-btn { --grade: var(--fc-good); }
+#fc-mute[aria-pressed="true"] { color: var(--success); }
+
 /* Karta o'rami. Ilgari uslublar JS ichida yozilgan edi; bu yerga
    ko'chirildi, chunki unga IKKI muhim xossa qo'shildi:
 
@@ -1455,7 +1511,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
    ekranda ham, katta ekranda ham o'rtada kichik to'rtburchak bo'lib
    qolardi. Katta ekranda o'qish qulay bo'lishi uchun eni cheklangan. */
 .fc-card{
-  position:relative; width:100%; max-width:520px; height:100%; min-height:170px;
+  position:relative; width:100%; height:100%; min-height:170px;
   cursor:pointer; touch-action:pan-y; user-select:none;
   /* Surish tugagach o'z joyiga qaytishi silliq bo'lsin. */
   will-change:transform;
@@ -1465,18 +1521,21 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .fc-face{
   position:absolute; inset:0; backface-visibility:hidden; border-radius:var(--radius-lg);
   border:1px solid var(--border); background:var(--card); box-shadow:var(--shadow);
-  display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; text-align:center;
+  display:flex; flex-direction:column; padding:clamp(14px, 4vw, 28px); text-align:center;
   /* Boy ma'lumot (eslab qolish, sinonim...) bo'lgan so'zda kontent
      360px balandlikdan oshib ketishi mumkin — kesib tashlash o'rniga
      aylantiriladi. */
   overflow-y:auto;
+  touch-action:pan-y;
 }
-.fc-face .fc-lbl{ font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:var(--hint); margin-bottom:14px; }
-.fc-face .fc-word{ font-size:25px; font-weight:800; line-height:1.3; }
-.fc-back{ transform:rotateY(180deg); }
+.fc-face-content { display:flex; flex-direction:column; align-items:center; margin-block:auto; overflow-wrap:anywhere; }
+.fc-face .fc-lbl{ font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--text-2); margin-bottom:10px; }
+.fc-face .fc-word{ max-width:100%; font-size:clamp(24px, 5vw, 39px); font-weight:730; line-height:1.2; }
+.fc-back{ transform:rotateY(180deg); background:color-mix(in srgb, var(--fc-good) 5%, var(--card)); }
 
 /* Talaffuz — so'z ostida, asl (o'qilayotgan) tomonda */
 .fc-pron{ font-size:13px; color:var(--hint); margin-top:6px; font-family:var(--mono); }
+.fc-pron:empty, .fc-extra[hidden] { display:none; }
 
 /* Orqa tomondagi boy ma'lumot paneli */
 .fc-extra{ margin-top:16px; width:100%; text-align:left; display:flex; flex-direction:column; gap:8px; }
@@ -1488,6 +1547,9 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .fc-tags{ font-size:11px; color:var(--hint); }
 .fc-extra-row{ font-size:11.5px; color:var(--text-2); }
 .fc-extra-row b{ color:var(--hint); font-weight:600; }
+@media (prefers-reduced-motion: reduce) {
+  .fc-inner, .fc-card { transition:none !important; }
+}
 
 /* ---------- Lug'at: Juftlash (o'xshash so'zlarni birga ko'rsatish) ---------- */
 .pc-card{

@@ -682,6 +682,7 @@ function loadFlashUndo() {
     'function currentWord() { return FC.list[FC.idx]; }\n' +
     'function renderCard() {}\n' +
     'function renderFlashPage() {}\n' +
+    'function stopVocabSpeech() {}\n' +
     grab('  function swipe(page, known) {', '  /* ---------- Bitta javobni orqaga qaytarish') +
     grab('  function undoFlash(page) {', '  function initSwipeDrag(') +
     '\nexports.swipe = swipe; exports.undoFlash = undoFlash;' +
