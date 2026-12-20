@@ -4346,7 +4346,7 @@
     var navVisible = nav && getComputedStyle(nav).display !== 'none';
     var bottom = navVisible ? nav.getBoundingClientRect().top : window.innerHeight;
     var avail = bottom - top - 24;
-    body.style.height = Math.max(avail, 280) + 'px';
+    body.style.height = Math.max(avail, 390) + 'px';
   }
 
   function renderFlashPage(page) {
@@ -4361,10 +4361,10 @@
       '<h1>' + (FC.src === 'snapshot' ? 'Saqlangan versiya'
         : FC.src === 'mistakes' ? 'Xatolar' : FC.src === 'due' ? 'Takrorlash' : 'Flashcardlar') + '</h1>' +
       '<button class="icon-btn ghost" id="fc-mis-btn" style="margin-left:auto" aria-label="Xato qilganlar ro\'yxati" title="Xato qilganlar ro\'yxati"><span data-icon="list" data-icon-size="18"></span></button>' +
-      '<button class="icon-btn ghost" id="fc-mute" style="margin-left:4px"><span data-icon="volume" data-icon-size="18"></span></button>' +
+      '<button class="icon-btn ghost" id="fc-mute" aria-label="Avtomatik ovoz" aria-pressed="' + !FC.muted + '" style="margin-left:4px"><span data-icon="volume" data-icon-size="18"></span></button>' +
       finishBtnHtml('vocabFlashFinish').replace('margin-left:auto', 'margin-left:4px') + '</div>' +
 
-      '<div id="fc-body" style="display:flex;flex-direction:column">' +
+      '<div id="fc-body" class="fc-session">' +
       '<div class="between" style="margin-bottom:8px">' +
       /* STANDART yo'nalish — "O'zbek tili -> chet tili": o'zbekcha
          ma'noni ko'rib, chet tilidagi so'zni ESLASH kerak bo'ladi.
@@ -4376,34 +4376,33 @@
       '<button class="' + (FC.mode === 'l1' ? 'active' : '') + '" data-m="l1">' + l.side1 + ' → ' + l.side2 + '</button>' +
       '</div>' +
       '</div>' +
-      '<div class="stat-strip" style="margin:0 0 10px">' +
-      '<div class="s"><div class="n" id="fc-idx">1/' + FC.list.length + '</div><div class="l">Progress</div></div>' +
-      '<div class="s"><div class="n" style="color:var(--success)" id="fc-good">0</div><div class="l">Bildim</div></div>' +
-      '<div class="s" id="fc-bad-box" style="cursor:pointer" title="Xato qilganlarni ko\'rish"><div class="n" style="color:var(--danger)" id="fc-bad">0</div><div class="l">Bilmadim</div></div>' +
+      '<div class="fc-status">' +
+      '<span id="fc-idx"></span>' +
+      '<span class="fc-tally fc-tally-good">Bildim <b id="fc-good">' + FC.good + '</b></span>' +
+      '<button type="button" class="fc-tally fc-tally-bad" id="fc-bad-box" title="Xato qilganlarni ko‘rish">Bilmadim <b id="fc-bad">' + FC.bad + '</b></button>' +
       '</div>' +
+      '<progress class="fc-progress" id="fc-progress" max="' + FC.list.length + '" value="0" aria-label="Ko‘rib chiqilgan kartalar"></progress>' +
 
       '<div class="fc-wrap" id="fc-card-wrap">' +
       '<div class="fc-card" id="fc-card"><div class="fc-inner" id="fc-inner">' +
-      '<div class="fc-face fc-front"><span class="fc-lbl" id="fc-lbl-f"></span><span class="fc-word" id="fc-word-f"></span>' +
-        '<span class="fc-pron" id="fc-pron"></span></div>' +
-      '<div class="fc-face fc-back"><span class="fc-lbl" id="fc-lbl-b"></span><span class="fc-word" id="fc-word-b"></span>' +
-        '<div class="fc-extra" id="fc-extra"></div></div>' +
+      '<div class="fc-face fc-front" aria-hidden="false"><div class="fc-face-content">' +
+        '<span class="fc-lbl" id="fc-lbl-f"></span><span class="fc-word" id="fc-word-f"></span>' +
+        '<span class="fc-pron" id="fc-pron-f"></span></div></div>' +
+      '<div class="fc-face fc-back" aria-hidden="true"><div class="fc-face-content">' +
+        '<span class="fc-lbl" id="fc-lbl-b"></span><span class="fc-word" id="fc-word-b"></span>' +
+        '<span class="fc-pron" id="fc-pron-b"></span><div class="fc-extra" id="fc-extra" hidden></div></div></div>' +
       '</div></div>' +
       '</div>' +
-      /* "Orqaga" — karta bilan javob tugmalari orasida, MARKAZDA va
-         erkin turadi. Ilgari u "Bildim" ustiga qisib qo'yilgan, yonida
-         esa "Kartaga bosing..." yo'riqnomasi turardi: ikkovi bir-birini
-         siqib, tugma javob tugmasining bir qismidek ko'rinardi.
-         Yo'riqnoma olib tashlandi — karta bosilishini odam birinchi
-         urinishdayoq tushunadi, har safar o'qishga esa hojat yo'q. */
       '<div class="fc-undo-row">' +
+      '<button type="button" class="fc-undo fc-speak" id="fc-speak" aria-label="Qayta eshitish" title="Qayta eshitish"><span data-icon="volume" data-icon-size="19"></span></button>' +
+      '<button type="button" class="btn sec fc-reveal" id="fc-reveal" aria-controls="fc-card" aria-expanded="false"><span data-icon="eye" data-icon-size="17"></span><span>Javobni ko‘rsatish</span></button>' +
       '<button class="fc-undo" id="fc-undo" aria-label="Bitta orqaga" title="Bitta orqaga qaytarish" disabled>' +
-      '<span data-icon="undo" data-icon-size="22"></span></button>' +
+      '<span data-icon="undo" data-icon-size="19"></span></button>' +
       '</div>' +
 
-      '<div class="btn-row" style="margin-top:0">' +
-      '<button class="btn danger" id="fc-bad-btn">✕ Bilmadim</button>' +
-      '<button class="btn" id="fc-good-btn" style="background:var(--success)">✓ Bildim</button>' +
+      '<div class="btn-row fc-grade">' +
+      '<button class="btn" id="fc-bad-btn"><span data-icon="x" data-icon-size="17"></span>Bilmadim</button>' +
+      '<button class="btn" id="fc-good-btn"><span data-icon="check" data-icon-size="17"></span>Bildim</button>' +
       '</div>' +
       '</div>';
     App.icons(page);
@@ -4415,19 +4414,28 @@
     }
 
     page.querySelectorAll('#fc-mode button').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.m === FC.mode));
       b.onclick = function () {
-        page.querySelectorAll('#fc-mode button').forEach(function (x) { x.classList.remove('active'); });
-        b.classList.add('active'); FC.mode = b.getAttribute('data-m');
+        if (FC.advancing || FC.mode === b.dataset.m) return;
+        FC.mode = b.dataset.m;
+        page.querySelectorAll('#fc-mode button').forEach(function (x) {
+          x.classList.toggle('active', x === b);
+          x.setAttribute('aria-pressed', String(x === b));
+        });
         renderCard(page);
       };
     });
     App.el('fc-mis-btn').onclick = function () { openFcMistakesSheet(); };
     App.el('fc-bad-box').onclick = function () { openFcMistakesSheet(); };
     App.el('fc-mute').onclick = function () {
-      FC.muted = !FC.muted; localStorage.setItem('vocab_muted', FC.muted ? '1' : '0');
-      App.toast(FC.muted ? '🔇 Ovoz o\'chirildi' : '🔊 Ovoz yoqildi');
+      FC.muted = !FC.muted;
+      this.setAttribute('aria-pressed', String(!FC.muted));
+      try { localStorage.setItem('vocab_muted', FC.muted ? '1' : '0'); } catch (_) {}
+      if (FC.muted) stopVocabSpeech();
+      else if (!FC.advancing) speakSide();
     };
-    App.el('fc-card').onclick = function () { flipCard(page); };
+    App.el('fc-reveal').onclick = flipCard;
+    App.el('fc-speak').onclick = function () { if (!FC.advancing) speakSide(true); };
     App.el('fc-good-btn').onclick = function () { swipe(page, true); };
     App.el('fc-bad-btn').onclick = function () { swipe(page, false); };
     App.el('fc-undo').onclick = function () { undoFlash(page); };
@@ -4456,27 +4464,22 @@
     App.el('fc-word-f').textContent = isL1 ? w.ru : w.uz;
     App.el('fc-lbl-b').textContent = isL1 ? l.side2 : l.side1;
     App.el('fc-word-b').textContent = isL1 ? w.uz : w.ru;
-    App.el('fc-idx').textContent = (FC.idx + 1) + '/' + FC.list.length;
+    App.el('fc-idx').textContent = 'Karta ' + (FC.idx + 1) + ' / ' + FC.list.length;
+    App.el('fc-progress').value = FC.idx;
+    App.el('fc-pron-f').textContent = isL1 ? w.pronunciation || '' : '';
+    App.el('fc-pron-b').textContent = isL1 ? '' : w.pronunciation || '';
 
-    /* Talaffuz — FAQAT asl so'z tomonida ko'rsatiladi (tarjima tomonida
-       ma'nosiz). O'qishdan oldin qanday aytilishini ko'rsatib qo'yadi. */
-    var pronEl = App.el('fc-pron');
-    if (pronEl) pronEl.textContent = (isL1 && w.pronunciation) ? w.pronunciation : '';
-
-    renderFcExtra(w, isL1);
-    speakSide(page);
+    renderFcExtra(w);
+    syncFlashFace();
+    speakSide();
   }
 
   /* Orqa tomondagi qo'shimcha panel. "Eslab qolish" ATAYLAB birinchi va
      eng ko'zga tashlanadigan — mashqning butun ma'nosi shu yordamda.
      Qolganlari (turkum/sinonim/antonim/shakllar/birikma) bo'lsa qo'shiladi,
      bo'lmasa panelning o'zi ko'rinmaydi (bo'sh joy qoldirmaslik uchun). */
-  function renderFcExtra(w, isL1) {
-    var el = App.el('fc-extra'); if (!el) return;
-    /* Faqat ASL so'z tomonida chiqadi — tarjima tomonida bu ma'lumotlar
-       o'rinsiz (masalan "Eslab qolish" rus so'zi haqida gapiradi). */
-    if (!isL1) { el.innerHTML = ''; el.hidden = true; return; }
-
+  function renderFcExtra(w) {
+    var el = App.el('fc-extra');
     var rows = [];
     if (w.mnemonic) {
       rows.push('<div class="fc-mnemonic"><span data-icon="bulb" data-icon-size="14"></span>' +
@@ -4497,8 +4500,8 @@
     App.icons(el);
   }
 
-  function speakSide(page) {
-    if (FC.muted) { stopVocabSpeech(); return; }
+  function speakSide(manual) {
+    if (FC.muted && !manual) return;
     if (FC.idx >= FC.list.length) return;
     var l = LABEL[FC.lang], w = currentWord(), isL1 = FC.mode === 'l1';
     var text, ttsLang;
@@ -4507,14 +4510,29 @@
     if (window.TTS) window.TTS.speak(text, { lang: ttsLang, rate: 0.9 });
   }
 
-  function flipCard(page) {
-    if (page._dragged) { page._dragged = false; return; }
+  function syncFlashFace() {
+    var card = App.el('fc-card');
+    card.classList.toggle('flipped', FC.flipped);
+    card.querySelector('.fc-front').setAttribute('aria-hidden', String(FC.flipped));
+    card.querySelector('.fc-back').setAttribute('aria-hidden', String(!FC.flipped));
+    var reveal = App.el('fc-reveal');
+    reveal.setAttribute('aria-expanded', String(FC.flipped));
+    reveal.lastElementChild.textContent = FC.flipped ? 'Savolga qaytish' : 'Javobni ko‘rsatish';
+  }
+
+  function flipCard() {
+    if (FC.advancing) return;
     FC.flipped = !FC.flipped;
-    App.el('fc-card').classList.toggle('flipped', FC.flipped);
-    speakSide(page);
+    syncFlashFace();
+    if (FC.muted) stopVocabSpeech();
+    else speakSide();
   }
 
   function swipe(page, known) {
+    if (FC.advancing || FC.idx >= FC.list.length) return;
+    var session = FC;
+    session.advancing = true;
+    stopVocabSpeech();
     var card = App.el('fc-card');
     var endX = known ? window.innerWidth : -window.innerWidth;
     card.style.transition = 'transform .35s ease';
@@ -4540,7 +4558,13 @@
     }
     App.el('fc-good').textContent = FC.good;
     App.el('fc-bad').textContent = FC.bad;
-    setTimeout(function () { FC.idx++; renderCard(page); syncUndoBtn(); }, 260);
+    setTimeout(function () {
+      session.advancing = false;
+      session.idx++;
+      if (FC !== session || App.el('fc-card') !== card) return;
+      renderCard(page);
+      syncUndoBtn();
+    }, 260);
   }
 
   /* ---------- Bitta javobni orqaga qaytarish ----------
@@ -4556,6 +4580,7 @@
      Ikkala holatda ham foydalanuvchi o'sha kartaga QAYTA javob beradi,
      va o'sha javob ro'yxatni to'g'ri holatga keltiradi. */
   function undoFlash(page) {
+    if (FC.advancing) return;
     var h = FC.history && FC.history.length ? FC.history.pop() : null;
     if (!h) { App.toast('Orqaga qaytariladigan javob yo\'q'); return; }
 
@@ -4590,32 +4615,33 @@
 
   function initSwipeDrag(page) {
     var card = App.el('fc-card');
-    var startX = 0, dx = 0, dragging = false, isTap = true;
-    function start(e) { startX = (e.touches ? e.touches[0].clientX : e.clientX); dragging = true; isTap = true; dx = 0; card.style.transition = 'none'; }
-    function move(e) {
-      if (!dragging) return;
-      var x = (e.touches ? e.touches[0].clientX : e.clientX);
-      dx = x - startX;
-      if (Math.abs(dx) > 10) isTap = false;
-      card.style.transform = 'translateX(' + dx + 'px) rotate(' + (dx * 0.05) + 'deg)';
-    }
-    function end() {
-      if (!dragging) return;
-      dragging = false;
-      card.style.transition = 'transform .3s ease';
-      if (isTap) { card.style.transform = ''; return; }
-      page._dragged = true;
-      if (dx > 80) swipe(page, true);
-      else if (dx < -80) swipe(page, false);
-      else card.style.transform = '';
+    var startX = 0, dx = 0, pointer = null, moved = false;
+    card.onpointerdown = function (event) {
+      if (FC.advancing || pointer !== null || event.button !== 0) return;
+      pointer = event.pointerId;
+      startX = event.clientX;
       dx = 0;
+      moved = false;
+      card.setPointerCapture(pointer);
+      card.style.transition = 'none';
+    };
+    card.onpointermove = function (event) {
+      if (pointer !== event.pointerId) return;
+      dx = event.clientX - startX;
+      moved = moved || Math.abs(dx) > 10;
+      card.style.transform = 'translateX(' + dx + 'px) rotate(' + (dx * 0.05) + 'deg)';
+    };
+    function end(event, cancelled) {
+      if (pointer !== event.pointerId) return;
+      pointer = null;
+      card.style.transition = 'transform .3s ease';
+      card.style.transform = '';
+      if (cancelled || FC.advancing) return;
+      if (Math.abs(dx) > 80) swipe(page, dx > 0);
+      else if (!moved) flipCard();
     }
-    card.addEventListener('mousedown', start);
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', end);
-    card.addEventListener('touchstart', start, { passive: true });
-    window.addEventListener('touchmove', move, { passive: true });
-    window.addEventListener('touchend', end);
+    card.onpointerup = function (event) { end(event, false); };
+    card.onpointercancel = card.onlostpointercapture = function (event) { end(event, true); };
   }
 
   function uniqueFcMistakes() {
@@ -4769,6 +4795,7 @@
     if (retry) retry.onclick = function () {
       var mistakes = FC.mistakes;
       FC.list = mistakes; FC.idx = 0; FC.good = 0; FC.bad = 0; FC.mistakes = []; FC.logged = false;
+      FC.history = []; FC.startedAt = Date.now();
       renderFlashPage(page);
     };
     var showMis = App.el('fc-show-mistakes');
