@@ -732,3 +732,21 @@ CREATE TABLE IF NOT EXISTS media_files (
 
 CREATE INDEX IF NOT EXISTS idx_media_files_folder ON media_files (folder_id, sort_order);
 CREATE INDEX IF NOT EXISTS idx_media_files_owner ON media_files (owner_type, owner_key, section);
+
+-- Kun hisobi — shaxsiy matn, ovoz va video xulosalari.
+CREATE TABLE IF NOT EXISTS day_summary (
+    id BIGSERIAL PRIMARY KEY,
+    owner_type TEXT NOT NULL,
+    owner_key TEXT NOT NULL,
+    request_id UUID NOT NULL,
+    note TEXT NOT NULL DEFAULT '' CHECK (char_length(note) <= 4000),
+    media_kind TEXT CHECK (media_kind IN ('audio', 'video')),
+    media_name TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    UNIQUE (owner_type, owner_key, request_id),
+    CHECK ((media_kind IS NULL) = (media_name IS NULL)),
+    CHECK (note <> '' OR media_name IS NOT NULL)
+);
+
+CREATE INDEX IF NOT EXISTS idx_day_summary_owner_entry
+    ON day_summary (owner_type, owner_key, id DESC);
