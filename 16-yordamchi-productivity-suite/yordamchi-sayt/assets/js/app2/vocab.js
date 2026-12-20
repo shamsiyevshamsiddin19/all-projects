@@ -4372,7 +4372,8 @@
     var deadline = performance.now() + duration;
     var meter = App.el('fc-auto-meter');
     meter.dataset.phase = answering ? 'answer' : 'question';
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reducedMotion) {
       session.autoAnimation = meter.animate(
         [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], duration
       );
@@ -4391,6 +4392,7 @@
       }
       var seconds = Math.ceil(remaining / 1000);
       count.textContent = seconds + ' s';
+      if (reducedMotion) meter.style.setProperty('--fc-auto-fraction', seconds * 1000 / duration);
       session.autoTimer = setTimeout(tick, remaining - (seconds - 1) * 1000);
     }
     tick();
