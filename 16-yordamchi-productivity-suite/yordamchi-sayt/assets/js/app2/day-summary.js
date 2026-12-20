@@ -114,7 +114,9 @@
         audio: true,
         video: kind === 'video' ? { facingMode: 'user', width: { ideal: 640 } } : false
       });
-      if (state.closed) {
+      if (state.closed || state.form.hidden || state.root.dataset.panel === 'days') {
+        setCaptureUI(state, false, false);
+        message(state, '');
         stream.getTracks().forEach(function (track) { track.stop(); });
         return;
       }
@@ -200,8 +202,9 @@
       state.requestId = App._uuid();
       state.note.value = '';
       clearAttachment(state);
+      addEntry(state, result.entry, false);
+      showDay(state, result.entry.day);
       message(state, 'Saqlandi.');
-      await load(state, false);
     } catch (error) {
       message(state, error.message || 'Saqlab bo‘lmadi. Qayta urinib ko‘ring.');
     } finally {
@@ -217,7 +220,9 @@
 
   function renderEntry(state, entry) {
     var box = document.createElement('article');
-    box.className = 'day-summary-entry';
+    box.className = 'day-summary-entry' + (entry.media_kind ? ' has-media' : '');
+    box.dataset.id = entry.id;
+    box.dataset.kind = entry.media_kind || '';
     box.innerHTML =
       '<div class="day-summary-entry-head"><time></time>' +
       '<button class="icon-btn ghost" type="button" data-edit aria-label="Tahrirlash" title="Tahrirlash">' + icon('edit') + '</button>' +
@@ -254,10 +259,11 @@
           state.groups.delete(group.dataset.day);
           group.remove();
         }
-        if (!state.groups.size) await load(state, false);
-        message(state, 'Yozuv o‘chirildi.');
+        paintDays(state);
+        paintDay(state);
+        state.feedback.textContent = 'Yozuv o‘chirildi.';
       } catch (error) {
-        message(state, error.message);
+        state.feedback.textContent = error.message;
         button.disabled = false;
       }
     };
@@ -294,7 +300,10 @@
         var result = await update('day_summary_edit', { id: entry.id, note: text.value });
         if (!result.entry) throw new Error('O‘zgarishni saqlab bo‘lmadi.');
         entry.note = result.entry.note;
-        if (!state.closed) close();
+        if (!state.closed) {
+          close();
+          paintDays(state);
+        }
       } catch (error) {
         status.hidden = false;
         status.textContent = error.message;
@@ -303,44 +312,123 @@
     };
   }
 
+  function addEntry(state, entry, older) {
+    var group = state.groups.get(entry.day);
+    if (!group) {
+      group = document.createElement('section');
+      group.className = 'day-summary-group';
+      group.dataset.day = entry.day;
+      group.hidden = entry.day !== state.selected;
+      state.groups.set(entry.day, group);
+      state.list.append(group);
+    }
+    if (group.querySelector('[data-id="' + CSS.escape(entry.id) + '"]')) return;
+    var box = renderEntry(state, entry);
+    if (older) group.prepend(box); else group.append(box);
+    App.icons(box);
+  }
+
+  function paintDays(state) {
+    var focused = state.days.querySelector(':focus')?.dataset.day;
+    var current = today();
+    var days = Array.from(new Set([current].concat(Array.from(state.groups.keys())))).sort().reverse();
+    state.days.replaceChildren();
+    days.forEach(function (day) {
+      var last = state.groups.get(day)?.lastElementChild;
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'day-summary-day';
+      button.dataset.day = day;
+      if (day === state.selected) button.setAttribute('aria-current', 'date');
+      button.innerHTML = '<span class="day-summary-date-tile" aria-hidden="true"></span>' +
+        '<span class="day-summary-day-copy"><strong></strong><small></small></span><time></time>';
+      button.querySelector('.day-summary-date-tile').textContent = Number(day.slice(-2));
+      button.querySelector('strong').textContent = day === current ? 'Bugun' : dateLabel(day).split(' · ')[0];
+      button.querySelector('small').textContent = last
+        ? last.querySelector('.day-summary-note').textContent.trim() ||
+          (last.dataset.kind === 'audio' ? 'Ovozli xabar' : 'Video xabar')
+        : dateLabel(day);
+      if (last) {
+        var time = last.querySelector('time');
+        button.querySelector('time').dateTime = time.dateTime;
+        button.querySelector('time').textContent = time.textContent;
+      }
+      button.onclick = function () { showDay(state, day, true); };
+      state.days.append(button);
+      if (focused === day && matchMedia('(min-width: 760px)').matches) button.focus();
+    });
+  }
+
+  function paintDay(state) {
+    var day = state.selected;
+    var current = day === today();
+    state.title.textContent = current ? 'Bugun' : dateLabel(day).split(' · ')[0];
+    state.date.dateTime = day;
+    state.date.textContent = current ? dateLabel(day) : dateLabel(day).split(' · ')[1];
+    state.form.hidden = !current;
+    state.empty.hidden = state.groups.has(day) || state.loading;
+    state.threadIssue.hidden = !state.listError && !state.loading;
+    state.threadIssue.querySelector('p').textContent = state.loading ? 'Yuklanmoqda…' : state.listError;
+    state.threadIssue.querySelector('button').hidden = !state.listError;
+    if (state.listError) state.empty.hidden = true;
+    state.empty.querySelector('strong').textContent = current ? 'Bugungi xulosa hali yozilmagan' : 'Bu kunda xulosa yo‘q';
+    state.empty.querySelector('p').hidden = !current;
+    state.older.hidden = !state.cursor || state.loading || day !== state.oldestDay;
+  }
+
+  function showDay(state, day, focusTitle) {
+    if (state.selected !== day) {
+      stopCapture(state);
+      state.groups.get(state.selected)?.querySelectorAll('audio,video').forEach(function (media) { media.pause(); });
+    }
+    state.selected = day;
+    state.root.dataset.panel = 'thread';
+    state.feedback.textContent = '';
+    state.groups.forEach(function (group, key) { group.hidden = key !== day; });
+    paintDays(state);
+    paintDay(state);
+    state.scroll.scrollTop = state.scroll.scrollHeight;
+    if (focusTitle && matchMedia('(max-width: 759px)').matches) state.title.focus({ preventScroll: true });
+  }
+
   async function load(state, more) {
-    var ticket = ++state.listTicket;
-    state.more.hidden = true;
+    if (state.loading) return;
+    state.loading = true;
+    state.listError = '';
+    state.more.disabled = true;
     state.retry.hidden = true;
     state.listStatus.textContent = 'Yuklanmoqda…';
+    paintDay(state);
     try {
       var result = await App.call('day_summary_list', null, {
         query: more ? 'before=' + encodeURIComponent(state.cursor) : ''
       });
-      if (state.closed || ticket !== state.listTicket) return;
+      if (state.closed) return;
       if (!Array.isArray(result.entries)) throw new Error('Xulosalar yuklanmadi.');
-      if (!more) {
-        state.groups.clear();
-        state.list.replaceChildren();
-      }
-      result.entries.forEach(function (entry) {
-        var group = state.groups.get(entry.day);
-        if (!group) {
-          group = document.createElement('section');
-          group.className = 'day-summary-group';
-          group.dataset.day = entry.day;
-          var title = document.createElement('h2');
-          title.textContent = (entry.day === today() ? 'Bugun · ' : '') + dateLabel(entry.day);
-          group.append(title);
-          state.groups.set(entry.day, group);
-          state.list.append(group);
-        }
-        group.append(renderEntry(state, entry));
-      });
-      App.icons(state.list);
+      var sameDay = state.selected;
+      var distance = state.scroll.scrollHeight - state.scroll.scrollTop;
+      result.entries.forEach(function (entry) { addEntry(state, entry, true); });
       state.cursor = result.next;
+      state.oldestDay = result.entries.at(-1)?.day || state.oldestDay;
       state.more.hidden = !state.cursor;
-      state.listStatus.textContent = state.groups.size ? '' : 'Hozircha xulosa yo‘q.';
+      state.listStatus.textContent = '';
+      paintDays(state);
+      if (sameDay === state.selected) {
+        state.scroll.scrollTop = more ? state.scroll.scrollHeight - distance : state.scroll.scrollHeight;
+      }
     } catch (error) {
-      if (state.closed || ticket !== state.listTicket) return;
-      state.listStatus.textContent = error.message || 'Xulosalar yuklanmadi.';
+      if (state.closed) return;
+      state.listError = error.message || 'Xulosalar yuklanmadi.';
+      state.listStatus.textContent = state.listError;
+      state.threadIssue.querySelector('button').onclick = function () { load(state, more); };
       state.retry.hidden = false;
       state.retry.onclick = function () { load(state, more); };
+    } finally {
+      state.loading = false;
+      if (!state.closed) {
+        state.more.disabled = false;
+        paintDay(state);
+      }
     }
   }
 
@@ -348,40 +436,71 @@
     nav: 'kun',
     render: function (page) {
       page.innerHTML =
-        '<div class="topbar day-summary-topbar">' +
+        '<div class="day-summary" data-panel="thread">' +
+        '<aside class="day-summary-rail" aria-label="Xulosa sanalari">' +
+        '<header class="day-summary-rail-head">' +
         '<button type="button" class="icon-btn ghost" data-act="go" data-arg=\'' +
           App.arg({ v: 'kun' }) + '\' aria-label="Kun hisobiga qaytish">' + icon('arrowLeft') + '</button>' +
-        '<h1>Kun xulosasi</h1></div>' +
-        '<div class="day-summary">' +
+        '<h1>Kun xulosasi</h1></header>' +
+        '<div class="day-summary-days-scroll"><nav class="day-summary-days" aria-label="Kunlar"></nav>' +
+        '<p class="muted day-summary-list-status" role="status"></p>' +
+        '<button type="button" class="btn ghost" data-more hidden>Yana kunlar</button>' +
+        '<button type="button" class="btn ghost" data-retry hidden>Qayta urinish</button></div></aside>' +
+        '<section class="day-summary-thread" aria-labelledby="day-summary-title">' +
+        '<header class="day-summary-thread-head">' +
+        '<button type="button" class="icon-btn ghost" data-days aria-label="Kunlar ro‘yxati">' + icon('arrowLeft') + '</button>' +
+        '<span class="day-summary-head-icon">' + icon('calendar') + '</span>' +
+        '<div><h2 id="day-summary-title" tabindex="-1"></h2><time class="day-summary-date"></time></div>' +
+        '<p class="day-summary-feedback muted" role="status"></p></header>' +
+        '<div class="day-summary-scroll"><button type="button" class="btn ghost" data-older hidden>Avvalgi xabarlar</button>' +
+        '<div class="day-summary-thread-issue" hidden><p class="muted" role="status"></p>' +
+        '<button type="button" class="btn ghost" data-retry>Qayta urinish</button></div>' +
+        '<div class="day-summary-list"></div>' +
+        '<div class="day-summary-empty" hidden>' + icon('message') +
+        '<strong></strong><p>Matn yozing yoki ovoz va video qo‘shing.</p></div></div>' +
         '<form class="day-summary-compose"><fieldset>' +
-        '<label for="day-summary-note"><strong>Bugungi xulosa</strong><time></time></label>' +
-        '<textarea id="day-summary-note" name="note" maxlength="4000" rows="4" placeholder="Bugun kuningiz qanday o‘tdi?"></textarea>' +
         '<video class="day-summary-camera" autoplay muted playsinline hidden aria-label="Kamera ko‘rinishi"></video>' +
         '<div class="day-summary-preview" hidden></div>' +
+        '<div class="day-summary-write">' +
+        '<textarea id="day-summary-note" name="note" maxlength="4000" rows="2" aria-label="Xulosa yozish" placeholder="Xulosa yozing…"></textarea>' +
+        '<button type="submit" class="day-summary-send" aria-label="Yuborish" title="Yuborish">' + icon('send') + '</button></div>' +
         '<div class="day-summary-actions">' +
-        '<button type="button" class="btn ghost" data-capture="audio">' + icon('mic') + 'Ovoz yozish</button>' +
-        '<button type="button" class="btn ghost" data-capture="video">' + icon('video') + 'Video yozish</button>' +
-        '<button type="button" class="btn ghost" data-file>' + icon('upload') + 'Fayl yuklash</button>' +
+        '<button type="button" class="btn ghost" data-file>' + icon('upload') + 'Fayl</button>' +
+        '<button type="button" class="btn ghost" data-capture="audio">' + icon('mic') + 'Ovoz</button>' +
+        '<button type="button" class="btn ghost" data-capture="video">' + icon('video') + 'Video</button>' +
         '<button type="button" class="btn ghost" data-stop hidden>Yozishni to‘xtatish</button>' +
-        '<button type="submit" class="btn primary">' + icon('check') + 'Saqlash</button>' +
         '</div><input type="file" hidden accept=".mp3,.m4a,.wav,.ogg,.oga,.opus,.weba,.aac,.flac,.mp4,.webm,.mov,.m4v,.3gp">' +
-        '</fieldset><p class="muted day-summary-status" role="status"></p></form>' +
-        '<div class="day-summary-list"></div><p class="muted day-summary-list-status" role="status"></p>' +
-        '<button type="button" class="btn ghost" data-more hidden>Oldingi yozuvlar</button>' +
-        '<button type="button" class="btn ghost" data-retry hidden>Qayta urinish</button></div>';
+        '</fieldset><p class="muted day-summary-status" role="status"></p></form></section></div>';
       var find = page.querySelector.bind(page);
+      var form = find('.day-summary-compose');
       view = {
-        closed: false, requestId: App._uuid(), listTicket: 0, groups: new Map(),
-        form: find('form'), fields: find('fieldset'), note: find('textarea'), submit: find('[type=submit]'),
+        closed: false, requestId: App._uuid(), groups: new Map(), selected: today(),
+        root: find('.day-summary'), days: find('.day-summary-days'), title: find('#day-summary-title'),
+        date: find('.day-summary-date'), scroll: find('.day-summary-scroll'),
+        empty: find('.day-summary-empty'), threadIssue: find('.day-summary-thread-issue'), feedback: find('.day-summary-feedback'),
+        form: form, fields: form.querySelector('fieldset'), note: form.querySelector('textarea'),
+        submit: form.querySelector('[type=submit]'), older: find('[data-older]'),
         fileInput: find('[type=file]'), stop: find('[data-stop]'), camera: find('.day-summary-camera'),
         preview: find('.day-summary-preview'), status: find('.day-summary-status'),
         list: find('.day-summary-list'), listStatus: find('.day-summary-list-status'),
         more: find('[data-more]'), retry: find('[data-retry]')
       };
       var state = view;
-      var currentDay = today();
-      find('time').dateTime = currentDay;
-      find('time').textContent = dateLabel(currentDay);
+      paintDays(state);
+      paintDay(state);
+      find('[data-days]').onclick = function () {
+        stopCapture(state);
+        state.list.querySelectorAll('audio,video').forEach(function (media) { media.pause(); });
+        state.root.dataset.panel = 'days';
+        state.days.querySelector('[aria-current]')?.focus();
+      };
+      state.note.onkeydown = function (event) {
+        if (event.key === 'Enter' && !event.shiftKey && !event.isComposing &&
+            matchMedia('(pointer: fine)').matches) {
+          event.preventDefault();
+          if (!state.submit.disabled) state.form.requestSubmit(state.submit);
+        }
+      };
       state.form.onsubmit = function (event) { save(state, event); };
       page.querySelectorAll('[data-capture]').forEach(function (button) {
         button.onclick = function () { capture(state, button.dataset.capture); };
@@ -398,7 +517,7 @@
         }
         attach(state, file, kind);
       };
-      state.more.onclick = function () { load(state, true); };
+      state.more.onclick = state.older.onclick = function () { load(state, true); };
       load(state, false);
     },
     leave: function () {
