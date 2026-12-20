@@ -4370,8 +4370,10 @@
     var answering = session.flipped;
     var duration = Number(App.el(answering ? 'fc-auto-answer' : 'fc-auto-question').value) * 1000;
     var deadline = performance.now() + duration;
+    var meter = App.el('fc-auto-meter');
+    meter.dataset.phase = answering ? 'answer' : 'question';
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      session.autoAnimation = App.el('fc-auto-meter').animate(
+      session.autoAnimation = meter.animate(
         [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], duration
       );
     }
