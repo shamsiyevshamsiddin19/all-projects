@@ -50,7 +50,8 @@
     document.head.append(sdk);
   }
 
-  if (location.hash.startsWith('#/manage/telegram-cleaner?tg=1')) activateMiniApp();
+  var launch = new URLSearchParams(location.search);
+  if (launch.get('v') === 'manage/telegram-cleaner' && launch.get('tg') === '1') activateMiniApp();
 
   App.view('manage/telegram-cleaner', {
     nav: 'manage',
