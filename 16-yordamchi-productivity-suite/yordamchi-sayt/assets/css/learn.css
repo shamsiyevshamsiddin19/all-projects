@@ -1396,8 +1396,63 @@ body.lm-noscroll .lm-pull{ display:none; }
 .vb-practice:hover { background: var(--card); }
 .vb-practice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .vb-practice-scope { margin: 0 0 12px; font-size: 13px; }
-.vb-practice-modes { display: grid; gap: 8px; }
-.vb-practice-modes .btn { width: 100%; min-height: 42px; justify-content: center; gap: 7px; }
+.vocab-mode-heading { margin: 2px 0 7px; font-size: 18px; font-weight: 680; }
+.vocab-mode-list {
+  --mode-accent: light-dark(#3f6338, #c5dfb6);
+  display: grid;
+  gap: 2px;
+}
+.vocab-mode {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 10px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  padding: 7px 11px;
+  border: 1px solid transparent;
+  border-bottom-color: var(--border);
+  background: transparent;
+  color: var(--text);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.vocab-mode-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--card-2);
+  color: var(--muted);
+}
+.vocab-mode-copy { display: grid; gap: 2px; line-height: 1.25; overflow-wrap: anywhere; }
+.vocab-mode-copy strong { font-size: 14px; font-weight: 650; }
+.vocab-mode-copy small { color: var(--muted); font-size: 12px; }
+.vocab-mode-chevron {
+  justify-self: center;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 1px 1px 0 0;
+  color: var(--muted);
+  transform: rotate(45deg);
+}
+@media (hover: hover) {
+  .vocab-mode:hover {
+    border-color: color-mix(in srgb, var(--mode-accent) 30%, var(--border));
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--mode-accent) 9%, var(--card));
+  }
+  .vocab-mode:hover .vocab-mode-icon,
+  .vocab-mode:hover .vocab-mode-chevron { color: var(--mode-accent); }
+}
+.vocab-mode:active { background: var(--card-2); }
+.vocab-mode:focus-visible { outline: 2px solid var(--mode-accent); outline-offset: -2px; border-radius: 10px; }
+@media (pointer: coarse) {
+  .vocab-mode { min-height: 54px; }
+}
 @media (max-width: 540px) {
   .vb-bar .vb-flip { width: 42px; padding: 0; justify-content: center; }
   .vb-bar .vb-flip-txt { display: none; }

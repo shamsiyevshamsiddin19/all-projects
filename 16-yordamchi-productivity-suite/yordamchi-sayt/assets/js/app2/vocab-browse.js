@@ -475,12 +475,7 @@
     var filter = document.querySelector('.vb-tab.active');
     var sheet = App.sheet(
       '<p class="muted vb-practice-scope">' + App.esc(filter ? filter.textContent : '') +
-      ' · ' + words.length + ' ta so‘z</p><div class="vb-practice-modes">' +
-      App.vocabData.practiceMethods.map(function (method) {
-        return '<button type="button" class="btn ' + method[3] + '" data-practice="' + method[0] +
-          '"><span data-icon="' + method[1] + '" data-icon-size="16" aria-hidden="true"></span>' +
-          App.esc(method[2]) + '</button>';
-      }).join('') + '</div>',
+      ' · ' + words.length + ' ta so‘z</p>' + App.vocabData.practiceListHtml(),
       { title: 'Mashq qilish' }
     );
     sheet.addEventListener('click', function (event) {
