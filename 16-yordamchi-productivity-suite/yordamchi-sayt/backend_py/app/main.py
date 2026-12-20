@@ -16,7 +16,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from .config import settings
 from .errors import ApiError, json_response, register_exception_handlers
 from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, instagram, kun_reminders, language_topics, media, misc, quiz, reja, server_status, sport, storage, translate, tts, tuit_lms, userbot, video_transcripts
-from .handlers import instagram_analytics, instagram_content, instagram_publish, instagram_userbot
+from .handlers import day_summary, instagram_analytics, instagram_content, instagram_publish, instagram_userbot
 from . import app_tokens, db, idempotency, security
 from .owner import owner_context
 
@@ -333,7 +333,9 @@ def _with_idempotency(request: Request, action: str, run):
 async def api_entry(request: Request):
     q = request.query_params
     action = (q.get("action") or "").strip()
-    if request.method == "HEAD" and action != "instagram_meta_asset":
+    if request.method == "HEAD" and not (
+        action == "instagram_meta_asset" or (action == "media_download" and q.get("summary_id"))
+    ):
         raise ApiError("So‘rov usuli noto‘g‘ri.", 405)
 
     # So'rov toshqinidan himoya (kichik serverni yiqilishdan saqlaydi).
@@ -429,9 +431,29 @@ async def api_entry(request: Request):
         )
     if action == "reja_upload":
         return await reja.upload(request)
+    if action.startswith("day_summary_"):
+        routes = {
+            "day_summary_list": {"GET"},
+            "day_summary_save": {"POST"},
+            "day_summary_edit": {"POST"},
+            "day_summary_delete": {"POST"},
+        }
+        if request.method not in routes.get(action, set()):
+            raise ApiError("So‘rov usuli noto‘g‘ri.", 405)
+        if action == "day_summary_list":
+            return await run_in_threadpool(day_summary.list_entries, request, q.get("before", ""))
+        if not idempotency.key_from(request):
+            raise ApiError("So‘rov kaliti kerak.", 422)
+        if action == "day_summary_save":
+            return await day_summary.save(request)
+        handler = day_summary.edit if action == "day_summary_edit" else day_summary.delete
+        async with request.form(max_files=0, max_fields=2, max_part_size=64 * 1024) as form:
+            return await run_in_threadpool(handler, request, form)
     if action == "media_upload":
         return await _with_idempotency_async(request, action, lambda: media.upload(request))
     if action == "media_download":
+        if q.get("summary_id"):
+            return await run_in_threadpool(day_summary.serve, request, q["summary_id"])
         file_id = int(q.get("id") or 0) if str(q.get("id") or "").isdigit() else 0
         return media.download(request, file_id)
     if action == "reja_file":

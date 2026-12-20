@@ -80,6 +80,7 @@
     { v: 'boost', n: 'Boostday', ic: 'activity' },
     { v: 'tarix', n: 'Tarix', ic: 'clock' },
     { v: 'habits', n: 'Odatlar', ic: 'check' },
+    { v: 'day_summary', n: 'Kun xulosasi', ic: 'fileText' },
     { v: 'stats', n: 'Statistika', ic: 'chart' }
   ];
 
@@ -87,7 +88,7 @@
     var allowed = new Set(visibleNav().map(function (item) { return item.v; }));
     if (!allowed.has('kun')) return [];
     return DAY_SECTIONS.filter(function (item) {
-      return item.v === 'habits' || allowed.has(item.v);
+      return item.v === 'habits' || item.v === 'day_summary' || allowed.has(item.v);
     });
   }
 

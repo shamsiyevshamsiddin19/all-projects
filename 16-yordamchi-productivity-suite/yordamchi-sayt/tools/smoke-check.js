@@ -13,7 +13,7 @@ const os = require('os');
 const { spawn } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const ROUTES = ['#/home', '#/finance', '#/settings', '#/stats', '#/manage'];
+const ROUTES = ['#/home', '#/finance', '#/settings', '#/kun', '#/day_summary', '#/stats', '#/manage'];
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -57,6 +57,7 @@ function startStaticServer() {
           user: { id: 1, email: 'smoke@local', doktor_email: 'smoke@local', name: 'Smoke', is_admin: true, role: 'admin' },
           topics: [],
           items: [],
+          entries: [],
           goals: [],
           tokens: [],
           revisions: {},

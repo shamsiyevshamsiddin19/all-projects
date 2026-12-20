@@ -2756,7 +2756,7 @@ async function ttsTests() {
     const nav = fs.readFileSync(path.join(ROOT, 'assets/js/app2/bootstrap.js'), 'utf8');
     const sections = nav.match(/var DAY_SECTIONS = \[([\s\S]*?)\];/);
     const views = [...(sections?.[1] || '').matchAll(/v: '([^']+)'/g)].map((match) => match[1]);
-    eq('kun: odatlar markaziy menyuda to‘rtinchi', views, ['goals', 'boost', 'tarix', 'habits', 'stats']);
+    eq('kun: kun xulosasi odatlardan keyin', views, ['goals', 'boost', 'tarix', 'habits', 'day_summary', 'stats']);
 
     const headerAt = kun.indexOf('<div class="topbar kun-topbar"');
     const barAt = kun.indexOf('<div class="kun-bar">', headerAt);

@@ -229,3 +229,56 @@ def test_nested_folder_delete_and_dictionary_create_conflict(postgres_schema, mo
         }).status_code == 409
         words = client.get("/api?action=get_dict_data&lang=russian").json()["items"]
         assert [word["word_ru"] for word in words] == ["один"]
+
+
+def test_day_summary_private_media_and_retry(postgres_schema, monkeypatch, tmp_path):
+    from app.handlers import day_summary
+
+    monkeypatch.setattr(day_summary, "MEDIA_DIR", tmp_path / "private")
+    with TestClient(app, base_url="https://testserver") as client:
+        assert client.get("/api?action=day_summary_list").status_code == 401
+        login(client, monkeypatch)
+        headers = {"X-Idempotency-Key": str(uuid4())}
+        data = {"request_id": str(uuid4()), "note": "  Bugungi qayd  ", "kind": "audio"}
+        content = b"OggS" + b"\x00" * 32
+
+        def save():
+            return client.post(
+                "/api?action=day_summary_save",
+                data=data,
+                files={"media": ("ovoz.ogg", content, "audio/ogg")},
+                headers=headers,
+            )
+
+        first = save()
+        assert first.status_code == 200, first.text
+        entry = first.json()["entry"]
+        assert entry["note"] == "Bugungi qayd"
+        assert entry["media_kind"] == "audio"
+        assert save().json()["entry"]["id"] == entry["id"]
+        assert len(list(day_summary.MEDIA_DIR.iterdir())) == 1
+        listed = client.get("/api?action=day_summary_list")
+        assert listed.json()["entries"] == [entry]
+        assert "no-store" in listed.headers["cache-control"]
+
+        media_url = "/api?action=media_download&inline=1&summary_id=" + entry["id"]
+        assert client.head(media_url).headers["content-type"] == "audio/ogg"
+        part = client.get(media_url, headers={"Range": "bytes=0-3"})
+        assert (part.status_code, part.content) == (206, b"OggS")
+        with TestClient(app, base_url="https://testserver") as guest:
+            assert guest.get(media_url).status_code == 401
+
+        edited = client.post(
+            "/api?action=day_summary_edit",
+            files={"id": (None, entry["id"]), "note": (None, "")},
+            headers=headers,
+        )
+        assert edited.json()["entry"]["note"] == ""
+        removed = client.post(
+            "/api?action=day_summary_delete",
+            files={"id": (None, entry["id"])},
+            headers=headers,
+        )
+        assert removed.status_code == 200
+        assert client.get(media_url).status_code == 404
+        assert list(day_summary.MEDIA_DIR.iterdir()) == []
