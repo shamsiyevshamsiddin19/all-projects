@@ -31,14 +31,15 @@
   var VOICE_KEY = 'tts_voice_v1_';        // + til kodi
   var MAX_CHUNK = 180;                    // bir bo'lakdagi eng ko'p belgi
 
-  var state = { gen: 0, keepAlive: null, primed: false, readyP: null };
+  var state = { gen: 0, keepAlive: null, primed: false, readyP: null, audio: null, audioTimer: null };
 
   function synth() { return root.speechSynthesis; }
-  function ok() { return !!(root.speechSynthesis && root.SpeechSynthesisUtterance); }
+  function synthOk() { return !!(root.speechSynthesis && root.SpeechSynthesisUtterance); }
+  function ok() { return synthOk() || typeof root.Audio === 'function'; }
 
   /* ---------- 1. Ovozlar ro'yxati tayyor bo'lishini kutish ---------- */
   function ready() {
-    if (!ok()) return Promise.resolve([]);
+    if (!synthOk()) return Promise.resolve([]);
     if (state.readyP) return state.readyP;
     state.readyP = new Promise(function (resolve) {
       var got = synth().getVoices();
@@ -82,7 +83,7 @@
 
   /* Shu til uchun mos ovozlar — eng yaxshisi birinchi. */
   function voicesFor(lang, all) {
-    var list = all || (ok() ? synth().getVoices() : []) || [];
+    var list = all || (synthOk() ? synth().getVoices() : []) || [];
     return list
       .map(function (v) { return { v: v, s: score(v, lang) }; })
       .filter(function (x) { return x.s >= 0; })
@@ -191,13 +192,55 @@
 
   /* Birinchi matn yutib yuborilmasin — jimgina "isitib" qo'yamiz. */
   function prime() {
-    if (state.primed || !ok()) return;
+    if (state.primed || !synthOk()) return;
     state.primed = true;
     try {
       var u = new root.SpeechSynthesisUtterance(' ');
       u.volume = 0;
       synth().speak(u);
     } catch (e) {}
+  }
+
+  function nativeShell() {
+    return Boolean(root.YordamchiShell && root.YordamchiShell.isNative);
+  }
+
+  function audioUrl(text, lang) {
+    // Ikkala o‘rnatilgan ilovada ham mavjud media proksi orqali MP3 uzatiladi.
+    var action = nativeShell() ? 'media_download&inline=1&tts=1' : 'tts_audio';
+    return '/api?action=' + action + '&text=' + encodeURIComponent(text) + '&lang=' + encodeURIComponent(lang);
+  }
+
+  function stopAudio() {
+    clearTimeout(state.audioTimer);
+    if (!state.audio) return;
+    var audio = state.audio;
+    audio.onended = audio.onerror = audio.onplaying = null;
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+  }
+
+  function playAudio(text, lang, opts, generation, done) {
+    var audio = state.audio || (state.audio = new root.Audio());
+    var finished = false;
+    function finish(error) {
+      if (finished || generation !== state.gen) return;
+      finished = true;
+      stopAudio();
+      done(error || null);
+    }
+    audio.onended = function () { finish(null); };
+    audio.onerror = function () { finish(new Error('Talaffuz yuklanmadi')); };
+    audio.onplaying = function () { clearTimeout(state.audioTimer); };
+    audio.volume = opts.volume == null ? 1 : opts.volume;
+    audio.playbackRate = opts.rate || 1;
+    audio.src = audioUrl(text, lang);
+    state.audioTimer = setTimeout(function () { finish(new Error('Talaffuz kechikdi')); }, 5000);
+    try {
+      var playing = audio.play();
+      if (playing) playing.catch(finish);
+    } catch (error) { finish(error); }
   }
 
   /* ---------- Asosiy: o'qish ----------
@@ -213,12 +256,12 @@
     var cb = done;
     function fire(err) { if (cb) { var f = cb; cb = null; f(err || null); } }
 
-    if (!ok()) { fire(new Error('TTS yo\'q')); return; }
-
     var clean = normalize(text);
     if (!clean) { fire(null); return; }
 
     var myGen = ++state.gen;
+    stopAudio();
+    stopKeepAlive();
     var lang = opts.lang;
     if (!lang || lang === 'auto') {
       lang = (/[а-яёА-ЯЁ]/.test(clean)) ? 'ru-RU' : 'en-US';
@@ -228,53 +271,86 @@
       lang = 'en-US';
     }
 
-    ready().then(function () {
-      if (myGen !== state.gen) return;              // orada bekor qilindi
-      var voice = opts.voice || pick(lang);
-      var parts = chunk(clean);
-      var i = 0;
+    var parts = chunk(clean);
+    var canPlayAudio = typeof root.Audio === 'function' && /^(ru|en)(-|$)/i.test(lang) &&
+      (!root.navigator || root.navigator.onLine !== false);
+    var preferAudio = canPlayAudio && nativeShell() && !opts.voice;
+    var i = 0;
 
-      cancelThen(function next() {
+    function next() {
+      if (myGen !== state.gen) return;
+      if (i >= parts.length) { stopKeepAlive(); fire(null); return; }
+      var part = parts[i++];
+      function advance(error) {
         if (myGen !== state.gen) return;
-        if (i >= parts.length) { stopKeepAlive(); fire(null); return; }
-
-        var u = new root.SpeechSynthesisUtterance(parts[i++]);
-        u.lang = lang;
-        u.rate = opts.rate || 1;
-        u.pitch = opts.pitch == null ? 1 : opts.pitch;
-        u.volume = opts.volume == null ? 1 : opts.volume;
-        if (voice) u.voice = voice;
-
-        u.onend = function () {
+        stopKeepAlive();
+        if (error) fire(error);
+        else next();
+      }
+      function online(error) {
+        if (!canPlayAudio) { advance(error); return; }
+        playAudio(part, lang, opts, myGen, advance);
+      }
+      function device(fallback) {
+        if (myGen !== state.gen) return;
+        if (!synthOk()) { fallback(new Error('Talaffuz mavjud emas')); return; }
+        ready().then(function () {
           if (myGen !== state.gen) return;
-          if (i < parts.length) setTimeout(next, 60);   // bo'laklar orasi
-          else { stopKeepAlive(); fire(null); }
-        };
-        u.onerror = function (e) {
-          var err = e && e.error;
-          stopKeepAlive();
-          /* BIZ to'xtatgan bo'lsak — `cancel()` `state.gen` ni oshirgan,
-             ya'ni bu javob eskirgan. Kutayotgan chaqiruvchi ham allaqachon
-             boshqasiga o'tgan: jimgina chiqamiz. */
-          if (myGen !== state.gen) return;
-          /* Gen O'ZGARMAGAN holdagi `interrupted`/`canceled` — bu BIZ
-             emas, TASHQI uzilish (qo'ng'iroq keldi, bildirishnoma ovozi,
-             brauzer audio fokusni oldi). Ilgari bu yerda ham jimgina
-             `return` qilinardi va `done` HECH QACHON chaqirilmasdi —
-             o'qish zanjiri "o'qilmoqda" holatida abadiy qotib qolardi.
-             Endi kutayotganni bo'shatamiz: xato emas, shunchaki tugadi. */
-          if (err === 'interrupted' || err === 'canceled') { fire(null); return; }
-          fire(new Error(err || 'tts-error'));
-        };
+          var voice = opts.voice || pick(lang);
+          if (!voice && preferAudio) {
+            fallback(new Error('Talaffuz yuklanmadi'));
+            return;
+          }
+          if (!voice && canPlayAudio && !preferAudio) {
+            online(new Error('Qurilmada bu til uchun ovoz yo‘q'));
+            return;
+          }
+          cancelThen(function () {
+            if (myGen !== state.gen) return;
+            var u = new root.SpeechSynthesisUtterance(part);
+            u.lang = lang;
+            u.rate = opts.rate || 1;
+            u.pitch = opts.pitch == null ? 1 : opts.pitch;
+            u.volume = opts.volume == null ? 1 : opts.volume;
+            if (voice) u.voice = voice;
+            u.onend = function () {
+              u.onend = u.onerror = null;
+              if (myGen !== state.gen) return;
+              stopKeepAlive();
+              if (i < parts.length) setTimeout(next, 60); else fire(null);
+            };
+            u.onerror = function (event) {
+              u.onend = u.onerror = null;
+              if (myGen !== state.gen) return;
+              stopKeepAlive();
+              var code = event && event.error;
+              if (code === 'interrupted' || code === 'canceled') fire(null);
+              else fallback(new Error(code || 'tts-error'));
+            };
+            try { synth().speak(u); startKeepAlive(); }
+            catch (error) { stopKeepAlive(); fallback(error); }
+          });
+        }).catch(function (error) { if (myGen === state.gen) fallback(error); });
+      }
 
-        try { synth().speak(u); startKeepAlive(); }
-        catch (e) { stopKeepAlive(); fire(e); }
-      });
-    }).catch(function (e) { fire(e); });
+      if (preferAudio) {
+        playAudio(part, lang, opts, myGen, function (error) {
+          if (error) device(advance);
+          else advance();
+        });
+      } else {
+        device(online);
+      }
+    }
+
+    // MP3ga o‘tganda avvalgi qurilma talaffuzi fonda qolmasin.
+    if (preferAudio && synthOk()) { try { synth().cancel(); } catch (e) {} }
+    next();
   }
 
   function cancel() {
     state.gen++;
+    stopAudio();
     stopKeepAlive();
     try { synth().cancel(); } catch (e) {}
   }
@@ -283,6 +359,6 @@
     ok: ok, ready: ready, voicesFor: voicesFor, pick: pick,
     setVoice: setVoice, savedVoiceURI: savedVoiceURI,
     normalize: normalize, chunk: chunk,
-    speak: speak, cancel: cancel, prime: prime
+    speak: speak, cancel: cancel, stop: cancel, prime: prime, audioUrl: audioUrl
   };
 })(window);
