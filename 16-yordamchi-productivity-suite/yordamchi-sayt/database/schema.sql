@@ -769,3 +769,20 @@ CREATE TABLE IF NOT EXISTS telegram_cleaner_chats (
 );
 
 ALTER TABLE telegram_cleaner_chats ADD COLUMN IF NOT EXISTS manually_configured BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Telegram kanaliga rejalashtirilgan postlar.
+CREATE TABLE IF NOT EXISTS telegram_scheduled_posts (
+    id UUID PRIMARY KEY,
+    chat_id BIGINT NOT NULL REFERENCES telegram_cleaner_chats(chat_id),
+    publish_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    started_at TIMESTAMPTZ,
+    caption TEXT NOT NULL,
+    media TEXT[] NOT NULL DEFAULT '{}',
+    media_folder UUID,
+    state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'sending', 'sent', 'failed', 'cancelled', 'unknown')),
+    error TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_telegram_scheduled_due
+    ON telegram_scheduled_posts (publish_at) WHERE state = 'pending';

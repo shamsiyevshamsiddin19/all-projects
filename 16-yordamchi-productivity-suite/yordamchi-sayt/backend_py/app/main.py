@@ -16,7 +16,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from .config import settings
 from .errors import ApiError, json_response, register_exception_handlers
 from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, instagram, kun_reminders, language_topics, media, misc, quiz, reja, server_status, sport, storage, translate, tts, tuit_lms, userbot, video_transcripts
-from .handlers import day_summary, telegram_cleaner, instagram_analytics, instagram_content, instagram_publish, instagram_userbot
+from .handlers import day_summary, telegram_cleaner, telegram_schedule, instagram_analytics, instagram_content, instagram_publish, instagram_userbot
 from . import app_tokens, db, idempotency, security
 from .owner import owner_context
 
@@ -56,17 +56,20 @@ _security_logger.addHandler(
 async def lifespan(_app: FastAPI):
     """Baza tayyor bo'lgachgina API so'rovlarni qabul qiladi."""
     await run_in_threadpool(db.init_schema)
-    collector = None
+    tasks = []
     if instagram._configured():
         await run_in_threadpool(instagram_analytics.init_schema)
-        collector = asyncio.create_task(instagram_analytics.collect_forever())
+        tasks.append(asyncio.create_task(instagram_analytics.collect_forever()))
+    if settings.TG_CLEANER_TOKEN:
+        tasks.append(asyncio.create_task(telegram_schedule.run_scheduler()))
     try:
         yield
     finally:
-        if collector is not None:
-            collector.cancel()
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
             with suppress(asyncio.CancelledError):
-                await collector
+                await task
 
 
 app = FastAPI(
@@ -363,6 +366,15 @@ async def api_entry(request: Request):
 
     if action.startswith("instagram_meta_"):
         return await _instagram_meta_action(request, action.removeprefix("instagram_meta_"))
+
+    if action == "telegram_schedule_list" and request.method == "GET":
+        security.require_admin(request)
+        return await run_in_threadpool(telegram_schedule.list_posts)
+    if action in {"telegram_schedule_create", "telegram_schedule_cancel"} and request.method == "POST":
+        security.require_admin(request)
+        if not idempotency.key_from(request):
+            raise ApiError("So‘rov kaliti kerak.", 422)
+        return await telegram_schedule.write(request, action)
 
     if action == "telegram_cleaner_list" and request.method == "GET":
         security.require_admin(request)

@@ -338,3 +338,72 @@ def test_telegram_cleaner_authorization_and_service_events(postgres_schema, monk
         client.post(webhook, headers=headers, json=post(6, delete_chat_photo=True))
         assert len(calls) == 1
         assert not client.get("/api?action=telegram_cleaner_list").json()["chats"][0]["enabled"]
+
+
+def test_telegram_scheduled_album_and_cancel(postgres_schema, monkeypatch, tmp_path):
+    import asyncio
+    import json
+    from datetime import datetime, timedelta
+
+    import httpx
+
+    from app.handlers import telegram_schedule as schedule
+
+    with TestClient(app, base_url="https://testserver") as client:
+        url = "/api?action=telegram_schedule_"
+        assert client.get(url + "list").status_code == 401
+        login(client, monkeypatch)
+        monkeypatch.setattr(schedule, "MEDIA_ROOT", tmp_path)
+        monkeypatch.setattr(settings, "TG_CLEANER_TOKEN", "123:fake_test_value")
+        monkeypatch.setattr(schedule, "_telegram", lambda _method, _body: {
+            "status": "administrator", "can_post_messages": True,
+        })
+        db.execute(
+            "INSERT INTO telegram_cleaner_chats (chat_id, kind, title, present) "
+            "VALUES (-100123, 'channel', 'Sinov kanali', true)"
+        )
+        post_id = str(uuid4())
+        data = {
+            "post_id": post_id, "chat_id": "-100123", "caption": "Bitta izoh",
+            "publish_at": (datetime.now(schedule.TASHKENT) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M"),
+        }
+        headers = {"X-Idempotency-Key": str(uuid4())}
+        files = [("media", ("a.jpg", b"first", "image/jpeg")), ("media", ("b.mp4", b"second", "video/mp4"))]
+        created = client.post(url + "create", data=data, files=files, headers=headers)
+        assert created.status_code == 200, created.text
+        assert created.json()["posts"][0]["media_count"] == 2
+        assert client.post(url + "create", data=data, files=files, headers=headers).status_code == 200
+        assert len(list(tmp_path.iterdir())) == 1
+        assert schedule._claim() is None
+
+        db.execute("UPDATE telegram_scheduled_posts SET publish_at = now()")
+        post = schedule._claim()
+        assert post is not None and schedule._claim() is None
+        with schedule.ExitStack() as stack:
+            method, fields, uploaded = schedule._request_body(post, stack)
+            media = json.loads(fields["media"])
+            assert method == "sendMediaGroup"
+            assert [item["type"] for item in media] == ["photo", "video"]
+            assert media[0]["caption"] == "Bitta izoh" and "caption" not in media[1]
+            assert all(item["media"] == "attach://" + key for item, key in zip(media, uploaded))
+
+        async def check():
+            async def telegram(request):
+                assert request.url.path.endswith("/sendMediaGroup")
+                body = await request.aread()
+                assert b"Bitta izoh" in body and b"first" in body and b"second" in body
+                return httpx.Response(200, json={"ok": True, "result": []})
+
+            async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as sender:
+                assert await schedule._send(sender, post) == ("sent", "")
+
+        asyncio.run(check())
+        assert client.post(url + "cancel", files={"post_id": (None, post_id)}, headers=headers).status_code == 409
+
+        other = str(uuid4())
+        created = client.post(url + "create", data={**data, "post_id": other}, files=files, headers=headers)
+        assert created.status_code == 200
+        cancelled = client.post(url + "cancel", files={"post_id": (None, other)}, headers=headers)
+        assert cancelled.status_code == 200
+        assert next(row for row in cancelled.json()["posts"] if row["id"] == other)["state"] == "cancelled"
+        assert len(list(tmp_path.iterdir())) == 1
