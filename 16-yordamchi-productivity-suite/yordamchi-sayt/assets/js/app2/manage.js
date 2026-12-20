@@ -62,6 +62,11 @@
             '<span class="li-main"><span class="li-title">Telegram Userbot</span><span class="li-sub">Akkauntlar, suhbatlar va AI avto-rejimlari</span></span>' +
             '<span class="li-chev" data-icon="arrowLeft" style="transform:rotate(180deg)"></span></button>' +
           '<button class="list-row" data-act="go" data-arg=\'' +
+            App.arg({ v: 'manage/telegram-cleaner' }) +
+            '\'><span class="letter-icon letter-icon-server" aria-hidden="true">TG</span>' +
+            '<span class="li-main"><span class="li-title">Telegram bot</span><span class="li-sub">Guruh va kanal xizmat xabarlarini tozalash</span></span>' +
+            '<span class="li-chev" data-icon="arrowLeft" style="transform:rotate(180deg)"></span></button>' +
+          '<button class="list-row" data-act="go" data-arg=\'' +
             App.arg({ v: 'manage/instagram-userbot' }) +
             '\'><span class="letter-icon letter-icon-server" aria-hidden="true">IG</span>' +
             '<span class="li-main"><span class="li-title">Instagram Userbot</span><span class="li-sub">Xabarlar va javob qoralamalari</span></span>' +

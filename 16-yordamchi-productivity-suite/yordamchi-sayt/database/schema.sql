@@ -750,3 +750,22 @@ CREATE TABLE IF NOT EXISTS day_summary (
 
 CREATE INDEX IF NOT EXISTS idx_day_summary_owner_entry
     ON day_summary (owner_type, owner_key, id DESC);
+
+-- Telegram bot — ulangan chatlar va xizmat xabarlarini tozalash holati.
+CREATE TABLE IF NOT EXISTS telegram_cleaner_chats (
+    chat_id BIGINT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('group', 'supergroup', 'channel')),
+    title TEXT NOT NULL,
+    present BOOLEAN NOT NULL DEFAULT FALSE,
+    can_delete BOOLEAN NOT NULL DEFAULT FALSE,
+    enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    manually_configured BOOLEAN NOT NULL DEFAULT FALSE,
+    membership_at BIGINT NOT NULL DEFAULT 0,
+    membership_update_id BIGINT NOT NULL DEFAULT 0,
+    deleted_count BIGINT NOT NULL DEFAULT 0,
+    last_event TEXT NOT NULL DEFAULT '',
+    last_deleted_at TIMESTAMPTZ,
+    last_error TEXT NOT NULL DEFAULT ''
+);
+
+ALTER TABLE telegram_cleaner_chats ADD COLUMN IF NOT EXISTS manually_configured BOOLEAN NOT NULL DEFAULT FALSE;

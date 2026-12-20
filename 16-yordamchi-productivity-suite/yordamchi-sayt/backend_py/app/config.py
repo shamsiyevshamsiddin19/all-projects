@@ -75,6 +75,11 @@ class Settings:
     REQUIRE_AUTH: bool = _bool("REQUIRE_AUTH", True)
 
     # --- Instagram Login (serverdagi maxfiy sozlamalar) ---
+    TG_CLEANER_TOKEN: str = os.getenv("YORDAMCHI_TG_CLEANER_TOKEN", "").strip()
+    TG_CLEANER_WEBHOOK_SECRET: str = os.getenv("YORDAMCHI_TG_CLEANER_WEBHOOK_SECRET", "").strip()
+    TG_CLEANER_OWNER_ID: int = _int("YORDAMCHI_TG_CLEANER_OWNER_ID", 0)
+    TG_CLEANER_USERNAME: str = os.getenv("YORDAMCHI_TG_CLEANER_USERNAME", "").strip()
+
     INSTAGRAM_ACCESS_TOKEN: str = os.getenv("INSTAGRAM_ACCESS_TOKEN", "").strip()
     INSTAGRAM_ACCOUNT_ID: str = os.getenv("INSTAGRAM_ACCOUNT_ID", "").strip()
     INSTAGRAM_API_VERSION: str = os.getenv("INSTAGRAM_API_VERSION", "").strip()
