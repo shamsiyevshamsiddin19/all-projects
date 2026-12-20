@@ -4336,6 +4336,32 @@
 
   function ls(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
 
+  var FLASH_AUTO_TIMES = [1, 2, 3, 5, 8, 10];
+
+  function flashAutoSelect(side, label, fallback) {
+    var id = 'fc-auto-' + side;
+    var stored = Number(ls(id, fallback));
+    var selected = FLASH_AUTO_TIMES.includes(stored) ? stored : fallback;
+    return '<label class="fc-auto-time"><span>' + label + '</span><select id="' + id +
+      '" aria-label="' + label + ' vaqti">' + FLASH_AUTO_TIMES.map(function (seconds) {
+        return '<option value="' + seconds + '"' + (seconds === selected ? ' selected' : '') + '>' +
+          seconds + ' s</option>';
+      }).join('') + '</select></label>';
+  }
+
+  function scheduleFlashAuto(page) {
+    var session = FC;
+    clearTimeout(session.autoTimer);
+    var card = App.el('fc-card');
+    if (!session.auto || session.advancing || !card) return;
+    var delay = Number(App.el(session.flipped ? 'fc-auto-answer' : 'fc-auto-question').value) * 1000;
+    session.autoTimer = setTimeout(function () {
+      if (FC !== session || App.el('fc-card') !== card) return;
+      if (session.flipped) swipe(page, null);
+      else flipCard(page);
+    }, delay);
+  }
+
   /* Topbar bilan bottom-nav orasidagi haqiqiy bo'sh joyni o'lchab, #fc-body'ga beradi —
      shu orqali karta (flex:1) na kesilib qoladi, na ortiqcha bo'sh joy qoldiradi. */
   function fitFlashLayout(page) {
@@ -4384,7 +4410,7 @@
       '<progress class="fc-progress" id="fc-progress" max="' + FC.list.length + '" value="0" aria-label="Ko‘rib chiqilgan kartalar"></progress>' +
 
       '<div class="fc-wrap" id="fc-card-wrap">' +
-      '<div class="fc-card" id="fc-card"><div class="fc-inner" id="fc-inner">' +
+      '<div class="fc-card" id="fc-card" role="button" tabindex="0" aria-pressed="false"><div class="fc-inner" id="fc-inner">' +
       '<div class="fc-face fc-front" aria-hidden="false"><div class="fc-face-content">' +
         '<span class="fc-lbl" id="fc-lbl-f"></span><span class="fc-word" id="fc-word-f"></span>' +
         '<span class="fc-pron" id="fc-pron-f"></span></div></div>' +
@@ -4395,7 +4421,9 @@
       '</div>' +
       '<div class="fc-undo-row">' +
       '<button type="button" class="fc-undo fc-speak" id="fc-speak" aria-label="Qayta eshitish" title="Qayta eshitish"><span data-icon="volume" data-icon-size="19"></span></button>' +
-      '<button type="button" class="btn sec fc-reveal" id="fc-reveal" aria-controls="fc-card" aria-expanded="false"><span data-icon="eye" data-icon-size="17"></span><span>Javobni ko‘rsatish</span></button>' +
+      '<div class="fc-auto-controls" role="group" aria-label="Avtomatik o‘tkazish">' +
+      '<button type="button" class="btn sec fc-auto-toggle" id="fc-auto" aria-pressed="false">Auto</button>' +
+      flashAutoSelect('question', 'Savol', 3) + flashAutoSelect('answer', 'Javob', 2) + '</div>' +
       '<button class="fc-undo" id="fc-undo" aria-label="Bitta orqaga" title="Bitta orqaga qaytarish" disabled>' +
       '<span data-icon="undo" data-icon-size="19"></span></button>' +
       '</div>' +
@@ -4434,7 +4462,22 @@
       if (FC.muted) stopVocabSpeech();
       else if (!FC.advancing) speakSide();
     };
-    App.el('fc-reveal').onclick = flipCard;
+    App.el('fc-auto').onclick = function () {
+      FC.auto = !FC.auto;
+      this.setAttribute('aria-pressed', String(FC.auto));
+      scheduleFlashAuto(page);
+    };
+    page.querySelectorAll('.fc-auto-time select').forEach(function (select) {
+      select.onchange = function () {
+        try { localStorage.setItem(select.id, select.value); } catch (_) {}
+        if ((select.id === 'fc-auto-answer') === FC.flipped) scheduleFlashAuto(page);
+      };
+    });
+    App.el('fc-card').onkeydown = function (event) {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      if (!event.repeat) flipCard(page);
+    };
     App.el('fc-speak').onclick = function () { if (!FC.advancing) speakSide(true); };
     App.el('fc-good-btn').onclick = function () { swipe(page, true); };
     App.el('fc-bad-btn').onclick = function () { swipe(page, false); };
@@ -4472,6 +4515,7 @@
     renderFcExtra(w);
     syncFlashFace();
     speakSide();
+    scheduleFlashAuto(page);
   }
 
   /* Orqa tomondagi qo'shimcha panel. "Eslab qolish" ATAYLAB birinchi va
@@ -4515,25 +4559,35 @@
     card.classList.toggle('flipped', FC.flipped);
     card.querySelector('.fc-front').setAttribute('aria-hidden', String(FC.flipped));
     card.querySelector('.fc-back').setAttribute('aria-hidden', String(!FC.flipped));
-    var reveal = App.el('fc-reveal');
-    reveal.setAttribute('aria-expanded', String(FC.flipped));
-    reveal.lastElementChild.textContent = FC.flipped ? 'Savolga qaytish' : 'Javobni ko‘rsatish';
+    card.setAttribute('aria-pressed', String(FC.flipped));
   }
 
-  function flipCard() {
+  function flipCard(page) {
     if (FC.advancing) return;
     FC.flipped = !FC.flipped;
     syncFlashFace();
     if (FC.muted) stopVocabSpeech();
     else speakSide();
+    scheduleFlashAuto(page);
   }
 
   function swipe(page, known) {
     if (FC.advancing || FC.idx >= FC.list.length) return;
     var session = FC;
     session.advancing = true;
+    clearTimeout(session.autoTimer);
     stopVocabSpeech();
     var card = App.el('fc-card');
+    // Avtomatik o'tilgan karta baholanmaydi va takrorlash sanasini o'zgartirmaydi.
+    if (known === null) {
+      session.history = session.history || [];
+      session.history.push({ idx: session.idx, known: null });
+      session.idx++;
+      session.advancing = false;
+      renderCard(page);
+      syncUndoBtn();
+      return;
+    }
     var endX = known ? window.innerWidth : -window.innerWidth;
     card.style.transition = 'transform .35s ease';
     card.style.transform = 'translateX(' + endX + 'px) rotate(' + (endX * 0.05) + 'deg)';
@@ -4584,11 +4638,11 @@
     var h = FC.history && FC.history.length ? FC.history.pop() : null;
     if (!h) { App.toast('Orqaga qaytariladigan javob yo\'q'); return; }
 
-    srsRestore(FC.lang, h.cat, h.ru, h.srs);
+    if (h.known !== null) srsRestore(FC.lang, h.cat, h.ru, h.srs);
 
     if (h.known) {
       FC.good = Math.max(0, FC.good - 1);
-    } else {
+    } else if (h.known === false) {
       FC.bad = Math.max(0, FC.bad - 1);
       /* Oxirgi qo'shilgani aynan shu so'z bo'lsa — olib tashlaymiz. */
       if (FC.mistakes.length && FC.mistakes[FC.mistakes.length - 1].ru === h.ru) FC.mistakes.pop();
@@ -4638,7 +4692,7 @@
       card.style.transform = '';
       if (cancelled || FC.advancing) return;
       if (Math.abs(dx) > 80) swipe(page, dx > 0);
-      else if (!moved) flipCard();
+      else if (!moved) flipCard(page);
     }
     card.onpointerup = function (event) { end(event, false); };
     card.onpointercancel = card.onlostpointercapture = function (event) { end(event, true); };
@@ -4758,18 +4812,22 @@
   }
 
   function showFlashResult(page) {
+    FC.auto = false;
+    clearTimeout(FC.autoTimer);
     var total = FC.good + FC.bad;
-    var pct = total ? Math.round((FC.good / total) * 100) : 0;
+    var autoCount = FC.idx - total;
+    var pct = total ? Math.round((FC.good / total) * 100) + '%' : '—';
     var misWords = uniqueFcMistakes();
     page.innerHTML =
       '<div style="text-align:center;padding-top:8px">' +
-      '<div class="res-circle"><span>' + pct + '%</span></div>' +
+      '<div class="res-circle"><span>' + pct + '</span></div>' +
       '<h2 style="margin:0 0 22px">Sessiya tugadi</h2>' +
       '<div class="stat-strip" style="max-width:280px;margin:0 auto 26px">' +
       '<div class="s"><div class="n" style="color:var(--success)">' + FC.good + '</div><div class="l">Bildim</div></div>' +
       '<div class="s"><div class="n" style="color:var(--danger)">' + FC.bad + '</div><div class="l">Bilmadim</div></div>' +
-      '<div class="s"><div class="n">' + total + '</div><div class="l">Jami</div></div>' +
+      '<div class="s"><div class="n">' + FC.idx + '</div><div class="l">Jami</div></div>' +
       '</div>' +
+      (autoCount ? '<p class="muted">' + autoCount + ' ta avtomatik o‘tdi</p>' : '') +
       (misWords.length
         ? '<button class="btn" id="fc-retry">⚠ Bilmagan (' + misWords.length + ') so\'zlarni qaytarish</button>' +
           '<button class="btn sec" style="margin-top:10px" id="fc-show-mistakes">' +
@@ -4778,7 +4836,7 @@
           '<button class="btn sec" id="fc-dl-device"><span data-icon="download" data-icon-size="16"></span>Qurilmaga (.txt)</button>' +
           '<button class="btn sec" id="fc-dl-telegram"><span data-icon="message" data-icon-size="16"></span>Telegramga (.txt)</button>' +
           '</div>'
-        : '<p class="muted">Barchasini bildingiz! 🎉</p>') +
+        : autoCount ? '' : '<p class="muted">Barchasini bildingiz! 🎉</p>') +
       '<button class="btn ' + (misWords.length ? 'ghost' : '') + '" style="margin-top:10px" id="fc-finish">Tugatish</button>' +
       '</div>';
     App.icons(page);
@@ -4813,6 +4871,7 @@
   /* Topbardagi "Tugatish" — sessiya oxirigacha bormasdan chiqib ketish
      (hozirgacha ko'rilgan kartalar hisobga olinadi). */
   App.actions.vocabFlashFinish = function () {
+    clearTimeout(FC.autoTimer);
     if (!FC.logged) {
       logVocabProgress(FC.lang, FC.browseSource?.title || FC.cat || 'Xatolar', FC.good + FC.bad, 'flashcard', FC.startedAt, { good: FC.good, bad: FC.bad });
       FC.logged = true;
