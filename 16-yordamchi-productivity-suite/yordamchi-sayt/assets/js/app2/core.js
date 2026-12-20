@@ -538,20 +538,20 @@
        (`ReadableStream` request body hali keng qo'llanilmaydi). XHR esa
        `upload.onprogress` beradi, shu sabab foiz ko'rsata olamiz.
 
-       opts: { label, timeout, retries, onProgress } — hammasi majburiy emas.
+       opts: { label, timeout, retries, onProgress, showProgress } — hammasi majburiy emas.
        Qaytadi: promise + `.abort()` metodi bilan. */
     callForm: function (action, formData, opts) {
       opts = opts || {};
       var url = App.api + '?action=' + encodeURIComponent(action);
       var maxTries = (opts.retries == null ? 3 : opts.retries);
       var label = opts.label || 'Yuklanmoqda';
-      var upId = App._uuid();
+      var upId = opts.showProgress === false ? null : App._uuid();
       /* Idempotency kaliti qayta urinishlarda O'ZGARMAYDI — server bir
          faylni ikki marta saqlamasin (javob yo'qolib, biz qayta yuborgan holat). */
       var idem = App._uuid();
       var curXhr = null, aborted = false;
 
-      App._upSet(upId, { label: label, loaded: 0, total: 0 });
+      if (upId) App._upSet(upId, { label: label, loaded: 0, total: 0 });
 
       function attempt(tryNo) {
         return new Promise(function (resolve, reject) {
@@ -564,7 +564,7 @@
 
           xhr.upload.onprogress = function (e) {
             if (!e.lengthComputable) return;
-            App._upSet(upId, { loaded: e.loaded, total: e.total });
+            if (upId) App._upSet(upId, { loaded: e.loaded, total: e.total });
             if (opts.onProgress) { try { opts.onProgress(e.loaded, e.total); } catch (er) {} }
           };
 
@@ -591,20 +591,20 @@
           if (e.permanent || tryNo >= maxTries || aborted) throw e;
           /* Eksponensial backoff: 1s, 2s, 4s. Cheksiz emas. */
           var wait = Math.pow(2, tryNo - 1) * 1000;
-          App._upSet(upId, { error: 'Qayta urinilmoqda (' + tryNo + '/' + maxTries + ')…', loaded: 0, total: 0 });
+          if (upId) App._upSet(upId, { error: 'Qayta urinilmoqda (' + tryNo + '/' + maxTries + ')…', loaded: 0, total: 0 });
           return new Promise(function (res) { setTimeout(res, wait); }).then(function () {
-            App._upSet(upId, { error: null });
+            if (upId) App._upSet(upId, { error: null });
             return attempt(tryNo + 1);
           });
         });
       }
 
       var pr = attempt(1).then(function (j) {
-        App._upDone(upId);
+        if (upId) App._upDone(upId);
         App._invalidateData(action);
         return j;
       }).catch(function (e) {
-        App._upDone(upId, e.message || 'Yuklab bo\'lmadi');
+        if (upId) App._upDone(upId, e.message || 'Yuklab bo\'lmadi');
         throw e;
       });
 

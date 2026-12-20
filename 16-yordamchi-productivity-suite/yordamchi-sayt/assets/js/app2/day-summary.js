@@ -48,47 +48,67 @@
     if (!state.closed) state.status.textContent = text;
   }
 
+  function refreshComposer(state) {
+    var ready = Boolean(state.file || state.note.value.trim());
+    state.submit.hidden = !ready;
+    state.mic.hidden = ready;
+  }
+
+  function togglePanel(state, name, focus) {
+    state.panel = name;
+    Object.keys(state.panels).forEach(function (key) {
+      var open = key === name;
+      state.panels[key].hidden = !open;
+      state.toggles[key].setAttribute('aria-expanded', String(open));
+    });
+    if (name && focus) state.panels[name].querySelector('button').focus({ preventScroll: true });
+  }
+
   function clearAttachment(state) {
+    state.preview.replaceChildren();
     if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
     state.previewUrl = '';
     state.file = null;
     state.kind = null;
-    state.preview.replaceChildren();
     state.preview.hidden = true;
     state.fileInput.value = '';
+    refreshComposer(state);
   }
 
   function attach(state, file, kind) {
     if (!file.size || file.size > LIMIT) {
       message(state, 'Media fayli bo‘sh yoki 40 MB dan katta.');
       state.fileInput.value = '';
-      return;
+      return false;
     }
     clearAttachment(state);
     state.file = file;
     state.kind = kind;
     state.previewUrl = URL.createObjectURL(file);
-    state.preview.prepend(player(kind, state.previewUrl, 'Saqlashdan oldin tinglash yoki ko‘rish'));
-    var remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'btn ghost';
-    remove.textContent = 'Mediani olib tashlash';
-    remove.onclick = function () { clearAttachment(state); message(state, ''); };
-    state.preview.append(remove);
+    var head = document.createElement('div');
+    head.className = 'day-summary-preview-head';
+    head.innerHTML = icon(kind === 'audio' ? 'headphones' : 'video') +
+      '<span data-filename></span><button type="button" class="day-summary-tool" aria-label="Mediani olib tashlash" title="Mediani olib tashlash">' +
+      icon('close') + '</button>';
+    head.querySelector('[data-filename]').textContent = file.name;
+    head.querySelector('button').onclick = function () {
+      clearAttachment(state);
+      message(state, '');
+      (state.submit.hidden ? state.mic : state.submit).focus({ preventScroll: true });
+    };
+    state.preview.append(head, player(kind, state.previewUrl, 'Yuborishdan oldin tinglash yoki ko‘rish'));
     state.preview.hidden = false;
+    refreshComposer(state);
     message(state, '');
+    return true;
   }
 
-  function setCaptureUI(state, waiting, recording) {
-    state.form.querySelectorAll('[data-capture], [data-file]').forEach(function (button) {
-      button.disabled = waiting || recording;
-    });
-    state.stop.hidden = !recording;
-    state.submit.disabled = waiting || recording;
-  }
-
-  function stopCapture(state) {
-    if (state.recorder && state.recorder.state !== 'inactive') state.recorder.stop();
+  function setCaptureUI(state, phase) {
+    state.phase = phase;
+    state.write.hidden = phase !== 'idle';
+    state.recordBar.hidden = phase === 'idle';
+    state.stop.hidden = phase !== 'recording';
+    state.recordBar.dataset.phase = phase;
   }
 
   function releaseCapture(state) {
@@ -100,23 +120,42 @@
     state.stream = null;
   }
 
+  function cancelCapture(state) {
+    if (state.phase === 'idle') return;
+    state.captureTicket += 1;
+    if (state.recorder && state.recorder.state !== 'inactive') state.recorder.stop();
+    releaseCapture(state);
+    setCaptureUI(state, 'idle');
+    message(state, '');
+  }
+
+  function stopCapture(state) {
+    if (!state.recorder || state.recorder.state === 'inactive') return;
+    setCaptureUI(state, 'finishing');
+    clearInterval(state.timer);
+    state.recordTime.textContent = 'Tayyorlanmoqda…';
+    state.recorder.stop();
+  }
+
   async function capture(state, kind) {
-    var supported = window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia &&
+    if (state.phase !== 'idle' || state.fields.disabled) return;
+    var supported = window.MediaRecorder && navigator.mediaDevices?.getUserMedia &&
       TYPES[kind].find(function (format) { return MediaRecorder.isTypeSupported(format[0]); });
     if (!supported) {
-      message(state, 'Bu qurilmada bevosita yozish mavjud emas. Tayyor faylni yuklashingiz mumkin.');
+      message(state, 'Bu qurilmada bevosita yozish mavjud emas. Tayyor faylni biriktiring.');
       return;
     }
-    setCaptureUI(state, true, false);
-    message(state, 'Qurilma ruxsati kutilmoqda…');
+    var ticket = ++state.captureTicket;
+    setCaptureUI(state, 'waiting');
+    state.cancelRecord.focus({ preventScroll: true });
+    state.recordTime.textContent = 'Ruxsat kutilmoqda…';
+    message(state, '');
     try {
       var stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
         video: kind === 'video' ? { facingMode: 'user', width: { ideal: 640 } } : false
       });
-      if (state.closed || state.form.hidden || state.root.dataset.panel === 'days') {
-        setCaptureUI(state, false, false);
-        message(state, '');
+      if (ticket !== state.captureTicket || state.closed) {
         stream.getTracks().forEach(function (track) { track.stop(); });
         return;
       }
@@ -127,26 +166,25 @@
       state.recorder = recorder;
       var chunks = [];
       var bytes = 0;
-      var failed = false;
       recorder.ondataavailable = function (event) {
-        if (!event.data.size) return;
+        if (!event.data.size || ticket !== state.captureTicket) return;
         chunks.push(event.data);
         bytes += event.data.size;
         if (bytes >= LIMIT - 1024 * 1024) stopCapture(state);
       };
       recorder.onerror = function () {
-        failed = true;
+        if (ticket !== state.captureTicket) return;
+        cancelCapture(state);
         message(state, 'Yozuvni olib bo‘lmadi. Qayta urinib ko‘ring.');
       };
       recorder.onstop = function () {
+        if (ticket !== state.captureTicket || state.closed) return;
         releaseCapture(state);
-        if (state.closed) return;
-        setCaptureUI(state, false, false);
-        if (failed) return;
-        var blob = new File(chunks, (kind === 'video' ? 'video.' : 'ovoz.') + supported[1], {
+        setCaptureUI(state, 'idle');
+        var blob = new File(chunks, (kind === 'video' ? 'Video xabar.' : 'Ovozli xabar.') + supported[1], {
           type: recorder.mimeType || supported[0]
         });
-        attach(state, blob, kind);
+        if (attach(state, blob, kind)) state.submit.focus({ preventScroll: true });
       };
       recorder.start(500);
       if (kind === 'video') {
@@ -154,21 +192,20 @@
         state.camera.hidden = false;
         state.camera.play().catch(function () {});
       }
-      setCaptureUI(state, false, true);
+      setCaptureUI(state, 'recording');
       var start = Date.now();
       function tick() {
         var elapsed = Math.floor((Date.now() - start) / 1000);
         var time = Math.floor(elapsed / 60) + ':' + String(elapsed % 60).padStart(2, '0');
-        message(state, 'Yozilmoqda · ' + time);
+        state.recordTime.textContent = (kind === 'video' ? 'Video' : 'Ovoz') + ' · ' + time;
         if (elapsed >= (kind === 'video' ? 180 : 600)) stopCapture(state);
       }
       tick();
       state.timer = setInterval(tick, 1000);
     } catch (_) {
-      releaseCapture(state);
-      if (state.closed) return;
-      setCaptureUI(state, false, false);
-      message(state, 'Kamera yoki mikrofonni ochib bo‘lmadi. Ruxsatni tekshiring yoki fayl yuklang.');
+      if (ticket !== state.captureTicket || state.closed) return;
+      cancelCapture(state);
+      message(state, 'Kamera yoki mikrofonni ochib bo‘lmadi. Ruxsatni tekshiring yoki fayl biriktiring.');
     }
   }
 
@@ -180,7 +217,8 @@
       state.note.focus();
       return;
     }
-    if (state.submit.disabled) return;
+    if (state.fields.disabled || state.phase !== 'idle') return;
+    togglePanel(state, null);
     var data = new FormData();
     data.set('request_id', state.requestId);
     data.set('note', note);
@@ -188,11 +226,13 @@
       data.set('kind', state.kind);
       data.set('media', state.file);
     }
+    var fromDay = state.selected;
+    var restoreFocus = document.activeElement === state.note && matchMedia('(pointer: fine)').matches;
     state.fields.disabled = true;
-    message(state, 'Saqlanmoqda…');
+    message(state, 'Yuborilmoqda…');
     try {
       var result = await App.callForm('day_summary_save', data, {
-        label: 'Kun xulosasi', timeout: 180000,
+        showProgress: false, timeout: 180000,
         onProgress: function (done, total) {
           message(state, done === total ? 'Saqlanmoqda…' : 'Yuklanmoqda · ' + Math.round(done / total * 100) + '%');
         }
@@ -203,19 +243,26 @@
       state.note.value = '';
       clearAttachment(state);
       addEntry(state, result.entry, false);
-      showDay(state, result.entry.day);
-      message(state, 'Saqlandi.');
+      if (state.selected === fromDay && state.root.dataset.panel === 'thread') {
+        showDay(state, result.entry.day);
+      } else {
+        paintDays(state);
+        paintDay(state);
+      }
+      message(state, '');
     } catch (error) {
       message(state, error.message || 'Saqlab bo‘lmadi. Qayta urinib ko‘ring.');
     } finally {
       state.fields.disabled = false;
+      if (restoreFocus && !state.closed && state.selected === fromDay && state.root.dataset.panel === 'thread' &&
+          document.activeElement === document.body) state.note.focus({ preventScroll: true });
     }
   }
 
   function update(action, fields) {
     var data = new FormData();
     Object.keys(fields).forEach(function (key) { data.set(key, fields[key]); });
-    return App.callForm(action, data, { label: 'Kun xulosasi', timeout: 20000 });
+    return App.callForm(action, data, { showProgress: false, timeout: 20000 });
   }
 
   function renderEntry(state, entry) {
@@ -378,7 +425,8 @@
 
   function showDay(state, day, focusTitle) {
     if (state.selected !== day) {
-      stopCapture(state);
+      togglePanel(state, null);
+      cancelCapture(state);
       state.groups.get(state.selected)?.querySelectorAll('audio,video').forEach(function (media) { media.pause(); });
     }
     state.selected = day;
@@ -462,25 +510,37 @@
         '<video class="day-summary-camera" autoplay muted playsinline hidden aria-label="Kamera ko‘rinishi"></video>' +
         '<div class="day-summary-preview" hidden></div>' +
         '<div class="day-summary-write">' +
-        '<textarea id="day-summary-note" name="note" maxlength="4000" rows="2" aria-label="Xulosa yozish" placeholder="Xulosa yozing…"></textarea>' +
-        '<button type="submit" class="day-summary-send" aria-label="Yuborish" title="Yuborish">' + icon('send') + '</button></div>' +
-        '<div class="day-summary-actions">' +
-        '<button type="button" class="btn ghost" data-file>' + icon('upload') + 'Fayl</button>' +
-        '<button type="button" class="btn ghost" data-capture="audio">' + icon('mic') + 'Ovoz</button>' +
-        '<button type="button" class="btn ghost" data-capture="video">' + icon('video') + 'Video</button>' +
-        '<button type="button" class="btn ghost" data-stop hidden>Yozishni to‘xtatish</button>' +
-        '</div><input type="file" hidden accept=".mp3,.m4a,.wav,.ogg,.oga,.opus,.weba,.aac,.flac,.mp4,.webm,.mov,.m4v,.3gp">' +
+        '<button type="button" class="day-summary-tool" data-emoji aria-label="Emoji tanlash" title="Emoji tanlash" aria-expanded="false" aria-controls="day-summary-emojis">' + icon('smile') + '</button>' +
+        '<textarea id="day-summary-note" name="note" maxlength="4000" rows="1" aria-label="Xulosa yozish" placeholder="Xabar yozing…"></textarea>' +
+        '<button type="button" class="day-summary-tool" data-attach aria-label="Biriktirish" title="Biriktirish" aria-expanded="false" aria-controls="day-summary-attachments">' + icon('paperclip') + '</button>' +
+        '<button type="button" class="day-summary-tool" data-capture="audio" aria-label="Ovoz yozish" title="Ovoz yozish">' + icon('mic') + '</button>' +
+        '<button type="submit" class="day-summary-tool day-summary-send" aria-label="Yuborish" title="Yuborish" hidden>' + icon('send') + '</button></div>' +
+        '<div class="day-summary-record" hidden>' +
+        '<button type="button" class="day-summary-tool" data-cancel-record aria-label="Yozuvni bekor qilish" title="Yozuvni bekor qilish">' + icon('trash') + '</button>' +
+        '<span class="day-summary-record-time"></span>' +
+        '<button type="button" class="day-summary-tool day-summary-stop" data-stop aria-label="Yozishni to‘xtatish" title="Yozishni to‘xtatish">' + icon('stopSquare') + '</button></div>' +
+        '<div class="day-summary-popover day-summary-emojis" id="day-summary-emojis" role="group" aria-label="Emojilar" hidden></div>' +
+        '<div class="day-summary-popover day-summary-attachments" id="day-summary-attachments" role="group" aria-label="Biriktirish amallari" hidden>' +
+        '<button type="button" data-file>' + icon('upload') + 'Fayl tanlash</button>' +
+        '<button type="button" data-capture="audio">' + icon('mic') + 'Ovoz yozish</button>' +
+        '<button type="button" data-capture="video">' + icon('video') + 'Video yozish</button></div>' +
+        '<input type="file" hidden accept=".mp3,.m4a,.wav,.ogg,.oga,.opus,.weba,.aac,.flac,.mp4,.webm,.mov,.m4v,.3gp">' +
         '</fieldset><p class="muted day-summary-status" role="status"></p></form></section></div>';
       var find = page.querySelector.bind(page);
       var form = find('.day-summary-compose');
       view = {
-        closed: false, requestId: App._uuid(), groups: new Map(), selected: today(),
+        closed: false, phase: 'idle', captureTicket: 0, events: new AbortController(),
+        requestId: App._uuid(), groups: new Map(), selected: today(),
         root: find('.day-summary'), days: find('.day-summary-days'), title: find('#day-summary-title'),
         date: find('.day-summary-date'), scroll: find('.day-summary-scroll'),
         empty: find('.day-summary-empty'), threadIssue: find('.day-summary-thread-issue'), feedback: find('.day-summary-feedback'),
         form: form, fields: form.querySelector('fieldset'), note: form.querySelector('textarea'),
-        submit: form.querySelector('[type=submit]'), older: find('[data-older]'),
-        fileInput: find('[type=file]'), stop: find('[data-stop]'), camera: find('.day-summary-camera'),
+        write: find('.day-summary-write'), recordBar: find('.day-summary-record'),
+        recordTime: find('.day-summary-record-time'),
+        panels: { emoji: find('#day-summary-emojis'), attach: find('#day-summary-attachments') },
+        toggles: { emoji: find('[data-emoji]'), attach: find('[data-attach]') },
+        mic: find('.day-summary-write [data-capture]'), submit: form.querySelector('[type=submit]'), older: find('[data-older]'),
+        fileInput: find('[type=file]'), stop: find('[data-stop]'), cancelRecord: find('[data-cancel-record]'), camera: find('.day-summary-camera'),
         preview: find('.day-summary-preview'), status: find('.day-summary-status'),
         list: find('.day-summary-list'), listStatus: find('.day-summary-list-status'),
         more: find('[data-more]'), retry: find('[data-retry]')
@@ -489,42 +549,110 @@
       paintDays(state);
       paintDay(state);
       find('[data-days]').onclick = function () {
-        stopCapture(state);
+        togglePanel(state, null);
+        cancelCapture(state);
         state.list.querySelectorAll('audio,video').forEach(function (media) { media.pause(); });
         state.root.dataset.panel = 'days';
         state.days.querySelector('[aria-current]')?.focus();
       };
       state.note.onkeydown = function (event) {
-        if (event.key === 'Enter' && !event.shiftKey && !event.isComposing &&
-            matchMedia('(pointer: fine)').matches) {
-          event.preventDefault();
-          if (!state.submit.disabled) state.form.requestSubmit(state.submit);
-        }
+        if (event.key !== 'Enter' || event.isComposing || event.shiftKey) return;
+        if (!matchMedia('(pointer: fine)').matches && !event.ctrlKey && !event.metaKey) return;
+        event.preventDefault();
+        if (!state.submit.hidden && !state.fields.disabled) state.form.requestSubmit(state.submit);
       };
+      state.note.oninput = function () { refreshComposer(state); };
       state.form.onsubmit = function (event) { save(state, event); };
+
+      var emojis = [
+        ['😊', 'Tabassum'], ['😂', 'Kulgi'], ['🤩', 'Hayrat'], ['❤️', 'Yurak'],
+        ['👍', 'Ma’qullash'], ['🙌', 'Quvonch'], ['🔥', 'Olov'], ['✨', 'Yaltirash'],
+        ['✅', 'Bajarildi'], ['💪', 'Kuch'], ['🎯', 'Maqsad'], ['📚', 'Kitoblar'],
+        ['📝', 'Qayd'], ['💡', 'G‘oya'], ['☕', 'Qahva'], ['😴', 'Uyqu'],
+        ['😔', 'Xafalik'], ['🤔', 'O‘y'], ['🙏', 'Minnatdorlik'], ['🎉', 'Bayram']
+      ];
+      emojis.forEach(function (item) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = item[0];
+        button.title = item[1];
+        button.setAttribute('aria-label', item[1]);
+        button.onclick = function () {
+          var field = state.note;
+          if (field.value.length - (field.selectionEnd - field.selectionStart) + item[0].length > field.maxLength) {
+            message(state, 'Xabar 4 000 belgigacha bo‘lishi mumkin.');
+            return;
+          }
+          field.setRangeText(item[0], field.selectionStart, field.selectionEnd, 'end');
+          togglePanel(state, null);
+          field.focus({ preventScroll: true });
+          refreshComposer(state);
+        };
+        state.panels.emoji.append(button);
+      });
+
+      Object.keys(state.toggles).forEach(function (key) {
+        state.toggles[key].onclick = function () { togglePanel(state, state.panel === key ? null : key, true); };
+      });
+      document.addEventListener('pointerdown', function (event) {
+        if (state.panel && !state.panels[state.panel].contains(event.target) &&
+            !state.toggles[state.panel].contains(event.target)) togglePanel(state, null);
+      }, { signal: state.events.signal });
+      state.form.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape' || !state.panel) return;
+        event.preventDefault();
+        var toggle = state.toggles[state.panel];
+        togglePanel(state, null);
+        toggle.focus({ preventScroll: true });
+      });
+
       page.querySelectorAll('[data-capture]').forEach(function (button) {
-        button.onclick = function () { capture(state, button.dataset.capture); };
+        button.onclick = function () {
+          togglePanel(state, null);
+          capture(state, button.dataset.capture);
+        };
       });
       state.stop.onclick = function () { stopCapture(state); };
-      find('[data-file]').onclick = function () { state.fileInput.click(); };
+      state.cancelRecord.onclick = function () {
+        cancelCapture(state);
+        (state.mic.hidden ? state.submit : state.mic).focus({ preventScroll: true });
+      };
+      find('[data-file]').onclick = function () {
+        togglePanel(state, null);
+        state.fileInput.click();
+      };
       state.fileInput.onchange = function () {
         var file = state.fileInput.files[0];
         if (!file) return;
-        var kind = (file.type === 'audio/webm' || /\.(mp3|m4a|wav|ogg|oga|opus|weba|aac|flac)$/i.test(file.name))
+        var kind = (file.type.startsWith('audio/') || /\.(mp3|m4a|wav|ogg|oga|opus|weba|aac|flac)$/i.test(file.name))
           ? 'audio' : 'video';
-        if (kind === 'audio' && /\.webm$/i.test(file.name)) {
-          file = new File([file], file.name.replace(/\.webm$/i, '.weba'), { type: file.type });
+        if (kind === 'audio' && /\.(mp4|webm)$/i.test(file.name)) {
+          var ext = /\.mp4$/i.test(file.name) ? '.m4a' : '.weba';
+          file = new File([file], file.name.replace(/\.(mp4|webm)$/i, ext), { type: file.type });
         }
         attach(state, file, kind);
       };
+
+      if (window.visualViewport) {
+        var syncViewport = function () {
+          var height = window.visualViewport.height;
+          var active = window.visualViewport.scale === 1 && window.innerHeight - height > 120;
+          var nearBottom = state.scroll.scrollHeight - state.scroll.scrollTop - state.scroll.clientHeight < 48;
+          state.root.classList.toggle('day-summary-keyboard', active);
+          if (active) state.root.style.setProperty('--day-summary-screen', Math.round(height) + 'px');
+          else state.root.style.removeProperty('--day-summary-screen');
+          if (nearBottom) state.scroll.scrollTop = state.scroll.scrollHeight;
+        };
+        window.visualViewport.addEventListener('resize', syncViewport, { signal: state.events.signal });
+      }
       state.more.onclick = state.older.onclick = function () { load(state, true); };
       load(state, false);
     },
     leave: function () {
       if (!view) return;
       view.closed = true;
-      stopCapture(view);
-      releaseCapture(view);
+      view.events.abort();
+      cancelCapture(view);
       clearAttachment(view);
       view = null;
     }
