@@ -2241,22 +2241,38 @@
   /* ---------- Tinglash (Speaker): bosilsa o'qiydi, Auto Play ketma-ket ---------- */
   var RAPID_CFG_KEY = 'vocab_rapid_cfg_v1';
   var rapidState = null;
+  var RAPID_ANSWER_DEFAULT = 1.2;
+
+  function rapidSeconds(value, fallback) {
+    var sec = Number(value);
+    return Number.isFinite(sec) && sec >= 0.5 && sec <= 30 ? sec : fallback;
+  }
   function rapidReadCfg() {
     try {
       var r = JSON.parse(localStorage.getItem(RAPID_CFG_KEY) || '{}') || {};
-      var sec = Number(r.sec);
       return {
-        sec: Number.isFinite(sec) && sec >= 0.5 && sec <= 30 ? sec : 3,
+        sec: rapidSeconds(r.sec, 3),
+        answerSec: rapidSeconds(r.answerSec, RAPID_ANSWER_DEFAULT),
         dir: r.dir === 'for' ? 'for' : 'uz',
         voice: r.voice !== false
       };
     } catch (_) {
-      return { sec: 3, dir: 'uz', voice: true };
+      return { sec: 3, answerSec: RAPID_ANSWER_DEFAULT, dir: 'uz', voice: true };
     }
   }
   function rapidWriteCfg(cfg) {
-    try { localStorage.setItem(RAPID_CFG_KEY, JSON.stringify({ sec: cfg.sec, dir: cfg.dir, voice: !!cfg.voice })); } catch (_) {}
+    try { localStorage.setItem(RAPID_CFG_KEY, JSON.stringify({ sec: cfg.sec, answerSec: cfg.answerSec, dir: cfg.dir, voice: !!cfg.voice })); } catch (_) {}
   }
+  function rapidTimerSelect(id, label, options, selected) {
+    var values = options.includes(selected) ? options : options.concat(selected).sort(function (a, b) { return a - b; });
+    return '<label class="vr-timer-setting" for="' + id + '">' + label +
+      '<select class="vr-sec-sel" id="' + id + '">' +
+      values.map(function (value) {
+        return '<option value="' + value + '"' + (value === selected ? ' selected' : '') + '>' +
+          String(value).replace('.', ',') + ' s</option>';
+      }).join('') + '</select></label>';
+  }
+
   function rapidVoiceIcon(on) {
     if (on) {
       return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
@@ -2293,7 +2309,7 @@
       '<g transform="rotate(38 100 112)"><rect x="93" y="16" width="14" height="14" rx="3" fill="#ffffff" opacity="0.85"/><rect x="86" y="10" width="28" height="9" rx="4.5" fill="#ffffff"/></g>' +
       /* Asosiy halqa */
       '<circle cx="100" cy="112" r="84" fill="#141418" stroke="#ffffff" stroke-width="11"/>' +
-      /* Qizil vaqt sektori */
+      /* Faol bosqichning vaqt sektori */
       '<path id="vr-wedge" d="" fill="#ef4444" opacity="0.92"/>' +
       ticks +
       /* Markaziy raqam */
@@ -2334,8 +2350,6 @@
         var cfg = rapidReadCfg();
         if (source) cfg.dir = source.flip ? 'uz' : 'for';
         var secOpts = [1, 1.5, 2, 2.5, 3, 4, 5, 7, 10, 15, 20, 30];
-        if (secOpts.indexOf(cfg.sec) < 0) secOpts.push(cfg.sec);
-        secOpts.sort(function (a, b) { return a - b; });
         var dirLabel = function () {
           return cfg.dir === 'uz' ? (isEn ? 'UZ → EN' : 'UZ → RU') : (isEn ? 'EN → UZ' : 'RU → UZ');
         };
@@ -2343,11 +2357,10 @@
           '<div class="vr-top-tools">' +
             '<button type="button" class="vr-pill-btn' + (cfg.voice ? '' : ' vr-muted') + '" id="vr-voice" title="' + (cfg.voice ? 'Ovozni o‘chirish' : 'Ovozni yoqish') + '" aria-pressed="' + (cfg.voice ? 'true' : 'false') + '">' + rapidVoiceIcon(cfg.voice) + '</button>' +
             '<button type="button" class="vr-pill-btn" id="vr-dir" title="Til yo‘nalishini almashtirish">' + dirLabel() + '</button>' +
-            '<select class="vr-sec-sel" id="vr-sec" aria-label="Soniyalar">' +
-              secOpts.map(function (s) {
-                return '<option value="' + s + '"' + (s === cfg.sec ? ' selected' : '') + '>' + s + ' s</option>';
-              }).join('') +
-            '</select>' +
+            '<div class="vr-timers">' +
+            rapidTimerSelect('vr-sec', 'O‘ylash', secOpts, cfg.sec) +
+            rapidTimerSelect('vr-answer-sec', 'Javob', [0.5, 1, 1.2].concat(secOpts.slice(1)), cfg.answerSec) +
+            '</div>' +
           '</div>';
         var title = source ? source.title : (String(cat || '').split('/').pop() || 'Tezkor aytish');
         page.innerHTML = topbar(title, back.v, back.p, rightHtml) +
@@ -2365,7 +2378,6 @@
           '</div>';
         App.icons(page);
 
-        var REVEAL_MS = 1200;
         var st = {
           list: rapidShuffle(baseWords),
           idx: 0,
@@ -2375,7 +2387,6 @@
           elapsed: 0,
           lastTs: 0,
           raf: 0,
-          revealed: false,
           voiceStarted: 0,
           warned: false,
           onKey: null
@@ -2393,6 +2404,7 @@
         var voiceBtn = page.querySelector('#vr-voice');
         var dirBtn = page.querySelector('#vr-dir');
         var secSel = page.querySelector('#vr-sec');
+        var answerSecSel = page.querySelector('#vr-answer-sec');
 
         function currentWord() { return st.list[st.idx] || st.list[0]; }
         function speakCurrent() {
@@ -2416,13 +2428,11 @@
         function waitingForVoice() {
           return st.voiceStarted && Date.now() - st.voiceStarted < 5000;
         }
+        function phaseDuration() {
+          return (st.phase === 'reveal' ? cfg.answerSec : cfg.sec) * 1000;
+        }
         function paintClock() {
-          var dur = cfg.sec * 1000;
-          if (st.phase === 'reveal') {
-            if (wedgeEl) wedgeEl.setAttribute('d', '');
-            if (secNumEl) secNumEl.textContent = '0';
-            return;
-          }
+          var dur = phaseDuration();
           var remMs = Math.max(0, dur - st.elapsed);
           var frac = Math.max(0, Math.min(1, remMs / dur));
           if (wedgeEl) wedgeEl.setAttribute('d', rapidWedgePath(frac));
@@ -2433,7 +2443,9 @@
           var prompt = cfg.dir === 'uz' ? (w.uz || w.ru) : (w.ru || w.uz);
           var answer = cfg.dir === 'uz' ? (w.ru || '') : (w.uz || '');
           wordEl.textContent = prompt;
-          ansEl.textContent = (st.revealed || st.phase === 'reveal') ? answer : '';
+          var showingAnswer = st.phase === 'reveal';
+          ansEl.textContent = showingAnswer ? answer : '';
+          if (wedgeEl) wedgeEl.setAttribute('fill', showingAnswer ? '#22c55e' : '#ef4444');
           countEl.textContent = (st.idx + 1) + ' / ' + st.list.length;
           roundEl.textContent = st.round > 1 ? (st.round + '-tur') : '';
           paintClock();
@@ -2448,7 +2460,6 @@
           }
           st.phase = 'think';
           st.elapsed = 0;
-          st.revealed = false;
           paintWord();
           if (cfg.dir === 'for') speakCurrent();
         }
@@ -2458,7 +2469,6 @@
           else st.idx = st.list.length - 1;
           st.phase = 'think';
           st.elapsed = 0;
-          st.revealed = false;
           paintWord();
           if (cfg.dir === 'for') speakCurrent();
         }
@@ -2476,21 +2486,16 @@
           var dt = Math.min(250, ts - st.lastTs);
           st.lastTs = ts;
           st.elapsed += dt;
-          if (st.phase === 'think') {
-            var dur = cfg.sec * 1000;
-            if (st.elapsed >= dur && !waitingForVoice()) {
-              st.phase = 'reveal';
-              st.elapsed = 0;
-              st.revealed = true;
-              paintWord();
-              if (cfg.dir === 'uz') speakCurrent();
+          if (st.elapsed >= phaseDuration()) {
+            if (st.phase === 'reveal') {
+              advance();
+            } else if (!waitingForVoice()) {
+              reveal();
             } else {
               paintClock();
             }
           } else {
-            if (st.elapsed >= REVEAL_MS && !waitingForVoice()) {
-              advance();
-            }
+            paintClock();
           }
           st.raf = requestAnimationFrame(tick);
         }
@@ -2507,10 +2512,24 @@
           syncPlayBtn();
         }
 
-        wordEl.onclick = function () {
-          st.revealed = !st.revealed;
+        function reveal(manual) {
+          st.phase = 'reveal';
+          st.elapsed = 0;
+          st.lastTs = 0;
           paintWord();
-          if (st.revealed) speakCurrent(); else stopCurrent();
+          if (cfg.dir === 'uz' || manual) speakCurrent();
+        }
+
+        wordEl.onclick = function () {
+          if (st.phase === 'think') {
+            reveal(true);
+          } else {
+            stopCurrent();
+            st.phase = 'think';
+            st.elapsed = 0;
+            st.lastTs = 0;
+            paintWord();
+          }
         };
         if (voiceBtn) {
           voiceBtn.onclick = function () {
@@ -2534,7 +2553,6 @@
           st.idx = 0;
           st.phase = 'think';
           st.elapsed = 0;
-          st.revealed = false;
           paintWord();
           App.toast('Aralashtirildi');
         };
@@ -2545,16 +2563,26 @@
           dirBtn.textContent = dirLabel();
           st.phase = 'think';
           st.elapsed = 0;
-          st.revealed = false;
           paintWord();
           if (st.running && cfg.dir === 'for') speakCurrent();
         };
         secSel.onchange = function () {
-          cfg.sec = parseFloat(secSel.value) || 3;
+          cfg.sec = rapidSeconds(secSel.value, 3);
           rapidWriteCfg(cfg);
-          st.phase = 'think';
-          st.elapsed = 0;
-          paintWord();
+          if (st.phase === 'think') {
+            st.elapsed = 0;
+            st.lastTs = 0;
+            paintClock();
+          }
+        };
+        answerSecSel.onchange = function () {
+          cfg.answerSec = rapidSeconds(answerSecSel.value, RAPID_ANSWER_DEFAULT);
+          rapidWriteCfg(cfg);
+          if (st.phase === 'reveal') {
+            st.elapsed = 0;
+            st.lastTs = 0;
+            paintClock();
+          }
         };
 
         st.onKey = function (e) {
