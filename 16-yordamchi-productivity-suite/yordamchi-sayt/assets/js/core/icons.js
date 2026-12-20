@@ -60,6 +60,9 @@
         message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>',
         mic: '<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line>',
         play: '<polygon points="5 3 19 12 5 21 5 3"></polygon>',
+        smile: '<circle cx="12" cy="12" r="9"></circle><path d="M8 13.5a4 4 0 0 0 8 0M9 9h.01M15 9h.01"></path>',
+        paperclip: '<path d="m9 12 5.8-5.8a2.6 2.6 0 0 1 3.7 3.7L11 17.4a4 4 0 0 1-5.7-5.7l7.9-7.9"></path><path d="m8.6 14.4 6.7-6.7"></path>',
+        stopSquare: '<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" stroke="none"></rect>',
         plus: '<line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line>',
         refresh: '<path d="M21 12a9 9 0 0 1-15.4 6.4L3 16"></path><path d="M3 21v-5h5"></path><path d="M3 12A9 9 0 0 1 18.4 5.6L21 8"></path><path d="M21 3v5h-5"></path>',
         // Orqaga qaytarish — chapga qaragan o'q va egri qaytish yo'li.
