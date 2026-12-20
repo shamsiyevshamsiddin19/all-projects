@@ -2,7 +2,7 @@
  *
  * Lug'at bo'limidagi C (rus) / V (ingliz) tugmalari shu yerni ochadi.
  *
- * MAQSAD: mashq qilish emas, KO'RIB CHIQISH. Yuklangan hamma bo'lim
+ * Lug‘at ko‘rinishi va tanlangan so‘zlardan bevosita mashq. Yuklangan hamma bo‘lim
  * (8000, 229 va keyin qo'shilganlar) zich to'r ko'rinishida chiqadi,
  * shunda qaysi so'zni bilish/bilmaslikni bir qarashda belgilash mumkin.
  *
@@ -94,9 +94,10 @@
         B.quickDestination = null;
       }
       B.lang = lang;
-      B.tab = params.tab || 'all';
-      B.q = '';
-      B.savedPlace = '';
+      B.tab = ['all', 'todo', 'saved', 'groups', 'learned'].includes(params.tab) ? params.tab : 'all';
+      B.q = params.q || '';
+      B.savedPlace = B.tab === 'saved' ? params.place || '' : '';
+      B.back = params.back === 'practice' ? 'practice' : '';
       B.savedSelection = null;
       B.searchResult = null;
       B.folder = params.folder || '';
@@ -403,6 +404,8 @@
           '<span class="vb-flip-ic" data-icon="sliders" data-icon-size="14"></span>' +
           '<span class="vb-flip-txt">' + App.esc(viewBtnLabel()) + '</span>' +
         '</button>' +
+        '<button type="button" class="vb-practice" id="vb-practice" aria-haspopup="dialog">' +
+          '<span data-icon="zap" data-icon-size="16" aria-hidden="true"></span><span>Mashq qilish</span></button>' +
         '<div class="vb-search">' +
           '<span data-icon="search" data-icon-size="15"></span>' +
           '<input class="vb-inp" id="vb-q" placeholder="So\'z qidirish..." value="' + App.esc(B.q) + '">' +
@@ -424,9 +427,26 @@
       openViewSettings(page);
     };
 
+    var practice = box.querySelector('#vb-practice');
     var inp = box.querySelector('#vb-q');
+    practice.onclick = function () {
+      if (B.q !== inp.value) {
+        B.q = inp.value;
+        B.searchResult = null;
+        paintContent(page);
+      }
+      openPractice();
+    };
     if (inp) {
       var timer = null;
+      function searchMore(term) {
+        if (B.folder || B.tab !== 'all' || term.length < 2) return;
+        App.vocabData.search(B.lang, term).then(function (result) {
+          if (!result || !inp.isConnected || inp.value.trim() !== term) return;
+          B.searchResult = result;
+          paintContent(page);
+        });
+      }
       inp.oninput = function () {
         clearTimeout(timer);
         B.searchResult = null;
@@ -434,17 +454,44 @@
           if (!inp.isConnected) return;
           B.q = inp.value;
           paintContent(page);
-          var term = B.q.trim();
-          if (B.folder || B.tab !== 'all' || term.length < 2) return;
-          App.vocabData.search(B.lang, term).then(function (result) {
-            if (!result || !inp.isConnected || inp.value.trim() !== term) return;
-            B.searchResult = result;
-            paintContent(page);
-          });
+          searchMore(B.q.trim());
         }, 180);
       };
+      if (B.q && !B.searchResult) searchMore(B.q.trim());
     }
     paintContent(page);
+  }
+
+  function openPractice() {
+    var words = B.practiceWords;
+    if (!words.length) {
+      App.toast('Mashq qilish uchun mos so‘z yo‘q.');
+      return;
+    }
+    var placeName = B.tab === 'saved' && B.savedPlace
+      ? readSavedPlaces().places.find(function (place) { return place.id === B.savedPlace; })?.name
+      : '';
+    var title = placeName || (B.folder ? leafSeg(B.folder) : LANGS[B.lang].name);
+    var filter = document.querySelector('.vb-tab.active');
+    var sheet = App.sheet(
+      '<p class="muted vb-practice-scope">' + App.esc(filter ? filter.textContent : '') +
+      ' · ' + words.length + ' ta so‘z</p><div class="vb-practice-modes">' +
+      App.vocabData.practiceMethods.map(function (method) {
+        return '<button type="button" class="btn ' + method[3] + '" data-practice="' + method[0] +
+          '"><span data-icon="' + method[1] + '" data-icon-size="16" aria-hidden="true"></span>' +
+          App.esc(method[2]) + '</button>';
+      }).join('') + '</div>',
+      { title: 'Mashq qilish' }
+    );
+    sheet.addEventListener('click', function (event) {
+      var button = event.target.closest('[data-practice]');
+      if (!button) return;
+      var id = App.vocabData.startBrowsePractice(words, title, {
+        lang: B.lang, folder: B.folder, tab: B.tab, q: B.q, place: B.savedPlace, back: B.back
+      }, B.flip);
+      App.closeSheet();
+      App.go(button.dataset.practice, { lang: B.lang, browse: id });
+    });
   }
 
   function tabBtn(id, label) {
@@ -463,6 +510,13 @@
     hideTip();
     var host = App.el('vb-content'); if (!host) return;
     applyGridPrefs(host);
+    B.practiceWords = [];
+    B.practiceCategories = new WeakMap();
+    [B.data, B.searchResult && B.searchResult.data].filter(Boolean).forEach(function (data) {
+      Object.keys(data).forEach(function (cat) {
+        data[cat].forEach(function (word) { B.practiceCategories.set(word, cat); });
+      });
+    });
     if (B.tab === 'saved') return paintSaved(host, page);
     if (B.tab === 'groups') return paintGroups(host, page);
     if (B.tab === 'learned') return paintMastery(host, page, true);
@@ -472,6 +526,7 @@
 
   /* Bir so'z katakchasi. `data-ru` — amallar shu orqali topadi. */
   function chip(w) {
+    B.practiceWords.push(Object.assign({}, w, { cat: B.practiceCategories.get(w) || null }));
     var ws = WS();
     var mastered = ws && ws.isMastered(w.ru);
     var saved = ws && ws.isSaved(w.ru);
