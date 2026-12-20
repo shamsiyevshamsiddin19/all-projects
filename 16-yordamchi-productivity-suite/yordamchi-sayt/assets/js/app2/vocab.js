@@ -4349,17 +4349,49 @@
       }).join('') + '</select></label>';
   }
 
+  function stopFlashAutoTimer(session) {
+    clearTimeout(session.autoTimer);
+    if (session.autoAnimation) {
+      session.autoAnimation.cancel();
+      session.autoAnimation = null;
+    }
+  }
+
   function scheduleFlashAuto(page) {
     var session = FC;
-    clearTimeout(session.autoTimer);
+    stopFlashAutoTimer(session);
     var card = App.el('fc-card');
-    if (!session.auto || session.advancing || !card) return;
-    var delay = Number(App.el(session.flipped ? 'fc-auto-answer' : 'fc-auto-question').value) * 1000;
-    session.autoTimer = setTimeout(function () {
-      if (FC !== session || App.el('fc-card') !== card) return;
-      if (session.flipped) swipe(page, null);
-      else flipCard(page);
-    }, delay);
+    var count = App.el('fc-auto-seconds');
+    if (!count || !card) return;
+    var running = session.auto && !session.advancing;
+    count.hidden = !running;
+    if (!running) return;
+
+    var answering = session.flipped;
+    var duration = Number(App.el(answering ? 'fc-auto-answer' : 'fc-auto-question').value) * 1000;
+    var deadline = performance.now() + duration;
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      session.autoAnimation = App.el('fc-auto-meter').animate(
+        [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], duration
+      );
+    }
+
+    function tick() {
+      if (FC !== session || !card.isConnected) {
+        stopFlashAutoTimer(session);
+        return;
+      }
+      var remaining = deadline - performance.now();
+      if (remaining <= 0) {
+        if (answering) swipe(page, null);
+        else flipCard(page);
+        return;
+      }
+      var seconds = Math.ceil(remaining / 1000);
+      count.textContent = seconds + ' s';
+      session.autoTimer = setTimeout(tick, remaining - (seconds - 1) * 1000);
+    }
+    tick();
   }
 
   /* Topbar bilan bottom-nav orasidagi haqiqiy bo'sh joyni o'lchab, #fc-body'ga beradi —
@@ -4422,7 +4454,9 @@
       '<div class="fc-undo-row">' +
       '<button type="button" class="fc-undo fc-speak" id="fc-speak" aria-label="Qayta eshitish" title="Qayta eshitish"><span data-icon="volume" data-icon-size="19"></span></button>' +
       '<div class="fc-auto-controls" role="group" aria-label="Avtomatik o‘tkazish">' +
-      '<button type="button" class="btn sec fc-auto-toggle" id="fc-auto" aria-pressed="false">Auto</button>' +
+      '<button type="button" class="btn sec fc-auto-toggle" id="fc-auto" aria-label="Auto" aria-pressed="false">' +
+      'Auto<span id="fc-auto-seconds" class="fc-auto-seconds" aria-hidden="true" hidden></span>' +
+      '<span id="fc-auto-meter" class="fc-auto-meter" aria-hidden="true"></span></button>' +
       flashAutoSelect('question', 'Savol', 3) + flashAutoSelect('answer', 'Javob', 2) + '</div>' +
       '<button class="fc-undo" id="fc-undo" aria-label="Bitta orqaga" title="Bitta orqaga qaytarish" disabled>' +
       '<span data-icon="undo" data-icon-size="19"></span></button>' +
@@ -4575,7 +4609,7 @@
     if (FC.advancing || FC.idx >= FC.list.length) return;
     var session = FC;
     session.advancing = true;
-    clearTimeout(session.autoTimer);
+    stopFlashAutoTimer(session);
     stopVocabSpeech();
     var card = App.el('fc-card');
     // Avtomatik o'tilgan karta baholanmaydi va takrorlash sanasini o'zgartirmaydi.
@@ -4813,7 +4847,7 @@
 
   function showFlashResult(page) {
     FC.auto = false;
-    clearTimeout(FC.autoTimer);
+    stopFlashAutoTimer(FC);
     var total = FC.good + FC.bad;
     var autoCount = FC.idx - total;
     var pct = total ? Math.round((FC.good / total) * 100) + '%' : '—';
@@ -4871,7 +4905,7 @@
   /* Topbardagi "Tugatish" — sessiya oxirigacha bormasdan chiqib ketish
      (hozirgacha ko'rilgan kartalar hisobga olinadi). */
   App.actions.vocabFlashFinish = function () {
-    clearTimeout(FC.autoTimer);
+    stopFlashAutoTimer(FC);
     if (!FC.logged) {
       logVocabProgress(FC.lang, FC.browseSource?.title || FC.cat || 'Xatolar', FC.good + FC.bad, 'flashcard', FC.startedAt, { good: FC.good, bad: FC.bad });
       FC.logged = true;
