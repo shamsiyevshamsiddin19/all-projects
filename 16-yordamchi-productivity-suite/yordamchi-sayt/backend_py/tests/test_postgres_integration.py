@@ -413,7 +413,7 @@ def test_native_tts_uses_authenticated_binary_media_route(postgres_schema, monke
     from app.handlers import tts
 
     async def mp3(_client, text, language):
-        assert text == "возможно." and language == "ru"
+        assert (text, language) in {("возможно.", "ru"), ("ehtimol.", "uz")}
         return b"ID3" + b"test-audio" * 50
 
     monkeypatch.setattr(tts, "_fetch_chunk_mp3", mp3)
@@ -426,3 +426,6 @@ def test_native_tts_uses_authenticated_binary_media_route(postgres_schema, monke
         assert response.status_code == 200
         assert response.headers["content-type"] == "audio/mpeg"
         assert response.content.startswith(b"ID3")
+        uzbek = client.get(url, params={**query, "lang": "uz-UZ", "text": "ehtimol."})
+        assert uzbek.status_code == 200
+        assert uzbek.headers["content-type"] == "audio/mpeg"

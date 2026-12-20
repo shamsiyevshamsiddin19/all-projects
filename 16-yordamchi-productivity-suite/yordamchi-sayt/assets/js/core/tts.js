@@ -31,7 +31,7 @@
   var VOICE_KEY = 'tts_voice_v1_';        // + til kodi
   var MAX_CHUNK = 180;                    // bir bo'lakdagi eng ko'p belgi
 
-  var state = { gen: 0, keepAlive: null, primed: false, readyP: null, audio: null, audioTimer: null };
+  var state = { gen: 0, keepAlive: null, primed: false, readyP: null, audio: null, prepared: null, audioTimer: null };
 
   function synth() { return root.speechSynthesis; }
   function synthOk() { return !!(root.speechSynthesis && root.SpeechSynthesisUtterance); }
@@ -211,18 +211,37 @@
     return '/api?action=' + action + '&text=' + encodeURIComponent(text) + '&lang=' + encodeURIComponent(lang);
   }
 
-  function stopAudio() {
-    clearTimeout(state.audioTimer);
-    if (!state.audio) return;
-    var audio = state.audio;
+  function clearSource(audio) {
+    if (!audio) return;
     audio.onended = audio.onerror = audio.onplaying = null;
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
   }
 
+  function stopAudio() {
+    clearTimeout(state.audioTimer);
+    clearSource(state.audio);
+  }
+
+  function prepare(text, lang) {
+    if (typeof root.Audio !== 'function' || (root.navigator && root.navigator.onLine === false)) return;
+    var part = chunk(normalize(text))[0];
+    if (!part) return;
+    var url = audioUrl(part, lang);
+    if (state.prepared && state.prepared.getAttribute('src') === url) return;
+    clearSource(state.prepared);
+    state.prepared = new root.Audio();
+    state.prepared.preload = 'auto';
+    state.prepared.src = url;
+  }
+
   function playAudio(text, lang, opts, generation, done) {
-    var audio = state.audio || (state.audio = new root.Audio());
+    var url = audioUrl(text, lang);
+    var prepared = state.prepared;
+    var ready = prepared && prepared.getAttribute('src') === url;
+    if (ready) state.prepared = null;
+    var audio = state.audio = ready ? prepared : (state.audio || new root.Audio());
     var finished = false;
     function finish(error) {
       if (finished || generation !== state.gen) return;
@@ -235,7 +254,7 @@
     audio.onplaying = function () { clearTimeout(state.audioTimer); };
     audio.volume = opts.volume == null ? 1 : opts.volume;
     audio.playbackRate = opts.rate || 1;
-    audio.src = audioUrl(text, lang);
+    if (!ready) audio.src = url;
     state.audioTimer = setTimeout(function () { finish(new Error('Talaffuz kechikdi')); }, 5000);
     try {
       var playing = audio.play();
@@ -269,12 +288,15 @@
       lang = 'ru-RU';
     } else if (lang === 'english' || lang === 'en') {
       lang = 'en-US';
+    } else if (lang === 'uzbek' || lang === 'uz') {
+      lang = 'uz-UZ';
     }
 
     var parts = chunk(clean);
-    var canPlayAudio = typeof root.Audio === 'function' && /^(ru|en)(-|$)/i.test(lang) &&
+    var canPlayAudio = typeof root.Audio === 'function' && /^(ru|en|uz)(-|$)/i.test(lang) &&
       (!root.navigator || root.navigator.onLine !== false);
-    var preferAudio = canPlayAudio && nativeShell() && !opts.voice;
+    var uzbek = /^uz(-|$)/i.test(lang);
+    var preferAudio = canPlayAudio && (nativeShell() || uzbek) && !opts.voice;
     var i = 0;
 
     function next() {
@@ -297,7 +319,7 @@
         ready().then(function () {
           if (myGen !== state.gen) return;
           var voice = opts.voice || pick(lang);
-          if (!voice && preferAudio) {
+          if (!voice && (preferAudio || uzbek)) {
             fallback(new Error('Talaffuz yuklanmadi'));
             return;
           }
@@ -351,6 +373,8 @@
   function cancel() {
     state.gen++;
     stopAudio();
+    clearSource(state.prepared);
+    state.prepared = null;
     stopKeepAlive();
     try { synth().cancel(); } catch (e) {}
   }
@@ -359,6 +383,6 @@
     ok: ok, ready: ready, voicesFor: voicesFor, pick: pick,
     setVoice: setVoice, savedVoiceURI: savedVoiceURI,
     normalize: normalize, chunk: chunk,
-    speak: speak, cancel: cancel, stop: cancel, prime: prime, audioUrl: audioUrl
+    speak: speak, cancel: cancel, stop: cancel, prime: prime, audioUrl: audioUrl, prepare: prepare
   };
 })(window);

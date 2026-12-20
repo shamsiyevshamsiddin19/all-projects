@@ -2265,12 +2265,11 @@
   }
   function rapidTimerSelect(id, label, options, selected) {
     var values = options.includes(selected) ? options : options.concat(selected).sort(function (a, b) { return a - b; });
-    return '<label class="vr-timer-setting" for="' + id + '">' + label +
-      '<select class="vr-sec-sel" id="' + id + '">' +
+    return '<select class="vr-sec-sel" id="' + id + '" aria-label="' + label + '" title="' + label + '">' +
       values.map(function (value) {
         return '<option value="' + value + '"' + (value === selected ? ' selected' : '') + '>' +
           String(value).replace('.', ',') + ' s</option>';
-      }).join('') + '</select></label>';
+      }).join('') + '</select>';
   }
 
   function rapidVoiceIcon(on) {
@@ -2407,12 +2406,21 @@
         var answerSecSel = page.querySelector('#vr-answer-sec');
 
         function currentWord() { return st.list[st.idx] || st.list[0]; }
+        function answerText(word) { return cfg.dir === 'uz' ? (word.ru || '') : (word.uz || ''); }
+        function prepareAnswer() {
+          if (cfg.voice && cfg.dir === 'for' && window.TTS && TTS.prepare) {
+            TTS.prepare(answerText(currentWord()), LABEL[lang].tts2);
+          }
+        }
         function speakCurrent() {
-          if (!cfg.voice) return;
-          var w = currentWord();
-          if (!w || !w.ru) return;
+          if (!cfg.voice || !window.TTS) return;
+          var word = currentWord();
+          var answering = st.phase === 'reveal';
+          var text = answering ? answerText(word) : word.ru;
+          if (!text) return;
+          var locale = answering && cfg.dir === 'for' ? LABEL[lang].tts2 : LABEL[lang].tts1;
           st.voiceStarted = Date.now();
-          speakWord(w.ru, lang, function (error) {
+          TTS.speak(text, { lang: locale, rate: 0.95 }, function (error) {
             if (rapidState !== st) return;
             st.voiceStarted = 0;
             if (error && !st.warned) {
@@ -2441,10 +2449,11 @@
         function paintWord() {
           var w = currentWord();
           var prompt = cfg.dir === 'uz' ? (w.uz || w.ru) : (w.ru || w.uz);
-          var answer = cfg.dir === 'uz' ? (w.ru || '') : (w.uz || '');
+          var answer = answerText(w);
           wordEl.textContent = prompt;
           var showingAnswer = st.phase === 'reveal';
           ansEl.textContent = showingAnswer ? answer : '';
+          if (!showingAnswer) prepareAnswer();
           if (wedgeEl) wedgeEl.setAttribute('fill', showingAnswer ? '#22c55e' : '#ef4444');
           countEl.textContent = (st.idx + 1) + ' / ' + st.list.length;
           roundEl.textContent = st.round > 1 ? (st.round + '-tur') : '';
@@ -2487,12 +2496,12 @@
           st.lastTs = ts;
           st.elapsed += dt;
           if (st.elapsed >= phaseDuration()) {
-            if (st.phase === 'reveal') {
-              advance();
-            } else if (!waitingForVoice()) {
-              reveal();
-            } else {
+            if (waitingForVoice()) {
               paintClock();
+            } else if (st.phase === 'reveal') {
+              advance();
+            } else {
+              reveal();
             }
           } else {
             paintClock();
@@ -2504,7 +2513,10 @@
           if (st.raf) { cancelAnimationFrame(st.raf); st.raf = 0; }
           if (on) {
             st.lastTs = 0;
-            if (st.phase === 'think' && st.elapsed === 0 && cfg.dir === 'for') speakCurrent();
+            if (st.phase === 'think') {
+              prepareAnswer();
+              if (st.elapsed === 0 && cfg.dir === 'for') speakCurrent();
+            }
             st.raf = requestAnimationFrame(tick);
           } else {
             stopCurrent();
@@ -2512,17 +2524,17 @@
           syncPlayBtn();
         }
 
-        function reveal(manual) {
+        function reveal() {
           st.phase = 'reveal';
           st.elapsed = 0;
           st.lastTs = 0;
           paintWord();
-          if (cfg.dir === 'uz' || manual) speakCurrent();
+          speakCurrent();
         }
 
         wordEl.onclick = function () {
           if (st.phase === 'think') {
-            reveal(true);
+            reveal();
           } else {
             stopCurrent();
             st.phase = 'think';
@@ -2540,7 +2552,10 @@
             voiceBtn.setAttribute('aria-pressed', cfg.voice ? 'true' : 'false');
             voiceBtn.title = cfg.voice ? 'Ovozni o‘chirish' : 'Ovozni yoqish';
             if (!cfg.voice) stopCurrent();
-            else if (st.running && (cfg.dir === 'for' || st.phase === 'reveal')) speakCurrent();
+            else {
+              if (st.phase === 'think') prepareAnswer();
+              if (st.running && (cfg.dir === 'for' || st.phase === 'reveal')) speakCurrent();
+            }
             App.toast(cfg.voice ? 'Ovoz yoqildi' : 'Ovoz o‘chirildi');
           };
         }

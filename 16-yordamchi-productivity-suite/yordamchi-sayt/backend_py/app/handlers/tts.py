@@ -7,6 +7,7 @@ sifatida foydalanuvchiga taqdim etadi.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import random
@@ -121,22 +122,33 @@ async def _fetch_chunk_mp3(client, chunk: str, tl: str) -> bytes:
         except Exception:
             pass
 
-    encoded = urllib.parse.quote(chunk)
-    url = f"https://translate.google.com/translate_tts?ie=UTF-8&tl={tl}&client=tw-ob&q={encoded}"
     try:
-        r = await client.get(url, headers={"User-Agent": USER_AGENT})
-        if r.status_code == 200 and len(r.content) > 100:
-            try:
-                cache_file.write_bytes(r.content)
-                if random.random() < _CLEAN_CHANCE:
-                    _prune_cache()
-            except Exception:
-                pass
-            return r.content
-        logger.warning("TTS fetch muvaffaqiyatsiz bo'ldi: status=%s len=%d", r.status_code, len(r.content))
-    except Exception as e:
-        logger.warning("TTS request xatosi: %s", e)
-    return b""
+        if tl == "uz":
+            import edge_tts
+
+            voice = edge_tts.Communicate(chunk, "uz-UZ-SardorNeural")
+            async with asyncio.timeout(5):
+                data = b"".join([part["data"] async for part in voice.stream() if part["type"] == "audio"])
+        else:
+            encoded = urllib.parse.quote(chunk)
+            url = f"https://translate.google.com/translate_tts?ie=UTF-8&tl={tl}&client=tw-ob&q={encoded}"
+            response = await client.get(url, headers={"User-Agent": USER_AGENT})
+            if response.status_code != 200:
+                logger.warning("TTS fetch muvaffaqiyatsiz bo'ldi: status=%s", response.status_code)
+                return b""
+            data = response.content
+        if len(data) <= 100:
+            return b""
+        try:
+            cache_file.write_bytes(data)
+            if random.random() < _CLEAN_CHANCE:
+                _prune_cache()
+        except OSError:
+            pass
+        return data
+    except Exception as error:
+        logger.warning("TTS so‘rovi xatosi (%s): %s", tl, type(error).__name__)
+        return b""
 
 
 async def handle_tts_download(request: Request, body: dict, q: dict) -> Response:
@@ -233,7 +245,7 @@ async def handle_tts_audio(request: Request, q: dict) -> Response:
     if not text:
         raise ApiError("Matn ko'rsatilmadi", 400)
     lang = str(q.get("lang") or "en").lower().strip()
-    tl = "ru" if lang.startswith("ru") else "en"
+    tl = {"ru": "ru", "uz": "uz"}.get(lang.split("-", 1)[0], "en")
 
     chunks = _split_into_chunks(text)
     if not chunks:
