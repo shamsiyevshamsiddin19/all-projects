@@ -2022,6 +2022,36 @@
 
   App.vocabData.practiceMethods = practiceMethods;
 
+  var BROWSE_PRACTICE_KEY = 'vocab_browse_practice_v1';
+  var browsePractice;
+
+  App.vocabData.startBrowsePractice = function (words, title, origin, flip) {
+    browsePractice = { id: App._uuid(), words: words, title: title, origin: origin, flip: flip };
+    try { sessionStorage.setItem(BROWSE_PRACTICE_KEY, JSON.stringify(browsePractice)); } catch (_) {}
+    return browsePractice.id;
+  };
+
+  function browseSource(params, lang) {
+    if (!params.browse) return null;
+    var source = browsePractice;
+    if (!source || source.id !== params.browse) {
+      try { source = JSON.parse(sessionStorage.getItem(BROWSE_PRACTICE_KEY)); } catch (_) {}
+    }
+    if (source && source.id === params.browse && source.origin?.lang === lang && Array.isArray(source.words)) return source;
+    App.toast('Mashq ro‘yxatini lug‘atdan qayta tanlang.');
+    App.go('vocab_browse', { lang: lang });
+    return null;
+  }
+
+  function practiceBack(source, lang, cat) {
+    return source ? { v: 'vocab_browse', p: source.origin } : { v: 'vocab_practice', p: { lang: lang, cat: cat } };
+  }
+
+  function leavePractice(source, lang, cat) {
+    var back = practiceBack(source, lang, cat);
+    App.go(back.v, back.p);
+  }
+
   function methodBtn(v, lang, cat, icon, label, cls) {
     return '<button class="btn ' + (cls || 'sec') + '" data-act="go" data-arg=\'' + App.arg({ v: v, p: { lang: lang, cat: cat } }) +
       '\'><span data-icon="' + icon + '" data-icon-size="16"></span>' + label + '</button>';
@@ -2290,15 +2320,19 @@
     render: function (page, params) {
       rapidCleanup();
       var lang = params.lang === 'russian' ? 'russian' : 'english', cat = params.cat;
+      var source = browseSource(params, lang);
+      if (params.browse && !source) return;
+      var back = practiceBack(source, lang, cat);
       var isEn = lang === 'english';
       var start = function () {
-        var baseWords = rangedWords(lang, cat);
+        var baseWords = source ? source.words : rangedWords(lang, cat);
         if (!baseWords.length) {
           App.toast('Filtrga mos so‘z yo‘q');
-          App.go('vocab_practice', { lang: lang, cat: cat });
+          leavePractice(source, lang, cat);
           return;
         }
         var cfg = rapidReadCfg();
+        if (source) cfg.dir = source.flip ? 'uz' : 'for';
         var secOpts = [1, 1.5, 2, 2.5, 3, 4, 5, 7, 10, 15, 20, 30];
         if (secOpts.indexOf(cfg.sec) < 0) secOpts.push(cfg.sec);
         secOpts.sort(function (a, b) { return a - b; });
@@ -2315,8 +2349,8 @@
               }).join('') +
             '</select>' +
           '</div>';
-        var title = String(cat || '').split('/').pop() || 'Tezkor aytish';
-        page.innerHTML = topbar(title, 'vocab_practice', { lang: lang, cat: cat }, rightHtml) +
+        var title = source ? source.title : (String(cat || '').split('/').pop() || 'Tezkor aytish');
+        page.innerHTML = topbar(title, back.v, back.p, rightHtml) +
           '<div class="vr-stage">' +
             '<div class="vr-meta"><span id="vr-count">1 / ' + baseWords.length + '</span><span id="vr-round"></span></div>' +
             '<div class="vr-clock-wrap">' + rapidClockSvg() + '</div>' +
@@ -2541,7 +2575,7 @@
         paintWord();
         setRunning(true);
       };
-      withCategory(page, lang, cat, start);
+      if (source) start(); else withCategory(page, lang, cat, start);
     }
   });
 
@@ -2553,11 +2587,14 @@
     leave: function () { try { spkStop(); } catch (e) {} },
     render: function (page, params) {
       var lang = params.lang === 'russian' ? 'russian' : 'english', cat = params.cat;
+      var source = browseSource(params, lang);
+      if (params.browse && !source) return;
+      var back = practiceBack(source, lang, cat);
       var start = function () {
-        var words = rangedWords(lang, cat);
-        if (!words.length) { App.toast('Filtrga mos so‘z yo‘q'); App.go('vocab_practice', { lang: lang, cat: cat }); return; }
-        SPK = { playing: false, idx: -1, timer: null, list: words, lang: lang, cat: cat, startedAt: Date.now(), logged: false };
-        page.innerHTML = topbar(cat, 'vocab_practice', { lang: lang, cat: cat }, finishBtnHtml('vocabSpeakerFinish')) +
+        var words = source ? source.words : rangedWords(lang, cat);
+        if (!words.length) { App.toast('Filtrga mos so‘z yo‘q'); leavePractice(source, lang, cat); return; }
+        SPK = { playing: false, idx: -1, timer: null, list: words, lang: lang, cat: source ? source.title : cat, browseSource: source, startedAt: Date.now(), logged: false };
+        page.innerHTML = topbar(source ? source.title : cat, back.v, back.p, finishBtnHtml('vocabSpeakerFinish')) +
           '<div class="flex" style="gap:10px;margin-bottom:12px">' +
           '<button class="btn" id="spk-toggle" style="flex:1"><span data-icon="play" data-icon-size="16"></span><span id="spk-txt">Auto Play</span></button>' +
           '<label class="field" style="margin:0;width:110px"><span>Oraliq (s)</span><input class="input" type="number" id="spk-int" min="1" max="10" value="2"></label>' +
@@ -2577,7 +2614,7 @@
         });
         App.el('spk-toggle').onclick = function () { SPK.playing ? spkStop() : spkStart(); };
       };
-      withCategory(page, lang, cat, start);
+      if (source) start(); else withCategory(page, lang, cat, start);
     }
   });
 
@@ -2607,7 +2644,7 @@
       logVocabProgress(SPK.lang, SPK.cat, count, 'speaker', SPK.startedAt, {});
       SPK.logged = true;
     }
-    App.go('vocab_practice', { lang: SPK.lang, cat: SPK.cat });
+    leavePractice(SPK.browseSource, SPK.lang, SPK.cat);
   };
   function spkNext() {
     if (!SPK.playing) return;
@@ -2829,6 +2866,7 @@
     return { from: 0, to: 0 };
   }
   function vdWriteRange(from, to) {
+    if (VD.browseSource) return;
     try {
       if (from || to) localStorage.setItem(VD_RANGE_KEY, (from || '') + '-' + (to || ''));
       else localStorage.removeItem(VD_RANGE_KEY);
@@ -3035,11 +3073,22 @@
     leave: function () {
       var p = App.el('page');
       if (p) p.classList.remove('page-vocab-dict');
+      if (VD.beforeBrowse) Object.assign(VD, VD.beforeBrowse);
+      VD.beforeBrowse = VD.browseSource = null;
     },
     render: function (page, params) {
       var lang = params.lang === 'russian' ? 'russian' : 'english', cat = params.cat;
+      var source = browseSource(params, lang);
+      if (params.browse && !source) return;
+      var back = practiceBack(source, lang, cat);
       page.classList.add('page-vocab-dict');
-      VD.flip = vdReadFlip();
+      VD.browseSource = source;
+      if (source) {
+        VD.beforeBrowse = { rangeFrom: VD.rangeFrom, rangeTo: VD.rangeTo, filter: VD.filter };
+        VD.rangeFrom = VD.rangeTo = 0;
+        VD.filter = '';
+      }
+      VD.flip = source ? source.flip : vdReadFlip();
       VD.mask = vdReadMask();
       VD.join = vdReadJoin();
 
@@ -3055,7 +3104,7 @@
                  : (VD.filter ? 'Filtr: ' + App.esc(vdFilterName(VD.filter)) : 'Belgilash, filtr va juftlash'))) + '">' +
         '<span data-icon="list" data-icon-size="17"></span></button>';
 
-      page.innerHTML = topbar(lastSeg(cat), 'vocab_practice', { lang: lang, cat: cat }, menuBtn) +
+      page.innerHTML = topbar(source ? source.title : lastSeg(cat), back.v, back.p, menuBtn) +
         '<div class="vd-bar">' +
           '<span class="vd-count" id="vd-count"></span>' +
         '</div>' +
@@ -3065,13 +3114,14 @@
       var mb = App.el('vd-menu');
       if (mb) mb.onclick = function () { vdMenuSheet(page, lang, cat); };
 
-      withCategory(page, lang, cat, function () { vdPaint(page, lang, cat); });
+      if (source) vdPaint(page, lang, cat);
+      else withCategory(page, lang, cat, function () { vdPaint(page, lang, cat); });
     }
   });
 
   function vdPaint(page, lang, cat) {
     var box = App.el('vd-list'); if (!box) return;
-    var words = rangedWords(lang, cat);
+    var words = VD.browseSource ? VD.browseSource.words : rangedWords(lang, cat);
 
     var joinData = (VD.join && typeof window !== 'undefined' && window.PairCore)
       ? vdBuildJoinList(words, lang, VD.join) : null;
@@ -3212,7 +3262,7 @@
       }
 
       return '<button class="' + rowClass + '"' + rowStyle + ' data-ru="' + App.esc(r.w.ru) + '"' +
-        App.learnHold('vocabWordStatus', { lang: lang, cat: cat, ru: r.w.ru }) + '>' +
+        App.learnHold('vocabWordStatus', { lang: lang, cat: r.w.cat || cat, ru: r.w.ru }) + '>' +
         '<span class="vd-n">' + r.n + '</span>' +
         '<span class="vd-main">' +
           '<span class="vd-a">' + App.esc(vdFace(r.w)) + '</span>' +
@@ -3283,7 +3333,7 @@
        Belgilash — bosilgan so'zga belgi QO'YADI;
        Ko'rsatish — faqat shu belgidagilarni QOLDIRADI. */
   function vdMenuSheet(page, lang, cat) {
-    var words = rangedWords(lang, cat);
+    var words = VD.browseSource ? VD.browseSource.words : rangedWords(lang, cat);
     var counts = { '': words.length, learned: 0, review: 0, hard: 0, none: 0 };
     words.forEach(function (w) {
       var st = vdStatusOf(w.ru);
@@ -3295,7 +3345,8 @@
     var activeTab = VD.menuTab || ((VD.rangeFrom || VD.rangeTo) ? 'range' : ((VD.join || VD.filter) ? 'filter' : (VD.mode ? 'mode' : 'range')));
     if (activeTab === 'join') activeTab = 'filter';
 
-    var catName = (typeof lastSeg === 'function') ? lastSeg(cat) : String(cat || '').split('/').pop().trim();
+    var catName = VD.browseSource ? VD.browseSource.title :
+      (typeof lastSeg === 'function' ? lastSeg(cat) : String(cat || '').split('/').pop().trim());
 
     var filteredWords = words.filter(function (w) { return vdPasses(w.ru); });
     var filteredTotal = filteredWords.length;
@@ -3924,6 +3975,9 @@
     render: function (page, params) {
       var lang = params.lang === 'russian' ? 'russian' : 'english', cat = params.cat;
 
+      var source = browseSource(params, lang);
+      if (params.browse && !source) return;
+
       // Xatolar rejimi: kategoriya emas, to'plangan xato so'zlar bilan mashq
       // `src=snapshot` — SAQLANGAN versiyadagi so'zlar (o'shanda xato bo'lganlar).
       if (params.src === 'mistakes' || params.src === 'snapshot') {
@@ -3947,19 +4001,19 @@
 
       var start = function () {
         // src=due — faqat bugun takrorlash kerak bo'lganlar
-        var words = params.src === 'due' ? srsDue(lang, cat) : rangedWords(lang, cat);
+        var words = source ? source.words : (params.src === 'due' ? srsDue(lang, cat) : rangedWords(lang, cat));
         if (!words.length) {
           App.toast(params.src === 'due' ? 'Bugun takrorlanadigan so\'z yo\'q' : 'Filtrga mos so‘z yo‘q');
-          App.go('vocab_practice', { lang: lang, cat: cat }); return;
+          leavePractice(source, lang, cat); return;
         }
         FC = {
-          lang: lang, cat: cat, src: params.src === 'due' ? 'due' : '', list: words.slice(), idx: 0, flipped: false,
+          lang: lang, cat: cat, browseSource: source, src: params.src === 'due' ? 'due' : '', list: words.slice(), idx: 0, flipped: false,
           good: 0, bad: 0, mistakes: [], mode: 'l2', muted: ls('vocab_muted', '0') === '1',
           startedAt: Date.now(), logged: false
         };
         renderFlashPage(page);
       };
-      withCategory(page, lang, cat, start);
+      if (source) start(); else withCategory(page, lang, cat, start);
     }
   });
 
@@ -4257,7 +4311,7 @@
       '<button class="icon-btn ghost" data-act="go" data-arg=\'' +
       (isMistakeSrc(FC.src)
         ? App.arg({ v: 'vocab_mistakes', p: { lang: FC.lang } })
-        : App.arg({ v: 'vocab_practice', p: { lang: FC.lang, cat: FC.cat } })) +
+        : App.arg(practiceBack(FC.browseSource, FC.lang, FC.cat))) +
       '\'><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
       '<h1>' + (FC.src === 'snapshot' ? 'Saqlangan versiya'
         : FC.src === 'mistakes' ? 'Xatolar' : FC.src === 'due' ? 'Takrorlash' : 'Flashcardlar') + '</h1>' +
@@ -4434,10 +4488,10 @@
     srsUpdate(FC.lang, cat, w.ru, known);
     if (known) {
       FC.good++;
-      App.call('remove_mistake', { lang: FC.lang, category: cat, ru: w.ru }).catch(function () {});
+      if (cat) App.call('remove_mistake', { lang: FC.lang, category: cat, ru: w.ru }).catch(function () {});
     } else {
       FC.bad++; FC.mistakes.push(w);
-      App.call('add_mistake', { lang: FC.lang, category: cat, ru: w.ru, uz: w.uz }).catch(function () {});
+      if (cat) App.call('add_mistake', { lang: FC.lang, category: cat, ru: w.ru, uz: w.uz }).catch(function () {});
     }
     App.el('fc-good').textContent = FC.good;
     App.el('fc-bad').textContent = FC.bad;
@@ -4660,7 +4714,7 @@
     if (total > 0 && !FC.logged) {
       if (window.Activity) Activity.mark();
       App.call('log_activity', {
-        section: 'vocab', object: FC.cat || 'Xatolar', amount: total, unit: 'so\'z',
+        section: 'vocab', object: FC.browseSource?.title || FC.cat || 'Xatolar', amount: total, unit: 'so\'z',
         duration: FC.startedAt ? Math.round((Date.now() - FC.startedAt) / 1000) : null,
         meta: { lang: FC.lang, good: FC.good, bad: FC.bad, mode: 'flashcard' }
       }).catch(function () {});
@@ -4679,7 +4733,8 @@
     var dlTg = App.el('fc-dl-telegram');
     if (dlTg) dlTg.onclick = function () { sendFcMistakesToTelegram(dlTg); };
     App.el('fc-finish').onclick = function () {
-      App.go(isMistakeSrc(FC.src) ? 'vocab_mistakes' : 'vocab_practice', { lang: FC.lang, cat: FC.cat });
+      if (isMistakeSrc(FC.src)) App.go('vocab_mistakes', { lang: FC.lang });
+      else leavePractice(FC.browseSource, FC.lang, FC.cat);
     };
   }
 
@@ -4687,10 +4742,11 @@
      (hozirgacha ko'rilgan kartalar hisobga olinadi). */
   App.actions.vocabFlashFinish = function () {
     if (!FC.logged) {
-      logVocabProgress(FC.lang, FC.cat || 'Xatolar', FC.good + FC.bad, 'flashcard', FC.startedAt, { good: FC.good, bad: FC.bad });
+      logVocabProgress(FC.lang, FC.browseSource?.title || FC.cat || 'Xatolar', FC.good + FC.bad, 'flashcard', FC.startedAt, { good: FC.good, bad: FC.bad });
       FC.logged = true;
     }
-    App.go(isMistakeSrc(FC.src) ? 'vocab_mistakes' : 'vocab_practice', { lang: FC.lang, cat: FC.cat });
+    if (isMistakeSrc(FC.src)) App.go('vocab_mistakes', { lang: FC.lang });
+    else leavePractice(FC.browseSource, FC.lang, FC.cat);
   };
 
   /* ---------- Juftlash: o'zaro o'xshash/adashtiriladigan so'zlarni birga ko'rsatish ----------
@@ -4987,15 +5043,21 @@
   };
 
   /* ---------- Reels rejimi: TikTok / Instagram uslubidagi tik lenta ---------- */
+  var reelsKeyHandler;
   App.view('vocab_reels', {
     nav: 'languages',
     leave: function () {
       stopVocabSpeech();
+      if (reelsKeyHandler) document.removeEventListener('keydown', reelsKeyHandler);
+      reelsKeyHandler = null;
     },
     render: function (page, params) {
       var lang = params.lang === 'russian' ? 'russian' : 'english';
       var cat = params.cat;
-      var loaded = hasCategory(lang, cat);
+      var source = browseSource(params, lang);
+      if (params.browse && !source) return;
+      var back = practiceBack(source, lang, cat);
+      var loaded = source || hasCategory(lang, cat);
 
       if (!loaded) {
         page.innerHTML = '<div class="load-wrap"><div class="spinner"></div></div>';
@@ -5011,25 +5073,23 @@
         return;
       }
 
-      var words = rangedWords(lang, cat);
+      var words = source ? source.words : rangedWords(lang, cat);
       if (!words.length) {
-        page.innerHTML = topbar(cat, 'vocab_practice', { lang: lang, cat: cat }) +
+        page.innerHTML = topbar(source ? source.title : cat, back.v, back.p) +
           App.empty({ icon: 'list', title: 'So\'zlar yo\'q', text: 'Mashq filtrini tekshiring.' });
         App.icons(page);
         return;
       }
 
       var i = 0;
-      var inFolder = catParent(cat);
-      var backParams = { lang: lang, cat: cat };
 
       page.innerHTML =
         '<div class="lm-reels vr-reels">' +
         '<div class="vr-header">' +
         '<div class="vr-header-left"><span class="vr-header-tag">Reels</span></div>' +
         '<div class="vr-header-right">' +
-        '<span class="vr-header-title">' + App.esc(lastSeg(cat)) + '</span>' +
-        '<button class="lm-r-x" aria-label="Yopish" data-act="go" data-arg=\'' + App.arg({ v: 'vocab_practice', p: backParams }) + '\'><span data-icon="close" data-icon-size="20"></span></button>' +
+        '<span class="vr-header-title">' + App.esc(source ? source.title : lastSeg(cat)) + '</span>' +
+        '<button class="lm-r-x" aria-label="Yopish" data-act="go" data-arg=\'' + App.arg(back) + '\'><span data-icon="close" data-icon-size="20"></span></button>' +
         '</div>' +
         '</div>' +
         '<div class="lm-r-scroll vr-scroll"></div>' +
@@ -5037,8 +5097,9 @@
         '<button class="lm-r-a" id="vr-btn-speak" aria-label="Talaffuz"><span data-icon="volume" data-icon-size="19"></span><b>Ovoz</b></button>' +
         '<button class="lm-r-a" id="vr-btn-info" aria-label="Batafsil"><span data-icon="list" data-icon-size="19"></span><b>Batafsil</b></button>' +
         '<button class="lm-r-a" id="vr-btn-srs" aria-label="Yodlandi"><span data-icon="check" data-icon-size="19"></span><b>Yodlandi</b></button>' +
+        (source ? '' :
         '<button class="lm-r-a" id="vr-btn-edit" aria-label="Tahrirlash"><span data-icon="edit" data-icon-size="19"></span><b>Tahrir</b></button>' +
-        '<button class="lm-r-a danger" id="vr-btn-del" aria-label="O\'chirish"><span data-icon="trash" data-icon-size="19"></span><b>O\'chir</b></button>' +
+        '<button class="lm-r-a danger" id="vr-btn-del" aria-label="O\'chirish"><span data-icon="trash" data-icon-size="19"></span><b>O\'chir</b></button>') +
         '</div>' +
         '</div>';
 
@@ -5148,7 +5209,7 @@
         if (!autoSpeak || !words[i]) return;
         clearTimeout(speakTimer);
         speakTimer = setTimeout(function () {
-          speakWord(words[i].ru, lang);
+          if (scroll.isConnected) speakWord(words[i].ru, lang);
         }, 180);
       }
 
@@ -5274,7 +5335,7 @@
         btnSrs.onclick = function () {
           var w = words[i];
           if (!w) return;
-          srsUpdate(lang, cat, w.ru, true);
+          if (w.cat || cat) srsUpdate(lang, w.cat || cat, w.ru, true);
           App.toast('✅ Yodlandi deb belgilandi');
           if (i < words.length - 1) goTo(i + 1, true);
         };
@@ -5307,7 +5368,7 @@
               words.splice(i, 1);
               App.toast('🗑 O\'chirildi');
               if (!words.length) {
-                App.go('vocab_practice', backParams);
+                App.go(back.v, back.p);
                 return;
               }
               if (i >= words.length) i = words.length - 1;
@@ -5322,7 +5383,8 @@
         if (e.key === 'ArrowDown' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); goTo(i + 1, true); }
         else if (e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); goTo(i - 1, true); }
       }
-      document.addEventListener('keydown', onKey);
+      reelsKeyHandler = onKey;
+      document.addEventListener('keydown', reelsKeyHandler);
     }
   });
 
