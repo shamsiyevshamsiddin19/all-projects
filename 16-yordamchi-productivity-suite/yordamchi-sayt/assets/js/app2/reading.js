@@ -374,6 +374,7 @@
 
   function audioSrc(text) {
     var langCode = (R.lang || '').indexOf('ru') === 0 ? 'ru' : 'en';
+    if (window && window.TTS && window.TTS.audioUrl) return window.TTS.audioUrl(text, langCode);
     return '/api?action=tts_audio&text=' + encodeURIComponent(text) + '&lang=' + langCode;
   }
   function audioKey(text) {

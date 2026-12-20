@@ -407,3 +407,22 @@ def test_telegram_scheduled_album_and_cancel(postgres_schema, monkeypatch, tmp_p
         assert cancelled.status_code == 200
         assert next(row for row in cancelled.json()["posts"] if row["id"] == other)["state"] == "cancelled"
         assert len(list(tmp_path.iterdir())) == 1
+
+
+def test_native_tts_uses_authenticated_binary_media_route(postgres_schema, monkeypatch):
+    from app.handlers import tts
+
+    async def mp3(_client, text, language):
+        assert text == "возможно." and language == "ru"
+        return b"ID3" + b"test-audio" * 50
+
+    monkeypatch.setattr(tts, "_fetch_chunk_mp3", mp3)
+    url = "/api"
+    query = {"action": "media_download", "inline": "1", "tts": "1", "text": "возможно.", "lang": "ru-RU"}
+    with TestClient(app, base_url="https://testserver") as client:
+        assert client.get(url, params=query).status_code == 401
+        login(client, monkeypatch)
+        response = client.get(url, params=query, headers={"Range": "bytes=0-"})
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "audio/mpeg"
+        assert response.content.startswith(b"ID3")

@@ -477,6 +477,8 @@ async def api_entry(request: Request):
     if action == "media_upload":
         return await _with_idempotency_async(request, action, lambda: media.upload(request))
     if action == "media_download":
+        if q.get("tts") == "1":
+            return await tts.handle_tts_audio(request, q)
         if q.get("summary_id"):
             return await run_in_threadpool(day_summary.serve, request, q["summary_id"])
         file_id = int(q.get("id") or 0) if str(q.get("id") or "").isdigit() else 0

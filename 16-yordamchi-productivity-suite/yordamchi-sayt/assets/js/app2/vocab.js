@@ -2196,21 +2196,16 @@
     setTimeout(function () { el.remove(); memoLeft(); }, 300);
   }
 
-  function speakWord(txt, lang) {
-    if (!txt) return;
-    var ttsLang = (LABEL[lang] && LABEL[lang].tts1) ? LABEL[lang].tts1 : (lang === 'russian' ? 'ru-RU' : 'en-US');
-    if (window.TTS && typeof window.TTS.speak === 'function') {
-      try {
-        window.TTS.speak(txt, { lang: ttsLang });
-        return;
-      } catch (_) {}
-    }
-    try {
-      window.speechSynthesis.cancel();
-      var u = new SpeechSynthesisUtterance(txt);
-      u.lang = ttsLang; u.rate = 0.95;
-      window.speechSynthesis.speak(u);
-    } catch (e) {}
+  function speakWord(txt, lang, done, rate) {
+    if (!txt) { if (done) done(); return; }
+    var ttsLang = (LABEL[lang] && LABEL[lang].tts1) || (lang === 'russian' ? 'ru-RU' : 'en-US');
+    if (window.TTS) return window.TTS.speak(txt, { lang: ttsLang, rate: rate || 0.95 }, done);
+    if (done) done(new Error('Talaffuz mavjud emas'));
+  }
+
+  function stopVocabSpeech() {
+    if (window.TTS) window.TTS.cancel();
+    else if (window.speechSynthesis) window.speechSynthesis.cancel();
   }
 
   /* ---------- Tinglash (Speaker): bosilsa o'qiydi, Auto Play ketma-ket ---------- */
@@ -2250,7 +2245,7 @@
     if (!rapidState) return;
     if (rapidState.raf) cancelAnimationFrame(rapidState.raf);
     if (rapidState.onKey) window.removeEventListener('keydown', rapidState.onKey);
-    if (window.TTS && window.TTS.stop) { try { window.TTS.stop(); } catch (_) {} }
+    stopVocabSpeech();
     rapidState = null;
   }
 
@@ -2347,6 +2342,8 @@
           lastTs: 0,
           raf: 0,
           revealed: false,
+          voiceStarted: 0,
+          warned: false,
           onKey: null
         };
         rapidState = st;
@@ -2367,7 +2364,23 @@
         function speakCurrent() {
           if (!cfg.voice) return;
           var w = currentWord();
-          if (w && w.ru) speakWord(w.ru, lang);
+          if (!w || !w.ru) return;
+          st.voiceStarted = Date.now();
+          speakWord(w.ru, lang, function (error) {
+            if (rapidState !== st) return;
+            st.voiceStarted = 0;
+            if (error && !st.warned) {
+              st.warned = true;
+              App.toast('Talaffuz yuklanmadi. Ulanishni tekshiring.');
+            }
+          });
+        }
+        function stopCurrent() {
+          stopVocabSpeech();
+          st.voiceStarted = 0;
+        }
+        function waitingForVoice() {
+          return st.voiceStarted && Date.now() - st.voiceStarted < 5000;
         }
         function paintClock() {
           var dur = cfg.sec * 1000;
@@ -2392,6 +2405,7 @@
           paintClock();
         }
         function advance() {
+          stopCurrent();
           st.idx += 1;
           if (st.idx >= st.list.length) {
             st.list = rapidShuffle(baseWords);
@@ -2405,6 +2419,7 @@
           if (cfg.dir === 'for') speakCurrent();
         }
         function prev() {
+          stopCurrent();
           if (st.idx > 0) st.idx -= 1;
           else st.idx = st.list.length - 1;
           st.phase = 'think';
@@ -2429,7 +2444,7 @@
           st.elapsed += dt;
           if (st.phase === 'think') {
             var dur = cfg.sec * 1000;
-            if (st.elapsed >= dur) {
+            if (st.elapsed >= dur && !waitingForVoice()) {
               st.phase = 'reveal';
               st.elapsed = 0;
               st.revealed = true;
@@ -2439,7 +2454,7 @@
               paintClock();
             }
           } else {
-            if (st.elapsed >= REVEAL_MS) {
+            if (st.elapsed >= REVEAL_MS && !waitingForVoice()) {
               advance();
             }
           }
@@ -2452,6 +2467,8 @@
             st.lastTs = 0;
             if (st.phase === 'think' && st.elapsed === 0 && cfg.dir === 'for') speakCurrent();
             st.raf = requestAnimationFrame(tick);
+          } else {
+            stopCurrent();
           }
           syncPlayBtn();
         }
@@ -2459,7 +2476,7 @@
         wordEl.onclick = function () {
           st.revealed = !st.revealed;
           paintWord();
-          if (st.revealed) speakCurrent();
+          if (st.revealed) speakCurrent(); else stopCurrent();
         };
         if (voiceBtn) {
           voiceBtn.onclick = function () {
@@ -2469,7 +2486,8 @@
             voiceBtn.classList.toggle('vr-muted', !cfg.voice);
             voiceBtn.setAttribute('aria-pressed', cfg.voice ? 'true' : 'false');
             voiceBtn.title = cfg.voice ? 'Ovozni o‘chirish' : 'Ovozni yoqish';
-            if (!cfg.voice && window.TTS && window.TTS.stop) { try { window.TTS.stop(); } catch (_) {} }
+            if (!cfg.voice) stopCurrent();
+            else if (st.running && (cfg.dir === 'for' || st.phase === 'reveal')) speakCurrent();
             App.toast(cfg.voice ? 'Ovoz yoqildi' : 'Ovoz o‘chirildi');
           };
         }
@@ -2477,6 +2495,7 @@
         page.querySelector('#vr-prev').onclick = function () { prev(); };
         page.querySelector('#vr-next').onclick = function () { advance(); };
         page.querySelector('#vr-shuf').onclick = function () {
+          stopCurrent();
           st.list = rapidShuffle(baseWords);
           st.idx = 0;
           st.phase = 'think';
@@ -2486,6 +2505,7 @@
           App.toast('Aralashtirildi');
         };
         dirBtn.onclick = function () {
+          stopCurrent();
           cfg.dir = cfg.dir === 'uz' ? 'for' : 'uz';
           rapidWriteCfg(cfg);
           dirBtn.textContent = dirLabel();
@@ -2493,6 +2513,7 @@
           st.elapsed = 0;
           st.revealed = false;
           paintWord();
+          if (st.running && cfg.dir === 'for') speakCurrent();
         };
         secSel.onchange = function () {
           cfg.sec = parseFloat(secSel.value) || 3;
@@ -2574,7 +2595,7 @@
   }
   function spkStop() {
     SPK.playing = false;
-    try { window.speechSynthesis.cancel(); } catch (e) {}
+    stopVocabSpeech();
     if (SPK.timer) clearTimeout(SPK.timer);
     var t = App.el('spk-txt'); if (t) t.textContent = 'Auto Play';
     var b = App.el('spk-toggle'); if (b) b.classList.remove('danger');
@@ -2601,15 +2622,17 @@
     }
     if (!App.el('spk-list')) { SPK.playing = false; return; } // sahifa almashgan
     spkHighlight(SPK.idx);
-    var u = new SpeechSynthesisUtterance(SPK.list[SPK.idx].ru);
-    u.lang = LABEL[SPK.lang].tts1; u.rate = 0.9;
-    u.onend = function () {
+    speakWord(SPK.list[SPK.idx].ru, SPK.lang, function (error) {
       if (!SPK.playing) return;
+      if (error) {
+        spkStop();
+        App.toast('Talaffuz yuklanmadi. Ulanishni tekshiring.');
+        return;
+      }
       var inp = App.el('spk-int');
       var delay = (parseInt(inp && inp.value, 10) || 2) * 1000;
       SPK.timer = setTimeout(spkNext, delay);
-    };
-    try { window.speechSynthesis.speak(u); } catch (e) { spkStop(); }
+    }, 0.9);
   }
 
   /* ---------- Ovozli lug'at: tarjimasi ko'rsatiladi, so'zni ovoz bilan aytasiz ---------- */
@@ -4376,15 +4399,13 @@
   }
 
   function speakSide(page) {
-    if (FC.muted) { window.speechSynthesis.cancel(); return; }
+    if (FC.muted) { stopVocabSpeech(); return; }
     if (FC.idx >= FC.list.length) return;
     var l = LABEL[FC.lang], w = currentWord(), isL1 = FC.mode === 'l1';
     var text, ttsLang;
     if (!FC.flipped) { text = isL1 ? w.ru : w.uz; ttsLang = isL1 ? l.tts1 : l.tts2; }
     else { text = isL1 ? w.uz : w.ru; ttsLang = isL1 ? l.tts2 : l.tts1; }
-    window.speechSynthesis.cancel();
-    var u = new SpeechSynthesisUtterance(text); u.lang = ttsLang; u.rate = 0.9;
-    window.speechSynthesis.speak(u);
+    if (window.TTS) window.TTS.speak(text, { lang: ttsLang, rate: 0.9 });
   }
 
   function flipCard(page) {
@@ -4969,7 +4990,7 @@
   App.view('vocab_reels', {
     nav: 'languages',
     leave: function () {
-      try { window.speechSynthesis.cancel(); } catch (e) {}
+      stopVocabSpeech();
     },
     render: function (page, params) {
       var lang = params.lang === 'russian' ? 'russian' : 'english';
@@ -5223,7 +5244,7 @@
             if (words[i]) speakWord(words[i].ru, lang);
           } else {
             App.toast('🔇 Avto ovoz o\'chirildi');
-            try { window.speechSynthesis.cancel(); } catch (e) {}
+            stopVocabSpeech();
           }
         };
       }

@@ -109,7 +109,10 @@
     /* Barcha TTS ovozini darhol to'xtatadi. Ko'rinish almashganda avtomatik
        chaqiriladi; modullar o'zi ham chaqirishi mumkin. */
     _stopSpeech: function () {
-      try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+      try {
+        if (window.TTS) window.TTS.cancel();
+        else if (window.speechSynthesis) window.speechSynthesis.cancel();
+      } catch (e) {}
     },
 
     /* ---- API ---- */

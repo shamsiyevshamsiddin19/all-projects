@@ -530,7 +530,7 @@ function loadVocabDict(ws) {
 /* `tts.js` — brauzer nutq dvigateli qatlami. Soxta `speechSynthesis`
    bilan butun modul yuklanadi: bu yerdagi nosozlik ekranni "o'qilmoqda"
    holatida qotirib qo'yadi, shuning uchun xulq-atvori qulflanadi. */
-function loadTTS(behaviour) {
+function loadTTS(behaviour, overrides = {}) {
   const src = fs.readFileSync(path.join(ROOT, 'assets/js/core/tts.js'), 'utf8');
   const spoken = [];
   const synth = {
@@ -557,6 +557,7 @@ function loadTTS(behaviour) {
     setInterval: setInterval,
     clearInterval: clearInterval,
   };
+  Object.assign(win, overrides);
   /* Fayl o'zini `})(window)` deb chaqiradi — parametr nomi AYNAN
      `window` bo'lishi kerak. */
   new Function('window', 'localStorage', 'Promise', src)(win, {
@@ -2424,6 +2425,35 @@ async function audioBufferTests() {
    ========================================================= */
 async function ttsTests() {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // O‘rnatilgan ilovalar qurilmada ovozlar bo‘lmasa ham MP3 ijro etadi.
+  {
+    const results = [];
+    const played = [];
+    class FakeAudio {
+      play() {
+        played.push(this.src);
+        const finish = this.onended;
+        setTimeout(finish, 10);
+        return Promise.resolve();
+      }
+      pause() {}
+      removeAttribute() {}
+      load() {}
+    }
+    const TTS = loadTTS(() => {}, {
+      YordamchiShell: { isNative: true }, Audio: FakeAudio, speechSynthesis: undefined
+    });
+    TTS.speak('возможно', 'ru', (error) => results.push(error));
+    await wait(40);
+    eq('tts: ilova MP3 ni media proksidan oladi', played[0],
+      '/api?action=media_download&inline=1&tts=1&text=' + encodeURIComponent('возможно.') + '&lang=ru-RU');
+    eq('tts: MP3 ijrosi yakunlanadi', results[0], null);
+    TTS.speak('привет', 'ru', (error) => results.push(error));
+    TTS.cancel();
+    await wait(40);
+    eq('tts: MP3 bekor qilinsa eski yakun chaqirilmaydi', results.length, 1);
+  }
 
   /* Oddiy holat: o'qish tugaydi -> `done(null)`. */
   {
