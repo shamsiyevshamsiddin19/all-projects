@@ -1439,10 +1439,10 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   flex-direction: column;
   width: min(100%, 620px);
   margin-inline: auto;
-  --fc-good: light-dark(#1d4ed8, #80acff);
+  --fc-good: light-dark(#176638, #8ee6aa);
   --fc-bad: light-dark(#b91c2b, #ff8891);
-  --fc-blue: #2458d5;
-  --fc-blue-hover: #1e49b4;
+  --fc-green: #16723c;
+  --fc-green-hover: #125e32;
   --fc-red: #c62536;
   --fc-red-hover: #a81c2c;
 }
@@ -1493,13 +1493,30 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
   grid-template-columns: minmax(44px, 1fr) repeat(2, 54px);
   gap: 4px;
 }
-.fc-session .fc-auto-toggle { min-width: 0; min-height: 44px; padding-inline: 4px; }
+.fc-session .fc-auto-toggle {
+  position: relative;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 4px;
+  gap: 5px;
+  overflow: hidden;
+}
 .fc-session .fc-auto-toggle[aria-pressed="true"] {
   color: #fff;
-  background: var(--fc-blue);
-  border-color: var(--fc-blue);
+  background: var(--fc-green);
+  border-color: var(--fc-green);
 }
-.fc-session .fc-auto-toggle[aria-pressed="true"]:hover { background: var(--fc-blue-hover); }
+.fc-session .fc-auto-toggle[aria-pressed="true"]:hover { background: var(--fc-green-hover); }
+.fc-auto-seconds { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fc-auto-meter {
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: #a4efb7;
+  transform: scaleX(0);
+  transform-origin: left;
+  pointer-events: none;
+}
 .fc-auto-time {
   position: relative;
   display: grid;
@@ -1547,7 +1564,7 @@ label.field > span{ display:block; font-size:12.5px; color:var(--hint); font-wei
 .fc-grade .btn { min-height: 48px; color: #fff; background: var(--grade); border: 1px solid var(--grade); }
 .fc-grade .btn:hover { background: var(--grade-hover); }
 #fc-bad-btn { --grade: var(--fc-red); --grade-hover: var(--fc-red-hover); }
-#fc-good-btn { --grade: var(--fc-blue); --grade-hover: var(--fc-blue-hover); }
+#fc-good-btn { --grade: var(--fc-green); --grade-hover: var(--fc-green-hover); }
 #fc-mute[aria-pressed="true"] { color: var(--success); }
 
 /* Karta o'rami. Ilgari uslublar JS ichida yozilgan edi; bu yerga

@@ -683,6 +683,7 @@ function loadFlashUndo() {
     'function renderCard() {}\n' +
     'function renderFlashPage() {}\n' +
     'function stopVocabSpeech() {}\n' +
+    'function stopFlashAutoTimer() {}\n' +
     grab('  function swipe(page, known) {', '  /* ---------- Bitta javobni orqaga qaytarish') +
     grab('  function undoFlash(page) {', '  function initSwipeDrag(') +
     '\nexports.swipe = swipe; exports.undoFlash = undoFlash;' +
