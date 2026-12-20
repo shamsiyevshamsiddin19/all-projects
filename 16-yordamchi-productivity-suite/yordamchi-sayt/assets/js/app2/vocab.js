@@ -2013,14 +2013,26 @@
 
   /* ---------- Amaliyot tanlash ---------- */
   var practiceMethods = [
-    ['vocab_reels', 'play', 'Reels', 'btn-reels-ig'],
-    ['vocab_flash', 'refresh', 'Flashcardlar', 'sec m-flash'],
-    ['vocab_rapid', 'zap', 'Tezkor aytish', 'sec m-rapid'],
-    ['vocab_speaker', 'volume', 'Tinglash (Speaker)', 'sec m-speaker'],
-    ['vocab_dict', 'book', 'Lug\'at (so\'z va tarjima)', 'sec m-dict']
+    ['vocab_reels', 'play', 'Reels', 'Qisqa videolar'],
+    ['vocab_flash', 'refresh', 'Flashcardlar', 'So‘zni eslab, kartani aylantiring'],
+    ['vocab_rapid', 'clock', 'Tezkor aytish', 'Tarjimani vaqt ichida ayting'],
+    ['vocab_speaker', 'headphones', 'Tinglash (Speaker)', 'Talaffuzni eshiting'],
+    ['vocab_dict', 'book', 'Lug‘at', 'So‘z va tarjima']
   ];
 
   App.vocabData.practiceMethods = practiceMethods;
+
+  App.vocabData.practiceListHtml = function (params) {
+    return '<div class="vocab-mode-list">' + practiceMethods.map(function (method) {
+      var attrs = params
+        ? 'data-act="go" data-arg=\'' + App.arg({ v: method[0], p: params }) + '\''
+        : 'data-practice="' + method[0] + '"';
+      return '<button type="button" class="vocab-mode" ' + attrs + '>' +
+        '<span class="vocab-mode-icon" data-icon="' + method[1] + '" data-icon-size="16" aria-hidden="true"></span>' +
+        '<span class="vocab-mode-copy"><strong>' + App.esc(method[2]) + '</strong><small>' +
+        App.esc(method[3]) + '</small></span><span class="vocab-mode-chevron" aria-hidden="true"></span></button>';
+    }).join('') + '</div>';
+  };
 
   var BROWSE_PRACTICE_KEY = 'vocab_browse_practice_v1';
   var browsePractice;
@@ -2052,10 +2064,6 @@
     App.go(back.v, back.p);
   }
 
-  function methodBtn(v, lang, cat, icon, label, cls) {
-    return '<button class="btn ' + (cls || 'sec') + '" data-act="go" data-arg=\'' + App.arg({ v: v, p: { lang: lang, cat: cat } }) +
-      '\'><span data-icon="' + icon + '" data-icon-size="16"></span>' + label + '</button>';
-  }
   App.view('vocab_practice', {
     nav: 'languages',
     render: function (page, params) {
@@ -2119,14 +2127,8 @@
         '<div class="li-sub">' + rangeLabel + ' · ' + practiceCategoryLabel(filter) +
         ' · ' + (practiceLeft ? practiceLeft + ' ta so‘z' : 'Mos so‘z yo‘q') + '</div></div>' +
         '<span class="li-chev" data-icon="arrowLeft" data-icon-size="16" style="transform:rotate(180deg)"></span></button>' +
-        '<div class="btn-row" style="flex-direction:column;gap:10px">' +
-        /* Har bir mashqning o'z rangi bor (uslublar: learn.css, `.m-*`).
-           Reels — eng yorqini, u asosiy rejim bo'lgani uchun shunday qoladi.
-           Qolganlari yumshoqroq: ro'yxat chalkash bo'lib ketmasin. */
-        practiceMethods.map(function (method) {
-          return methodBtn(method[0], lang, cat, method[1], method[2], method[3]);
-        }).join('') +
-        '</div>';
+        '<h2 class="vocab-mode-heading">Mashq qilish</h2>' +
+        App.vocabData.practiceListHtml({ lang: lang, cat: cat });
       App.icons(page);
     }
   });
