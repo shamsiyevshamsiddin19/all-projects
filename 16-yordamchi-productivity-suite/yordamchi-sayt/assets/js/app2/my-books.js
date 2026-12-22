@@ -2,10 +2,12 @@
 (function () {
   'use strict';
 
-  function header(title, back) {
-    return '<header class="topbar"><button type="button" class="icon-btn ghost" data-act="go" data-arg=\'' +
+  function header(title, back, count) {
+    var shelfView = back === 'tools';
+    return '<header class="topbar' + (shelfView ? ' my-books-shelf-head' : '') + '"><button type="button" class="icon-btn ghost" data-act="go" data-arg=\'' +
       App.arg({ v: back }) + '\' aria-label="Orqaga"><span data-icon="arrowLeft" data-icon-size="20"></span>' +
-      '</button><h1>' + App.esc(title) + '</h1></header>';
+      '</button><h1>' + App.esc(title) + '</h1>' +
+      (shelfView && count !== undefined ? '<span class="my-books-count">' + count + ' ta kitob</span>' : '') + '</header>';
   }
 
   function cover(book) {
@@ -51,7 +53,7 @@
       var book = detail ? books.find(function (item) { return item.id === bookId; }) : null;
       var content = book ? bookPage(book) : !detail && books.length ? shelf(books) :
         App.empty({ icon: 'book', title: detail ? 'Kitob topilmadi' : 'Kitoblar hali qo‘shilmagan' });
-      page.innerHTML = header(book ? book.title : 'Kitoblarim', back) + content;
+      page.innerHTML = header(book ? book.title : 'Kitoblarim', back, books.length) + content;
     } catch (error) {
       if (!loading.isConnected) return;
       page.innerHTML = header('Kitoblarim', back) + App.empty({

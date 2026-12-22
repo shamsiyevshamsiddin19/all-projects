@@ -1,21 +1,31 @@
 /* Kitoblarim: muqovalar va kitob tafsilotlari. */
+.my-books-shelf-head,
+.my-books-grid {
+  max-width: 1200px;
+  margin-inline: auto;
+}
+.my-books-shelf-head {
+  padding-inline: 0;
+  gap: 10px;
+}
+.my-books-shelf-head h1 { font-size: 22px; letter-spacing: -.02em; }
+.my-books-count { color: var(--muted); font-size: 13px; white-space: nowrap; }
 .my-books-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 142px), 1fr));
-  gap: 22px 16px;
-  max-width: 1080px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 138px), 1fr));
+  gap: 18px 14px;
   padding: 0;
-  margin: 12px auto 0;
+  margin-block: 20px 0;
   list-style: none;
 }
 .my-books-grid li { min-width: 0; }
 .my-book-card {
   display: grid;
-  grid-template-rows: auto 70px;
+  grid-template-rows: auto 78px;
   height: 100%;
   overflow: hidden;
-  border: 1px solid light-dark(#818181, #ededed);
-  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--text) 20%, transparent);
+  border-radius: 13px;
   background: var(--card);
   color: var(--text);
   text-decoration: none;
@@ -31,7 +41,13 @@
   background: var(--card);
   color: var(--muted);
 }
-.my-book-card .my-book-cover { border: 0; border-radius: 0; }
+.my-book-card .my-book-cover {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(150deg, var(--card-2), var(--card));
+}
 .my-book-cover img {
   display: block;
   width: 100%;
@@ -39,7 +55,25 @@
   min-height: 0;
   object-fit: contain;
 }
-.my-book-label { display: grid; align-content: start; gap: 3px; min-width: 0; padding: 7px 9px; }
+.my-book-card .my-book-cover img {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: calc(100% - 18px);
+  max-height: calc(100% - 18px);
+  margin: auto;
+  border-radius: 4px;
+  box-shadow: 0 4px 11px #0004;
+}
+.my-book-label {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 9px 11px;
+  border-top: 1px solid var(--border-soft);
+}
 .my-book-title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -47,7 +81,7 @@
   overflow: hidden;
   overflow-wrap: anywhere;
   font-size: 14px;
-  font-weight: 680;
+  font-weight: 700;
   line-height: 1.25;
 }
 .my-book-author {
@@ -57,7 +91,10 @@
   color: var(--muted);
   font-size: 12px;
 }
-.my-book-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 10px; }
+.my-book-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (hover: hover) {
+  .my-book-card:hover { border-color: color-mix(in srgb, var(--text) 42%, transparent); }
+}
 .my-book-detail {
   display: grid;
   align-items: start;
@@ -83,6 +120,7 @@
 .my-books-retry { display: flex; justify-content: center; }
 @media (max-width: 580px) {
   .my-books-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+  .my-books-shelf-head h1 { font-size: 20px; }
   .my-book-detail { grid-template-columns: minmax(0, 1fr); gap: 22px; }
   .my-book-sidebar .my-book-cover { max-width: 210px; margin-inline: auto; }
 }
