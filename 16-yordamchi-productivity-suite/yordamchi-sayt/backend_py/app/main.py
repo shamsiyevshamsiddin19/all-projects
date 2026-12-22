@@ -347,6 +347,12 @@ async def api_entry(request: Request):
     # So'rov toshqinidan himoya (kichik serverni yiqilishdan saqlaydi).
     security.check_request_rate(request)
 
+    if action == "my_books_sync":
+        if request.method != "POST":
+            raise ApiError("So‘rov usuli noto‘g‘ri.", 405)
+        payload = await my_books.sync_payload(request)
+        return await run_in_threadpool(my_books.sync_book, payload)
+
     # Mobil/Desktop Bearer tokeni bo'lsa sessiya kontekstini ochamiz.
     app_tokens.authenticate_bearer(request)
 

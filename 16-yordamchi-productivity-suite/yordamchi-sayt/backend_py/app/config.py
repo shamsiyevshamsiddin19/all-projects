@@ -129,6 +129,8 @@ class Settings:
     # Telegram Userbot boshqaruv API (shamsiyev.uz serveridagi xizmat)
     USERBOT_API_URL: str = os.getenv("USERBOT_API_URL", "https://userbot.shamsiyev.uz").rstrip("/")
     USERBOT_AUTH_TOKEN: str = os.getenv("USERBOT_AUTH_TOKEN", "").strip()
+    MY_BOOKS_SYNC_TOKEN: str = os.getenv("MY_BOOKS_SYNC_TOKEN", "").strip()
+    MY_BOOKS_OCR: bool = _bool("MY_BOOKS_OCR", False)
 
     # Gemini AI (kontekstli tarjima va boshqa AI xizmatlari uchun)
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
