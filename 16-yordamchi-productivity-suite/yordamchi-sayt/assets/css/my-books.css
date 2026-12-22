@@ -11,9 +11,12 @@
 .my-books-grid li { min-width: 0; }
 .my-book-card {
   display: grid;
-  grid-template-rows: auto 55px;
-  gap: 4px;
+  grid-template-rows: auto 70px;
   height: 100%;
+  overflow: hidden;
+  border: 1px solid light-dark(#818181, #ededed);
+  border-radius: 10px;
+  background: var(--card);
   color: var(--text);
   text-decoration: none;
 }
@@ -28,6 +31,7 @@
   background: var(--card);
   color: var(--muted);
 }
+.my-book-card .my-book-cover { border: 0; border-radius: 0; }
 .my-book-cover img {
   display: block;
   width: 100%;
@@ -35,7 +39,7 @@
   min-height: 0;
   object-fit: contain;
 }
-.my-book-label { display: grid; align-content: start; gap: 3px; min-width: 0; }
+.my-book-label { display: grid; align-content: start; gap: 3px; min-width: 0; padding: 7px 9px; }
 .my-book-title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -54,9 +58,6 @@
   font-size: 12px;
 }
 .my-book-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 10px; }
-@media (hover: hover) {
-  .my-book-card:hover .my-book-cover { border-color: var(--accent); }
-}
 .my-book-detail {
   display: grid;
   align-items: start;
