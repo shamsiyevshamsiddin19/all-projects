@@ -19,19 +19,19 @@
     return '<ul class="my-books-grid">' + books.map(function (book) {
       return '<li><a class="my-book-card" href="#/tools/book?id=' + encodeURIComponent(book.id) + '">' +
         cover(book) + '<span class="my-book-label"><span class="my-book-title">' + App.esc(book.title) +
-        '</span><span class="my-book-author">' + App.esc(book.author) + '</span></span></a></li>';
+        '</span><span class="my-book-author">' + App.esc(book.author || 'Muallif ko‘rsatilmagan') + '</span></span></a></li>';
     }).join('') + '</ul>';
   }
 
   function bookPage(book) {
     var facts = [
-      ['Muallif', book.author], ['Janr', book.genre], ['Til', book.language], ['Holati', 'O‘qilgan'],
+      ['Muallif', book.author || 'Ko‘rsatilmagan'], ['Janr', book.genre], ['Til', book.language], ['Holati', 'O‘qilgan'],
     ].filter(function (fact) { return Boolean(fact[1]); });
     return '<article class="my-book-detail"><aside class="my-book-sidebar">' +
       cover(book) + '<dl class="my-book-facts">' + facts.map(function (fact) {
         return '<div><dt>' + fact[0] + '</dt><dd>' + App.esc(fact[1]) + '</dd></div>';
       }).join('') + '</dl></aside><section class="my-book-info"><h2>Kitob haqida</h2><p>' +
-      App.esc(book.description) + '</p>' +
+      App.esc(book.description || 'Tavsif qo‘shilmagan.') + '</p>' +
       (typeof book.reference === 'string' && book.reference.startsWith('https://')
         ? '<a class="my-book-source" href="' + App.esc(book.reference) +
           '" target="_blank" rel="noopener noreferrer">Kitob ma’lumotlari manbasi</a>' : '') +
