@@ -31,9 +31,16 @@ def _catalog():
         return []
 
 
+def _telegram_message_id(book: dict) -> int:
+    match = re.fullmatch(r"tg-([0-9]+)", book["id"])
+    return int(match[1]) if match else 0
+
+
 def list_books(request: Request):
     security.require_admin(request, "Kitoblarim bo‘limi faqat egasiga ochiq.")
-    response = success({"books": _catalog()})
+    # Dastlabki katalog eski kitobdan yangi kitobga qarab kiritilgan.
+    books = sorted(reversed(_catalog()), key=_telegram_message_id, reverse=True)
+    response = success({"books": books})
     response.headers["Cache-Control"] = "private, no-store"
     return response
 
