@@ -1,0 +1,87 @@
+/* Kitoblarim: muqovalar va kitob tafsilotlari. */
+.my-books-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 142px), 1fr));
+  gap: 22px 16px;
+  max-width: 1080px;
+  padding: 0;
+  margin: 12px auto 0;
+  list-style: none;
+}
+.my-books-grid li { min-width: 0; }
+.my-book-card {
+  display: grid;
+  grid-template-rows: auto 55px;
+  gap: 4px;
+  height: 100%;
+  color: var(--text);
+  text-decoration: none;
+}
+.my-book-cover {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--muted);
+}
+.my-book-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.my-book-label { display: grid; align-content: start; gap: 3px; min-width: 0; }
+.my-book-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 680;
+  line-height: 1.25;
+}
+.my-book-author {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+.my-book-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 10px; }
+@media (hover: hover) {
+  .my-book-card:hover .my-book-cover { border-color: var(--accent); }
+}
+.my-book-detail {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(190px, 255px) minmax(0, 1fr);
+  gap: clamp(22px, 4vw, 52px);
+  max-width: 960px;
+  margin: 12px auto 0;
+}
+.my-book-facts { margin: 15px 0 0; font-size: 13px; }
+.my-book-facts > div {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
+  gap: 8px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+}
+.my-book-facts dt { color: var(--muted); }
+.my-book-facts dd { margin: 0; overflow-wrap: anywhere; }
+.my-book-info { padding: 1px 0; }
+.my-book-info h2 { margin: 0 0 12px; font-size: 20px; }
+.my-book-info p { margin: 0; color: var(--text-2); line-height: 1.7; white-space: pre-line; }
+.my-book-source { display: inline-block; margin-top: 18px; color: var(--text-2); text-underline-offset: 3px; }
+.my-books-retry { display: flex; justify-content: center; }
+@media (max-width: 580px) {
+  .my-books-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+  .my-book-detail { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .my-book-sidebar .my-book-cover { max-width: 210px; margin-inline: auto; }
+}

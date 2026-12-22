@@ -16,7 +16,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from .config import settings
 from .errors import ApiError, json_response, register_exception_handlers
 from .handlers import activity, app_sync, auth, boost, dictionary, finance, goals, instagram, kun_reminders, language_topics, media, misc, quiz, reja, server_status, sport, storage, translate, tts, tuit_lms, userbot, video_transcripts
-from .handlers import day_summary, telegram_cleaner, telegram_schedule, instagram_analytics, instagram_content, instagram_publish, instagram_userbot
+from .handlers import day_summary, telegram_cleaner, telegram_schedule, instagram_analytics, instagram_content, instagram_publish, instagram_userbot, my_books
 from . import app_tokens, db, idempotency, security
 from .owner import owner_context
 
@@ -366,6 +366,9 @@ async def api_entry(request: Request):
 
     if action.startswith("instagram_meta_"):
         return await _instagram_meta_action(request, action.removeprefix("instagram_meta_"))
+
+    if action == "my_books_list" and request.method == "GET":
+        return await run_in_threadpool(my_books.list_books, request)
 
     if action == "telegram_schedule_list" and request.method == "GET":
         security.require_admin(request)
