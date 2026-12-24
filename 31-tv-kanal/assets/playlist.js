@@ -90,15 +90,22 @@
         var name = line.slice(divider + 1).replace(/\s*\(\d{3,4}[pi]\)|\s*\[(?:Geo-blocked|Not 24\/7)\]/gi, "").trim();
         pending = name ? {
           name: name,
+          backups: [],
           country: countryCode(tags, guide && guide[1]),
           category: categoryCode(tags, group ? group[1] : "", name),
           group: group && /rus/i.test(group[1]) ? "ru" : "uz",
           guide: guide ? guide[1].split("@")[0].toLowerCase() : "",
           logo: logo ? logo[1] : ""
         } : null;
+      } else if (pending && line.startsWith("#EXTBACKUP:")) {
+        const address = line.slice("#EXTBACKUP:".length).trim();
+        if (/^https?:\/\/[^\s]+$/i.test(address) && !pending.backups.includes(address)) {
+          pending.backups.push(address);
+        }
       } else if (pending && line && line.charAt(0) !== "#") {
         if (/^https?:\/\/[^\s]+$/i.test(line)) {
           pending.url = line;
+          pending.backups = pending.backups.filter(url => url !== line);
           pending.id = pending.group + ":" + pending.name.toLowerCase();
           channels.push(pending);
         }
