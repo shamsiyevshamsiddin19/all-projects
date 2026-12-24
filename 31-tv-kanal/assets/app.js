@@ -483,7 +483,7 @@
 
   function loadChannels(useDefault = false) {
     const request = new XMLHttpRequest();
-    request.open("GET", useDefault ? "data/ochiq.m3u" : "data/kanallar.m3u");
+    request.open("GET", (useDefault ? "data/ochiq.m3u" : "data/kanallar.m3u") + (location.protocol === "file:" ? "" : "?v=20261224-2"));
     request.timeout = 12000;
     request.onloadend = () => {
       if (request.status === 404 && !useDefault) {
