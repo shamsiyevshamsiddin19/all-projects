@@ -7,7 +7,7 @@
   <meta name="description" content="O‘zbek va rus tilidagi jonli telekanallar va efir dasturi.">
   <title>Mening TV</title>
   <link rel="icon" href="icon.png">
-  <link rel="stylesheet" href="assets/style.css?v=20261224-2">
+  <link rel="stylesheet" href="assets/style.css?v=20261224-4">
 </head>
 <body>
   <main id="player" tabindex="-1" aria-label="Mening TV">
@@ -24,6 +24,7 @@
           <div id="live"><i></i><span id="state">JONLI EFIR</span></div>
           <span id="quality" hidden></span>
           <span id="language"></span>
+          <span id="reserve" hidden></span>
           <div class="clock"><span id="date"></span><time id="clock"></time></div>
         </div>
         <div class="programs">
@@ -54,6 +55,7 @@
             <button id="next" data-icon="next" title="Keyingi kanal (↑)" aria-label="Keyingi kanal"></button>
           </div>
           <div class="group sound">
+            <button id="saver" aria-pressed="true" title="Tejamkor rejim (Q)" aria-label="Tejamkor rejim"><span data-icon="signal"></span><span id="mode-label">Tejamkor</span></button>
             <button id="mute" data-icon="volume" aria-label="Ovoz" title="Ovoz (M)"></button>
             <input id="volume" type="range" min="0" max="100" value="70" aria-label="Ovoz balandligi">
             <button id="fullscreen" data-icon="fullscreen" aria-label="To‘liq ekran" title="To‘liq ekran (F)"></button>
@@ -84,10 +86,12 @@
   <script>
     if (window.tizen) document.write('<script src="$WEBAPIS/webapis/webapis.js"><\/script>');
   </script>
-  <script src="assets/icons.js?v=20261224-2"></script>
-  <script src="assets/playlist.js?v=20261224-2"></script>
-  <script src="assets/player.js?v=20261224-2"></script>
-  <script src="assets/guide.js?v=20261224-2"></script>
-  <script src="assets/app.js?v=20261224-2"></script>
+  <script src="assets/icons.js?v=20261224-4"></script>
+  <script src="assets/playlist.js?v=20261224-4"></script>
+  <script src="assets/streaming.js?v=20261224-4"></script>
+  <script src="assets/ahead.js?v=20261224-4"></script>
+  <script src="assets/player.js?v=20261224-4"></script>
+  <script src="assets/guide.js?v=20261224-4"></script>
+  <script src="assets/app.js?v=20261224-4"></script>
 </body>
 </html>
