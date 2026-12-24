@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets"
+        xmlns:tizen="http://tizen.org/ns/widgets"
+        id="https://mening-tv.local" version="1.0.0" viewmodes="maximized">
+  <tizen:application id="MgTV2k9X4a.MeningTV" package="MgTV2k9X4a" required_version="2.3"/>
+  <tizen:profile name="tv-samsung"/>
+  <name>Mening TV</name>
+  <description>O‘zbek va rus tilidagi jonli telekanallar</description>
+  <content src="index.html"/>
+  <icon src="icon.png"/>
+  <feature name="http://tizen.org/feature/screen.size.all"/>
+  <access origin="*" subdomains="true"/>
+  <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+  <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable"
+    encryption="disable" install-location="auto" hwkey-event="enable"/>
+</widget>

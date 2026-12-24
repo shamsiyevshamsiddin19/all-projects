@@ -1,0 +1,30 @@
+# Mening TV
+
+O‘zbek va rus tilidagi jonli efirlarni pult yoki klaviatura bilan boshqarish uchun brauzer pleyeri.
+
+## Ishga tushirish
+
+Python 3.10 yoki yangiroq versiya bilan loyiha papkasida `python3 server.py` buyrug‘ini bajaring. Kompyuterda [Mening TV](http://127.0.0.1:8789/) sahifasini oching.
+
+Televizordan ham foydalanish uchun kompyuter va TV’ni bir Wi-Fi tarmog‘iga ulang. Serverni `python3 server.py --tv TV_IP` bilan ishga tushiring. `TV_IP` o‘rniga televizorning mahalliy IPv4 manzilini kiriting. TV brauzerida `http://KOMPYUTER_IP:8789/` ni oching. Server ishlayotganida kompyuter yoqilgan bo‘lishi kerak.
+
+## Boshqaruv
+
+| Tugma | Amal |
+| --- | --- |
+| ↑ yoki CH+ / ↓ yoki CH− | Keyingi yoki oldingi kanal |
+| 0–9 | Kanal raqamini terish. OK darhol tasdiqlaydi. |
+| OK / Enter | Yashirin panelni chiqarish, ochiq panelda ro‘yxatni ochish yoki tanlovni tasdiqlash |
+| ← → | Panel tugmalarini tanlash yoki ro‘yxatda til va sevimlilarni almashtirish |
+| Back / Esc | Ro‘yxatni yopish yoki panelni yashirish |
+| Space / M / + / − | Pauza, ovozni o‘chirish va ovoz balandligi |
+| L / G / I | Kanallar, dastur jadvali va axborot paneli |
+| F / S / R | To‘liq ekran, sevimlilar va avvalgi kanalga qaytish |
+
+Brauzer ovoz bilan avtomatik ijroni cheklasa, karnay belgisini bosing. Miracast rejimida boshqaruv kompyuterda ishlaydi. TV brauzerida pultning brauzerga uzatiladigan tugmalari ishlaydi.
+
+## Manbalar
+
+Server mahalliy `data/kanallar.m3u` faylini o‘qiydi. Fayl bo‘lmasa, `data/ochiq.m3u` ro‘yxatini ishlatadi. Shaxsiy pleylist Git orqali tarqatilmaydi. Ro‘yxatda hududiy va vaqt bo‘yicha farqlanuvchi variantlar ham bor. Ayrim manbalar hudud yoki provayder bo‘yicha cheklangan. MTRK kanallari uchun [rasmiy efirlar](https://mtrk.uz/uz/live/ozbekiston-24) ishlatiladi.
+
+Server [Open-EPG](https://www.open-epg.com/app/guides.php) va [IPTVX](https://iptvx.one/EPG_LITE) XMLTV ma’lumotlarini har sakkiz soatda yangilaydi. Birinchi yuklash bir necha daqiqa olishi mumkin. Jadval topilganda pleyer ko‘rsatuv vaqtini qurilmaning mahalliy vaqtiga o‘giradi. Jadvalsiz ham efir ochiladi.
