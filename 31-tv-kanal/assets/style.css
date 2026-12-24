@@ -67,7 +67,7 @@ h1 { font-size: 2.3rem; line-height: 1.18; margin: 0; font-weight: 800; letter-s
 .group button, #close { width: 2.8rem; height: 2.8rem; }
 .group .pill { width: auto; padding: 0 1.12rem; gap: .62rem; border-radius: 2rem; background: #ffffff1f; border: 1px solid #ffffff36; font-weight: 700; }
 .group .pill:hover { background: #ffffff38; }
-#favorite[aria-pressed=true] svg, #tabs [aria-pressed=true] svg { fill: currentColor; }
+#favorite[aria-pressed=true] svg, #tabs [data-filter=favorites][aria-pressed=true] svg { fill: currentColor; }
 .transport { position: absolute; left: 50%; transform: translateX(-50%); gap: 1.1rem; }
 #play { background: #fff; color: #121317; width: 3.25rem; height: 3.25rem; }
 #play:hover { background: #e0e4ed; }
@@ -83,9 +83,9 @@ h1 { font-size: 2.3rem; line-height: 1.18; margin: 0; font-weight: 800; letter-s
 #drawer { position: fixed; top: 0; bottom: 0; left: 0; width: min(29rem,100%); background: #0e1116fa; box-shadow: 1rem 0 5rem #0006; display: flex; flex-direction: column; padding: 4vh 1.65rem 2.8vh; animation: slide .19s ease; }
 @keyframes slide { from { transform: translateX(-100%); } }
 h2 { margin: 0; font-size: 1.7rem; letter-spacing: -.04em; }
-#tabs { gap: .5rem; margin: 1rem 0; }
+#tabs { gap: .4rem; margin: 1rem 0; }
 #tabs button { flex: 1; border-radius: 2rem; background: #ffffff0e; height: 2.55rem; }
-#tabs button:last-child { max-width: 3.4rem; }
+
 #tabs button[aria-pressed=true], .entry:focus { color: #111318; background: #fff; }
 .search { border: 1px solid #ffffff30; border-radius: .75rem; padding: .7rem .9rem; gap: .7rem; color: #dfe2e6; }
 #search { width: 100%; background: transparent; outline: none; }
@@ -155,4 +155,23 @@ h2 { margin: 0; font-size: 1.7rem; letter-spacing: -.04em; }
 }
 @media (max-width: 360px) {
   #favorite, #language { display: none; }
+}
+
+/* Davlat tanlovi kanal raqamlari va til filtrlarini o‘zgartirmaydi. */
+#tabs button { font-size: .92rem; font-weight: 700; }
+#tabs button[data-filter=countries] { flex: 1.4; gap: .35rem; }
+#tabs button[data-filter=countries] svg { width: 1.12rem; height: 1.12rem; }
+#tabs button[data-filter=favorites] { flex: 0 0 2.8rem; }
+#drawer-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#country-back { margin-right: .5rem; width: 2.35rem; height: 2.35rem; flex-shrink: 0; background: #ffffff14; }
+#country-back + #drawer-title { margin-right: auto; }
+#close { flex-shrink: 0; }
+.country-row { gap: .7rem; padding-inline: .8rem; font-weight: 700; }
+.country-row .flag { display: grid; place-items: center; flex: 0 0 1.9rem; font: 1.45rem/1 "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif; }
+.country-count { margin-left: auto; white-space: nowrap; font-size: .86rem; font-weight: 600; opacity: .74; font-variant-numeric: tabular-nums; }
+.country-row > span:last-child svg { width: 1rem; opacity: .65; }
+@media (max-width: 370px) {
+  #tabs button[data-filter=countries] span:first-child { display: none; }
+  #tabs button { font-size: .84rem; }
+  .country-row { gap: .4rem; padding-inline: .5rem; }
 }

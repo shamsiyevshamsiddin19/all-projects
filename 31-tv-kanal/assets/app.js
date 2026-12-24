@@ -23,6 +23,9 @@
   let state = "loading";
   let bufferingTimer;
   let filter = "uz";
+  let countries = [];
+  let country = null;
+  let countryQuery = "";
   let mode = "";
   let digits = "";
   let hideTimer, osdTimer, numberTimer;
@@ -291,13 +294,71 @@
     node.scrollIntoView({ block: "nearest" });
   }
 
+  function countryRow(group) {
+    const row = document.createElement("button");
+    row.className = "entry country-row";
+    row.dataset.country = group.code;
+    const flag = document.createElement("span");
+    flag.className = "flag";
+    flag.setAttribute("aria-hidden", "true");
+    if (group.code === "ZZ") setIcon(flag, "globe");
+    else flag.textContent = Array.from(group.code, letter =>
+      String.fromCodePoint(127397 + letter.charCodeAt(0))).join("");
+    const label = document.createElement("span");
+    label.className = "entry-title";
+    label.textContent = group.name;
+    const count = document.createElement("span");
+    count.className = "country-count";
+    count.textContent = group.channels.length + " ta kanal";
+    const arrow = document.createElement("span");
+    setIcon(arrow, "nextPage");
+    row.append(flag, label, count, arrow);
+    row.onclick = () => {
+      countryQuery = search.value;
+      country = group;
+      search.value = "";
+      renderList(true);
+    };
+    return row;
+  }
+
+  function returnToCountries() {
+    if (mode !== "channels" || !country) return false;
+    const code = country.code;
+    country = null;
+    search.value = countryQuery;
+    renderList();
+    focusRow(list.querySelector('[data-country="' + code + '"]') || list.firstElementChild || search);
+    return true;
+  }
+
   function renderList(focus = false) {
     const query = TVPlaylist.normalized(search.value.trim());
-    const results = channels.filter(item => {
-      const match = filter === "favorites" ? favorites.has(item.id) : item.group === filter;
+    const selecting = filter === "countries" && !country;
+    const prompt = selecting ? "Davlat qidirish" : "Kanal nomi yoki raqami";
+    search.placeholder = prompt;
+    search.setAttribute("aria-label", selecting ? prompt : "Kanal qidirish");
+    get("country-back").hidden = !country;
+    text("drawer-title", selecting ? "Davlatlar" : country ? country.name : "Kanallar");
+    tabs.forEach(tab => tab.setAttribute("aria-pressed", String(tab.dataset.filter === filter)));
+    if (selecting) {
+      const groups = countries.filter(group => TVPlaylist.normalized(group.name).includes(query)
+        || (group.code !== "ZZ" && group.code.toLowerCase() === query));
+      const total = groups.reduce((sum, group) => sum + group.channels.length, 0);
+      const known = groups.filter(group => group.code !== "ZZ").length;
+      text("count", !groups.length ? "Davlat topilmadi" :
+        (known ? known + " ta davlat · " : "") + total + " ta kanal");
+      list.textContent = "";
+      groups.forEach(group => list.appendChild(countryRow(group)));
+      list.scrollTop = 0;
+      if (focus) focusRow(list.firstElementChild || search);
+      return;
+    }
+    const source = country ? country.channels : channels;
+    const results = source.filter(item => {
+      const match = country || (filter === "favorites" ? favorites.has(item.id) : item.group === filter);
       return match && (!query || TVPlaylist.normalized(item.name).includes(query) || pad(item.number).startsWith(query));
     });
-    tabs.forEach(tab => tab.setAttribute("aria-pressed", String(tab.dataset.filter === filter)));
     text("count", results.length ? results.length + " ta kanal" : query ? "Kanal topilmadi" : "Sevimlilar ro‘yxati bo‘sh");
     list.textContent = "";
     const fragment = document.createDocumentFragment();
@@ -349,20 +410,27 @@
     hide();
     screen.classList.remove("clean");
     get("shade").hidden = drawer.hidden = false;
+    get("country-back").hidden = true;
     get("filters").hidden = mode === "schedule";
     list.classList.toggle("schedule", mode === "schedule");
     text("drawer-title", mode === "schedule" ? "Efir dasturi" : "Kanallar");
     if (mode === "schedule") renderGuide();
     else {
       search.value = "";
-      filter = current.group;
+      if (!country || country.code !== current.country) {
+        country = null;
+        filter = current.group;
+      }
       renderList(true);
     }
   }
 
   window.addEventListener("popstate", () => {
     historyOpen = false;
-    if (mode) closeDrawer();
+    if (returnToCountries()) {
+      history.pushState({ drawer: true }, "");
+      historyOpen = true;
+    } else if (mode) closeDrawer();
   });
 
   function closeDrawer() {
@@ -420,7 +488,7 @@
 
   function back() {
     if (digits) cancelDigits();
-    else if (mode) closeDrawer();
+    else if (mode) { if (!returnToCountries()) closeDrawer(); }
     else if (!hud.classList.contains("concealed") && state === "playing") hide();
     else openDrawer("channels");
   }
@@ -485,6 +553,8 @@
   });
 
   tabs.forEach(tab => tab.onclick = () => {
+    country = null;
+    countryQuery = "";
     filter = tab.dataset.filter;
     search.value = "";
     renderList();
@@ -493,6 +563,7 @@
   click("channels", () => openDrawer("channels"));
   click("guide", () => openDrawer("schedule"));
   click("up-next", () => openDrawer("schedule"));
+  click("country-back", returnToCountries);
   click("close", closeDrawer);
   click("shade", closeDrawer);
   click("favorite", toggleFavorite);
@@ -544,7 +615,7 @@
 
   function loadChannels(useDefault = false) {
     const request = new XMLHttpRequest();
-    request.open("GET", (useDefault ? "data/ochiq.m3u" : "data/kanallar.m3u") + (location.protocol === "file:" ? "" : "?v=20261224-3"));
+    request.open("GET", (useDefault ? "data/ochiq.m3u" : "data/kanallar.m3u") + (location.protocol === "file:" ? "" : "?v=20261224-5"));
     request.timeout = 12000;
     request.onloadend = () => {
       if (request.status === 404 && !useDefault) {
@@ -552,6 +623,7 @@
         return;
       }
       channels = TVPlaylist.prioritize(TVPlaylist.parse(request.responseText || ""));
+      countries = TVPlaylist.byCountry(channels);
       if (!channels.length) {
         updateState("error");
         text("message", "Kanal ro‘yxati ochilmadi");

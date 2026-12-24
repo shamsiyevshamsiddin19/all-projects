@@ -1,6 +1,37 @@
 (function (root) {
   "use strict";
 
+  // Audio tili va telekanal davlati alohida belgilar. ZZ — ma’lumoti yo‘q.
+  const countryNames = {
+    UZ: "O‘zbekiston", RU: "Rossiya", US: "AQSH", BY: "Belarus", EE: "Estoniya",
+    FR: "Fransiya", DE: "Germaniya", KG: "Qirg‘iziston", KZ: "Qozog‘iston",
+    UA: "Ukraina", CN: "Xitoy", ZZ: "Aniqlanmagan"
+  };
+  let regions;
+  try { regions = new Intl.DisplayNames(["uz"], { type: "region" }); }
+  catch (error) { /* Eski TV brauzerlarida ichki nomlar yetarli. */ }
+
+  function countryCode(tags, guide) {
+    const tag = /(?:^|\s)tvg-country="\s*([a-z]{2})(?=["\s;,|])/i.exec(tags);
+    const suffix = /\.([a-z]{2})(?:@|$)/i.exec(guide || "");
+    return (tag ? tag[1] : suffix ? suffix[1] : "ZZ").toUpperCase();
+  }
+
+  function byCountry(channels) {
+    const groups = new Map();
+    const rank = code => code === "UZ" ? 0 : code === "RU" ? 1 : code === "ZZ" ? 3 : 2;
+    for (const channel of channels) {
+      const code = channel.country || "ZZ";
+      if (!groups.has(code)) {
+        const name = countryNames[code] || (regions && regions.of(code)) || code;
+        groups.set(code, { code, name, channels: [] });
+      }
+      groups.get(code).channels.push(channel);
+    }
+    return Array.from(groups.values()).sort((a, b) =>
+      rank(a.code) - rank(b.code) || a.name.localeCompare(b.name, "uz"));
+  }
+
   function parse(text) {
     var channels = [];
     var pending = null;
@@ -21,6 +52,7 @@
         var name = line.slice(divider + 1).replace(/\s*\(\d{3,4}[pi]\)|\s*\[(?:Geo-blocked|Not 24\/7)\]/gi, "").trim();
         pending = name ? {
           name: name,
+          country: countryCode(tags, guide && guide[1]),
           group: group && /rus/i.test(group[1]) ? "ru" : "uz",
           guide: guide ? guide[1].split("@")[0].toLowerCase() : "",
           logo: logo ? logo[1] : ""
@@ -68,5 +100,5 @@
     });
   }
 
-  root.TVPlaylist = { parse: parse, mark: mark, normalized: normalized, prioritize: prioritize };
+  root.TVPlaylist = { parse: parse, mark: mark, normalized: normalized, prioritize: prioritize, byCountry: byCountry };
 }(typeof module === "object" ? module.exports : window));
