@@ -258,7 +258,7 @@
       if (token !== generation) return;
       pendingPlan = null;
       const urls = [channel.url, ...channel.backups];
-      player.play(channel.url, channel.backups, selected, channel.relay, urls[index], unavailable);
+      player.play(channel.url, channel.backups, selected, channel.relay, urls[index], unavailable, channel.group);
     };
     if (selected || !Number.isInteger(channel.relay) || !channel.backups.length ||
         navigator.onLine === false) return open(0);

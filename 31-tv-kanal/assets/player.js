@@ -21,7 +21,7 @@
 
     let profile = "economy";
     let reserveSeconds = 0;
-    let relayId;
+    let relayId, language;
     let skipReserve = () => false;
     let stalled;
     let direct = new Set();
@@ -41,7 +41,7 @@
       if (root.Hls) { ready(); return; }
       if (!hlsScript) {
         hlsScript = document.createElement("script");
-        hlsScript.src = "vendor/hls.light.min.js";
+        hlsScript.src = "vendor/hls.min.js";
         hlsScript.addEventListener("error", function () { hlsScript = null; });
         document.head.appendChild(hlsScript);
       }
@@ -96,7 +96,8 @@
       release();
     }
 
-    function play(url, backups, selected, id, ranked, unavailable) {
+    function play(url, backups, selected, id, ranked, unavailable, group) {
+      language = group;
       rounds = 0;
       relayId = id;
       direct = new Set();
@@ -261,6 +262,7 @@
             if (!root.Hls || !root.Hls.isSupported()) return canPlayNative ? nativeVideo() : fail();
             const H = root.Hls;
             const options = TVStream.config(source.attempts, source.multiple, profile, reserveSeconds);
+            if (language === "ru" || language === "uz") options.audioPreference = { lang: language };
             const ahead = TVAhead.create(H.DefaultConfig.loader, () => engine.latestLevelDetails,
               () => saver && (holding || !video.paused) && TVStream.seconds(video) < 16);
             if (/^https:\/\/tv\.mtrk\.my\//i.test(source.url)) options.fLoader = ahead.Loader;

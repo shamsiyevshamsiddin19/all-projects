@@ -120,3 +120,9 @@ test("Tez boshlash va qo‘lda tanlangan zaxira chegaralari", () => {
     }
   }
 });
+
+test("HLS pleyeri alohida ovoz yo‘llari va ularning ro‘yxatini qo‘llaydi", () => {
+  const Hls = require("../vendor/hls.min.js");
+  assert.equal(typeof Hls.DefaultConfig.audioTrackController, "function");
+  assert.equal(typeof Hls.DefaultConfig.audioStreamController, "function");
+});

@@ -67,6 +67,8 @@ Chrome yoki MediaSource ishlaydigan brauzerda pultdagi ← → bilan signal belg
 
 Avval **Tejamkor** va **Avto** bilan sinab ko‘ring. Tez-tez uzilishda soat belgili tugmani yoki **Z** ni bosib, 30, 45 yoki 60 soniya tanlang. Pleyer tanlangan zaxirani yig‘ishga harakat qiladi. Kutishni qisqartirish uchun **Hozir ko‘rish** ni bosing. Paneldagi «Zaxira» soni ayni paytda ijro etishga tayyor videoni ko‘rsatadi. Zaxirani oshirish efirni kechiktiradi. Uzilishdan keyin tezroq tiklanish uchun pleyer kichikroq zaxira bilan boshlaydi.
 
+Alohida ovoz yo‘llari mavjud bo‘lsa, pleyer kanal bo‘limiga mos o‘zbekcha yoki ruscha ovozni tanlashga harakat qiladi. Mos til topilmasa, efir manbasining odatiy ovozi ishlatiladi.
+
 Pleyer faqat efir manbasi taqdim etgan sifatlarni tanlaydi. Bitta variant bo‘lsa, tezlik o‘sha oqimning o‘rtacha bitreytidan past bo‘lganda zaxira vaqt o‘tishi bilan tugashi mumkin. TV qurilmasining ichki pleyeri ishlatilsa, zaxira va sifatni qurilmaning o‘zi belgilaydi.
 
 ## Mahalliy media server
