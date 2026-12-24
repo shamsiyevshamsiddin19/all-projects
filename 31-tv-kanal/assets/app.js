@@ -23,9 +23,9 @@
   let state = "loading";
   let bufferingTimer;
   let filter = "uz";
-  let countries = [];
-  let country = null;
-  let countryQuery = "";
+  const sections = { countries: [], categories: [] };
+  let activeGroup = null;
+  let groupQuery = "";
   let mode = "";
   let digits = "";
   let hideTimer, osdTimer, numberTimer;
@@ -294,14 +294,16 @@
     node.scrollIntoView({ block: "nearest" });
   }
 
-  function countryRow(group) {
+  function groupRow(group) {
     const row = document.createElement("button");
-    row.className = "entry country-row";
-    row.dataset.country = group.code;
+    const isCategory = filter === "categories";
+    row.className = "entry " + (isCategory ? "category-row" : "country-row");
+    row.dataset[isCategory ? "category" : "country"] = group.code;
     const flag = document.createElement("span");
     flag.className = "flag";
     flag.setAttribute("aria-hidden", "true");
-    if (group.code === "ZZ") setIcon(flag, "globe");
+    if (isCategory) setIcon(flag, group.code);
+    else if (group.code === "ZZ") setIcon(flag, "globe");
     else flag.textContent = Array.from(group.code, letter =>
       String.fromCodePoint(127397 + letter.charCodeAt(0))).join("");
     const label = document.createElement("span");
@@ -314,49 +316,55 @@
     setIcon(arrow, "nextPage");
     row.append(flag, label, count, arrow);
     row.onclick = () => {
-      countryQuery = search.value;
-      country = group;
+      groupQuery = search.value;
+      activeGroup = group;
       search.value = "";
       renderList(true);
     };
     return row;
   }
 
-  function returnToCountries() {
-    if (mode !== "channels" || !country) return false;
-    const code = country.code;
-    country = null;
-    search.value = countryQuery;
+  function returnToGroups() {
+    if (mode !== "channels" || !activeGroup) return false;
+    const code = activeGroup.code;
+    activeGroup = null;
+    search.value = groupQuery;
     renderList();
-    focusRow(list.querySelector('[data-country="' + code + '"]') || list.firstElementChild || search);
+    const key = filter === "categories" ? "category" : "country";
+    const row = Array.from(list.children).find(item => item.dataset[key] === code);
+    focusRow(row || list.firstElementChild || search);
     return true;
   }
 
   function renderList(focus = false) {
     const query = TVPlaylist.normalized(search.value.trim());
-    const selecting = filter === "countries" && !country;
-    const prompt = selecting ? "Davlat qidirish" : "Kanal nomi yoki raqami";
+    const selecting = sections[filter] && !activeGroup;
+    const isCategory = filter === "categories";
+    const title = isCategory ? "Toifalar" : "Davlatlar";
+    const noun = isCategory ? "Toifa" : "Davlat";
+    const prompt = selecting ? noun + " qidirish" : "Kanal nomi yoki raqami";
     search.placeholder = prompt;
     search.setAttribute("aria-label", selecting ? prompt : "Kanal qidirish");
-    get("country-back").hidden = !country;
-    text("drawer-title", selecting ? "Davlatlar" : country ? country.name : "Kanallar");
+    get("country-back").hidden = !activeGroup;
+    get("country-back").setAttribute("aria-label", title + "ga qaytish");
+    text("drawer-title", selecting ? title : activeGroup ? activeGroup.name : "Kanallar");
     tabs.forEach(tab => tab.setAttribute("aria-pressed", String(tab.dataset.filter === filter)));
     if (selecting) {
-      const groups = countries.filter(group => TVPlaylist.normalized(group.name).includes(query)
-        || (group.code !== "ZZ" && group.code.toLowerCase() === query));
+      const groups = sections[filter].filter(group => TVPlaylist.normalized(group.name).includes(query)
+        || (!isCategory && group.code !== "ZZ" && group.code.toLowerCase() === query));
       const total = groups.reduce((sum, group) => sum + group.channels.length, 0);
       const known = groups.filter(group => group.code !== "ZZ").length;
-      text("count", !groups.length ? "Davlat topilmadi" :
-        (known ? known + " ta davlat · " : "") + total + " ta kanal");
+      text("count", !groups.length ? noun + " topilmadi" :
+        (known ? known + " ta " + noun.toLowerCase() + " · " : "") + total + " ta kanal");
       list.textContent = "";
-      groups.forEach(group => list.appendChild(countryRow(group)));
+      groups.forEach(group => list.appendChild(groupRow(group)));
       list.scrollTop = 0;
       if (focus) focusRow(list.firstElementChild || search);
       return;
     }
-    const source = country ? country.channels : channels;
+    const source = activeGroup ? activeGroup.channels : channels;
     const results = source.filter(item => {
-      const match = country || (filter === "favorites" ? favorites.has(item.id) : item.group === filter);
+      const match = activeGroup || (filter === "favorites" ? favorites.has(item.id) : item.group === filter);
       return match && (!query || TVPlaylist.normalized(item.name).includes(query) || pad(item.number).startsWith(query));
     });
     text("count", results.length ? results.length + " ta kanal" : query ? "Kanal topilmadi" : "Sevimlilar ro‘yxati bo‘sh");
@@ -417,8 +425,8 @@
     if (mode === "schedule") renderGuide();
     else {
       search.value = "";
-      if (!country || country.code !== current.country) {
-        country = null;
+      if (!activeGroup || !activeGroup.channels.includes(current)) {
+        activeGroup = null;
         filter = current.group;
       }
       renderList(true);
@@ -427,7 +435,7 @@
 
   window.addEventListener("popstate", () => {
     historyOpen = false;
-    if (returnToCountries()) {
+    if (returnToGroups()) {
       history.pushState({ drawer: true }, "");
       historyOpen = true;
     } else if (mode) closeDrawer();
@@ -488,7 +496,7 @@
 
   function back() {
     if (digits) cancelDigits();
-    else if (mode) { if (!returnToCountries()) closeDrawer(); }
+    else if (mode) { if (!returnToGroups()) closeDrawer(); }
     else if (!hud.classList.contains("concealed") && state === "playing") hide();
     else openDrawer("channels");
   }
@@ -553,8 +561,8 @@
   });
 
   tabs.forEach(tab => tab.onclick = () => {
-    country = null;
-    countryQuery = "";
+    activeGroup = null;
+    groupQuery = "";
     filter = tab.dataset.filter;
     search.value = "";
     renderList();
@@ -563,7 +571,7 @@
   click("channels", () => openDrawer("channels"));
   click("guide", () => openDrawer("schedule"));
   click("up-next", () => openDrawer("schedule"));
-  click("country-back", returnToCountries);
+  click("country-back", returnToGroups);
   click("close", closeDrawer);
   click("shade", closeDrawer);
   click("favorite", toggleFavorite);
@@ -615,7 +623,7 @@
 
   function loadChannels(useDefault = false) {
     const request = new XMLHttpRequest();
-    request.open("GET", (useDefault ? "data/ochiq.m3u" : "data/kanallar.m3u") + (location.protocol === "file:" ? "" : "?v=20261224-5"));
+    request.open("GET", (useDefault ? "data/ochiq.m3u" : "data/kanallar.m3u") + (location.protocol === "file:" ? "" : "?v=20261224-6"));
     request.timeout = 12000;
     request.onloadend = () => {
       if (request.status === 404 && !useDefault) {
@@ -623,7 +631,8 @@
         return;
       }
       channels = TVPlaylist.prioritize(TVPlaylist.parse(request.responseText || ""));
-      countries = TVPlaylist.byCountry(channels);
+      sections.countries = TVPlaylist.byCountry(channels);
+      sections.categories = TVPlaylist.byCategory(channels);
       if (!channels.length) {
         updateState("error");
         text("message", "Kanal ro‘yxati ochilmadi");

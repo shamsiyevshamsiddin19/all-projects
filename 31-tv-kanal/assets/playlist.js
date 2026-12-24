@@ -32,6 +32,44 @@
       rank(a.code) - rank(b.code) || a.name.localeCompare(b.name, "uz"));
   }
 
+  // Tartib shu yerda belgilanadi. Faqat ro‘yxatda bor bo‘limlar ko‘rsatiladi.
+  const categories = new Map([
+    ["cinema", "Kino va seriallar"], ["music", "Musiqa"], ["sport", "Sport"],
+    ["kids", "Bolalar"], ["news", "Yangiliklar"], ["shows", "Ko‘ngilochar"],
+    ["docs", "Hujjatli va ilmiy"], ["culture", "Madaniyat"], ["general", "Umumiy"],
+    ["local", "Hududiy"], ["faith", "Diniy"], ["other", "Boshqa"]
+  ]);
+
+  function categoryCode(tags, group, name) {
+    const tag = /(?:^|\s)tvg-category="([^"]+)"/i.exec(tags);
+    if (tag && categories.has(tag[1].toLowerCase())) return tag[1].toLowerCase();
+    // Eski pleylistlarda mavzu ko‘pincha group-title yoki kanal nomida keladi.
+    const hint = normalized((tag ? tag[1] + " " : "") + group + " " + name);
+    if (/sport|спорт|матч!|футбол|football|волейбол|wwe/.test(hint)) return "sport";
+    if (/musiqa|music|муз|\bnavo\b/.test(hint)) return "music";
+    if (/bolalar|kids|детск|мульт|bolajon|aqlvoy|карусель/.test(hint)) return "kids";
+    if (/yangilik|news|новости|информацион|uzreport/.test(hint)) return "news";
+    if (/kino|cinema|movies|serial|кино|сериал/.test(hint)) return "cinema";
+    if (/hujjatli|documentary|познавател|документал/.test(hint)) return "docs";
+    if (/madaniyat|culture|культура/.test(hint)) return "culture";
+    if (/ko'ngilochar|entertainment|развлекатель/.test(hint)) return "shows";
+    if (/hududiy|regional|региональ/.test(hint)) return "local";
+    if (/diniy|религиоз|religio/.test(hint)) return "faith";
+    if (/umumiy|general|основные/.test(hint)) return "general";
+    return "other";
+  }
+
+  function byCategory(channels) {
+    const buckets = new Map();
+    for (const channel of channels) {
+      const code = categories.has(channel.category) ? channel.category : "other";
+      if (!buckets.has(code)) buckets.set(code, []);
+      buckets.get(code).push(channel);
+    }
+    return Array.from(categories, ([code, name]) => ({ code, name, channels: buckets.get(code) }))
+      .filter(group => group.channels);
+  }
+
   function parse(text) {
     var channels = [];
     var pending = null;
@@ -53,6 +91,7 @@
         pending = name ? {
           name: name,
           country: countryCode(tags, guide && guide[1]),
+          category: categoryCode(tags, group ? group[1] : "", name),
           group: group && /rus/i.test(group[1]) ? "ru" : "uz",
           guide: guide ? guide[1].split("@")[0].toLowerCase() : "",
           logo: logo ? logo[1] : ""
@@ -100,5 +139,5 @@
     });
   }
 
-  root.TVPlaylist = { parse: parse, mark: mark, normalized: normalized, prioritize: prioritize, byCountry: byCountry };
+  root.TVPlaylist = { parse: parse, mark: mark, normalized: normalized, prioritize: prioritize, byCountry, byCategory };
 }(typeof module === "object" ? module.exports : window));

@@ -30,6 +30,12 @@ Brauzer ovoz bilan avtomatik ijroni cheklasa, karnay belgisini bosing. Miracast 
 
 Kanal soniga alohida efir variantlari ham kiradi. M3U ro‘yxatida mamlakatni ikki harfli kod bilan, masalan, `tvg-country="KZ"` shaklida yozing. Bu belgi bo‘lmasa, pleyer `tvg-id` oxiridagi mamlakat kodidan foydalanadi. Davlati noaniq kanallar `ZZ` kodi bilan «Aniqlanmagan» guruhida qoladi.
 
+## Toifa bo‘yicha tanlash
+
+«Kanallar» panelida «Davlatlar» yonidagi «Toifalar» tugmasini tanlang. Har bir qatorda toifa va undagi efirlar soni ko‘rsatiladi. ↑ ↓ bilan yo‘nalishni tanlab, OK tugmasini bosing. Qidiruv avval toifani, keyin uning ichidagi kanalni nomi yoki raqami bo‘yicha topadi. Orqaga tugmasi oldingi qidiruv va tanlovga qaytaradi.
+
+Kanallar asosiy mavzusiga ko‘ra bir marta sanaladi. Bitta kanalning turli vaqt mintaqalariga mo‘ljallangan efirlari alohida hisoblanadi. Toifa tildan va davlatdan mustaqil. Yangi M3U qatorida `tvg-category="sport"` kabi belgi qo‘ying. Mavjud qiymatlar `cinema`, `music`, `sport`, `kids`, `news`, `shows`, `docs`, `culture`, `general`, `local` va `faith`. Belgi bo‘lmasa pleyer guruh va kanal nomidan toifani aniqlashga urinadi. Aniqlanmagan efirlar «Boshqa» bo‘limiga tushadi.
+
 ## Sekin internetda ko‘rish
 
 Chrome va MediaSource bilan ishlaydigan brauzerlarda **Tejamkor** rejim avvaldan yoqilgan. Pultdagi chap yoki o‘ng tugma bilan signal belgisini tanlang va **OK** bosing. Kompyuterda **Q** tugmasi shu vazifani bajaradi. Tanlov shu brauzerda saqlanadi. **Avto** rejimi tezlik yetarli bo‘lsa yuqori sifatga o‘tadi. TV o‘zining ichki video pleyeridan foydalansa, sifat tanlovini qurilmaning o‘zi boshqaradi.

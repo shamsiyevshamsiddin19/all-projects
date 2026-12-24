@@ -157,21 +157,32 @@ h2 { margin: 0; font-size: 1.7rem; letter-spacing: -.04em; }
   #favorite, #language { display: none; }
 }
 
-/* Davlat tanlovi kanal raqamlari va til filtrlarini o‘zgartirmaydi. */
-#tabs button { font-size: .92rem; font-weight: 700; }
-#tabs button[data-filter=countries] { flex: 1.4; gap: .35rem; }
-#tabs button[data-filter=countries] svg { width: 1.12rem; height: 1.12rem; }
-#tabs button[data-filter=favorites] { flex: 0 0 2.8rem; }
+/* Davlatlar va toifalar uchun umumiy tanlov paneli. */
+#tabs button { font-size: .88rem; font-weight: 700; }
+#tabs button[data-filter=countries], #tabs button[data-filter=categories] { flex: 1.42; gap: .32rem; }
+#tabs button[data-filter=categories] { flex: 1.27; }
+#tabs button span svg { width: 1.12rem; height: 1.12rem; }
+#tabs button[data-filter=favorites] { flex: 0 0 2.55rem; }
 #drawer-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #country-back { margin-right: .5rem; width: 2.35rem; height: 2.35rem; flex-shrink: 0; background: #ffffff14; }
 #country-back + #drawer-title { margin-right: auto; }
 #close { flex-shrink: 0; }
-.country-row { gap: .7rem; padding-inline: .8rem; font-weight: 700; }
-.country-row .flag { display: grid; place-items: center; flex: 0 0 1.9rem; font: 1.45rem/1 "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif; }
+.country-row, .category-row { gap: .7rem; padding-inline: .8rem; font-weight: 700; }
+.country-row .flag, .category-row .flag { display: grid; place-items: center; flex: 0 0 1.9rem; font: 1.45rem/1 "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif; }
 .country-count { margin-left: auto; white-space: nowrap; font-size: .86rem; font-weight: 600; opacity: .74; font-variant-numeric: tabular-nums; }
-.country-row > span:last-child svg { width: 1rem; opacity: .65; }
-@media (max-width: 370px) {
-  #tabs button[data-filter=countries] span:first-child { display: none; }
-  #tabs button { font-size: .84rem; }
-  .country-row { gap: .4rem; padding-inline: .5rem; }
+.country-row > span:last-child svg, .category-row > span:last-child svg { width: 1rem; opacity: .65; }
+.category-row .flag { color: #b8d7ff; }
+.category-row:focus .flag { color: inherit; }
+.category-row .flag svg { width: 1.42rem; height: 1.42rem; }
+@media (max-width: 407px) {
+  #tabs button span:first-child { display: none; }
+  #tabs { gap: .28rem; }
+  #tabs button { font-size: .85rem; }
+}
+@media (max-width: 355px) {
+  #drawer { padding-inline: .85rem; }
+  #tabs button { font-size: .8rem; }
+  #tabs button[data-filter=favorites] { flex-basis: 2.25rem; }
+
+  .country-row, .category-row { gap: .4rem; padding-inline: .5rem; }
 }
