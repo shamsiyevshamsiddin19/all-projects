@@ -29,6 +29,23 @@ ALIASES = {"my5.uz": "meningyurtim.uz", "sport.uz": "sportuz.uz",
            "milliy.uz": "milliytv.uz", "uzreporttv.uz": "uzreport.uz"}
 REFRESH = 8 * 3600
 guides = {}
+# Tomosha paytida ikki jadval bir-biri va video bilan raqobat qilmasin.
+guide_download = threading.Lock()
+watching_until = 0.0
+
+
+def copy_guide(response, output):
+    """Tejamkor rejimda jadvalning fon trafigini taxminan 96 kbit/s bilan cheklaydi."""
+    while True:
+        started = time.monotonic()
+        chunk = response.read(12 * 1024)
+        if not chunk:
+            return
+        if output.tell() + len(chunk) > 64 * 1024 * 1024:
+            raise ValueError("Jadval hajmi juda katta")
+        output.write(chunk)
+        if started < watching_until:
+            time.sleep(max(0, len(chunk) / (12 * 1024) - (time.monotonic() - started)))
 
 
 def station_ids():
@@ -84,11 +101,9 @@ def refresh(country, url, client_ids):
                     time.sleep(min(remaining, REFRESH))
             source = CACHE / f"{country}-{os.getpid()}.xml.gz"
             try:
-                with urllib.request.urlopen(url, timeout=45) as response, source.open("wb") as output:
-                    while chunk := response.read(128 * 1024):
-                        if output.tell() + len(chunk) > 64 * 1024 * 1024:
-                            raise ValueError("Jadval hajmi juda katta")
-                        output.write(chunk)
+                with guide_download:
+                    with urllib.request.urlopen(url, timeout=45) as response, source.open("wb") as output:
+                        copy_guide(response, output)
                 data = read_schedule(source, client_ids)
             finally:
                 source.unlink(missing_ok=True)
@@ -112,7 +127,13 @@ class TVHandler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def send_head(self):
+        global watching_until
         path = urlsplit(self.path).path
+        if path == "/watching":
+            watching_until = time.monotonic() + 45
+            self.send_response(204)
+            self.end_headers()
+            return None
         if path.startswith("/guide/"):
             key = path.removeprefix("/guide/")
             country = "uz" if key.endswith(".uz") else "ru"

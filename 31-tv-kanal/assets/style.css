@@ -132,3 +132,27 @@ h2 { margin: 0; font-size: 1.7rem; letter-spacing: -.04em; }
 @media (prefers-reduced-motion: reduce) {
   #drawer, #hud, .lower, button { animation: none; transition: none; }
 }
+
+/* Tejamkor rejim pult va klaviatura bilan bir xil boshqariladi. */
+#saver { width: auto; gap: .48rem; padding: 0 .95rem; margin-right: .52rem; border: 1px solid #ffffff40; border-radius: 2rem; font-weight: 750; font-size: .86rem; }
+#saver svg { width: 1.1rem; height: 1.1rem; }
+#saver[aria-pressed=true] { color: #adf4d1; background: #1f745f47; border-color: #9df8cf66; }
+#saver:hover, #saver:focus-visible { background: #ffffff36; }
+#reserve { color: #c8d1db; font-variant-numeric: tabular-nums; }
+@media (max-width: 970px) {
+  #volume { width: 4rem; margin-right: .2rem; }
+  #saver { margin-right: 0; padding: 0 .65rem; }
+}
+@media (max-width: 840px) {
+  #mode-label { display: none; }
+  #saver { width: 2.5rem; height: 2.5rem; padding: 0; }
+}
+@media (max-width: 540px) {
+  #reserve { display: none; }
+  #toolbar { gap: .2rem; }
+  .transport { position: static; transform: none; }
+  #osd { width: max-content; max-width: 94vw; text-align: center; font-size: 1rem; }
+}
+@media (max-width: 360px) {
+  #favorite, #language { display: none; }
+}

@@ -1,0 +1,99 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const stream = require("../assets/streaming.js");
+const ahead = require("../assets/ahead.js").TVAhead;
+
+test("Eng past bitreyt indeks yoki tasvir o‘lchamiga bog‘lanmaydi", () => {
+  assert.equal(stream.lowest([{ bitrate: 3000 }, { bitrate: 900 }, { bitrate: 1200 }]), 1);
+  assert.equal(stream.lowest([{ bitrate: 1200, averageBitrate: 650 }, { bitrate: 800 }]), 0);
+  assert.equal(stream.lowest([{}]), 0);
+});
+
+test("Bo‘shliqdan keyingi video joriy zaxira hisobiga kirmaydi", () => {
+  const buffered = { length: 2, start: i => [2, 30][i], end: i => [12, 36][i] };
+  assert.equal(stream.seconds({ buffered, currentTime: 8 }), 4);
+  assert.equal(stream.seconds({ buffered, currentTime: 16 }), 0);
+  assert.equal(stream.seconds({ buffered, currentTime: 29.95 }), 6);
+});
+
+test("Doimiy taqiq yoki mavjud bo‘lmagan manzil takror yuklanmaydi", () => {
+  for (const code of [401, 403, 404, 410]) assert.equal(stream.retryable(code), false);
+  for (const code of [0, 408, 429, 503]) assert.equal(stream.retryable(code), true);
+});
+
+function fixture() {
+  const loads = [];
+  const fragments = [1, 2, 3, 4].map(sn => ({
+    sn, url: "https://stream.example/" + sn, type: "main", level: 0,
+    duration: 4, cc: 0, byteRange: []
+  }));
+  class Fake {
+    constructor() { this.stats = { loaded: 0 }; }
+    load(context, options, callbacks) {
+      loads.push(this);
+      this.finish = () => {
+        this.stats.loaded = 42;
+        callbacks.onSuccess({ data: context.url }, this.stats, context, {});
+      };
+      this.fail = () => callbacks.onError({ code: 503 }, context, {}, this.stats);
+    }
+    destroy() { this.destroyed = true; }
+  }
+  const queue = ahead.create(Fake, () => ({ live: true, fragments }), () => true);
+  const output = [];
+  function request(sn) {
+    const frag = fragments[sn - 1];
+    const loader = new queue.Loader({});
+    loader.load({ url: frag.url, frag }, {}, {
+      onSuccess: (r, stats, c) => output.push([r.data, stats.loaded, c.frag.sn])
+    });
+    return loader;
+  }
+  return { queue, fragments, request, loads, output };
+}
+
+test("Oldindan yetib kelgan bo‘lak qayta yuklanmaydi va tartib saqlanadi", async () => {
+  const { request, queue, loads, output } = fixture();
+  request(1);
+  assert.equal(loads.length, 2);
+  loads[1].finish();
+  assert.equal(output.length, 0);
+  loads[0].finish();
+  request(2);
+  await Promise.resolve();
+  assert.equal(loads.length, 3);
+  assert.deepEqual(output, [["https://stream.example/1", 42, 1], ["https://stream.example/2", 42, 2]]);
+  queue.clear();
+  assert.ok(loads[2].destroyed);
+});
+
+test("Kanal almashtirilganda kechikkan javob ijroga qaytmaydi", () => {
+  const { request, queue, loads, output } = fixture();
+  request(1);
+  loads[0].finish();
+  request(2).destroy();
+  queue.clear();
+  loads[1].finish();
+  assert.equal(output.length, 1);
+  assert.ok(loads[1].destroyed && loads[2].destroyed);
+});
+
+test("Xatodan keyin asosiy yuklovchi odatdagi so‘rovni bajaradi", () => {
+  const { request, loads, output } = fixture();
+  request(1);
+  loads[1].fail();
+  loads[0].finish();
+  request(2);
+  loads[2].finish();
+  assert.equal(output[1][2], 2);
+});
+
+test("Boshqa manba, himoyalangan va uzilgan bo‘laklar oldindan olinmaydi", () => {
+  for (const patch of [{ url: "https://other.example/2" }, { encrypted: true }, { gap: true },
+    { cc: 1 }, { byteRange: [1, 10] }, { duration: 9 }]) {
+    const { request, fragments, loads } = fixture();
+    Object.assign(fragments[1], patch);
+    request(1);
+    assert.equal(loads.length, 1);
+  }
+});

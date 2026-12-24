@@ -19,9 +19,24 @@ Televizordan ham foydalanish uchun kompyuter va TV’ni bir Wi-Fi tarmog‘iga u
 | Back / Esc | Ro‘yxatni yopish yoki panelni yashirish |
 | Space / M / + / − | Pauza, ovozni o‘chirish va ovoz balandligi |
 | L / G / I | Kanallar, dastur jadvali va axborot paneli |
+| Q | Tejamkor va Avto rejimlari orasida o‘tish |
 | F / S / R | To‘liq ekran, sevimlilar va avvalgi kanalga qaytish |
 
 Brauzer ovoz bilan avtomatik ijroni cheklasa, karnay belgisini bosing. Miracast rejimida boshqaruv kompyuterda ishlaydi. TV brauzerida pultning brauzerga uzatiladigan tugmalari ishlaydi.
+
+## Sekin internetda ko‘rish
+
+Chrome va MediaSource bilan ishlaydigan brauzerlarda **Tejamkor** rejim avvaldan yoqilgan. Pultdagi chap yoki o‘ng tugma bilan signal belgisini tanlang va **OK** bosing. Kompyuterda **Q** tugmasi shu vazifani bajaradi. Tanlov shu brauzerda saqlanadi. **Avto** rejimi tezlik yetarli bo‘lsa yuqori sifatga o‘tadi. TV o‘zining ichki video pleyeridan foydalansa, sifat tanlovini qurilmaning o‘zi boshqaradi.
+
+Tejamkor rejim mavjud HLS variantlari orasidan eng kam trafik sarflaydiganini tanlaydi. Dastlab 12 soniyagacha, zaxira tugaganda 8 soniyagacha, uzilishdan qayta ulanganda esa 6 soniyagacha video yig‘ishga harakat qiladi. Qisqa efir oynasida kamroq zaxira bilan ham boshlaydi. Shu sababli kanal ochilishi ko‘proq vaqt olishi va tasvir jonli efirdan biroz ortda qolishi mumkin. Paneldagi «Zaxira» soniyalari ayni paytda tayyor turgan videoni ko‘rsatadi.
+
+MTRK oqimlarida pleyer bir vaqtning o‘zida keyingi bitta bo‘lakni ham yuklashi mumkin. Kanal o‘zgarganda ortiqcha so‘rov bekor qilinadi. Tejamkor rejimda ro‘yxat tashqi logotiplarni yuklamaydi. Server efir jadvali uchun fon yuklash tezligini taxminan 96 kbit/s bilan cheklaydi, shuning uchun birinchi jadval kechroq paydo bo‘lishi mumkin. Tarmoq tiklanganda pleyer zarur bo‘lsa qayta ulanadi. Uchta muvaffaqiyatsiz qayta ulanishdan so‘ng «Qayta urinish» tugmasi chiqadi.
+
+Eng yengil oqim talabidan doimiy past tezlikda zaxira tugashi mumkin. Mahalliy pleylistda **204** raqami bilan Euronews, **191** bilan РБК ochiladi. Ikkalasida ham past bitreytli variantlar bor. Ochiq ro‘yxatda raqamlar boshqacha bo‘lishi mumkin.
+
+## Sinovlar
+
+Node.js yordamida loyiha papkasida `node --test tests/*.cjs` buyrug‘i bilan sifat tanlovi, zaxira, qayta urinish va oldindan yuklash sinovlarini bajaring. Bu tekshiruvlar tashqi tarmoqqa chiqmaydi.
 
 ## Manbalar
 

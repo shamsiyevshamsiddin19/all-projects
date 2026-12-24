@@ -15,6 +15,8 @@
   const text = (id, value) => { get(id).textContent = value; };
   const click = (id, fn) => get(id).addEventListener("click", fn);
   const favorites = new Set([].concat(read("favorites", [])));
+  let saver = read("saver", true) !== false;
+  const adaptive = !native && !!window.MediaSource;
   let channels = [];
   let current;
   let previous;
@@ -66,6 +68,7 @@
   function reveal() {
     if (mode) return;
     clearTimeout(hideTimer);
+    updateReserve();
     hud.classList.remove("concealed");
     hud.removeAttribute("aria-hidden");
     screen.classList.remove("clean");
@@ -78,9 +81,51 @@
     text("quality", height + "p");
   }
 
-  function updateState(value) {
+  // Mahalliy server katta dastur jadvalini yuklayotganda videoga ustunlik beradi.
+  function signalSaver() {
+    if (!saver || !adaptive || location.protocol === "file:" || state === "paused" || state === "error") return;
+    fetch("watching", { cache: "no-store" }).catch(() => {});
+  }
+
+  function applyMode() {
+    get("saver").hidden = !adaptive;
+    get("saver").setAttribute("aria-pressed", String(saver));
+    text("mode-label", saver ? "Tejamkor" : "Avto");
+    player.setSaver(saver && adaptive);
+    signalSaver();
+  }
+
+  function toggleSaver() {
+    if (!adaptive) return;
+    saver = !saver;
+    save("saver", saver);
+    applyMode();
+    if (state === "error") tune(current);
+    showMessage(saver ? "Tejamkor · Eng past sifat" : "Avto · Sifat tezlikka moslashadi", 2400);
+    reveal();
+  }
+
+  function updateReserve() {
+    const seconds = Math.floor(TVStream.seconds(video));
+    get("reserve").hidden = !adaptive || state !== "playing" || seconds < 1;
+    text("reserve", "Zaxira " + seconds + " s");
+  }
+
+  function updateState(value, amount, target) {
+    if (value === "reserve") {
+      clearTimeout(bufferingTimer);
+      get("indication").hidden = false;
+      text("message", "Efir zaxirasi · " + amount + " / " + target + " s");
+      return;
+    }
+    if (value === "slow") {
+      if (!mode && !digits) showMessage("Eng past sifat uchun taxminan " +
+        (amount / 1e6).toFixed(1).replace(".", ",") + " Mbit/s kerak", 4500);
+      return;
+    }
     const before = state;
     state = value;
+    updateReserve();
     clearTimeout(bufferingTimer);
     // Tarmoq qisqa uzilsa, pult paneli o‘z-o‘zidan qayta ochilmasin.
     if (value === "buffering") {
@@ -90,6 +135,15 @@
         text("state", "YUKLANMOQDA");
         get("live").classList.add("inactive");
       }, 1200);
+      return;
+    }
+    if (value === "reconnecting") {
+      get("indication").hidden = get("spinner").hidden = false;
+      get("retry").hidden = true;
+      text("message", "Aloqa uzildi · Qayta ulanmoqda…");
+      text("state", "QAYTA ULANMOQDA");
+      get("live").classList.add("inactive");
+      updateQuality();
       return;
     }
     const error = value === "error";
@@ -170,7 +224,7 @@
 
   function playPause() {
     if (state === "error") tune(current);
-    else if (state !== "loading") player.toggle();
+    else if (["playing", "paused"].includes(state)) player.toggle();
     reveal();
   }
 
@@ -249,7 +303,7 @@
     const fragment = document.createDocumentFragment();
     results.forEach(item => {
       const row = makeRow(pad(item.number), item.name, item === current);
-      if (item.logo) {
+      if (item.logo && !saver) {
         const image = new Image();
         image.loading = "lazy";
         image.alt = "";
@@ -406,6 +460,7 @@
       case " ": case "MediaPlayPause": playPause(); break;
       case "MediaPlay": if (state === "paused") playPause(); break;
       case "MediaPause": if (state === "playing") playPause(); break;
+      case "q": toggleSaver(); break;
       case "f": fullscreen(); break;
       case "s": toggleFavorite(); break;
       case "l": case "ChannelList": openDrawer("channels"); break;
@@ -446,6 +501,11 @@
   click("retry", () => tune(current));
   click("play", playPause);
   click("mute", mute);
+  click("saver", toggleSaver);
+  applyMode();
+  setInterval(() => {
+    if (!hud.classList.contains("concealed") && state === "playing") updateReserve();
+  }, 1000);
   click("fullscreen", fullscreen);
   screen.addEventListener("click", event => {
     if (event.target !== video && event.target !== screen && event.target !== get("av-player")) return;
@@ -480,10 +540,11 @@
   }
   tick();
   setInterval(tick, 10000);
+  setInterval(signalSaver, 30000);
 
   function loadChannels(useDefault = false) {
     const request = new XMLHttpRequest();
-    request.open("GET", (useDefault ? "data/ochiq.m3u" : "data/kanallar.m3u") + (location.protocol === "file:" ? "" : "?v=20261224-2"));
+    request.open("GET", (useDefault ? "data/ochiq.m3u" : "data/kanallar.m3u") + (location.protocol === "file:" ? "" : "?v=20261224-3"));
     request.timeout = 12000;
     request.onloadend = () => {
       if (request.status === 404 && !useDefault) {

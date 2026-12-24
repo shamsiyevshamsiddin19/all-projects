@@ -2,6 +2,7 @@
 (function () {
   "use strict";
   const shapes = {
+    signal: '<path d="M4 19v-3m5 3v-7m5 7V8m5 11V4" stroke-width="2.7"/>',
     list: '<path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1"/>',
     guide: '<rect x="2" y="4" width="20" height="17" rx="3"/><path d="M7 2v4m10-4v4M2 10h20M7 15h3m4 0h3"/>',
     star: '<path d="m12 2 3.1 6.4 7.1 1-5.1 5 1.2 7.1-6.3-3.4-6.3 3.4 1.2-7.1-5.1-5 7.1-1Z"/>',
