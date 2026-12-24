@@ -15,6 +15,7 @@ from datetime import datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
+from media import Relay, Failure
 
 ROOT = Path(__file__).resolve().parent
 CACHE = Path(os.getenv("XDG_CACHE_HOME", Path.home() / ".cache")) / "mening-tv"
@@ -122,13 +123,42 @@ class TVHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
+    def log_request(self, code="-", size="-"):
+        # Har bo‘lak uchun systemd jurnaliga ichki manzil va token yozilmasin.
+        if not getattr(self, "path", "").startswith("/media/"):
+            super().log_request(code, size)
+
     def end_headers(self):
+        if urlsplit(getattr(self, "path", "")).path == "/data/" + PLAYLIST.name:
+            self.send_header("X-TV-Relay", "1")
         self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
     def send_head(self):
         global watching_until
         path = urlsplit(self.path).path
+        if path.startswith("/media/"):
+            if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+                self.send_error(403)
+                return None
+            try:
+                response = self.server.relay.handle(path, self.headers.get("Range", ""))
+            except (Failure, TimeoutError) as error:
+                self.send_error(getattr(error, "status", 504))
+                return None
+            self.send_response(response.status)
+            self.send_header("Content-Type", response.mime)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Length", str(len(response.body)))
+            if response.span:
+                self.send_header("Content-Range", response.span)
+            self.end_headers()
+            if self.command == "GET":
+                try:
+                    self.wfile.write(response.body)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+            return None
         if path == "/watching":
             watching_until = time.monotonic() + 45
             self.send_response(204)
@@ -173,9 +203,13 @@ def main():
     CACHE.mkdir(parents=True, exist_ok=True)
     ids = station_ids()
     with LocalServer(("0.0.0.0" if args.tv else "127.0.0.1", args.port), TVHandler) as server:
+        server.relay = Relay(PLAYLIST.read_text("utf-8"))
         for country, url in SOURCES.items():
             threading.Thread(target=refresh, args=(country, url, ids), daemon=True).start()
-        server.serve_forever()
+        try:
+            server.serve_forever()
+        finally:
+            server.relay.close()
 
 
 if __name__ == "__main__":

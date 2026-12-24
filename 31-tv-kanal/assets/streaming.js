@@ -21,10 +21,12 @@
 
   // Bir urinishda faqat bitta oqim yuklanadi. Doimiy xatoga uchragan
   // manzil shu kanal qayta tanlanguncha navbatga qaytmaydi.
-  function recovery(primary, backups = [], preferred) {
+  function recovery(primary, backups = [], preferred, unavailable = []) {
     const urls = Array.from(new Set([primary, ...backups]));
-    const disabled = new Set();
+    const disabled = new Set(unavailable.filter(i => Number.isInteger(i) && i >= 0 && i < urls.length));
+    if (disabled.size === urls.length) disabled.clear();
     let index = Math.max(0, urls.indexOf(preferred));
+    if (disabled.has(index)) index = urls.findIndex((_, i) => !disabled.has(i));
     let attempts = 0;
     const limit = Math.max(3, urls.length - 1);
     function current() {
@@ -47,6 +49,8 @@
     if (code === 451 || details === "blocked") return "Hududingizda efir cheklangan";
     if (code === 404 || code === 410) return "Efir manzili topilmadi";
     if (code === 429) return "Manba so‘rovlarni chekladi";
+    if (code === 526) return "Manbaning xavfsizlik sertifikati yaroqsiz";
+    if (code === 504) return "Manba vaqtida javob bermadi";
     if (code >= 500) return "Efir serverida xatolik";
     if (code === 408 || /timeout/i.test(details)) return "Manba vaqtida javob bermadi";
     if (/parsing|codec|media|bufferadd/i.test(details)) return "Efir formatini ochib bo‘lmadi";
@@ -54,7 +58,25 @@
     return "Efir manbasiga ulanib bo‘lmadi";
   }
 
-  function config(attempts = 0, multiple = false) {
+  const profiles = {
+    economy: { label: "Tejamkor", buffer: 60, start: 10, estimate: 350000, factor: .78 },
+    balanced: { label: "Muvozanatli", buffer: 45, start: 7, estimate: 950000, factor: .83 },
+    high: { label: "Maksimal sifat", buffer: 30, start: 5, estimate: 4500000, factor: .94 }
+  };
+
+  function quality(levels, profile, bandwidth) {
+    const floor = lowest(levels);
+    if (profile === "economy") return floor;
+    const settings = profiles[profile];
+    const budget = (bandwidth || settings.estimate) * settings.factor;
+    const rate = level => level.averageBitrate || level.bitrate || Infinity;
+    return levels.reduce((best, level, i) => rate(level) <= budget &&
+      rate(level) > rate(levels[best]) ? i : best, floor);
+  }
+
+  function config(attempts = 0, multiple = false, profile = "economy", reserve = 0) {
+    const settings = profiles[profile];
+    const goal = reserve || settings.buffer;
     // Zaxira bo‘lsa tezroq o‘tamiz. Bitta manbada sekin DNS uchun ko‘proq vaqt beramiz.
     const wait = Math.min(32000, (multiple ? 12000 : 20000) + attempts * 6000);
     const playlist = (refresh = false) => ({ default: {
@@ -67,20 +89,21 @@
       manifestLoadPolicy: playlist(),
       playlistLoadPolicy: playlist(true),
       // Efir chetidan biroz orqada yurish qisqa uzilishga zaxira beradi.
-      lowLatencyMode: false, liveSyncDurationCount: 5, liveMaxLatencyDurationCount: 12,
-      maxBufferLength: 24, maxMaxBufferLength: 36, maxBufferSize: 12 * 1024 * 1024,
+      lowLatencyMode: false, liveSyncDuration: goal + 3, liveMaxLatencyDuration: goal + 90,
+      maxLiveSyncPlaybackRate: 1, liveMaxUnchangedPlaylistRefresh: 8,
+      maxBufferLength: goal, maxMaxBufferLength: goal + 8, maxBufferSize: 32 * 1024 * 1024,
       backBufferLength: 5, liveBackBufferLength: 5,
       // Avto rejimda yuqori sifatga o‘tish uchun kengroq tezlik zaxirasi kerak.
-      abrEwmaDefaultEstimate: 350000, abrEwmaFastLive: 2, abrEwmaSlowLive: 12,
-      abrBandWidthFactor: .8, abrBandWidthUpFactor: .58, abrMaxWithRealBitrate: true,
+      abrEwmaDefaultEstimate: settings.estimate, abrEwmaFastLive: 2, abrEwmaSlowLive: 12,
+      abrBandWidthFactor: settings.factor, abrBandWidthUpFactor: settings.factor - .17, abrMaxWithRealBitrate: true,
       maxStarvationDelay: 2, maxLoadingDelay: 3
     };
   }
 
   function retryable(code) {
-    return !code || code === 408 || code === 429 || code >= 500;
+    return !code || code === 408 || code === 429 || (code >= 500 && code !== 526);
   }
-  const policy = { lowest, seconds, config, retryable, recovery, reason };
+  const policy = { profiles, quality, lowest, seconds, config, retryable, recovery, reason };
   if (typeof module === "object") module.exports = policy;
   else root.TVStream = policy;
 }(typeof window === "undefined" ? null : window));

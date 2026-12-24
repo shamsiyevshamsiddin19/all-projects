@@ -97,3 +97,26 @@ test("Boshqa manba, himoyalangan va uzilgan bo‘laklar oldindan olinmaydi", () 
     assert.equal(loads.length, 1);
   }
 });
+
+test("Sifat variantlari va trafik rejimiga mos boshlanish", () => {
+  const levels = [1800000, 290000, 720000, 3500000].map(bitrate => ({ bitrate }));
+  assert.equal(stream.quality(levels, "economy", 9000000), 1);
+  assert.equal(stream.quality(levels, "balanced"), 2);
+  assert.equal(stream.quality(levels, "high"), 3);
+  assert.equal(stream.quality(levels, "high", 190000), 1);
+  assert.equal(stream.quality([{}], "balanced"), 0);
+});
+
+test("Tez boshlash va qo‘lda tanlangan zaxira chegaralari", () => {
+  for (const [mode, goal] of [["economy",60],["balanced",45],["high",30]]) {
+    const options = stream.config(0, true, mode);
+    assert.equal(options.maxBufferLength, goal);
+    assert.ok(options.liveSyncDuration >= goal);
+    for (const seconds of [30,45,60]) {
+      const manual = stream.config(0, true, mode, seconds);
+      assert.equal(manual.maxBufferLength, seconds);
+      assert.ok(manual.maxMaxBufferLength >= seconds);
+      assert.ok(manual.liveMaxLatencyDuration > manual.liveSyncDuration);
+    }
+  }
+});

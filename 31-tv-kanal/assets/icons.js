@@ -2,6 +2,7 @@
 (function () {
   "use strict";
   const shapes = {
+    buffer: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
     signal: '<path d="M4 19v-3m5 3v-7m5 7V8m5 11V4" stroke-width="2.7"/>',
     grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     cinema: '<rect x="2" y="3.5" width="20" height="17" rx="2"/><path d="M6 4v16M18 4v16M2 9h4m12 0h4M2 15h4m12 0h4"/><path d="m10 9 4 3-4 3Z" fill="currentColor"/>',
