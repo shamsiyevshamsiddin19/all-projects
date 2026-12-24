@@ -7,7 +7,7 @@
   <meta name="description" content="O‘zbek va rus tilidagi jonli telekanallar va efir dasturi.">
   <title>Mening TV</title>
   <link rel="icon" href="icon.png">
-  <link rel="stylesheet" href="assets/style.css?v=20261224-4">
+  <link rel="stylesheet" href="assets/style.css?v=20261224-5">
 </head>
 <body>
   <main id="player" tabindex="-1" aria-label="Mening TV">
@@ -67,6 +67,7 @@
     <div id="shade" hidden></div>
     <aside id="drawer" aria-label="Telekanallar" hidden>
       <div class="drawer-heading">
+        <button id="country-back" data-icon="back" aria-label="Davlatlarga qaytish" hidden></button>
         <h2 id="drawer-title">Kanallar</h2>
         <button id="close" data-icon="close" aria-label="Yopish"></button>
       </div>
@@ -74,6 +75,7 @@
         <div id="tabs">
           <button data-filter="uz">O‘zbek</button>
           <button data-filter="ru">Ruscha</button>
+          <button data-filter="countries" aria-label="Davlatlar" title="Davlatlar"><span data-icon="globe"></span><span>Davlatlar</span></button>
           <button data-filter="favorites" data-icon="star" aria-label="Sevimlilar"></button>
         </div>
         <label class="search"><span data-icon="search"></span><input id="search" type="search" aria-label="Kanal qidirish" placeholder="Kanal nomi yoki raqami" autocomplete="off"></label>
@@ -86,12 +88,12 @@
   <script>
     if (window.tizen) document.write('<script src="$WEBAPIS/webapis/webapis.js"><\/script>');
   </script>
-  <script src="assets/icons.js?v=20261224-4"></script>
-  <script src="assets/playlist.js?v=20261224-4"></script>
-  <script src="assets/streaming.js?v=20261224-4"></script>
-  <script src="assets/ahead.js?v=20261224-4"></script>
-  <script src="assets/player.js?v=20261224-4"></script>
-  <script src="assets/guide.js?v=20261224-4"></script>
-  <script src="assets/app.js?v=20261224-4"></script>
+  <script src="assets/icons.js?v=20261224-5"></script>
+  <script src="assets/playlist.js?v=20261224-5"></script>
+  <script src="assets/streaming.js?v=20261224-5"></script>
+  <script src="assets/ahead.js?v=20261224-5"></script>
+  <script src="assets/player.js?v=20261224-5"></script>
+  <script src="assets/guide.js?v=20261224-5"></script>
+  <script src="assets/app.js?v=20261224-5"></script>
 </body>
 </html>

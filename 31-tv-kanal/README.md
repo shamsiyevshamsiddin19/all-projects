@@ -24,6 +24,12 @@ Televizordan ham foydalanish uchun kompyuter va TV’ni bir Wi-Fi tarmog‘iga u
 
 Brauzer ovoz bilan avtomatik ijroni cheklasa, karnay belgisini bosing. Miracast rejimida boshqaruv kompyuterda ishlaydi. TV brauzerida pultning brauzerga uzatiladigan tugmalari ishlaydi.
 
+## Davlatlar bo‘yicha tanlash
+
+«Kanallar» panelidagi «Davlatlar» tugmasi davlat nomi, bayrog‘i va kanal sonini chiqaradi. Dastlab O‘zbekiston va Rossiya, keyin qolgan davlatlar alifbo tartibida turadi. Davlatni ↑ ↓ va OK bilan tanlang. Orqaga tugmasi davlatlar ro‘yxatiga qaytaradi. Qidiruv avval davlatlarni, tanlovdan keyin shu davlat kanallarini izlaydi. Kanal raqamlari, til bo‘limlari va sevimlilar saqlanadi.
+
+Kanal soniga alohida efir variantlari ham kiradi. M3U ro‘yxatida mamlakatni ikki harfli kod bilan, masalan, `tvg-country="KZ"` shaklida yozing. Bu belgi bo‘lmasa, pleyer `tvg-id` oxiridagi mamlakat kodidan foydalanadi. Davlati noaniq kanallar `ZZ` kodi bilan «Aniqlanmagan» guruhida qoladi.
+
 ## Sekin internetda ko‘rish
 
 Chrome va MediaSource bilan ishlaydigan brauzerlarda **Tejamkor** rejim avvaldan yoqilgan. Pultdagi chap yoki o‘ng tugma bilan signal belgisini tanlang va **OK** bosing. Kompyuterda **Q** tugmasi shu vazifani bajaradi. Tanlov shu brauzerda saqlanadi. **Avto** rejimi tezlik yetarli bo‘lsa yuqori sifatga o‘tadi. TV o‘zining ichki video pleyeridan foydalansa, sifat tanlovini qurilmaning o‘zi boshqaradi.
