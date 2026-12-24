@@ -19,6 +19,7 @@ Televizordan ham foydalanish uchun kompyuter va TV’ni bir Wi-Fi tarmog‘iga u
 | Back / Esc | Ro‘yxatni yopish yoki panelni yashirish |
 | Space / M / + / − | Pauza, ovozni o‘chirish va ovoz balandligi |
 | L / G / I | Kanallar, dastur jadvali va axborot paneli |
+| B | Joriy kanalning boshqa manbasiga o‘tish |
 | Q | Tejamkor va Avto rejimlari orasida o‘tish |
 | F / S / R | To‘liq ekran, sevimlilar va avvalgi kanalga qaytish |
 
@@ -36,13 +37,29 @@ Kanal soniga alohida efir variantlari ham kiradi. M3U ro‘yxatida mamlakatni ik
 
 Kanallar asosiy mavzusiga ko‘ra bir marta sanaladi. Bitta kanalning turli vaqt mintaqalariga mo‘ljallangan efirlari alohida hisoblanadi. Toifa tildan va davlatdan mustaqil. Yangi M3U qatorida `tvg-category="sport"` kabi belgi qo‘ying. Mavjud qiymatlar `cinema`, `music`, `sport`, `kids`, `news`, `shows`, `docs`, `culture`, `general`, `local` va `faith`. Belgi bo‘lmasa pleyer guruh va kanal nomidan toifani aniqlashga urinadi. Aniqlanmagan efirlar «Boshqa» bo‘limiga tushadi.
 
+## Efir uzilganda
+
+Bir nechta manbasi bor kanalda pastki panelda **Manba 1/2** kabi tugma chiqadi. Asosiy manba ochilmasa, pleyer shu kanalning navbatdagi manbasini sinaydi. Pultda ← → bilan tugmani tanlab **OK** bosing yoki klaviaturada **B** ni bosing. Kanal raqami, dastur jadvali va sevimlilar o‘zgarmaydi. 20 soniya ishlagan manba shu sahifa ochiq ekan, kanal keyingi safar tanlanganda birinchi sinab ko‘riladi.
+
+Brauzer internet uzilganini bildirsa, pleyer aloqa tiklanishini kutadi. Vaqtinchalik xatoda so‘rovlar orasidagi kutish ortadi. Bitta manbada ro‘yxatning dastlabki javobi uchun 20 soniyadan 32 soniyagacha vaqt beriladi. Zaxirasi bor kanalda birinchi urinish 12 soniyadan boshlanadi. HLS sifatlaridan biri yo‘qolsa, pleyer mavjud boshqa sifatni ham sinaydi. Server ruxsat bermasa yoki manzil o‘chirilgan bo‘lsa, shu manzilga takroriy so‘rov yuborilmaydi. Manbalar tugasa, aniqlangan sabab va «Qayta urinish» tugmasi chiqadi.
+
+M3U faylida `#EXTINF` bilan asosiy URL orasiga shu efirga mos `#EXTBACKUP:` qatorlarini qo‘shish mumkin. Masalan, quyidagi namuna faqat fayl shaklini ko‘rsatadi.
+
+```m3u
+#EXTINF:-1,Sinov kanali
+#EXTBACKUP:https://backup.example/live.m3u8
+https://primary.example/live.m3u8
+```
+
+Zaxira tanlashda bir xil nom, mintaqa va vaqt siljishiga ega efirlarni ishlating. Zaxira manzillarini [IPTV-org](https://github.com/iptv-org/iptv) katalogi va mahalliy ro‘yxatlardan tekshirish mumkin. Manbalar mavjudligi provayderga bog‘liq. Oddiy HTTP orqali berilgan manzil HTTPS sahifada bloklanishi mumkin.
+
 ## Sekin internetda ko‘rish
 
 Chrome va MediaSource bilan ishlaydigan brauzerlarda **Tejamkor** rejim avvaldan yoqilgan. Pultdagi chap yoki o‘ng tugma bilan signal belgisini tanlang va **OK** bosing. Kompyuterda **Q** tugmasi shu vazifani bajaradi. Tanlov shu brauzerda saqlanadi. **Avto** rejimi tezlik yetarli bo‘lsa yuqori sifatga o‘tadi. TV o‘zining ichki video pleyeridan foydalansa, sifat tanlovini qurilmaning o‘zi boshqaradi.
 
 Tejamkor rejim mavjud HLS variantlari orasidan eng kam trafik sarflaydiganini tanlaydi. Dastlab 12 soniyagacha, zaxira tugaganda 8 soniyagacha, uzilishdan qayta ulanganda esa 6 soniyagacha video yig‘ishga harakat qiladi. Qisqa efir oynasida kamroq zaxira bilan ham boshlaydi. Shu sababli kanal ochilishi ko‘proq vaqt olishi va tasvir jonli efirdan biroz ortda qolishi mumkin. Paneldagi «Zaxira» soniyalari ayni paytda tayyor turgan videoni ko‘rsatadi.
 
-MTRK oqimlarida pleyer bir vaqtning o‘zida keyingi bitta bo‘lakni ham yuklashi mumkin. Kanal o‘zgarganda ortiqcha so‘rov bekor qilinadi. Tejamkor rejimda ro‘yxat tashqi logotiplarni yuklamaydi. Server efir jadvali uchun fon yuklash tezligini taxminan 96 kbit/s bilan cheklaydi, shuning uchun birinchi jadval kechroq paydo bo‘lishi mumkin. Tarmoq tiklanganda pleyer zarur bo‘lsa qayta ulanadi. Uchta muvaffaqiyatsiz qayta ulanishdan so‘ng «Qayta urinish» tugmasi chiqadi.
+MTRK oqimlarida pleyer bir vaqtning o‘zida keyingi bitta bo‘lakni ham yuklashi mumkin. Kanal o‘zgarganda ortiqcha so‘rov bekor qilinadi. Tejamkor rejimda ro‘yxat tashqi logotiplarni yuklamaydi. Server efir jadvali uchun fon yuklash tezligini taxminan 96 kbit/s bilan cheklaydi, shuning uchun birinchi jadval kechroq paydo bo‘lishi mumkin. Tarmoq tiklanganda pleyer zarur bo‘lsa qayta ulanadi. Bitta manba vaqtincha javob bermasa, pleyer uch martagacha qayta ulanadi.
 
 Eng yengil oqim talabidan doimiy past tezlikda zaxira tugashi mumkin. Mahalliy pleylistda **204** raqami bilan Euronews, **191** bilan РБК ochiladi. Ikkalasida ham past bitreytli variantlar bor. Ochiq ro‘yxatda raqamlar boshqacha bo‘lishi mumkin.
 

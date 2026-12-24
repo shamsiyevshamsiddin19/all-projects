@@ -21,6 +21,7 @@
   let current;
   let previous;
   let state = "loading";
+  let sourceIndex = 0;
   let bufferingTimer;
   let filter = "uz";
   const sections = { countries: [], categories: [] };
@@ -115,6 +116,12 @@
   }
 
   function updateState(value, amount, target) {
+    if (value === "source") {
+      sourceIndex = amount;
+      get("source").hidden = target < 2;
+      text("source", "Manba " + (amount + 1) + "/" + target);
+      return;
+    }
     if (value === "reserve") {
       clearTimeout(bufferingTimer);
       get("indication").hidden = false;
@@ -143,7 +150,7 @@
     if (value === "reconnecting") {
       get("indication").hidden = get("spinner").hidden = false;
       get("retry").hidden = true;
-      text("message", "Aloqa uzildi · Qayta ulanmoqda…");
+      text("message", amount || "Aloqa uzildi · Qayta ulanmoqda…");
       text("state", "QAYTA ULANMOQDA");
       get("live").classList.add("inactive");
       updateQuality();
@@ -155,7 +162,8 @@
     get("indication").hidden = paused || value === "playing";
     get("spinner").hidden = error;
     get("retry").hidden = !error;
-    text("message", error ? "Efirni ochib bo‘lmadi" : "Efir ochilmoqda…");
+    text("message", error ? (amount || "Efirni ochib bo‘lmadi") :
+      (value === "loading" && amount) || "Efir ochilmoqda…");
     text("state", { playing: "JONLI EFIR", loading: "ULANMOQDA", paused: "PAUZA", error: "EFIR UZILDI" }[value]);
     get("live").classList.toggle("inactive", value !== "playing");
     setIcon(get("play"), paused || error ? "play" : "pause");
@@ -195,7 +203,14 @@
     document.title = channel.name + " · Mening TV";
     syncFavorite();
     guide.tune(channel);
-    player.play(channel.url);
+    player.play(channel.url, channel.backups);
+  }
+
+  function switchSource() {
+    if (!current || !current.backups.length) return;
+    const sources = [current.url, ...current.backups];
+    resetFocus();
+    player.play(current.url, current.backups, sources[(sourceIndex + 1) % sources.length]);
   }
 
   function zap(delta) {
@@ -486,7 +501,7 @@
 
   function navigateActions(step) {
     reveal();
-    const controls = Array.from(get("toolbar").querySelectorAll("button")).filter(node => node.getClientRects().length);
+    const controls = Array.from(hud.querySelectorAll("#toolbar button, #source")).filter(node => node.getClientRects().length);
     const index = controls.indexOf(selectedAction || get("play"));
     resetFocus();
     selectedAction = controls[(index + step + controls.length) % controls.length];
@@ -536,6 +551,7 @@
       case " ": case "MediaPlayPause": playPause(); break;
       case "MediaPlay": if (state === "paused") playPause(); break;
       case "MediaPause": if (state === "playing") playPause(); break;
+      case "b": switchSource(); break;
       case "q": toggleSaver(); break;
       case "f": fullscreen(); break;
       case "s": toggleFavorite(); break;
@@ -556,7 +572,7 @@
   document.addEventListener("keydown", event => {
     if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || !current) return;
     const key = tvKeys[event.keyCode] || event.key || "";
-    if (event.repeat && ["Enter", " ", "MediaPlayPause"].includes(key)) return event.preventDefault();
+    if (event.repeat && ["Enter", " ", "b", "B", "MediaPlayPause"].includes(key)) return event.preventDefault();
     if (handle(key.length === 1 ? key.toLowerCase() : key)) event.preventDefault();
   });
 
@@ -577,6 +593,7 @@
   click("favorite", toggleFavorite);
   click("previous", () => zap(-1));
   click("next", () => zap(1));
+  click("source", switchSource);
   click("retry", () => tune(current));
   click("play", playPause);
   click("mute", mute);
@@ -623,7 +640,7 @@
 
   function loadChannels(useDefault = false) {
     const request = new XMLHttpRequest();
-    request.open("GET", (useDefault ? "data/ochiq.m3u" : "data/kanallar.m3u") + (location.protocol === "file:" ? "" : "?v=20261224-6"));
+    request.open("GET", (useDefault ? "data/ochiq.m3u" : "data/kanallar.m3u") + (location.protocol === "file:" ? "" : "?v=20261224-7"));
     request.timeout = 12000;
     request.onloadend = () => {
       if (request.status === 404 && !useDefault) {

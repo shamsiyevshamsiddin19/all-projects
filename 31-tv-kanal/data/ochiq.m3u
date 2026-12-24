@@ -8,12 +8,14 @@ https://tv.mtrk.my/api/stream/17/master.m3u8
 #EXTINF:-1 tvg-id="FargonaMTRK.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Fargona.png" tvg-country="UZ" tvg-category="local" group-title="O‘zbek kanallari",Farg'ona MTRK
 https://tv.mtrk.my/api/stream/245/master.m3u8
 #EXTINF:-1 tvg-id="Kinoteatr.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Kinoteatr_3.png" tvg-country="UZ" tvg-category="cinema" group-title="O‘zbek kanallari",Kinoteatr
+#EXTBACKUP:http://185.121.1.163:8083/Kinoteatr/index.m3u8
 https://tv.mtrk.my/api/stream/11/master.m3u8
 #EXTINF:-1 tvg-id="Madaniyatvamarifat.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Madaniyat.png" tvg-country="UZ" tvg-category="culture" group-title="O‘zbek kanallari",Madaniyat va ma'rifat
 https://tv.mtrk.my/api/stream/6/master.m3u8
 #EXTINF:-1 tvg-id="Mahalla.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/MAHALLA_2022_new2.png" tvg-country="UZ" tvg-category="general" group-title="O‘zbek kanallari",Mahalla
 https://tv.mtrk.my/api/stream/7/master.m3u8
 #EXTINF:-1 tvg-id="Navo.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/LOGO_NAVO_COLOR_new_3.png" tvg-country="UZ" tvg-category="music" group-title="O‘zbek kanallari",Navo
+#EXTBACKUP:http://185.121.1.163:8083/Navo/index.m3u8
 https://tv.mtrk.my/api/stream/9/master.m3u8
 #EXTINF:-1 tvg-id="NavoiyMTRK.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Navoiy.png" tvg-country="UZ" tvg-category="local" group-title="O‘zbek kanallari",Navoiy MTRK
 https://tv.mtrk.my/api/stream/246/master.m3u8

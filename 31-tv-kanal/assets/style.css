@@ -186,3 +186,16 @@ h2 { margin: 0; font-size: 1.7rem; letter-spacing: -.04em; }
 
   .country-row, .category-row { gap: .4rem; padding-inline: .5rem; }
 }
+
+#source { border-radius: 2rem; border: 1px solid #ffffff59; padding: .24rem .7rem; gap: .42rem; font-size: .82rem; font-weight: 700; white-space: nowrap; }
+#source::after { content: "↻"; font-size: 1rem; line-height: 1; }
+#indication { width: max-content; max-width: 90vw; flex-wrap: wrap; text-align: center; }
+@media (max-width: 700px) {
+  #language, #reserve { display: none; }
+  .identity { gap: .5rem; }
+  #source { padding: .24rem .45rem; }
+}
+@media (max-width: 410px) {
+  #quality, #date { display: none; }
+  #live { letter-spacing: 0; }
+}
