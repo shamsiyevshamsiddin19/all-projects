@@ -1,41 +1,41 @@
 #EXTM3U
-#EXTINF:-1 tvg-id="Bolajon.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Bolajon.png" tvg-country="UZ" group-title="O‘zbek kanallari",Bolajon
+#EXTINF:-1 tvg-id="Bolajon.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Bolajon.png" tvg-country="UZ" tvg-category="kids" group-title="O‘zbek kanallari",Bolajon
 https://tv.mtrk.my/api/stream/8/master.m3u8
-#EXTINF:-1 tvg-id="BuxoroMTRK.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Buxoro.png" tvg-country="UZ" group-title="O‘zbek kanallari",Buxoro MTRK
+#EXTINF:-1 tvg-id="BuxoroMTRK.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Buxoro.png" tvg-country="UZ" tvg-category="local" group-title="O‘zbek kanallari",Buxoro MTRK
 https://tv.mtrk.my/api/stream/255/master.m3u8
-#EXTINF:-1 tvg-id="Dunyoboylab.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Dunyo_boylab_logo.png" tvg-country="UZ" group-title="O‘zbek kanallari",Dunyo bo'ylab
+#EXTINF:-1 tvg-id="Dunyoboylab.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Dunyo_boylab_logo.png" tvg-country="UZ" tvg-category="docs" group-title="O‘zbek kanallari",Dunyo bo'ylab
 https://tv.mtrk.my/api/stream/17/master.m3u8
-#EXTINF:-1 tvg-id="FargonaMTRK.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Fargona.png" tvg-country="UZ" group-title="O‘zbek kanallari",Farg'ona MTRK
+#EXTINF:-1 tvg-id="FargonaMTRK.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Fargona.png" tvg-country="UZ" tvg-category="local" group-title="O‘zbek kanallari",Farg'ona MTRK
 https://tv.mtrk.my/api/stream/245/master.m3u8
-#EXTINF:-1 tvg-id="Kinoteatr.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Kinoteatr_3.png" tvg-country="UZ" group-title="O‘zbek kanallari",Kinoteatr
+#EXTINF:-1 tvg-id="Kinoteatr.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Kinoteatr_3.png" tvg-country="UZ" tvg-category="cinema" group-title="O‘zbek kanallari",Kinoteatr
 https://tv.mtrk.my/api/stream/11/master.m3u8
-#EXTINF:-1 tvg-id="Madaniyatvamarifat.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Madaniyat.png" tvg-country="UZ" group-title="O‘zbek kanallari",Madaniyat va ma'rifat
+#EXTINF:-1 tvg-id="Madaniyatvamarifat.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Madaniyat.png" tvg-country="UZ" tvg-category="culture" group-title="O‘zbek kanallari",Madaniyat va ma'rifat
 https://tv.mtrk.my/api/stream/6/master.m3u8
-#EXTINF:-1 tvg-id="Mahalla.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/MAHALLA_2022_new2.png" tvg-country="UZ" group-title="O‘zbek kanallari",Mahalla
+#EXTINF:-1 tvg-id="Mahalla.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/MAHALLA_2022_new2.png" tvg-country="UZ" tvg-category="general" group-title="O‘zbek kanallari",Mahalla
 https://tv.mtrk.my/api/stream/7/master.m3u8
-#EXTINF:-1 tvg-id="Navo.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/LOGO_NAVO_COLOR_new_3.png" tvg-country="UZ" group-title="O‘zbek kanallari",Navo
+#EXTINF:-1 tvg-id="Navo.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/LOGO_NAVO_COLOR_new_3.png" tvg-country="UZ" tvg-category="music" group-title="O‘zbek kanallari",Navo
 https://tv.mtrk.my/api/stream/9/master.m3u8
-#EXTINF:-1 tvg-id="NavoiyMTRK.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Navoiy.png" tvg-country="UZ" group-title="O‘zbek kanallari",Navoiy MTRK
+#EXTINF:-1 tvg-id="NavoiyMTRK.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Navoiy.png" tvg-country="UZ" tvg-category="local" group-title="O‘zbek kanallari",Navoiy MTRK
 https://tv.mtrk.my/api/stream/246/master.m3u8
-#EXTINF:-1 tvg-id="Ozbekiston.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/%D0%A3%D0%B7%D0%B1%D0%B5%D0%BA%D0%B8%D1%81%D1%82%D0%BE%D0%BD_dAYYHVo.png" tvg-country="UZ" group-title="O‘zbek kanallari",O'zbekiston
+#EXTINF:-1 tvg-id="Ozbekiston.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/%D0%A3%D0%B7%D0%B1%D0%B5%D0%BA%D0%B8%D1%81%D1%82%D0%BE%D0%BD_dAYYHVo.png" tvg-country="UZ" tvg-category="general" group-title="O‘zbek kanallari",O'zbekiston
 https://tv.mtrk.my/api/stream/1/master.m3u8
-#EXTINF:-1 tvg-id="Ozbekiston24.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Uzbekistan_24.png" tvg-country="UZ" group-title="O‘zbek kanallari",O'zbekiston 24
+#EXTINF:-1 tvg-id="Ozbekiston24.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Uzbekistan_24.png" tvg-country="UZ" tvg-category="news" group-title="O‘zbek kanallari",O'zbekiston 24
 https://tv.mtrk.my/api/stream/12/master.m3u8
-#EXTINF:-1 tvg-id="OzbekistonTarixi.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Ozbekiston_tarixi.png" tvg-country="UZ" group-title="O‘zbek kanallari",O'zbekiston Tarixi
+#EXTINF:-1 tvg-id="OzbekistonTarixi.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Ozbekiston_tarixi.png" tvg-country="UZ" tvg-category="docs" group-title="O‘zbek kanallari",O'zbekiston Tarixi
 https://tv.mtrk.my/api/stream/81/master.m3u8
-#EXTINF:-1 tvg-id="Qaraqalpaqstan.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Qoraqalpogiston_2.png" tvg-country="UZ" group-title="O‘zbek kanallari",Qaraqalpaqstan
+#EXTINF:-1 tvg-id="Qaraqalpaqstan.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Qoraqalpogiston_2.png" tvg-country="UZ" tvg-category="local" group-title="O‘zbek kanallari",Qaraqalpaqstan
 https://tv.mtrk.my/api/stream/253/master.m3u8
-#EXTINF:-1 tvg-id="Sport.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/sport.png" tvg-country="UZ" group-title="O‘zbek kanallari",Sport
+#EXTINF:-1 tvg-id="Sport.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/sport.png" tvg-country="UZ" tvg-category="sport" group-title="O‘zbek kanallari",Sport
 https://tv.mtrk.my/api/stream/5/master.m3u8
-#EXTINF:-1 tvg-id="Toshkent.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Toshkent_logo_4K_new.png" tvg-country="UZ" group-title="O‘zbek kanallari",Toshkent
+#EXTINF:-1 tvg-id="Toshkent.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/Toshkent_logo_4K_new.png" tvg-country="UZ" tvg-category="local" group-title="O‘zbek kanallari",Toshkent
 https://tv.mtrk.my/api/stream/4/master.m3u8
-#EXTINF:-1 tvg-id="Yoshlar.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/logo_Yoshlar.png" tvg-country="UZ" group-title="O‘zbek kanallari",Yoshlar
+#EXTINF:-1 tvg-id="Yoshlar.uz@SD" tvg-logo="https://api.mtrk.uz/media/channel/logo_Yoshlar.png" tvg-country="UZ" tvg-category="general" group-title="O‘zbek kanallari",Yoshlar
 https://tv.mtrk.my/api/stream/3/master.m3u8
-#EXTINF:-1 tvg-id="moskva-24" tvg-logo="https://ngrch.github.io/iptv/logos/m24.png" tvg-country="RU" group-title="Rus tilidagi kanallar",М24 Москва
+#EXTINF:-1 tvg-id="moskva-24" tvg-logo="https://ngrch.github.io/iptv/logos/m24.png" tvg-country="RU" tvg-category="news" group-title="Rus tilidagi kanallar",М24 Москва
 https://stream.smotrim.ru/hls/moscow_24/playlist_3.m3u8
-#EXTINF:-1 tvg-id="mir-24" tvg-logo="https://ngrch.github.io/iptv/logos/mir.png" tvg-country="RU" group-title="Rus tilidagi kanallar",Мир 24
+#EXTINF:-1 tvg-id="mir-24" tvg-logo="https://ngrch.github.io/iptv/logos/mir.png" tvg-country="RU" tvg-category="news" group-title="Rus tilidagi kanallar",Мир 24
 http://hls.mirtv.cdnvideo.ru/mirtv-parampublish/mir24_2500/playlist.m3u8
-#EXTINF:-1 tvg-country="RU" group-title="Rus tilidagi kanallar",РБК
+#EXTINF:-1 tvg-country="RU" tvg-category="news" group-title="Rus tilidagi kanallar",РБК
 https://online-video.rbc.ru/spb/rbctv_spb.m3u8
-#EXTINF:-1 tvg-country="FR" group-title="Rus tilidagi kanallar",Euronews
+#EXTINF:-1 tvg-country="FR" tvg-category="news" group-title="Rus tilidagi kanallar",Euronews
 https://cdn-euronews.akamaized.net/live/eds/euronews-ru/25071/index.m3u8
