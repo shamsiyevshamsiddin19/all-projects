@@ -1,0 +1,161 @@
+"""Mahalliy TV pleyeri va XMLTV dasturlar jadvali."""
+
+import argparse
+import gzip
+import ipaddress
+import json
+import logging
+import os
+import re
+import threading
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
+from datetime import datetime
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parent
+CACHE = Path(os.getenv("XDG_CACHE_HOME", Path.home() / ".cache")) / "mening-tv"
+PLAYLIST = ROOT / "data/kanallar.m3u"
+if not PLAYLIST.exists():
+    PLAYLIST = ROOT / "data/ochiq.m3u"
+SOURCES = {
+    "uz": "https://www.open-epg.com/files/uzbekistan.xml.gz",
+    "ru": "https://iptvx.one/EPG_LITE",
+}
+ALIASES = {"my5.uz": "meningyurtim.uz", "sport.uz": "sportuz.uz",
+           "milliy.uz": "milliytv.uz", "uzreporttv.uz": "uzreport.uz"}
+REFRESH = 8 * 3600
+guides = {}
+
+
+def station_ids():
+    """Pleylistdagi kanal identifikatorlarini XMLTV nomlariga bog‘laydi."""
+    names = re.findall(r'tvg-id="([^"]+)"', PLAYLIST.read_text("utf-8"))
+    keys = [name.split("@")[0].lower() for name in names]
+    return {ALIASES.get(key, key): key for key in keys}
+
+
+def read_schedule(source, client_ids):
+    """Jadvaldan faqat ro‘yxatdagi kanallarning vaqti va nomini oladi."""
+    result = {}
+    now = time.time()
+    with gzip.open(source) as feed:
+        events = ET.iterparse(feed, events=("start", "end"))
+        _, root = next(events)
+        for event, item in events:
+            if event != "end" or item.tag not in ("programme", "channel"):
+                continue
+            key = client_ids.get(item.get("channel", "").lower())
+            if key and item.tag == "programme":
+                title = (item.findtext("title") or "").strip()
+                try:
+                    start, stop = [
+                        int(datetime.strptime(item.attrib[field], "%Y%m%d%H%M%S %z").timestamp())
+                        for field in ("start", "stop")
+                    ]
+                except (ValueError, KeyError):
+                    continue
+                if title and start < stop and stop > now and start < now + 86400:
+                    result.setdefault(key, []).append([start, stop, title])
+            root.clear()
+    for entries in result.values():
+        entries.sort()
+    if not result:
+        raise ValueError("Joriy dasturlar topilmadi")
+    return result
+
+
+def refresh(country, url, client_ids):
+    """Nosoz yoki uzilgan yuklash ishlayotgan jadvalni almashtirmaydi."""
+    cache = CACHE / (country + ".json")
+    while True:
+        try:
+            if cache.exists() and country not in guides:
+                try:
+                    guides[country] = json.loads(cache.read_text("utf-8"))
+                except ValueError:
+                    cache.unlink(missing_ok=True)
+            if cache.exists():
+                remaining = cache.stat().st_mtime + REFRESH - time.time()
+                if remaining > 0:
+                    time.sleep(min(remaining, REFRESH))
+            source = CACHE / f"{country}-{os.getpid()}.xml.gz"
+            try:
+                with urllib.request.urlopen(url, timeout=45) as response, source.open("wb") as output:
+                    while chunk := response.read(128 * 1024):
+                        if output.tell() + len(chunk) > 64 * 1024 * 1024:
+                            raise ValueError("Jadval hajmi juda katta")
+                        output.write(chunk)
+                data = read_schedule(source, client_ids)
+            finally:
+                source.unlink(missing_ok=True)
+            temporary = cache.with_suffix(f".{os.getpid()}.tmp")
+            temporary.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
+            temporary.replace(cache)
+            guides[country] = data
+        except (OSError, ValueError, EOFError, ET.ParseError) as error:
+            logging.warning("%s jadvalini yangilab bo‘lmadi: %s", country, error)
+            time.sleep(900)
+
+
+class TVHandler(SimpleHTTPRequestHandler):
+    """Kanalga tegishli kichik dastur ro‘yxatini va ilova fayllarini beradi."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT), **kwargs)
+
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
+    def send_head(self):
+        path = urlsplit(self.path).path
+        if path.startswith("/guide/"):
+            key = path.removeprefix("/guide/")
+            country = "uz" if key.endswith(".uz") else "ru"
+            entries = guides.get(country, {}).get(key, [])
+            now = time.time()
+            data = json.dumps([row for row in entries if row[1] > now][:15],
+                              ensure_ascii=False).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            if self.command == "GET":
+                self.wfile.write(data)
+            return None
+        if path == "/":
+            self.path = "/index.html"
+        elif path == "/data/kanallar.m3u":
+            self.path = "/data/" + PLAYLIST.name
+        elif not re.fullmatch(r"/(?:index\.html|icon\.png|data/ochiq\.m3u|(?:assets|vendor)/[\w.-]+\.(?:js|css|woff2))", path):
+            self.send_error(404)
+            return None
+        return super().send_head()
+
+
+def main():
+    """Ruxsat berilgan TV va mahalliy brauzer uchun serverni yoqadi."""
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--tv", type=ipaddress.IPv4Address, help="TV Wi-Fi manzili")
+    parser.add_argument("--port", type=int, default=8789)
+    args = parser.parse_args()
+    allowed = {"127.0.0.1", str(args.tv)}
+
+    class LocalServer(ThreadingHTTPServer):
+        def verify_request(self, request, client_address):
+            return client_address[0] in allowed
+
+    CACHE.mkdir(parents=True, exist_ok=True)
+    ids = station_ids()
+    with LocalServer(("0.0.0.0" if args.tv else "127.0.0.1", args.port), TVHandler) as server:
+        for country, url in SOURCES.items():
+            threading.Thread(target=refresh, args=(country, url, ids), daemon=True).start()
+        server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

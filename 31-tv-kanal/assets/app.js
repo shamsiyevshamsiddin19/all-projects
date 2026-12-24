@@ -1,0 +1,507 @@
+(function () {
+  "use strict";
+  const get = id => document.getElementById(id);
+  const screen = get("player");
+  const video = get("html-player");
+  const hud = get("hud");
+  const drawer = get("drawer");
+  const list = get("list");
+  const search = get("search");
+  const volume = get("volume");
+  const tabs = Array.from(get("tabs").querySelectorAll("button"));
+  const native = window.webapis && window.webapis.avplay;
+  const player = TVPlayer.create(get("av-player"), video, updateState);
+  const pad = value => String(value).padStart(2, "0");
+  const text = (id, value) => { get(id).textContent = value; };
+  const click = (id, fn) => get(id).addEventListener("click", fn);
+  const favorites = new Set([].concat(read("favorites", [])));
+  let channels = [];
+  let current;
+  let previous;
+  let state = "loading";
+  let bufferingTimer;
+  let filter = "uz";
+  let mode = "";
+  let digits = "";
+  let hideTimer, osdTimer, numberTimer;
+  let selectedAction = null;
+  let historyOpen = false;
+
+  function read(key, fallback) {
+    try {
+      const value = JSON.parse(localStorage.getItem("mening-tv:" + key));
+      return value === null ? fallback : value;
+    } catch (error) { return fallback; }
+  }
+
+  function save(key, value) {
+    try { localStorage.setItem("mening-tv:" + key, JSON.stringify(value)); }
+    catch (error) { /* Saqlash cheklangan brauzerda seans davom etadi. */ }
+  }
+
+  function showMessage(value, delay = 1500) {
+    clearTimeout(osdTimer);
+    text("osd", value);
+    get("osd").hidden = false;
+    osdTimer = setTimeout(() => { get("osd").hidden = true; }, delay);
+  }
+
+  // Pult bilan tanlangan tugma panel yopilganda yashirin fokusda qolmaydi.
+  function resetFocus() {
+    if (selectedAction) selectedAction.classList.remove("remote-focus");
+    selectedAction = null;
+    screen.focus({ preventScroll: true });
+  }
+
+  function hide() {
+    clearTimeout(hideTimer);
+    hud.classList.add("concealed");
+    hud.setAttribute("aria-hidden", "true");
+    if (!mode) {
+      screen.classList.add("clean");
+      resetFocus();
+    }
+  }
+
+  function reveal() {
+    if (mode) return;
+    clearTimeout(hideTimer);
+    hud.classList.remove("concealed");
+    hud.removeAttribute("aria-hidden");
+    screen.classList.remove("clean");
+    if (state === "playing" || state === "buffering") hideTimer = setTimeout(hide, 5500);
+  }
+
+  function updateQuality() {
+    const height = video.videoHeight;
+    get("quality").hidden = !height || native || state === "error" || state === "loading";
+    text("quality", height + "p");
+  }
+
+  function updateState(value) {
+    const before = state;
+    state = value;
+    clearTimeout(bufferingTimer);
+    // Tarmoq qisqa uzilsa, pult paneli o‘z-o‘zidan qayta ochilmasin.
+    if (value === "buffering") {
+      bufferingTimer = setTimeout(() => {
+        text("message", "Efir yuklanmoqda…");
+        get("indication").hidden = false;
+        text("state", "YUKLANMOQDA");
+        get("live").classList.add("inactive");
+      }, 1200);
+      return;
+    }
+    const error = value === "error";
+    const paused = value === "paused";
+    if (value === "playing" && current && before !== "buffering") save("last", current.id);
+    get("indication").hidden = paused || value === "playing";
+    get("spinner").hidden = error;
+    get("retry").hidden = !error;
+    text("message", error ? "Efirni ochib bo‘lmadi" : "Efir ochilmoqda…");
+    text("state", { playing: "JONLI EFIR", loading: "ULANMOQDA", paused: "PAUZA", error: "EFIR UZILDI" }[value]);
+    get("live").classList.toggle("inactive", value !== "playing");
+    setIcon(get("play"), paused || error ? "play" : "pause");
+    const action = error ? "Qayta urinish" : paused ? "Davom ettirish" : "Pauza";
+    get("play").setAttribute("aria-label", action);
+    get("play").title = action + " (Space)";
+    updateQuality();
+    if (value !== "playing" || (before !== "buffering" && before !== "playing")) reveal();
+  }
+
+  function syncFavorite() {
+    const saved = favorites.has(current.id);
+    get("favorite").setAttribute("aria-pressed", String(saved));
+    get("favorite").setAttribute("aria-label", saved ? "Sevimlilardan olish" : "Sevimlilarga qo‘shish");
+  }
+
+  function toggleFavorite() {
+    if (!current) return;
+    if (favorites.has(current.id)) favorites.delete(current.id);
+    else favorites.add(current.id);
+    save("favorites", Array.from(favorites));
+    syncFavorite();
+    showMessage(favorites.has(current.id) ? "Sevimlilarga qo‘shildi" : "Sevimlilardan olindi");
+    reveal();
+  }
+
+  function tune(channel) {
+    if (!channel) return;
+    if (mode) closeDrawer();
+    cancelDigits();
+    resetFocus();
+    if (current !== channel) previous = current;
+    current = channel;
+    text("number", pad(channel.number));
+    text("name", channel.name);
+    text("language", channel.group === "uz" ? "O‘zbekcha" : "Ruscha");
+    document.title = channel.name + " · Mening TV";
+    syncFavorite();
+    guide.tune(channel);
+    player.play(channel.url);
+  }
+
+  function zap(delta) {
+    if (!current) return;
+    const index = (current.number - 1 + delta + channels.length) % channels.length;
+    tune(channels[index]);
+  }
+
+  function cancelDigits() {
+    clearTimeout(numberTimer);
+    if (digits) get("osd").hidden = true;
+    digits = "";
+  }
+
+  function commitDigits() {
+    const target = channels[Number(digits) - 1];
+    cancelDigits();
+    if (target) tune(target);
+    else showMessage("Bunday kanal yo‘q");
+  }
+
+  function numberKey(key) {
+    clearTimeout(numberTimer);
+    digits += key;
+    showMessage(digits, 2000);
+    if (digits.length >= 3) commitDigits();
+    else numberTimer = setTimeout(commitDigits, 1400);
+  }
+
+  function playPause() {
+    if (state === "error") tune(current);
+    else if (state !== "loading") player.toggle();
+    reveal();
+  }
+
+  // Ovoz paneli haqiqiy video balandligi bilan sinxronlashadi.
+  function syncSound() {
+    const value = video.muted ? 0 : Math.round(video.volume * 100);
+    setIcon(get("mute"), value ? "volume" : "silent");
+    get("mute").setAttribute("aria-label", value ? "Ovozni o‘chirish" : "Ovozni yoqish");
+    volume.value = value;
+    volume.style.setProperty("--level", value + "%");
+  }
+
+  function setVolume(value) {
+    video.volume = Math.min(1, Math.max(0, value / 100));
+    video.muted = video.volume === 0;
+    save("volume", video.volume);
+    syncSound();
+    reveal();
+    showMessage("Ovoz  " + volume.value + "%", 1100);
+  }
+
+  function mute() {
+    if (!video.volume) video.volume = .5;
+    video.muted = !video.muted;
+    syncSound();
+    showMessage(video.muted ? "Ovoz o‘chirilgan" : "Ovoz  " + volume.value + "%");
+    reveal();
+  }
+
+  function fullscreen() {
+    try {
+      const result = document.fullscreenElement ? document.exitFullscreen() : screen.requestFullscreen();
+      if (result) result.catch(() => showMessage("To‘liq ekran uchun F11 tugmasini bosing"));
+    } catch (error) { showMessage("Brauzerda to‘liq ekran mavjud emas"); }
+    reveal();
+  }
+
+  function tick() {
+    const now = new Date();
+    const months = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
+    text("clock", now.toTimeString().slice(0, 5));
+    text("date", now.getDate() + "-" + months[now.getMonth()]);
+    guide.paint();
+    if (mode === "schedule" && list.childElementCount !== guide.upcoming().length) renderGuide();
+  }
+
+  // Qidiruv yoki til filtri kanalning doimiy raqamini o‘zgartirmaydi.
+  function makeRow(number, title, active) {
+    const row = document.createElement("button");
+    row.className = "entry";
+    if (active) row.setAttribute("aria-current", "true");
+    const label = document.createElement("small");
+    label.textContent = number;
+    const name = document.createElement("span");
+    name.className = "entry-title";
+    name.textContent = title;
+    row.append(label, name);
+    return row;
+  }
+
+  function focusRow(node) {
+    if (!node) return;
+    node.focus({ preventScroll: true });
+    node.scrollIntoView({ block: "nearest" });
+  }
+
+  function renderList(focus = false) {
+    const query = TVPlaylist.normalized(search.value.trim());
+    const results = channels.filter(item => {
+      const match = filter === "favorites" ? favorites.has(item.id) : item.group === filter;
+      return match && (!query || TVPlaylist.normalized(item.name).includes(query) || pad(item.number).startsWith(query));
+    });
+    tabs.forEach(tab => tab.setAttribute("aria-pressed", String(tab.dataset.filter === filter)));
+    text("count", results.length ? results.length + " ta kanal" : query ? "Kanal topilmadi" : "Sevimlilar ro‘yxati bo‘sh");
+    list.textContent = "";
+    const fragment = document.createDocumentFragment();
+    results.forEach(item => {
+      const row = makeRow(pad(item.number), item.name, item === current);
+      if (item.logo) {
+        const image = new Image();
+        image.loading = "lazy";
+        image.alt = "";
+        image.onload = () => image.classList.add("ready");
+        image.onerror = () => image.remove();
+        image.src = item.logo;
+        row.insertBefore(image, row.lastChild);
+      }
+      row.onclick = () => item === current && state !== "error" ? closeDrawer() : tune(item);
+      fragment.appendChild(row);
+    });
+    list.appendChild(fragment);
+    list.scrollTop = 0;
+    if (focus) focusRow(list.querySelector("[aria-current]") || list.firstElementChild || search);
+  }
+
+  function renderGuide() {
+    if (mode !== "schedule") return;
+    const position = Array.from(list.children).indexOf(document.activeElement);
+    const entries = guide.upcoming();
+    text("count", entries.length ? current.name : "Bu kanal uchun dastur jadvali mavjud emas");
+    list.textContent = "";
+    entries.forEach(([start, stop, title]) => {
+      const row = makeRow(guide.time(start), title, start <= Date.now() / 1000);
+      row.onclick = () => {
+        if (start <= Date.now() / 1000) closeDrawer();
+        else showMessage(guide.time(start) + " – " + guide.time(stop));
+      };
+      list.appendChild(row);
+    });
+    focusRow(list.children[position] || list.firstElementChild || get("close"));
+  }
+
+  function openDrawer(section) {
+    if (!current) return;
+    cancelDigits();
+    resetFocus();
+    if (!mode && location.protocol !== "file:" && !historyOpen) {
+      history.pushState({ drawer: true }, "");
+      historyOpen = true;
+    }
+    mode = section;
+    hide();
+    screen.classList.remove("clean");
+    get("shade").hidden = drawer.hidden = false;
+    get("filters").hidden = mode === "schedule";
+    list.classList.toggle("schedule", mode === "schedule");
+    text("drawer-title", mode === "schedule" ? "Efir dasturi" : "Kanallar");
+    if (mode === "schedule") renderGuide();
+    else {
+      search.value = "";
+      filter = current.group;
+      renderList(true);
+    }
+  }
+
+  window.addEventListener("popstate", () => {
+    historyOpen = false;
+    if (mode) closeDrawer();
+  });
+
+  function closeDrawer() {
+    if (historyOpen) {
+      historyOpen = false;
+      history.back();
+    }
+    mode = "";
+    get("shade").hidden = drawer.hidden = true;
+    resetFocus();
+    reveal();
+  }
+
+  function drawerKey(key) {
+    const active = document.activeElement;
+    if (active === search && !["ArrowDown", "ArrowUp", "Enter"].includes(key)) return false;
+    if (key === "ChannelUp" || key === "ChannelDown") {
+      zap(key === "ChannelUp" ? 1 : -1);
+      return true;
+    }
+    if (key === "Enter") {
+      if (active === search) focusRow(list.firstElementChild);
+      else if (drawer.contains(active)) active.click();
+      return true;
+    }
+    const items = Array.from(drawer.querySelectorAll("button,input")).filter(node => node.getClientRects().length);
+    const index = items.indexOf(active);
+    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 7, PageUp: -7 }[key];
+    if (step) {
+      focusRow(items[Math.max(0, Math.min(items.length - 1, index + step))]);
+      return true;
+    }
+    if (key === "ArrowRight" || key === "ArrowLeft") {
+      if (mode === "schedule") closeDrawer();
+      else {
+        const pos = tabs.findIndex(tab => tab.dataset.filter === filter);
+        const tab = tabs[(pos + (key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
+        tab.click();
+        if (list.firstElementChild) focusRow(list.firstElementChild);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function navigateActions(step) {
+    reveal();
+    const controls = Array.from(get("toolbar").querySelectorAll("button")).filter(node => node.getClientRects().length);
+    const index = controls.indexOf(selectedAction || get("play"));
+    resetFocus();
+    selectedAction = controls[(index + step + controls.length) % controls.length];
+    selectedAction.classList.add("remote-focus");
+    selectedAction.focus({ preventScroll: true });
+  }
+
+  function back() {
+    if (digits) cancelDigits();
+    else if (mode) closeDrawer();
+    else if (!hud.classList.contains("concealed") && state === "playing") hide();
+    else openDrawer("channels");
+  }
+
+  function handle(key) {
+    if (key === "Escape" || key === "BrowserBack" || (key === "Backspace" && document.activeElement !== search)) {
+      back();
+      return true;
+    }
+    if (mode) return drawerKey(key);
+    if (/^[0-9]$/.test(key)) { numberKey(key); return true; }
+    if (key === "Enter" && digits) {
+      commitDigits();
+      return true;
+    }
+    if (key === "Enter") {
+      const focused = document.activeElement;
+      if (!selectedAction && focused.tagName === "BUTTON" && hud.contains(focused)) {
+        focused.click();
+        return true;
+      }
+      if (selectedAction) selectedAction.click();
+      else if (state === "error") tune(current);
+      else if (hud.classList.contains("concealed")) reveal();
+      else openDrawer("channels");
+      return true;
+    }
+    switch (key) {
+      case "ChannelUp": case "PageUp": case "ArrowUp": zap(1); break;
+      case "ChannelDown": case "PageDown": case "ArrowDown": zap(-1); break;
+      case "ArrowLeft": case "ArrowRight":
+        if (document.activeElement === volume) return false;
+        navigateActions(key === "ArrowRight" ? 1 : -1); break;
+      case "AudioVolumeUp": case "+": case "=": setVolume(Number(volume.value) + 5); break;
+      case "AudioVolumeDown": case "-": setVolume(Number(volume.value) - 5); break;
+      case "AudioVolumeMute": case "m": mute(); break;
+      case " ": case "MediaPlayPause": playPause(); break;
+      case "MediaPlay": if (state === "paused") playPause(); break;
+      case "MediaPause": if (state === "playing") playPause(); break;
+      case "f": fullscreen(); break;
+      case "s": toggleFavorite(); break;
+      case "l": case "ChannelList": openDrawer("channels"); break;
+      case "g": case "Guide": openDrawer("schedule"); break;
+      case "i": case "Info": reveal(); break;
+      case "r": case "PreviousChannel": if (previous) tune(previous); break;
+      default: return false;
+    }
+    return true;
+  }
+
+  // Android pultida brauzerga uzatiladigan tugmalar va Tizen kodlari.
+  const tvKeys = { 10009: "Escape", 427: "ChannelUp", 428: "ChannelDown", 457: "Info",
+    458: "Guide", 10073: "ChannelList", 10190: "PreviousChannel", 10252: "MediaPlayPause",
+    415: "MediaPlay", 19: "MediaPause", 13: "Enter", 37: "ArrowLeft", 38: "ArrowUp",
+    39: "ArrowRight", 40: "ArrowDown", 27: "Escape" };
+  document.addEventListener("keydown", event => {
+    if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || !current) return;
+    const key = tvKeys[event.keyCode] || event.key || "";
+    if (event.repeat && ["Enter", " ", "MediaPlayPause"].includes(key)) return event.preventDefault();
+    if (handle(key.length === 1 ? key.toLowerCase() : key)) event.preventDefault();
+  });
+
+  tabs.forEach(tab => tab.onclick = () => {
+    filter = tab.dataset.filter;
+    search.value = "";
+    renderList();
+  });
+  search.oninput = () => renderList();
+  click("channels", () => openDrawer("channels"));
+  click("guide", () => openDrawer("schedule"));
+  click("up-next", () => openDrawer("schedule"));
+  click("close", closeDrawer);
+  click("shade", closeDrawer);
+  click("favorite", toggleFavorite);
+  click("previous", () => zap(-1));
+  click("next", () => zap(1));
+  click("retry", () => tune(current));
+  click("play", playPause);
+  click("mute", mute);
+  click("fullscreen", fullscreen);
+  screen.addEventListener("click", event => {
+    if (event.target !== video && event.target !== screen && event.target !== get("av-player")) return;
+    if (hud.classList.contains("concealed") || state !== "playing") reveal();
+    else hide();
+  });
+  screen.addEventListener("mousemove", event => {
+    if (mode || (!event.movementX && !event.movementY)) return;
+    if (selectedAction) resetFocus();
+    reveal();
+  });
+  document.addEventListener("fullscreenchange", () => {
+    setIcon(get("fullscreen"), document.fullscreenElement ? "shrink" : "fullscreen");
+    get("fullscreen").setAttribute("aria-label", document.fullscreenElement ? "To‘liq ekrandan chiqish" : "To‘liq ekran");
+  });
+  document.addEventListener("guidechange", renderGuide);
+  video.addEventListener("resize", updateQuality);
+  video.addEventListener("volumechange", syncSound);
+  volume.oninput = () => setVolume(Number(volume.value));
+  video.volume = Math.min(1, Math.max(0, Number(read("volume", .7))));
+  syncSound();
+  if (native) {
+    document.body.classList.add("avplay");
+    document.querySelector(".sound").hidden = true;
+  }
+  if (window.tizen && window.tizen.tvinputdevice) {
+    ["ChannelUp", "ChannelDown", "Info", "Guide", "ChannelList", "PreviousChannel",
+      "MediaPlayPause", "MediaPlay", "MediaPause", ..."0123456789"].forEach(name => {
+      try { window.tizen.tvinputdevice.registerKey(name); }
+      catch (error) { /* Pult modelida mavjud tugmalar ishlaydi. */ }
+    });
+  }
+  tick();
+  setInterval(tick, 10000);
+
+  function loadChannels(useDefault = false) {
+    const request = new XMLHttpRequest();
+    request.open("GET", useDefault ? "data/ochiq.m3u" : "data/kanallar.m3u");
+    request.timeout = 12000;
+    request.onloadend = () => {
+      if (request.status === 404 && !useDefault) {
+        loadChannels(true);
+        return;
+      }
+      channels = TVPlaylist.prioritize(TVPlaylist.parse(request.responseText || ""));
+      if (!channels.length) {
+        updateState("error");
+        text("message", "Kanal ro‘yxati ochilmadi");
+        get("retry").onclick = () => loadChannels();
+        return;
+      }
+      get("retry").onclick = null;
+      const last = read("last", "");
+      tune(channels.find(item => item.id === last) || channels[0]);
+    };
+    request.send();
+  }
+  loadChannels();
+}());

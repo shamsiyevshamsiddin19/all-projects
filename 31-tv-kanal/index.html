@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090a0d">
+  <meta name="description" content="O‘zbek va rus tilidagi jonli telekanallar va efir dasturi.">
+  <title>Mening TV</title>
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <main id="player" tabindex="-1" aria-label="Mening TV">
+    <object id="av-player" type="application/avplayer" hidden></object>
+    <video id="html-player" playsinline preload="auto"></video>
+    <div id="indication" role="status">
+      <div id="spinner"></div>
+      <span id="message">Efir ochilmoqda…</span>
+      <button id="retry" hidden>Qayta urinish</button>
+    </div>
+    <section id="hud" aria-label="Efir boshqaruvi">
+      <div class="lower">
+        <div class="identity">
+          <div id="live"><i></i><span id="state">JONLI EFIR</span></div>
+          <span id="quality" hidden></span>
+          <span id="language"></span>
+          <div class="clock"><span id="date"></span><time id="clock"></time></div>
+        </div>
+        <div class="programs">
+          <div class="station">
+            <span id="number"></span>
+            <div class="description">
+              <h1 id="name"></h1>
+              <div id="now"></div>
+            </div>
+          </div>
+          <button id="up-next" hidden>
+            <span>Keyingi dastur <time id="next-time"></time></span>
+            <strong id="next-title"></strong>
+          </button>
+        </div>
+        <div id="timeline" hidden>
+          <time id="start"></time><div class="track"><div id="elapsed"></div></div><time id="end"></time>
+        </div>
+        <div id="toolbar">
+          <div class="group">
+            <button id="channels" class="pill" aria-label="Kanallar" title="Kanallar (L)"><span data-icon="list"></span><span>Kanallar</span></button>
+            <button id="favorite" data-icon="star" aria-label="Sevimlilarga qo‘shish" title="Sevimlilar (S)"></button>
+            <button id="guide" data-icon="guide" aria-label="Efir dasturi" title="Efir dasturi (G)"></button>
+          </div>
+          <div class="group transport">
+            <button id="previous" data-icon="previous" title="Oldingi kanal (↓)" aria-label="Oldingi kanal"></button>
+            <button id="play" data-icon="pause" title="Pauza (Space)" aria-label="Pauza"></button>
+            <button id="next" data-icon="next" title="Keyingi kanal (↑)" aria-label="Keyingi kanal"></button>
+          </div>
+          <div class="group sound">
+            <button id="mute" data-icon="volume" aria-label="Ovoz" title="Ovoz (M)"></button>
+            <input id="volume" type="range" min="0" max="100" value="70" aria-label="Ovoz balandligi">
+            <button id="fullscreen" data-icon="fullscreen" aria-label="To‘liq ekran" title="To‘liq ekran (F)"></button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div id="osd" role="status" hidden></div>
+    <div id="shade" hidden></div>
+    <aside id="drawer" aria-label="Telekanallar" hidden>
+      <div class="drawer-heading">
+        <h2 id="drawer-title">Kanallar</h2>
+        <button id="close" data-icon="close" aria-label="Yopish"></button>
+      </div>
+      <div id="filters">
+        <div id="tabs">
+          <button data-filter="uz">O‘zbek</button>
+          <button data-filter="ru">Ruscha</button>
+          <button data-filter="favorites" data-icon="star" aria-label="Sevimlilar"></button>
+        </div>
+        <label class="search"><span data-icon="search"></span><input id="search" type="search" aria-label="Kanal qidirish" placeholder="Kanal nomi yoki raqami" autocomplete="off"></label>
+      </div>
+      <p id="count"></p>
+      <div id="list"></div>
+      <div id="hints"><span>↑ ↓ Tanlash</span><span>OK Ochish</span><span>↩ Orqaga</span></div>
+    </aside>
+  </main>
+  <script>
+    if (window.tizen) document.write('<script src="$WEBAPIS/webapis/webapis.js"><\/script>');
+  </script>
+  <script src="assets/icons.js"></script>
+  <script src="assets/playlist.js"></script>
+  <script src="assets/player.js"></script>
+  <script src="assets/guide.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
