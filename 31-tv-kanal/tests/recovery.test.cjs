@@ -132,3 +132,27 @@ test("Internetni kutish urinishni sarflamaydi va eski kanalga qaytmaydi", () => 
   d.online(true);
   assert.equal(d.opened.length, 3);
 });
+
+test("Vaqtinchalik xatoda tanaffusdan keyin tiklanadi, kanal almashsa kutish tugaydi", () => {
+  const d = device();
+  d.player.play("first");
+  for (const delay of [1500,3500,8000]) { d.fail(); d.tick(delay); }
+  d.fail();
+  assert.equal(d.states.at(-1), "error");
+  d.tick(30000);
+  assert.equal(d.opened.length, 5);
+  d.player.play("second");
+  d.tick(60000);
+  assert.equal(d.opened.at(-1), "second");
+});
+
+test("Yaqinda rad etilgan manba o‘tkazib yuboriladi, qolganlari ishlatiladi", () => {
+  const r = stream.recovery("a", ["b", "c"], "a", [0, 2]);
+  assert.equal(r.current().url, "b");
+  assert.equal(r.current().index, 1);
+  assert.equal(r.current().multiple, false);
+  assert.equal(r.next(false).url, "b");
+  assert.equal(r.next(true), null);
+  assert.equal(stream.retryable(526), false);
+  assert.match(stream.reason(526), /sertifikati/);
+});

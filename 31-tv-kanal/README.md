@@ -20,7 +20,9 @@ Televizordan ham foydalanish uchun kompyuter va TV’ni bir Wi-Fi tarmog‘iga u
 | Space / M / + / − | Pauza, ovozni o‘chirish va ovoz balandligi |
 | L / G / I | Kanallar, dastur jadvali va axborot paneli |
 | B | Joriy kanalning boshqa manbasiga o‘tish |
-| Q | Tejamkor va Avto rejimlari orasida o‘tish |
+| Q | Tejamkor, Muvozanatli va Maksimal sifat rejimlarini almashtirish |
+| Z | Zaxirani Avto, 30, 45 yoki 60 soniyaga sozlash |
+| OK / Enter | Zaxira yig‘ilayotganda «Hozir ko‘rish» orqali boshlash |
 | F / S / R | To‘liq ekran, sevimlilar va avvalgi kanalga qaytish |
 
 Brauzer ovoz bilan avtomatik ijroni cheklasa, karnay belgisini bosing. Miracast rejimida boshqaruv kompyuterda ishlaydi. TV brauzerida pultning brauzerga uzatiladigan tugmalari ishlaydi.
@@ -53,19 +55,31 @@ https://primary.example/live.m3u8
 
 Zaxira tanlashda bir xil nom, mintaqa va vaqt siljishiga ega efirlarni ishlating. Zaxira manzillarini [IPTV-org](https://github.com/iptv-org/iptv) katalogi va mahalliy ro‘yxatlardan tekshirish mumkin. Manbalar mavjudligi provayderga bog‘liq. Oddiy HTTP orqali berilgan manzil HTTPS sahifada bloklanishi mumkin.
 
-## Sekin internetda ko‘rish
+## Sifat va zaxira
 
-Chrome va MediaSource bilan ishlaydigan brauzerlarda **Tejamkor** rejim avvaldan yoqilgan. Pultdagi chap yoki o‘ng tugma bilan signal belgisini tanlang va **OK** bosing. Kompyuterda **Q** tugmasi shu vazifani bajaradi. Tanlov shu brauzerda saqlanadi. **Avto** rejimi tezlik yetarli bo‘lsa yuqori sifatga o‘tadi. TV o‘zining ichki video pleyeridan foydalansa, sifat tanlovini qurilmaning o‘zi boshqaradi.
+Chrome yoki MediaSource ishlaydigan brauzerda pultdagi ← → bilan signal belgisini tanlang va **OK** bosing. Klaviaturada **Q** shu vazifani bajaradi. Tanlov shu qurilmada saqlanadi.
 
-Tejamkor rejim mavjud HLS variantlari orasidan eng kam trafik sarflaydiganini tanlaydi. Dastlab 12 soniyagacha, zaxira tugaganda 8 soniyagacha, uzilishdan qayta ulanganda esa 6 soniyagacha video yig‘ishga harakat qiladi. Qisqa efir oynasida kamroq zaxira bilan ham boshlaydi. Shu sababli kanal ochilishi ko‘proq vaqt olishi va tasvir jonli efirdan biroz ortda qolishi mumkin. Paneldagi «Zaxira» soniyalari ayni paytda tayyor turgan videoni ko‘rsatadi.
+| Rejim | Sifat tanlovi | Avto rejimida boshlash uchun maqsad | Bufer maqsadi |
+| --- | --- | ---: | ---: |
+| Tejamkor | Mavjud eng past bitreyt | 10 s | 60 s |
+| Muvozanatli | O‘lchangan tezlikka moslashadi | 7 s | 45 s |
+| Maksimal sifat | Tarmoq ko‘targan yuqori sifatga ustunlik beradi | 5 s | 30 s |
 
-MTRK oqimlarida pleyer bir vaqtning o‘zida keyingi bitta bo‘lakni ham yuklashi mumkin. Kanal o‘zgarganda ortiqcha so‘rov bekor qilinadi. Tejamkor rejimda ro‘yxat tashqi logotiplarni yuklamaydi. Server efir jadvali uchun fon yuklash tezligini taxminan 96 kbit/s bilan cheklaydi, shuning uchun birinchi jadval kechroq paydo bo‘lishi mumkin. Tarmoq tiklanganda pleyer zarur bo‘lsa qayta ulanadi. Bitta manba vaqtincha javob bermasa, pleyer uch martagacha qayta ulanadi.
+Avval **Tejamkor** va **Avto** bilan sinab ko‘ring. Tez-tez uzilishda soat belgili tugmani yoki **Z** ni bosib, 30, 45 yoki 60 soniya tanlang. Pleyer tanlangan zaxirani yig‘ishga harakat qiladi. Kutishni qisqartirish uchun **Hozir ko‘rish** ni bosing. Paneldagi «Zaxira» soni ayni paytda ijro etishga tayyor videoni ko‘rsatadi. Zaxirani oshirish efirni kechiktiradi. Uzilishdan keyin tezroq tiklanish uchun pleyer kichikroq zaxira bilan boshlaydi.
 
-Eng yengil oqim talabidan doimiy past tezlikda zaxira tugashi mumkin. Mahalliy pleylistda **204** raqami bilan Euronews, **191** bilan РБК ochiladi. Ikkalasida ham past bitreytli variantlar bor. Ochiq ro‘yxatda raqamlar boshqacha bo‘lishi mumkin.
+Pleyer faqat efir manbasi taqdim etgan sifatlarni tanlaydi. Bitta variant bo‘lsa, tezlik o‘sha oqimning o‘rtacha bitreytidan past bo‘lganda zaxira vaqt o‘tishi bilan tugashi mumkin. TV qurilmasining ichki pleyeri ishlatilsa, zaxira va sifatni qurilmaning o‘zi belgilaydi.
+
+## Mahalliy media server
+
+Kompyuter HLS ro‘yxati va so‘ralgan video bo‘laklarini qabul qilib, mahalliy brauzer yoki ruxsat berilgan TV ga uzatadi. Oqim qayta kodlanmaydi. Xotirada 96 MiB gacha kesh saqlanadi. Bir xil so‘rovlar birlashtiriladi. Server faqat pleylistga kiritilgan manbalardan foydalanadi. Tashqi URL ni parametr sifatida qabul qilmaydi. Himoyalangan efirlarning kalitlari server orqali uzatilmaydi. Mos kelmagan formatda pleyer asl manzilni brauzer orqali sinab ko‘radi.
+
+Manba tanlashda server javob vaqti, oldingi xatolar va bo‘laklarni yuklash tezligini hisobga oladi. Ijro boshlanganidan to‘rt soniya o‘tgach keyingi kanalning ro‘yxatini tayyorlaydi. Ko‘rish davomida har daqiqada faol kanalning zaxira manbalarini qayta baholaydi. Qo‘shni kanalning videosi oldindan yuklanmaydi. Barcha kanallarni birvarakayiga tekshirish internetga ortiqcha yuk tushirishi sababli kuzatuv faqat tanlangan kanal va qo‘shnisiga ishlaydi.
+
+Ijro siljimasa, pleyer avval kichik vaqt siljishi bilan tasvirni tiklashga harakat qiladi. Internet uzilganida tayyor video davom etadi. Vaqtinchalik xatolardan keyin qisqa urinishlar tugasa, pleyer 30, 60 va 120 soniyalik tanaffuslar bilan yana urinadi. Boshqa kanalga o‘tish avvalgi kutishni bekor qiladi. Manba hududiy cheklangan yoki sertifikati yaroqsiz bo‘lsa, yangi ruxsat yoki ishlaydigan boshqa manba zarur.
 
 ## Sinovlar
 
-Node.js yordamida loyiha papkasida `node --test tests/*.cjs` buyrug‘i bilan sifat tanlovi, zaxira, qayta urinish va oldindan yuklash sinovlarini bajaring. Bu tekshiruvlar tashqi tarmoqqa chiqmaydi.
+Loyiha papkasida `node --test tests/*.cjs` va `python3 -m unittest discover -s tests` buyruqlarini bajaring. Sinovlar tashqi tarmoqqa chiqmaydi.
 
 ## Manbalar
 

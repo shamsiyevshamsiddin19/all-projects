@@ -15,7 +15,16 @@
   const text = (id, value) => { get(id).textContent = value; };
   const click = (id, fn) => get(id).addEventListener("click", fn);
   const favorites = new Set([].concat(read("favorites", [])));
-  let saver = read("saver", true) !== false;
+  const profiles = Object.keys(TVStream.profiles);
+  const buffers = [0, 30, 45, 60];
+  let profile = read("profile", read("saver", true) === false ? "balanced" : "economy");
+  if (!profiles.includes(profile)) profile = "economy";
+  let saver = profile === "economy";
+  let buffer = read("buffer", 0);
+  if (!buffers.includes(buffer)) buffer = 0;
+  let generation = 0;
+  let prepareTimer, pendingPlan;
+  let direction = 1;
   const adaptive = !native && !!window.MediaSource;
   let channels = [];
   let current;
@@ -92,21 +101,53 @@
   }
 
   function applyMode() {
-    get("saver").hidden = !adaptive;
-    get("saver").setAttribute("aria-pressed", String(saver));
-    text("mode-label", saver ? "Tejamkor" : "Avto");
-    player.setSaver(saver && adaptive);
+    const label = TVStream.profiles[profile].label;
+    get("saver").hidden = get("buffer").hidden = !adaptive;
+    get("saver").dataset.profile = profile;
+    get("saver").setAttribute("aria-label", "Sifat rejimi · " + label);
+    text("mode-label", label);
+    text("buffer-label", buffer ? buffer + " s" : "Avto");
+    get("buffer").setAttribute("aria-label", "Efir zaxirasi · " + (buffer ? buffer + " soniya" : "Avto"));
+    player.configure(profile, buffer);
     signalSaver();
   }
 
   function toggleSaver() {
     if (!adaptive) return;
-    saver = !saver;
-    save("saver", saver);
+    profile = profiles[(profiles.indexOf(profile) + 1) % profiles.length];
+    saver = profile === "economy";
+    save("profile", profile);
     applyMode();
     if (state === "error") tune(current);
-    showMessage(saver ? "Tejamkor · Eng past sifat" : "Avto · Sifat tezlikka moslashadi", 2400);
+    const hint = { economy: "Eng past sifat", balanced: "Tezlikka mos sifat", high: "Yuqori sifatga ustunlik" };
+    showMessage(TVStream.profiles[profile].label + " · " + hint[profile], 2200);
     reveal();
+  }
+
+  function toggleBuffer() {
+    if (!adaptive) return;
+    buffer = buffers[(buffers.indexOf(buffer) + 1) % buffers.length];
+    save("buffer", buffer);
+    applyMode();
+    showMessage(buffer ? "Zaxira · " + buffer + " soniya" : "Avto · Tez boshlash", 1800);
+    reveal();
+  }
+
+  function prepareNext() {
+    clearTimeout(prepareTimer);
+    if (!current || !Number.isInteger(current.relay) || channels.length < 2) return;
+    prepareTimer = setTimeout(() => {
+      if (state !== "playing" || navigator.onLine === false || document.hidden) return;
+      const next = channels[(current.number - 1 + direction + channels.length) % channels.length];
+      fetch("/media/warm/" + next.relay, { cache: "no-store" }).catch(() => {});
+    }, 4000);
+  }
+
+  function monitor() {
+    if (!current || !Number.isInteger(current.relay) || document.hidden ||
+        state !== "playing" || navigator.onLine === false) return;
+    if (current.backups.length) fetch("/media/plan/" + current.relay, { cache: "no-store" }).catch(() => {});
+    prepareNext();
   }
 
   function updateReserve() {
@@ -122,6 +163,7 @@
       text("source", "Manba " + (amount + 1) + "/" + target);
       return;
     }
+    get("start-now").hidden = value !== "reserve" || amount < 1;
     if (value === "reserve") {
       clearTimeout(bufferingTimer);
       get("indication").hidden = false;
@@ -133,6 +175,7 @@
         (amount / 1e6).toFixed(1).replace(".", ",") + " Mbit/s kerak", 4500);
       return;
     }
+    if (value === "playing") prepareNext();
     const before = state;
     state = value;
     updateReserve();
@@ -203,18 +246,46 @@
     document.title = channel.name + " · Mening TV";
     syncFavorite();
     guide.tune(channel);
-    player.play(channel.url, channel.backups);
+    begin(channel);
+  }
+
+  function begin(channel, selected) {
+    const token = ++generation;
+    clearTimeout(prepareTimer);
+    if (pendingPlan) pendingPlan.abort();
+    pendingPlan = null;
+    const open = (index, unavailable) => {
+      if (token !== generation) return;
+      pendingPlan = null;
+      const urls = [channel.url, ...channel.backups];
+      player.play(channel.url, channel.backups, selected, channel.relay, urls[index], unavailable);
+    };
+    if (selected || !Number.isInteger(channel.relay) || !channel.backups.length ||
+        navigator.onLine === false) return open(0);
+    player.stop();
+    get("source").hidden = true;
+    updateState("loading", "Manbalar tekshirilmoqda…");
+    const plan = pendingPlan = new XMLHttpRequest();
+    plan.open("GET", "/media/plan/" + channel.relay);
+    plan.timeout = 950;
+    plan.responseType = "json";
+    plan.onloadend = () => {
+      if (plan.response && plan.response.order) open(plan.response.order[0], plan.response.unavailable);
+      else open(0);
+    };
+    plan.send();
   }
 
   function switchSource() {
     if (!current || !current.backups.length) return;
     const sources = [current.url, ...current.backups];
     resetFocus();
-    player.play(current.url, current.backups, sources[(sourceIndex + 1) % sources.length]);
+    begin(current, sources[(sourceIndex + 1) % sources.length]);
   }
 
   function zap(delta) {
     if (!current) return;
+    direction = delta;
     const index = (current.number - 1 + delta + channels.length) % channels.length;
     tune(channels[index]);
   }
@@ -501,7 +572,7 @@
 
   function navigateActions(step) {
     reveal();
-    const controls = Array.from(hud.querySelectorAll("#toolbar button, #source")).filter(node => node.getClientRects().length);
+    const controls = Array.from(hud.querySelectorAll("#toolbar button, #source, #buffer")).filter(node => node.getClientRects().length);
     const index = controls.indexOf(selectedAction || get("play"));
     resetFocus();
     selectedAction = controls[(index + step + controls.length) % controls.length];
@@ -534,6 +605,7 @@
         return true;
       }
       if (selectedAction) selectedAction.click();
+      else if (!get("start-now").hidden) player.startNow();
       else if (state === "error") tune(current);
       else if (hud.classList.contains("concealed")) reveal();
       else openDrawer("channels");
@@ -552,6 +624,7 @@
       case "MediaPlay": if (state === "paused") playPause(); break;
       case "MediaPause": if (state === "playing") playPause(); break;
       case "b": switchSource(); break;
+      case "z": toggleBuffer(); break;
       case "q": toggleSaver(); break;
       case "f": fullscreen(); break;
       case "s": toggleFavorite(); break;
@@ -572,7 +645,7 @@
   document.addEventListener("keydown", event => {
     if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || !current) return;
     const key = tvKeys[event.keyCode] || event.key || "";
-    if (event.repeat && ["Enter", " ", "b", "B", "MediaPlayPause"].includes(key)) return event.preventDefault();
+    if (event.repeat && ["Enter", " ", "b", "B", "z", "Z", "q", "Q", "MediaPlayPause"].includes(key)) return event.preventDefault();
     if (handle(key.length === 1 ? key.toLowerCase() : key)) event.preventDefault();
   });
 
@@ -598,6 +671,8 @@
   click("play", playPause);
   click("mute", mute);
   click("saver", toggleSaver);
+  click("buffer", toggleBuffer);
+  click("start-now", () => player.startNow());
   applyMode();
   setInterval(() => {
     if (!hud.classList.contains("concealed") && state === "playing") updateReserve();
@@ -637,17 +712,22 @@
   tick();
   setInterval(tick, 10000);
   setInterval(signalSaver, 30000);
+  setInterval(monitor, 60000);
 
   function loadChannels(useDefault = false) {
     const request = new XMLHttpRequest();
-    request.open("GET", (useDefault ? "data/ochiq.m3u" : "data/kanallar.m3u") + (location.protocol === "file:" ? "" : "?v=20261224-7"));
+    request.open("GET", (useDefault ? "data/ochiq.m3u" : "data/kanallar.m3u") + (location.protocol === "file:" ? "" : "?v=20261224-8"));
     request.timeout = 12000;
     request.onloadend = () => {
       if (request.status === 404 && !useDefault) {
         loadChannels(true);
         return;
       }
-      channels = TVPlaylist.prioritize(TVPlaylist.parse(request.responseText || ""));
+      const parsed = TVPlaylist.parse(request.responseText || "");
+      if (request.getResponseHeader("X-TV-Relay") === "1") {
+        parsed.forEach((channel, index) => { channel.relay = index; });
+      }
+      channels = TVPlaylist.prioritize(parsed);
       sections.countries = TVPlaylist.byCountry(channels);
       sections.categories = TVPlaylist.byCategory(channels);
       if (!channels.length) {

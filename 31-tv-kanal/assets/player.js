@@ -19,10 +19,23 @@
     let offline;
     let resumeFailed;
 
-    function setSaver(enabled) {
-      saver = enabled;
-      changeMode();
+    let profile = "economy";
+    let reserveSeconds = 0;
+    let relayId;
+    let skipReserve = () => false;
+    let stalled;
+    let direct = new Set();
+    let rounds = 0;
+
+    function configure(mode, seconds) {
+      profile = mode;
+      saver = mode === "economy";
+      const changed = reserveSeconds !== seconds;
+      reserveSeconds = seconds;
+      changeMode(changed);
     }
+
+    function startNow() { return skipReserve(); }
 
     function loadHls(ready, failed) {
       if (root.Hls) { ready(); return; }
@@ -45,6 +58,8 @@
       dispose();
       dispose = changeMode = () => {};
       clearTimeout(stableTimer);
+      if (stalled) clearInterval(stalled);
+      skipReserve = () => false;
       clearTimeout(retryTimer);
       if (onlineRetry) root.removeEventListener("online", onlineRetry);
       if (offline) root.removeEventListener("offline", offline);
@@ -81,9 +96,12 @@
       release();
     }
 
-    function play(url, backups, selected) {
+    function play(url, backups, selected, id, ranked, unavailable) {
+      rounds = 0;
+      relayId = id;
+      direct = new Set();
       main = url;
-      route = TVStream.recovery(url, backups, selected || preferred.get(url));
+      route = TVStream.recovery(url, backups, selected || preferred.get(url) || ranked, unavailable);
       connect();
     }
 
@@ -91,7 +109,10 @@
       stop();
       const request = serial;
       const source = route.current();
-      const url = source.url;
+      const local = Number.isInteger(relayId) && !direct.has(source.index) &&
+        !/\.(mp4|webm|ogv)(?:[?#]|$)/i.test(source.url);
+      const url = local ? new URL("/media/live/" + relayId + "/" + source.index +
+        "/index.m3u8", root.location.href).href : source.url;
       const retry = source.attempts > 0;
       const fallback = source.index > 0;
       function waitOnline() {
@@ -110,10 +131,23 @@
       function retrySource(permanent, message) {
         if (request !== serial) return;
         if (root.navigator.onLine === false) return waitOnline();
-        if (preferred.get(main) === url) preferred.delete(main);
+        if (preferred.get(main) === source.url) preferred.delete(main);
         const next = route.next(permanent);
         stop();
-        if (!next) return onStatus("error", message);
+        if (!next) {
+          if (permanent || rounds >= 3) return onStatus("error", message);
+          const pause = [30, 60, 120][rounds++];
+          const retryToken = serial;
+          onStatus("error", message + " · " + pause + " soniyadan so‘ng qayta uriniladi");
+          onlineRetry = () => {
+            if (serial !== retryToken) return;
+            route.stable();
+            connect();
+          };
+          root.addEventListener("online", onlineRetry);
+          retryTimer = setTimeout(onlineRetry, pause * 1000);
+          return;
+        }
         const token = serial;
         onStatus("reconnecting", next.index !== source.index ?
           (next.index ? "Zaxira manbaga o‘tilmoqda…" : "Asosiy manbaga qaytilmoqda…") :
@@ -129,7 +163,15 @@
         retryTimer = setTimeout(onlineRetry, next.delay);
       }
       function reconnect() { retrySource(false, TVStream.reason(408)); }
-      function fail() { retrySource(true, TVStream.reason(0, "media")); }
+      function directAttempt() {
+        if (request !== serial || !local) return false;
+        direct.add(source.index);
+        connect();
+        return true;
+      }
+      function fail() {
+        if (!directAttempt()) retrySource(true, TVStream.reason(0, "media"));
+      }
       function ended() { retrySource(false, TVStream.reason(0, "ended")); }
       function playing() {
         if (request !== serial) return;
@@ -138,18 +180,34 @@
         stableTimer = setTimeout(() => {
           if (serial !== request) return;
           route.stable();
-          preferred.set(main, url);
+          rounds = 0;
+          preferred.set(main, source.url);
         }, 20000);
         onStatus("playing", source.index);
       }
 
       resumeFailed = fail;
-      offline = () => { if (timer) waitOnline(); };
+      offline = () => { if (timer && (av || TVStream.seconds(video) < .5)) waitOnline(); };
       root.addEventListener("offline", offline);
       timer = root.setTimeout(reconnect, 55000 + Math.min(3, source.attempts) * 10000);
       if (!av) {
         video.hidden = false;
-        video.onplaying = playing;
+        let lastPosition = -1, frozen = 0;
+        video.onplaying = () => {
+          if (request !== serial) return;
+          playing();
+          frozen = 0;
+          clearInterval(stalled);
+          // Ayrim TV brauzerlari tasvir to‘xtaganda waiting hodisasini yubormaydi.
+          stalled = setInterval(() => {
+            if (request !== serial || video.paused || video.seeking || video.ended || timer ||
+                document.hidden) { frozen = 0; return; }
+            frozen = Math.abs(video.currentTime - lastPosition) < .04 ? frozen + 1 : 0;
+            lastPosition = video.currentTime;
+            if (frozen === 3 && TVStream.seconds(video) > 1) video.currentTime += .08;
+            if (frozen >= 6) retrySource(false, "Tasvir to‘xtab qoldi");
+          }, 2000);
+        };
         video.onerror = () => {
           if (video.error && video.error.code === 2) retrySource(false, TVStream.reason(0));
           else fail();
@@ -202,12 +260,12 @@
             if (request !== serial) return;
             if (!root.Hls || !root.Hls.isSupported()) return canPlayNative ? nativeVideo() : fail();
             const H = root.Hls;
-            const options = TVStream.config(source.attempts, source.multiple);
+            const options = TVStream.config(source.attempts, source.multiple, profile, reserveSeconds);
             const ahead = TVAhead.create(H.DefaultConfig.loader, () => engine.latestLevelDetails,
               () => saver && (holding || !video.paused) && TVStream.seconds(video) < 16);
-            if (/^https:\/\/tv\.mtrk\.my\//i.test(url)) options.fLoader = ahead.Loader;
+            if (/^https:\/\/tv\.mtrk\.my\//i.test(source.url)) options.fLoader = ahead.Loader;
             const engine = hls = new H(options);
-            let holdTimer, stallTimer, recoveries = 0;
+            let holdTimer, stallTimer, drainTimer, recoveries = 0;
             let floor = 0;
             let target = 0;
             let ready = false, switchedLevel = false;
@@ -226,6 +284,7 @@
               ahead.clear();
               clearTimeout(holdTimer);
               clearTimeout(stallTimer);
+              clearInterval(drainTimer);
               video.removeEventListener("progress", checkReserve);
               video.removeEventListener("seeked", checkReserve);
               video.removeEventListener("canplay", checkReserve);
@@ -234,11 +293,18 @@
             // Tizim pauzasi foydalanuvchining pauzasidan alohida turadi.
             function resume() {
               if (!current() || !holding) return;
+              clearTimer();
+              timer = setTimeout(reconnect, 20000);
               holding = false;
               clearTimeout(holdTimer);
               holdTimer = null;
               startVideo();
             }
+            skipReserve = () => {
+              if (!current() || !holding || TVStream.seconds(video) < .3) return false;
+              resume();
+              return true;
+            };
             function checkReserve() {
               if (!current() || !holding) return;
               const buffered = TVStream.seconds(video);
@@ -247,9 +313,10 @@
                 resume();
               } else if (buffered > .1) {
                 if (!holdTimer) {
-                  holdTimer = setTimeout(resume, 18000);
+                  const wait = target >= 30 ? (target + 15) * 1000 : 14000;
+                  holdTimer = setTimeout(resume, wait);
                   clearTimer();
-                  timer = root.setTimeout(reconnect, 26000);
+                  timer = root.setTimeout(reconnect, wait + 9000);
                 }
                 onStatus("reserve", Math.round(buffered), target);
               }
@@ -259,6 +326,7 @@
               target = goal;
               if (!video.paused) video.pause();
               // Kutish muddatini birinchi video bo‘lagi kelganidan boshlab sanaymiz.
+              clearTimeout(holdTimer);
               holdTimer = null;
               checkReserve();
             }
@@ -274,11 +342,22 @@
                   warned = true;
                   onStatus("slow", minRate);
                 }
-                if (saver && !holding) reserve(8);
+                if (!holding) reserve(saver ? 8 : 5);
               }, 650);
             };
-            changeMode = () => {
+            changeMode = (changed = false) => {
               if (!current() || !ready) return;
+              const settings = TVStream.config(source.attempts, source.multiple, profile, reserveSeconds);
+              for (const key of ["maxBufferLength", "maxMaxBufferLength", "liveSyncDuration",
+                "liveMaxLatencyDuration", "abrBandWidthFactor", "abrBandWidthUpFactor"]) {
+                engine.config[key] = settings[key];
+              }
+              if (changed && !reserveSeconds && holding) resume();
+              else if (holding || (changed && reserveSeconds && !video.paused &&
+                       TVStream.seconds(video) < reserveSeconds - 1)) {
+                if (!holding) onStatus("loading", "Efir zaxirasi yig‘ilmoqda…");
+                reserve(reserveSeconds || TVStream.profiles[profile].start);
+              }
               // Bir nechta kodek oilasida eng past bitreyt doim 0-indeksda bo‘lmaydi.
               engine.autoLevelCapping = saver ? floor : -1;
               if (saver) {
@@ -287,7 +366,7 @@
               } else {
                 ahead.clear();
                 if (!engine.autoLevelEnabled) engine.loadLevel = -1;
-                resume();
+                engine.nextAutoLevel = TVStream.quality(engine.levels, profile, engine.bandwidthEstimate);
               }
             };
             engine.on(H.Events.MANIFEST_PARSED, () => {
@@ -297,10 +376,9 @@
               const level = engine.levels[floor];
               minRate = level && (level.averageBitrate || level.bitrate) || 0;
               ready = true;
-              engine.startLevel = floor;
+              engine.startLevel = TVStream.quality(engine.levels, profile);
               changeMode();
-              if (saver) reserve(retry ? 6 : 12);
-              else startVideo();
+              reserve(retry ? 5 : reserveSeconds || TVStream.profiles[profile].start);
               engine.startLoad();
             });
             engine.on(H.Events.FRAG_BUFFERED, (_, data) => {
@@ -329,6 +407,24 @@
               if (data.type === H.ErrorTypes.NETWORK_ERROR) {
                 const code = data.response && data.response.code;
                 const message = TVStream.reason(code, data.details);
+                if ((code === 415 || ((!code || code === 502 || code === 504) &&
+                    root.navigator.onLine !== false && !ready && !source.multiple)) &&
+                    directAttempt()) return;
+                // Uzilishda tayyor video bekorga tashlab yuborilmasin.
+                if (holding && root.navigator.onLine === false && TVStream.seconds(video) > 1) resume();
+                if (!holding && TVStream.retryable(code) && TVStream.seconds(video) > 2) {
+                  if (drainTimer) return;
+                  const restart = () => {
+                    if (!current()) return;
+                    if (root.navigator.onLine !== false && TVStream.seconds(video) > 1) {
+                      clearInterval(drainTimer);
+                      drainTimer = null;
+                      engine.startLoad(video.currentTime);
+                    } else if (TVStream.seconds(video) <= 1) retrySource(false, message);
+                  };
+                  drainTimer = setInterval(restart, 3000);
+                  return;
+                }
                 // Faqat joriy sifat yo‘qolganida shu efirning boshqa sifatiga o‘tamiz.
                 if (ready && !switchedLevel && engine.levels.length > 1 &&
                     /^(frag|level)Load/i.test(data.details) && (code === 404 || code === 410)) {
@@ -373,7 +469,7 @@
       try {
         object.hidden = false;
         av.open(url);
-        av.setListener({ onerror: () => retrySource(false, TVStream.reason(0)), onstreamcompleted: ended });
+        av.setListener({ onerror: () => directAttempt() || retrySource(false, TVStream.reason(0)), onstreamcompleted: ended });
         av.setDisplayRect(0, 0, 1920, 1080);
         av.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX");
         av.prepareAsync(function () {
@@ -382,7 +478,7 @@
             av.play();
             playing();
           } catch (error) { fail(); }
-        }, () => retrySource(false, TVStream.reason(0)));
+        }, () => directAttempt() || retrySource(false, TVStream.reason(0)));
       } catch (error) { fail(); }
     }
 
@@ -406,7 +502,7 @@
       }
     }
 
-    return { play, stop, toggle, setSaver };
+    return { play, stop, toggle, configure, startNow };
   }
 
   root.TVPlayer = { create: create };

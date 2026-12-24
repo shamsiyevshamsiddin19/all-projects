@@ -77,7 +77,7 @@ h1 { font-size: 2.3rem; line-height: 1.18; margin: 0; font-weight: 800; letter-s
 #osd, #indication { position: absolute; left: 50%; transform: translate(-50%,-50%); top: 41%; display: flex; gap: .85rem; align-items: center; justify-content: center; padding: 1rem 1.35rem; background: #0a0b0ee6; border-radius: 1rem; }
 #spinner { width: 1.45rem; height: 1.45rem; border-radius: 50%; border: .17rem solid #fff4; border-top-color: white; animation: turn 1s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
-#retry { border-radius: 2rem; padding: .62rem 1.1rem; background: white; color: black; white-space: nowrap; }
+#retry, #start-now { border-radius: 2rem; padding: .62rem 1.1rem; background: white; color: black; white-space: nowrap; }
 #osd { top: 16%; z-index: 4; font-size: 1.2rem; font-weight: 800; pointer-events: none; }
 #shade { background: #0005; }
 #drawer { position: fixed; top: 0; bottom: 0; left: 0; width: min(29rem,100%); background: #0e1116fa; box-shadow: 1rem 0 5rem #0006; display: flex; flex-direction: column; padding: 4vh 1.65rem 2.8vh; animation: slide .19s ease; }
@@ -136,7 +136,7 @@ h2 { margin: 0; font-size: 1.7rem; letter-spacing: -.04em; }
 /* Tejamkor rejim pult va klaviatura bilan bir xil boshqariladi. */
 #saver { width: auto; gap: .48rem; padding: 0 .95rem; margin-right: .52rem; border: 1px solid #ffffff40; border-radius: 2rem; font-weight: 750; font-size: .86rem; }
 #saver svg { width: 1.1rem; height: 1.1rem; }
-#saver[aria-pressed=true] { color: #adf4d1; background: #1f745f47; border-color: #9df8cf66; }
+#saver[data-profile=economy] { color: #adf4d1; background: #1f745f47; border-color: #9df8cf66; }
 #saver:hover, #saver:focus-visible { background: #ffffff36; }
 #reserve { color: #c8d1db; font-variant-numeric: tabular-nums; }
 @media (max-width: 970px) {
@@ -187,7 +187,7 @@ h2 { margin: 0; font-size: 1.7rem; letter-spacing: -.04em; }
   .country-row, .category-row { gap: .4rem; padding-inline: .5rem; }
 }
 
-#source { border-radius: 2rem; border: 1px solid #ffffff59; padding: .24rem .7rem; gap: .42rem; font-size: .82rem; font-weight: 700; white-space: nowrap; }
+#source, #buffer { border-radius: 2rem; border: 1px solid #ffffff59; padding: .24rem .7rem; gap: .42rem; font-size: .82rem; font-weight: 700; white-space: nowrap; }
 #source::after { content: "↻"; font-size: 1rem; line-height: 1; }
 #indication { width: max-content; max-width: 90vw; flex-wrap: wrap; text-align: center; }
 @media (max-width: 700px) {
@@ -198,4 +198,32 @@ h2 { margin: 0; font-size: 1.7rem; letter-spacing: -.04em; }
 @media (max-width: 410px) {
   #quality, #date { display: none; }
   #live { letter-spacing: 0; }
+}
+
+#saver[data-profile=balanced] { color: #c0dcff; background: #39599355; border-color: #9dc9ff66; }
+#saver[data-profile=high] { color: #ffe4b0; background: #8f582644; border-color: #ffda9966; }
+#buffer svg { width: .94rem; height: .94rem; }
+#buffer:hover, #source:hover { background: #ffffff30; }
+#start-now { font-weight: 750; }
+@media (max-width: 1100px) {
+  #volume { width: 3.6rem; }
+  #saver { padding-inline: .6rem; }
+}
+@media (max-width: 985px) {
+  #mode-label { display: none; }
+  #saver { width: 2.5rem; height: 2.5rem; padding: 0; }
+}
+@media (max-width: 740px) {
+  #date, #language, #reserve { display: none; }
+  #buffer { padding: .24rem .45rem; }
+}
+@media (max-width: 475px) {
+  #buffer span:first-child, #source::after, #quality { display: none; }
+  #live { font-size: .7rem; }
+  .identity { gap: .36rem; }
+  #clock { font-size: 1.02rem; }
+}
+@media (max-width: 355px) {
+  #live { max-width: 6.8rem; }
+  #source, #buffer { padding-inline: .34rem; font-size: .74rem; }
 }
