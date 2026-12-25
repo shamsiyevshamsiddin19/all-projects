@@ -1,0 +1,30 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'uz.meningtv.app'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'uz.meningtv.app'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.assets.srcDir(layout.buildDirectory.dir("generated/tv").get().asFile)
+    buildTypes { release { minifyEnabled false } }
+}
+
+tasks.register('catalog', Exec) {
+    workingDir rootProject.projectDir.parentFile
+    commandLine 'node', 'android/catalog.cjs', layout.buildDirectory.dir("generated/tv").get().asFile
+}
+tasks.named('preBuild').configure { dependsOn 'catalog' }
+dependencies {
+    implementation 'androidx.media3:media3-exoplayer:1.8.0'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.8.0'
+    implementation 'androidx.media3:media3-ui:1.8.0'
+}
