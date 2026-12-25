@@ -1,0 +1,13 @@
+const fs = require('node:fs');
+const path = require('node:path');
+process.chdir(path.join(__dirname,".."));
+const tv = require('../assets/playlist.js').TVPlaylist;
+const folder = process.argv[2];
+fs.mkdirSync(folder, { recursive:true });
+const file = fs.existsSync('data/kanallar.m3u') ? 'data/kanallar.m3u' : 'data/ochiq.m3u';
+const list = tv.prioritize(tv.parse(fs.readFileSync(file,'utf8')));
+if (!list.length) throw Error('Pleylist topilmadi');
+const channels = list.map(c => ({id:c.id, name:c.name, lang:c.group, guide:c.guide, country:c.country, category:c.category, urls:[c.url,...c.backups]}));
+const groups = entries => entries.map(g => ({code:g.code, title:g.name, count:g.channels.length}));
+fs.writeFileSync(path.join(folder,'channels.json'),JSON.stringify({channels,countries:groups(tv.byCountry(list)),categories:groups(tv.byCategory(list))}));
+console.log(list.length, "ta kanal");
