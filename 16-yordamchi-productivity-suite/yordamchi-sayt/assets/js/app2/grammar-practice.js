@@ -864,6 +864,65 @@
     ['demonstrativeAdjective', 'Sifatni ham moslash'],
     ['demonstrativeComparison', 'Rasmlarni solishtirish']
   ];
+  var DEGREE_MODES = [
+    ['comparative', 'Qiyosiy daraja'], ['superlative', 'Orttirma daraja'], ['mixed', 'Aralash']
+  ];
+  var DEGREE_TASKS = {
+    comparative: [
+      ['Oddiy qiyosiy shaklni ayting', [
+        ['сильный', 'сильнее'], ['молодой', 'моложе'], ['громкий', 'громче'],
+        ['дешёвый', 'дешевле'], ['высокий', 'выше'], ['тонкий', 'тоньше'],
+        ['долгий', 'дольше'], ['глубокий', 'глубже'], ['сладкий', 'слаще'],
+        ['хороший', 'лучше'], ['плохой', 'хуже'], ['большой', 'больше'],
+        ['маленький', 'меньше'], ['солёный', 'солонее']
+      ]],
+      ['«По-» bilan qiyosiy shakl yasang', [
+        ['быстрый', 'побыстрее'], ['дешёвый', 'подешевле'],
+        ['интересный', 'поинтереснее'], ['долгий', 'подольше']
+      ]],
+      ['«Более» bilan birikma tuzing', [
+        ['сильная команда', 'более сильная команда'], ['горький шоколад', 'более горький шоколад']
+      ]],
+      ['«Менее» bilan birikma tuzing', [
+        ['солёный суп', 'менее солёный суп'], ['гордая девушка', 'менее гордая девушка']
+      ]],
+      ['Gapni qiyosiy shakl bilan to‘ldiring', [
+        ['Он … меня. (высокий)', 'Он выше меня.'],
+        ['Летний день …, чем зимний. (длинный)', 'Летний день длиннее, чем зимний.'],
+        ['Эта кошка …, чем собака. (маленький)', 'Эта кошка меньше, чем собака.']
+      ]]
+    ],
+    superlative: [
+      ['«Самый» bilan orttirma daraja yasang', [
+        ['высокая гора', 'самая высокая гора'], ['сильный спортсмен', 'самый сильный спортсмен'],
+        ['тихое место', 'самое тихое место'], ['красивые картины', 'самые красивые картины'],
+        ['глубокое озеро', 'самое глубокое озеро']
+      ]],
+      ['Bir so‘zli orttirma shaklni ayting', [
+        ['новая технология', 'новейшая технология'], ['высокое здание', 'высочайшее здание'],
+        ['близкая остановка', 'ближайшая остановка'], ['трудная задача', 'труднейшая задача'],
+        ['вкусный пирог', 'вкуснейший пирог'], ['великий поэт', 'величайший поэт']
+      ]],
+      ['Qiyosiy shakl va «всех» bilan ifodalang', [
+        ['сильный', 'сильнее всех'], ['умный', 'умнее всех'],
+        ['хороший', 'лучше всех'], ['плохой', 'хуже всех']
+      ]],
+      ['Gapni qiyosiy ravish va «всего» bilan to‘ldiring', [
+        ['Доехать … на метро. (быстро)', 'Доехать быстрее всего на метро.'],
+        ['Отвечать … утром. (удобно)', 'Отвечать удобнее всего утром.']
+      ]]
+    ]
+  };
+
+  function degreeQuestionGenerator(mode) {
+    var tasks = mode === 'mixed' ? DEGREE_TASKS.comparative.concat(DEGREE_TASKS.superlative) : DEGREE_TASKS[mode];
+    return shuffledDraw(tasks.flatMap(function (task) {
+      return task[1].map(function (pair) {
+        return {instruction: task[0], prompt: pair[0], answer: pair[1]};
+      });
+    }));
+  }
+
   var WORD_LABELS = {noun: 'Ot', adj: 'Sifat', number: 'Tartib son'};
   var ORDERS = {
     adjective: ['noun adj', 'adj noun'],
@@ -882,9 +941,10 @@
     var title = String(topic.name || '').trim().replace(/^\d+[.)]\s*/, '');
     var demonstratives = /^ko['‘’ʻʼ`]?rsatish\s+olmoshlari(?:\s*\(указательные местоимения\))?$/i.test(title) ||
       /^указательные местоимения$/i.test(title);
-    if (!demonstratives && !/^ot\s*,\s*sifat\s*,\s*son$/i.test(title)) return '';
+    var degrees = /^(?:sifat darajalari|степени сравнения им[её]н прилагательных)$/i.test(title);
+    if (!degrees && !demonstratives && !/^ot\s*,\s*sifat\s*,\s*son$/i.test(title)) return '';
     return '<button type="button" class="icon-btn ghost ru-practice-launch" data-act="go" data-arg=\'' +
-      App.arg({ v: 'ru_phrase_practice', p: { id: id, demonstratives: demonstratives } }) +
+      App.arg({ v: 'ru_phrase_practice', p: { id: id, demonstratives: demonstratives, degrees: degrees } }) +
       '\' aria-label="Mashq" title="Mashq"><span data-icon="play" data-icon-size="19"></span></button>';
   }
 
@@ -896,18 +956,19 @@
       if (dispose) dispose();
       var demonstratives = params.demonstratives === true || params.demonstratives === 'true';
       var verbs = params.verbs === true || params.verbs === 'true';
-      var modes = verbs ? VERB_MODES : (demonstratives ? DEMONSTRATIVE_MODES : MODES);
+      var degrees = !verbs && !demonstratives && (params.degrees === true || params.degrees === 'true');
+      var modes = verbs ? VERB_MODES : (demonstratives ? DEMONSTRATIVE_MODES : degrees ? DEGREE_MODES : MODES);
       var storage = verbs ? 'russian_verb_tenses_practice_v1' :
-        (demonstratives ? 'russian_demonstrative_practice_v1' : STORAGE);
+        (demonstratives ? 'russian_demonstrative_practice_v1' : degrees ? 'russian_degree_practice_v1' : STORAGE);
       var defaults = verbs ? Object.assign({}, DEFAULTS, {mode: 'present', group: '', full: false}) :
-        (demonstratives ? Object.assign({}, DEFAULTS, {mode: 'demonstrative', speak: true}) : DEFAULTS);
+        (demonstratives || degrees ? Object.assign({}, DEFAULTS, {mode: degrees ? 'mixed' : 'demonstrative'}) : DEFAULTS);
       var back = params.id
         ? {v: 'grammar_topic', p: {lang: 'russian', id: params.id}}
         : {v: 'grammar', p: {lang: 'russian'}};
       page.innerHTML = '<div class="topbar ru-practice-topbar" style="margin:-16px -15px 12px">' +
         '<button type="button" class="icon-btn ghost" id="ru-practice-back" data-act="go" data-arg=\'' + App.arg(back) +
         '\' aria-label="Orqaga"><span data-icon="arrowLeft" data-icon-size="20"></span></button>' +
-        '<h1>' + (verbs ? 'Fe’l zamonlari' : (demonstratives ? 'Ko‘rsatish olmoshlari' : 'Ot, sifat, son')) +
+        '<h1>' + (verbs ? 'Fe’l zamonlari' : (demonstratives ? 'Ko‘rsatish olmoshlari' : degrees ? 'Sifat darajalari' : 'Ot, sifat, son')) +
         '</h1></div><section class="ru-practice"></section>';
       App.icons(page);
       var box = page.querySelector('.ru-practice');
@@ -966,7 +1027,7 @@
             '<label class="ru-practice-order">Mashq shakli<select class="input" name="format">' +
             '<option value="single">Bitta shakl</option><option value="full">To‘liq tuslash</option></select></label>' +
             '<label class="ru-practice-order" id="ru-verb-group-label">Fe’llar guruhi<select class="input" name="group"></select></label>' :
-            (demonstratives ? '' :
+            (demonstratives || degrees ? '' :
               '<label class="ru-practice-order">So‘zlar ketma-ketligi<select class="input" name="order"></select></label>')) +
           '<fieldset class="ru-practice-time-settings"><legend>Vaqt sozlamalari</legend><div class="ru-practice-times">' +
           '<label>Javob uchun vaqt, soniya<input class="input" type="number" name="seconds" min="1" max="300" step="1" required></label>' +
@@ -1036,6 +1097,8 @@
           }
           if (verbs) {
             drawQuestion = verbQuestionGenerator(mode, settings.group, settings.full);
+          } else if (degrees) {
+            drawQuestion = degreeQuestionGenerator(mode);
           } else if (mode === 'demonstrativeComparison') {
             drawQuestion = comparisonGenerator();
           } else {
@@ -1072,7 +1135,7 @@
       }
 
       function fitWords() {
-        if (demonstratives) return;
+        if (demonstratives || degrees) return;
         var row = prompt.querySelector('.ru-carousel-current .ru-practice-words');
         if (!row) return;
         if (phase === 'question') stage.style.removeProperty('--ru-fitted-font');
@@ -1116,6 +1179,9 @@
           instruction.textContent = q.comparison ? 'Ikki rasmni bitta gapda solishtiring' :
             (q.adj ? 'Olmosh va sifatni moslang' : 'Ko‘rsatish olmoshini ayting');
           content = demonstrativePrompt(q);
+        } else if (degrees) {
+          instruction.textContent = q.instruction;
+          content = phraseCards('<span class="ru-degree-prompt">' + App.esc(q.prompt) + '</span>');
         } else {
           instruction.textContent = 'Otga moslang';
           var words = {noun: q.plural ? q.item.plural : q.item.word, adj: q.adj, number: q.number};
@@ -1170,7 +1236,8 @@
         var content = card.querySelector('[lang="ru"]');
         var answers = verbs ? question.forms.map(function (item) {
           return item.pronoun + (item.form ? ' ' + item.form : ' —');
-        }) : [solve(question).map(function (part) { return part[1]; }).join(' ')];
+        }) : degrees ? [question.answer] :
+          [solve(question).map(function (part) { return part[1]; }).join(' ')];
         if (verbs && question.full) {
           content.innerHTML = answers.map(function (text) { return '<span>' + App.esc(text) + '</span>'; }).join('');
         } else content.textContent = answers[0];

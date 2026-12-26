@@ -193,6 +193,15 @@ button.ru-practice-dial:focus-visible {
 .ru-practice-words > span {
   flex: 0 0 auto;
 }
+.ru-practice-words > .ru-degree-prompt {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--text);
+  font-size: clamp(21px, 5vw, 43px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
 .ru-word-noun { color: var(--teal); }
 .ru-word-adj { color: var(--purple); }
 .ru-word-number { color: var(--warn); }
