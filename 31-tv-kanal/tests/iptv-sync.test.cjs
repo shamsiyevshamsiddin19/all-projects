@@ -24,3 +24,20 @@ test("Jahon kanallari alohida guruhda va mahalliy efirlardan keyin turadi", () =
   assert.equal(result[2].id, 'iptv:X.us');
   assert.equal(TVPlaylist.countryName('TR'), 'Turkiya');
 });
+
+test("Qidiruv turli tutuq belgilari, ruscha yo va ortiqcha bo‘shliqlarni taniydi", () => {
+  const rows = [{ name: "O‘zbekiston 24", number: 1 }, { name: "Ёлка", number: 2 }];
+  const { findChannels } = TVPlaylist;
+  assert.deepEqual(findChannels(rows, " O'zbekiston  24 "), [rows[0]]);
+  assert.deepEqual(findChannels(rows, "OZBEKISTON"), [rows[0]]);
+  assert.deepEqual(findChannels(rows, "елка"), [rows[1]]);
+  assert.deepEqual(findChannels(rows, "00abc"), []);
+});
+
+test("Aniq raqam va nom boshiga chiqadi. Kanal tartibi o‘zgarmaydi", () => {
+  const rows = [{ name: "TV 23", number: 2341 }, { name: "TV Sport", number: 23 },
+    { name: "TV", number: 115 }];
+  assert.deepEqual(TVPlaylist.findChannels(rows, "23").map(row => row.number), [23,2341]);
+  assert.deepEqual(TVPlaylist.findChannels(rows, "TV").map(row => row.number), [115,2341,23]);
+  assert.deepEqual(rows.map(row => row.number), [2341,23,115]);
+});
