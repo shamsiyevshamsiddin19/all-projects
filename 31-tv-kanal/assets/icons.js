@@ -2,6 +2,7 @@
 (function () {
   "use strict";
   const shapes = {
+    switchSource: '<path d="M3 11a9 9 0 0 1 15.4-5.3L21 8m0-5v5h-5m5 5a9 9 0 0 1-15.4 5.3L3 16m0 5v-5h5"/>',
     buffer: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
     signal: '<path d="M4 19v-3m5 3v-7m5 7V8m5 11V4" stroke-width="2.7"/>',
     grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
