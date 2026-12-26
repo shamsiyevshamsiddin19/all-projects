@@ -865,37 +865,70 @@
 
   let lastUpdate = -1;
   let checkTimer;
-  function loadChannels(useDefault = false) {
+  let loadingCatalog = false;
+  let partial = false;
+  function loadChannels(useDefault = false, attempt = 0) {
+    if (loadingCatalog) return;
+    loadingCatalog = true;
     clearTimeout(checkTimer);
-    const request = TVAccess.get((useDefault ? "data/ochiq.m3u" : "data/kanallar.m3u") + (location.protocol === "file:" ? "" : "?v=20261224-8"));
-    request.timeout = 12000;
+    const file = location.protocol === "file:";
+    const quick = !file && !useDefault && !current && attempt < 2 && !partial;
+    const path = useDefault ? "data/ochiq.m3u" : "data/kanallar.m3u";
+    const request = TVAccess.get(path + (file ? "" : "?view=" + (quick ? "start" : "all") + "&v=20261226-7"));
+    // Faqat so‘rov siljishsiz qolganda bekor qilamiz.
+    let idle;
+    const watch = () => {
+      clearTimeout(idle);
+      idle = setTimeout(() => request.abort(), 20000);
+    };
+    request.onprogress = watch;
+    watch();
+    request.timeout = 90000;
     request.onloadend = () => {
-      if (request.status === 404 && !useDefault) {
-        loadChannels(true);
+      loadingCatalog = false;
+      clearTimeout(idle);
+      if (request.status === 404 && !useDefault) return loadChannels(true);
+      const updated = Number(request.getResponseHeader("X-TV-Updated")) || 0;
+      const count = Number(request.getResponseHeader("X-TV-Count")) || 0;
+      const reconnect = request.status === 401 || request.status === 403;
+      if (reconnect && attempt === 0) TVAccess.renew();
+      if (!file) {
+        checkTimer = setTimeout(() => loadChannels(), updated ? 600000 : 60000);
+      }
+      if (current && !partial && (updated === lastUpdate || mode)) return;
+      const groupKey = activeGroup?.code;
+      const ok = request.status === 200 || (file && request.status === 0);
+      const parsed = ok ? TVPlaylist.parse(request.responseText || "") : [];
+      const preview = quick && count > parsed.length;
+      if (!parsed.length || (!preview && count && parsed.length !== count)) {
+        if (!file && !useDefault && attempt < 2) {
+          clearTimeout(checkTimer);
+          checkTimer = setTimeout(() => loadChannels(false, attempt + 1), 700 * (attempt + 1));
+        }
+        if (!current) {
+          if (!file && !useDefault && attempt < 2) return;
+          updateState("error");
+          text("message", reconnect ? "TV ruxsati yangilanmadi" : "Kanal ro‘yxati ochilmadi");
+          get("retry").onclick = () => {
+            updateState("loading");
+            loadChannels();
+          };
+        }
         return;
       }
-      const updated = Number(request.getResponseHeader("X-TV-Updated")) || 0;
-      // Ro‘yxat ochiq yoki internet uzilgan paytda joriy tanlovga tegmaymiz.
-      if (location.protocol !== "file:") {
-        checkTimer = setTimeout(() => loadChannels(), updated ? 10 * 60 * 1000 : 60000);
+      if (preview) {
+        clearTimeout(checkTimer);
+        checkTimer = setTimeout(() => loadChannels(), 150);
       }
-      if (current && (request.status !== 200 || updated === lastUpdate || mode)) return;
-      const parsed = TVPlaylist.parse(request.responseText || "");
-      if (current && !parsed.length) return;
+      partial = preview;
       if (request.getResponseHeader("X-TV-Relay") === "1") {
         parsed.forEach((channel, index) => { channel.relay = channel.route ?? index; });
       }
       channels = TVPlaylist.prioritize(parsed);
       sections.countries = TVPlaylist.byCountry(channels);
       sections.categories = TVPlaylist.byCategory(channels);
-      if (!channels.length) {
-        updateState("error");
-        text("message", "Kanal ro‘yxati ochilmadi");
-        get("retry").onclick = () => loadChannels();
-        return;
-      }
       lastUpdate = updated;
-      TVAccess.report(channels.length, updated);
+      TVAccess.report(count || channels.length, updated);
       if (current) {
         const same = channels.find(item => item.id === current.id);
         lastWorking.clear();
@@ -905,12 +938,15 @@
           text("number", pad(current.number));
           if (state === "error") tune(current);
         }
-        activeGroup = null;
+        activeGroup = sections[filter]?.find(group => group.code === groupKey) || null;
+        if (mode === "channels") renderList();
         return;
       }
       get("retry").onclick = null;
       const last = read("last", "");
-      tune(channels.find(item => item.id === last) || channels[0]);
+      const saved = channels.find(item => item.id === last);
+      if (preview && last && !saved) return;
+      tune(saved || channels[0]);
     };
     request.send();
   }
