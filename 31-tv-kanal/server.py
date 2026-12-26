@@ -16,6 +16,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from media import Relay, Failure
+from iptv_sync import Library
 
 ROOT = Path(__file__).resolve().parent
 CACHE = Path(os.getenv("XDG_CACHE_HOME", Path.home() / ".cache")) / "mening-tv"
@@ -49,9 +50,9 @@ def copy_guide(response, output):
             time.sleep(max(0, len(chunk) / (12 * 1024) - (time.monotonic() - started)))
 
 
-def station_ids():
+def station_ids(text):
     """Pleylistdagi kanal identifikatorlarini XMLTV nomlariga bog‘laydi."""
-    names = re.findall(r'tvg-id="([^"]+)"', PLAYLIST.read_text("utf-8"))
+    names = re.findall(r'tvg-id="([^"]+)"', text)
     keys = [name.split("@")[0].lower() for name in names]
     return {ALIASES.get(key, key): key for key in keys}
 
@@ -86,7 +87,7 @@ def read_schedule(source, client_ids):
     return result
 
 
-def refresh(country, url, client_ids):
+def refresh(country, url, library):
     """Nosoz yoki uzilgan yuklash ishlayotgan jadvalni almashtirmaydi."""
     cache = CACHE / (country + ".json")
     while True:
@@ -105,7 +106,7 @@ def refresh(country, url, client_ids):
                 with guide_download:
                     with urllib.request.urlopen(url, timeout=45) as response, source.open("wb") as output:
                         copy_guide(response, output)
-                data = read_schedule(source, client_ids)
+                data = read_schedule(source, station_ids(library.snapshot[0].decode()))
             finally:
                 source.unlink(missing_ok=True)
             temporary = cache.with_suffix(f".{os.getpid()}.tmp")
@@ -129,7 +130,7 @@ class TVHandler(SimpleHTTPRequestHandler):
             super().log_request(code, size)
 
     def end_headers(self):
-        if urlsplit(getattr(self, "path", "")).path == "/data/" + PLAYLIST.name:
+        if urlsplit(getattr(self, "path", "")).path == "/data/kanallar.m3u":
             self.send_header("X-TV-Relay", "1")
         self.send_header("Cache-Control", "no-cache")
         super().end_headers()
@@ -181,7 +182,15 @@ class TVHandler(SimpleHTTPRequestHandler):
         if path == "/":
             self.path = "/index.html"
         elif path == "/data/kanallar.m3u":
-            self.path = "/data/" + PLAYLIST.name
+            data, updated = self.server.library.snapshot
+            self.send_response(200)
+            self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("X-TV-Updated", str(updated))
+            self.end_headers()
+            if self.command == "GET":
+                self.wfile.write(data)
+            return None
         elif not re.fullmatch(r"/(?:index\.html|icon\.png|data/ochiq\.m3u|(?:assets|vendor)/[\w.-]+\.(?:js|css|woff2))", path):
             self.send_error(404)
             return None
@@ -201,14 +210,18 @@ def main():
             return client_address[0] in allowed
 
     CACHE.mkdir(parents=True, exist_ok=True)
-    ids = station_ids()
+    text = PLAYLIST.read_text("utf-8")
+    stop = threading.Event()
     with LocalServer(("0.0.0.0" if args.tv else "127.0.0.1", args.port), TVHandler) as server:
-        server.relay = Relay(PLAYLIST.read_text("utf-8"))
+        server.relay = Relay(text)
+        server.library = Library(text, CACHE / "iptv-org.json", server.relay)
+        threading.Thread(target=server.library.run, args=(stop,), daemon=True).start()
         for country, url in SOURCES.items():
-            threading.Thread(target=refresh, args=(country, url, ids), daemon=True).start()
+            threading.Thread(target=refresh, args=(country, url, server.library), daemon=True).start()
         try:
             server.serve_forever()
         finally:
+            stop.set()
             server.relay.close()
 
 

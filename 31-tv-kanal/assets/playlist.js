@@ -85,12 +85,18 @@
 
         var tags = line.slice(0, divider);
         var guide = /tvg-id="([^"]+)"/i.exec(tags);
+        var relay = /tvg-relay="(\d+)"/.exec(tags);
+        var local = /tvg-local="(\d+)"/.exec(tags);
         var logo = /tvg-logo="(https:\/\/[^"]+)"/i.exec(tags);
         var group = /group-title="([^"]+)"/i.exec(tags);
         var name = line.slice(divider + 1).replace(/\s*\(\d{3,4}[pi]\)|\s*\[(?:Geo-blocked|Not 24\/7)\]/gi, "").trim();
         pending = name ? {
           name: name,
           backups: [],
+          apiId: guide ? "iptv:" + guide[1] : "",
+          fromApi: tags.includes('tvg-api="1"'),
+          route: relay ? Number(relay[1]) : null,
+          localSources: local ? Number(local[1]) : Infinity,
           country: countryCode(tags, guide && guide[1]),
           category: categoryCode(tags, group ? group[1] : "", name),
           group: group && /rus/i.test(group[1]) ? "ru" : "uz",
@@ -107,6 +113,7 @@
           pending.url = line;
           pending.backups = pending.backups.filter(url => url !== line);
           pending.id = pending.group + ":" + pending.name.toLowerCase();
+          if (pending.fromApi) pending.id = pending.apiId;
           channels.push(pending);
         }
         pending = null;
@@ -138,6 +145,7 @@
     return channels.map(function (channel, index) {
       return { channel: channel, index: index, priority: order[normalized(channel.name)] || 100 };
     }).sort(function (left, right) {
+      if (left.channel.fromApi !== right.channel.fromApi) return left.channel.fromApi ? 1 : -1;
       if (left.channel.group !== right.channel.group) return left.channel.group === "uz" ? -1 : 1;
       return left.priority - right.priority || left.index - right.index;
     }).map(function (entry, index) {

@@ -21,7 +21,7 @@
 
     let profile = "economy";
     let reserveSeconds = 0;
-    let relayId, language;
+    let relayId, language, localSources;
     let skipReserve = () => false;
     let stalled;
     let direct = new Set();
@@ -96,7 +96,8 @@
       release();
     }
 
-    function play(url, backups, selected, id, ranked, unavailable, group) {
+    function play(url, backups, selected, id, ranked, unavailable, group, localCount = Infinity) {
+      localSources = localCount;
       language = group;
       rounds = 0;
       relayId = id;
@@ -165,7 +166,8 @@
       }
       function reconnect() { retrySource(false, TVStream.reason(408)); }
       function directAttempt() {
-        if (request !== serial || !local) return false;
+        // API manzillari faqat server tekshiruvidan o‘tib ijro etiladi.
+        if (request !== serial || !local || source.index >= localSources) return false;
         direct.add(source.index);
         connect();
         return true;

@@ -226,7 +226,7 @@
       document.body.classList.add('tv-screen');
       page.innerHTML = '<header class="topbar"><button type="button" class="icon-btn ghost" data-act="go" data-arg=\'' +
         App.arg({ v: 'tools' }) + '\' aria-label="Orqaga"><span data-icon="arrowLeft" data-icon-size="20"></span>' +
-        '</button><h1>Mening TV</h1></header><div class="tv-stage"><div class="load-wrap">' +
+        '</button><h1>Mening TV</h1><span class="tv-catalog" role="status"></span></header><div class="tv-stage"><div class="load-wrap">' +
         '<div class="spinner" role="status" aria-label="Pleyer yuklanmoqda"></div></div></div>';
       var stage = page.querySelector('.tv-stage');
       var origin = window.YordamchiShell || location.hostname === '127.0.0.1'
@@ -268,6 +268,19 @@
         if (event.data === 'tv-ready') {
           clearTimeout(refresh);
           authorize();
+        } else if (event.data && event.data.type === 'tv-catalog') {
+          var count = event.data.count;
+          var updated = new Date(event.data.updated * 1000);
+          if (!Number.isSafeInteger(count) || count < 1) return;
+          var status = page.querySelector('.tv-catalog');
+          status.textContent = count + ' ta efir';
+          if (event.data.updated > 0 && !isNaN(updated.getTime())) {
+            var date = updated.toLocaleDateString('uz-UZ', { day: 'numeric', month: 'short' });
+            var time = updated.toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit', hour12: false });
+            status.textContent += ' · ' + time;
+            status.title = 'IPTV-org · ' + date + ' ' + time + ' da yangilandi. Har 6 soatda tekshiriladi.';
+            status.setAttribute('aria-label', count + ' ta efir. ' + status.title);
+          }
         } else if (event.data === 'tv-connected') {
           clearTimeout(timeout);
           stage.querySelector('.load-wrap')?.remove();
