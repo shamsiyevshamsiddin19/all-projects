@@ -93,3 +93,48 @@ class CatalogTests(unittest.TestCase):
             collect(api.__getitem__)
         self.path.write_text("{")
         self.assertEqual(Library(BASE, self.path, self.relay).snapshot, (BASE.encode(), 0))
+
+    def test_verified_sources_follow_urls_without_reordering_or_exposing_api(self):
+        import hashlib
+        def token(url):
+            return hashlib.sha256(url.encode()).hexdigest()
+
+        a, b = catalog(BASE)[0]
+        scores = {token(b): {"ms": 200, "device": True}, token(a): {"ms": 4100},
+                  token("https://example.org/new.m3u8"): {"ms": 1, "device": True}}
+        self.path.with_name("verified.json").write_text(json.dumps(scores))
+        lib = Library(BASE, self.path, self.relay)
+        lib.publish(self.rows, 120)
+        updated = lib.snapshot[0].decode()
+        self.assertEqual(catalog(updated), catalog(merge(BASE, self.rows)[0]))
+        self.assertIn('tvg-order="1,0"', updated)
+        self.assertIn('tvg-device="1"', updated)
+        self.assertNotIn('tvg-device="2"', updated)
+        self.assertNotIn(token(a), updated)
+        self.assertEqual(Library(BASE, self.path, self.relay).snapshot, lib.snapshot)
+
+    def test_stale_url_and_insecure_direct_link_are_ignored(self):
+        import hashlib
+        from iptv_sync import verified_sources
+        old = "http://example.org/old.m3u8"
+        entry = "#EXTINF:-1,T\n" + old + "\n"
+        key = hashlib.sha256(old.encode()).hexdigest()
+        self.assertEqual(verified_sources(entry, {key: {"ms": 9, "device": True}}), entry)
+        other = entry.replace("old", "other")
+        self.assertEqual(verified_sources(other, {key: {"ms": 9}}), other)
+
+    def test_worldwide_sources_keep_ids_and_exclude_restricted_feeds(self):
+        info = dataset()
+        for code in ("US", "IN", "TR", "KZ", "DE"):
+            key = "World." + code.lower()
+            info["channels"].append(dict(info["channels"][0], id=key, country=code, name="World"))
+            for label in ([], ["Geo-blocked"]):
+                suffix = "-restricted" if label else ""
+                info["streams"].append(dict(info["streams"][0], channel=key, labels=label,
+                                            url=f"https://example.org/{code}{suffix}.m3u8"))
+        rows = collect(info.__getitem__)
+        playlist, routes = merge(BASE, rows)
+        self.assertEqual(catalog(playlist)[:3], catalog(merge(BASE, self.rows)[0]))
+        self.assertEqual(playlist.count('group-title="Jahon"'), 5)
+        self.assertNotIn("restricted", playlist)
+        self.assertEqual(len(routes), 8)

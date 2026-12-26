@@ -34,7 +34,9 @@
   let state = "loading";
   let sourceIndex = 0;
   let bufferingTimer;
-  let filter = "uz";
+  let filter = "countries";
+  const failures = new Map();
+  const lastWorking = new Map();
   const sections = { countries: [], categories: [] };
   let activeGroup = null;
   let groupQuery = "";
@@ -150,6 +152,7 @@
 
   function warm(channel) {
     if (!canPrepare() || !channel || channel === current || !Number.isInteger(channel.relay) ||
+        channel.device.includes(channel.order[0] ?? 0) ||
         warming.size >= 2 || warming.has(channel) || plans.get(channel)?.expires > Date.now()) return;
     const request = TVAccess.get("media/warm/" + channel.relay);
     warming.set(channel, request);
@@ -218,6 +221,14 @@
       clearTimeout(bufferingTimer);
       showPending("Efir zaxirasi tayyorlanmoqda");
       return;
+    }
+    if (current && value === "error" && navigator.onLine !== false) {
+      failures.set(current.id, Date.now() + 900000);
+      lastWorking.delete(current.id);
+    }
+    if (value === "playing" && current) {
+      failures.delete(current.id);
+      lastWorking.set(current.id, sourceIndex);
     }
     if (value === "playing") prepareNext();
     else cancelPreparation();
@@ -299,7 +310,8 @@
     current = channel;
     text("number", pad(channel.number));
     text("name", channel.name);
-    text("language", channel.group === "uz" ? "O‘zbekcha" : "Ruscha");
+    text("language", channel.group === "world" ? TVPlaylist.countryName(channel.country) :
+      channel.group === "uz" ? "O‘zbekcha" : "Ruscha");
     document.title = channel.name + " · Mening TV";
     syncFavorite();
     begin(channel, null, scrolling);
@@ -331,17 +343,28 @@
   }
 
   function resolveSource(channel, selected, token) {
-    const open = (index, unavailable) => {
+    const open = (index, unavailable, order = channel.order) => {
       if (token !== generation) return;
       pendingPlan = null;
       const urls = [channel.url, ...channel.backups];
-      player.play(channel.url, channel.backups, selected, channel.relay, urls[index], unavailable, channel.group, channel.localSources);
+      player.play(channel.url, channel.backups, selected, channel.relay, urls[index],
+        unavailable, channel.group, channel.localSources, order, channel.device);
     };
     const prepared = plans.get(channel);
     plans.delete(channel);
+    if (!selected && lastWorking.has(channel.id)) {
+      const index = lastWorking.get(channel.id);
+      if (index <= channel.backups.length && !prepared?.unavailable?.includes(index)) return open(index);
+    }
     if (selected || !Number.isInteger(channel.relay) || !channel.backups.length ||
         navigator.onLine === false) return open(0);
-    if (prepared?.expires > Date.now()) return open(prepared.order[0], prepared.unavailable);
+    // Serverning hududi va qurilma tarmog‘i farq qilishi mumkin.
+    if (channel.order.length) {
+      const blocked = prepared?.expires > Date.now() ?
+        (prepared.unavailable || []).filter(i => !channel.device.includes(i)) : [];
+      return open(channel.order[0], blocked);
+    }
+    if (prepared?.expires > Date.now()) return open(prepared.order[0], prepared.unavailable, prepared.order);
     player.stop();
     get("source").hidden = true;
     updateState("loading", "Manbalar tekshirilmoqda…");
@@ -349,7 +372,7 @@
     plan.timeout = 260;
     plan.responseType = "json";
     plan.onloadend = () => {
-      if (plan.response && plan.response.order) open(plan.response.order[0], plan.response.unavailable);
+      if (Array.isArray(plan.response?.order)) open(plan.response.order[0], plan.response.unavailable, plan.response.order);
       else open(0);
     };
     plan.send();
@@ -365,7 +388,11 @@
   function zap(delta) {
     if (!current) return;
     direction = delta;
-    const index = (current.number - 1 + delta + channels.length) % channels.length;
+    let index = current.number - 1;
+    for (let step = 0; step < channels.length; step++) {
+      index = (index + delta + channels.length) % channels.length;
+      if (!(failures.get(channels[index].id) > Date.now())) break;
+    }
     tune(channels[index], true);
   }
 
@@ -386,7 +413,7 @@
     clearTimeout(numberTimer);
     digits += key;
     showMessage(digits, 2000);
-    if (digits.length >= 3) commitDigits();
+    if (digits.length >= String(channels.length).length) commitDigits();
     else numberTimer = setTimeout(commitDigits, 1400);
   }
 
@@ -501,19 +528,20 @@
     return true;
   }
 
-  function renderList(focus = false) {
+  function renderList(focus = false, pageOffset = null) {
     const query = TVPlaylist.normalized(search.value.trim());
-    const selecting = sections[filter] && !activeGroup;
+    const selecting = !!sections[filter] && !activeGroup;
     const isCategory = filter === "categories";
     const title = isCategory ? "Toifalar" : "Davlatlar";
     const noun = isCategory ? "Toifa" : "Davlat";
-    const prompt = selecting ? noun + " qidirish" : "Kanal nomi yoki raqami";
+    const prompt = selecting ? (isCategory ? "Toifa qidirish" : "Davlat yoki kanal qidirish") : "Kanal nomi yoki raqami";
     search.placeholder = prompt;
     search.setAttribute("aria-label", selecting ? prompt : "Kanal qidirish");
     get("country-back").hidden = !activeGroup;
     get("country-back").setAttribute("aria-label", title + "ga qaytish");
     text("drawer-title", selecting ? title : activeGroup ? activeGroup.name : "Kanallar");
     tabs.forEach(tab => tab.setAttribute("aria-pressed", String(tab.dataset.filter === filter)));
+    const globalSearch = selecting && query && filter === "countries";
     if (selecting) {
       const groups = sections[filter].filter(group => TVPlaylist.normalized(group.name).includes(query)
         || (!isCategory && group.code !== "ZZ" && group.code.toLowerCase() === query));
@@ -523,6 +551,15 @@
         (known ? known + " ta " + noun.toLowerCase() + " · " : "") + total + " ta kanal");
       list.textContent = "";
       groups.forEach(group => list.appendChild(groupRow(group)));
+      if (globalSearch) {
+        const matches = channels.filter(item => TVPlaylist.normalized(item.name).includes(query) ||
+          pad(item.number).startsWith(query));
+        if (matches.length) {
+          text("count", groups.length + " ta davlat · " + matches.length + " ta mos kanal");
+          renderChannels(matches, focus, pageOffset, true);
+          return;
+        }
+      }
       list.scrollTop = 0;
       if (focus) focusRow(list.firstElementChild || search);
       return;
@@ -533,10 +570,37 @@
       return match && (!query || TVPlaylist.normalized(item.name).includes(query) || pad(item.number).startsWith(query));
     });
     text("count", results.length ? results.length + " ta kanal" : query ? "Kanal topilmadi" : "Sevimlilar ro‘yxati bo‘sh");
-    list.textContent = "";
+    renderChannels(results, focus, pageOffset);
+  }
+
+  function renderChannels(results, focus, pageOffset, append = false) {
+    if (!append) list.textContent = "";
     const fragment = document.createDocumentFragment();
-    results.forEach(item => {
+    const pageSize = 100;
+    const chosen = focus ? results.indexOf(current) : -1;
+    const offset = pageOffset ?? Math.max(0, Math.floor(chosen / pageSize) * pageSize);
+    const page = (start, label) => {
+      const button = makeRow("", label, false);
+      button.onclick = () => renderList(true, start);
+      fragment.appendChild(button);
+    };
+    if (offset) page(offset - pageSize, "Oldingi kanallar");
+    results.slice(offset, offset + pageSize).forEach(item => {
       const row = makeRow(pad(item.number), item.name, item === current);
+      if (append) {
+        const origin = document.createElement("span");
+        origin.className = "country-count";
+        origin.textContent = TVPlaylist.countryName(item.country);
+        row.appendChild(origin);
+      }
+      if (failures.get(item.id) > Date.now()) {
+        const flag = document.createElement("span");
+        flag.className = "failed-source";
+        flag.textContent = "!";
+        flag.title = "So‘nggi urinishda efir ochilmadi";
+        flag.setAttribute("aria-label", flag.title);
+        row.appendChild(flag);
+      }
       if (item.logo && !saver) {
         const image = new Image();
         image.loading = "lazy";
@@ -544,7 +608,7 @@
         image.onload = () => image.classList.add("ready");
         image.onerror = () => image.remove();
         image.src = item.logo;
-        row.insertBefore(image, row.lastChild);
+        row.insertBefore(image, row.querySelector(".entry-title"));
       }
       row.onmouseenter = row.onfocus = () => {
         clearTimeout(hoverTimer);
@@ -554,6 +618,7 @@
       row.onclick = () => item === current && state !== "error" ? closeDrawer() : tune(item);
       fragment.appendChild(row);
     });
+    if (offset + pageSize < results.length) page(offset + pageSize, "Keyingi kanallar");
     list.appendChild(fragment);
     list.scrollTop = 0;
     if (focus) focusRow(list.querySelector("[aria-current]") || list.firstElementChild || search);
@@ -597,7 +662,7 @@
       search.value = "";
       if (!activeGroup || !activeGroup.channels.includes(current)) {
         activeGroup = null;
-        filter = current.group;
+        if (filter === "favorites" && !favorites.has(current.id)) filter = "countries";
       }
       renderList(true);
     }
@@ -833,6 +898,7 @@
       TVAccess.report(channels.length, updated);
       if (current) {
         const same = channels.find(item => item.id === current.id);
+        lastWorking.clear();
         if (previous) previous = channels.find(item => item.id === previous.id);
         if (same) {
           current = same;

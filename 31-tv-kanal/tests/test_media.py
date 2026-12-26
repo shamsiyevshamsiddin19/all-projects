@@ -162,3 +162,12 @@ class MediaTests(unittest.TestCase):
             for job in jobs:
                 job.result()
         self.assertFalse(self.server.warming)
+
+    def test_warm_prefers_verified_backup_and_live_error_takes_priority(self):
+        import hashlib
+        key = hashlib.sha256(b'https://second.example/live').hexdigest()
+        self.server.verified = {key: {"ms": 120}}
+        self.server.plan(0, True)
+        self.assertEqual(self.calls, [('https://second.example/live', '')])
+        self.server.record((0, 1), .1, 404)
+        self.assertEqual(json.loads(self.server.plan(0, True).body)['order'][0], 0)

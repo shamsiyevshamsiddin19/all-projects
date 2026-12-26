@@ -2,6 +2,7 @@
 from collections import OrderedDict
 from concurrent.futures import Future, ThreadPoolExecutor, wait, FIRST_COMPLETED
 from dataclasses import dataclass
+import hashlib
 import http.client
 import ipaddress
 import json
@@ -176,6 +177,7 @@ class Relay:
         self.tokens = {}
         self.inflight = {}
         self.health = {}
+        self.verified = {}
         self.probes = ThreadPoolExecutor(max_workers=4, thread_name_prefix="tv-health")
         self.checking = {}
         self.warming = set()
@@ -310,7 +312,13 @@ class Relay:
         with self.lock:
             def score(source):
                 latency, errors, seen, status = self.health.get(source, (1.3, 0, 0, 0))
-                if monotonic() - seen > 180:
+                if source not in self.health or monotonic() - seen > 180:
+                    url = self.channels[channel][source[1]]
+                    sample = self.verified.get(hashlib.sha256(url.encode()).hexdigest())
+                    if isinstance(sample, dict) and not sample.get("device"):
+                        ms = sample.get("ms")
+                        if isinstance(ms, int) and ms >= 0:
+                            return 0 if source[1] == 0 and ms < 3000 else min(1.25, ms / 1000)
                     return 1.3
                 return latency + 3 * errors + (30 if status else 0)
             checks = []

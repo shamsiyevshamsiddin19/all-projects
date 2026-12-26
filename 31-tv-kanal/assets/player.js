@@ -99,14 +99,16 @@
       release();
     }
 
-    function play(url, backups, selected, id, ranked, unavailable, group, localCount = Infinity) {
+    function play(url, backups, selected, id, ranked, unavailable, group, localCount = Infinity, order = [], device = []) {
       localSources = localCount;
       language = group;
       rounds = 0;
       relayId = id;
-      direct = new Set();
+      const urls = [url, ...(backups || [])];
+      direct = new Set(device.filter(i => Number.isInteger(i) && i >= 0 && i < localCount &&
+        i < urls.length && /^https:\/\//i.test(urls[i])));
       main = url;
-      route = TVStream.recovery(url, backups, selected || preferred.get(url) || ranked, unavailable);
+      route = TVStream.recovery(url, backups, selected || preferred.get(url) || ranked, unavailable, order);
       connect();
     }
 
