@@ -276,12 +276,16 @@
     get("favorite").setAttribute("aria-label", saved ? "Sevimlilardan olish" : "Sevimlilarga qo‘shish");
   }
 
+  function setFavorite(channel) {
+    if (favorites.has(channel.id)) favorites.delete(channel.id);
+    else favorites.add(channel.id);
+    save("favorites", Array.from(favorites));
+    if (current === channel) syncFavorite();
+  }
+
   function toggleFavorite() {
     if (!current || current.category === "adult") return;
-    if (favorites.has(current.id)) favorites.delete(current.id);
-    else favorites.add(current.id);
-    save("favorites", Array.from(favorites));
-    syncFavorite();
+    setFavorite(current);
     showMessage(favorites.has(current.id) ? "Sevimlilarga qo‘shildi" : "Sevimlilardan olindi");
     reveal();
   }
@@ -485,6 +489,7 @@
 
   function focusRow(node) {
     if (!node) return;
+    if (node.classList.contains("channel-line")) node = node.firstElementChild;
     node.focus({ preventScroll: true });
     node.scrollIntoView({ block: "nearest" });
   }
@@ -531,6 +536,8 @@
     search.setAttribute("aria-label", "18+ kanallarini qidirish");
     const request = restrictedRequest = TVAccess.get("data/kanallar.m3u?view=adult");
     request.timeout = 15000;
+    get("empty-list").hidden = true;
+    get("clear-search").hidden = true;
     text("count", "18+");
     list.textContent = "";
     request.onloadend = () => {
@@ -582,7 +589,16 @@
 
   function renderList(focus = false, pageOffset = null) {
     if (activeGroup === adultGroup && restrictedRequest) return;
-    const query = TVPlaylist.normalized(search.value.trim());
+    const query = TVPlaylist.searchKey(search.value);
+    get("clear-search").hidden = !search.value;
+    get("empty-list").hidden = true;
+    get("on-air").hidden = current.category === "adult" || !channels.includes(current);
+    text("station-link", current.name);
+    get("on-air").title = "Joriy kanal · " + current.name;
+    get("on-air").setAttribute("aria-label", get("on-air").title);
+    get("key-hint").hidden = !!query;
+    drawer.dataset.section = filter;
+    drawer.classList.toggle("inside-group", !!activeGroup);
     const selecting = !!sections[filter] && !activeGroup;
     const isCategory = filter === "categories";
     const title = isCategory ? "Toifalar" : "Davlatlar";
@@ -592,11 +608,13 @@
     search.setAttribute("aria-label", selecting ? prompt : "Kanal qidirish");
     get("country-back").hidden = !activeGroup;
     get("country-back").setAttribute("aria-label", title + "ga qaytish");
-    text("drawer-title", selecting ? title : activeGroup ? activeGroup.name : "Kanallar");
+    text("drawer-title", selecting ? title : activeGroup ? activeGroup.name :
+      filter === "favorites" ? "Sevimlilar" : "Kanallar");
+    search.setAttribute("aria-label", search.placeholder);
     tabs.forEach(tab => tab.setAttribute("aria-pressed", String(tab.dataset.filter === filter)));
     const globalSearch = selecting && query && filter === "countries";
     if (selecting) {
-      const groups = sections[filter].filter(group => TVPlaylist.normalized(group.name).includes(query)
+      const groups = sections[filter].filter(group => TVPlaylist.searchKey(group.name).includes(query)
         || (!isCategory && group.code !== "ZZ" && group.code.toLowerCase() === query));
       const total = groups.reduce((sum, group) => sum + group.channels.length, 0);
       const known = groups.filter(group => group.code !== "ZZ").length;
@@ -604,26 +622,83 @@
         (known ? known + " ta " + noun.toLowerCase() + " · " : "") + total + " ta kanal");
       list.textContent = "";
       groups.forEach(group => list.appendChild(groupRow(group)));
+      if (!groups.length && !globalSearch) return showEmpty(true, focus);
       if (globalSearch) {
-        const matches = channels.filter(item => TVPlaylist.normalized(item.name).includes(query) ||
-          pad(item.number).startsWith(query));
+        const matches = TVPlaylist.findChannels(channels, query);
         if (matches.length) {
           text("count", groups.length + " ta davlat · " + matches.length + " ta mos kanal");
           renderChannels(matches, focus, pageOffset, true);
           return;
         }
       }
+      if (!groups.length) return showEmpty(true, focus);
       list.scrollTop = 0;
       if (focus) focusRow(list.firstElementChild || search);
       return;
     }
-    const source = activeGroup ? activeGroup.channels : channels;
-    const results = source.filter(item => {
-      const match = activeGroup || (filter === "favorites" ? favorites.has(item.id) : item.group === filter);
-      return match && (!query || TVPlaylist.normalized(item.name).includes(query) || pad(item.number).startsWith(query));
-    });
-    text("count", results.length ? results.length + " ta kanal" : query ? "Kanal topilmadi" : "Sevimlilar ro‘yxati bo‘sh");
+    const source = activeGroup ? activeGroup.channels : channels.filter(item =>
+      filter === "favorites" ? favorites.has(item.id) : item.group === filter);
+    const results = TVPlaylist.findChannels(source, query);
+    if (!results.length) return showEmpty(!!query, focus);
+    text("count", results.length + " ta kanal");
     renderChannels(results, focus, pageOffset);
+  }
+
+  function clearSearch() {
+    search.value = "";
+    renderList();
+    search.focus();
+  }
+
+  function showEmpty(query, focus) {
+    list.textContent = "";
+    text("count", "");
+    get("empty-list").hidden = false;
+    setIcon(get("empty-icon"), query ? "search" : "star");
+    text("empty-label", query ? "Natija topilmadi" : "Sevimli kanal yo‘q");
+    text("empty-action", query ? "Qidiruvni tozalash" : "Kanallarni ko‘rish");
+    get("empty-action").onclick = query ? clearSearch : () => {
+      tabs.find(tab => tab.dataset.filter === "countries").click();
+      focusRow(list.firstElementChild);
+    };
+    if (focus) focusRow(get("empty-action"));
+  }
+
+  function jumpToCurrent() {
+    clearAdultGroup();
+    filter = "countries";
+    search.value = groupQuery = "";
+    activeGroup = sections.countries.find(group => group.channels.includes(current));
+    renderList(true);
+  }
+
+  function channelRow(item, row) {
+    const line = document.createElement("div");
+    line.className = "channel-line";
+    line.appendChild(row);
+    if (item.category === "adult") return line;
+    const star = document.createElement("button");
+    star.className = "row-star";
+    setIcon(star, "star");
+    const sync = () => {
+      const selected = favorites.has(item.id);
+      const action = selected ? "Sevimlilardan olish" : "Sevimlilarga qo‘shish";
+      star.setAttribute("aria-pressed", String(selected));
+      star.setAttribute("aria-label", item.name + " · " + action);
+      star.title = action;
+    };
+    star.onclick = () => {
+      setFavorite(item);
+      sync();
+      if (filter === "favorites") {
+        const index = Array.from(list.children).indexOf(line);
+        renderList(false, Number(list.dataset.offset) || 0);
+        focusRow(list.children[index] || list.lastElementChild || get("empty-action"));
+      }
+    };
+    sync();
+    line.appendChild(star);
+    return line;
   }
 
   function renderChannels(results, focus, pageOffset, append = false) {
@@ -631,12 +706,25 @@
     const fragment = document.createDocumentFragment();
     const pageSize = 100;
     const chosen = focus ? results.indexOf(current) : -1;
-    const offset = pageOffset ?? Math.max(0, Math.floor(chosen / pageSize) * pageSize);
+    const offset = Math.min(Math.floor((results.length - 1) / pageSize) * pageSize,
+      pageOffset ?? Math.max(0, Math.floor(chosen / pageSize) * pageSize));
+    list.dataset.offset = offset;
     const page = (start, label) => {
       const button = makeRow("", label, false);
-      button.onclick = () => renderList(true, start);
+      button.classList.add("page-link");
+      button.querySelector("small").textContent = start + 1 + "–" + Math.min(start + pageSize, results.length);
+      button.onclick = () => {
+        renderList(false, start);
+        const first = list.querySelector(".channel-line .entry");
+        focusRow(first || search);
+      };
       fragment.appendChild(button);
     };
+    if (results.length > pageSize) {
+      const first = offset + 1;
+      const last = Math.min(offset + pageSize, results.length);
+      text("count", first + "–" + last + " / " + results.length + " ta kanal");
+    }
     if (offset) page(offset - pageSize, "Oldingi kanallar");
     results.slice(offset, offset + pageSize).forEach(item => {
       const row = makeRow(pad(item.number), item.name, item === current);
@@ -669,7 +757,7 @@
       };
       row.onmouseleave = row.onblur = () => clearTimeout(hoverTimer);
       row.onclick = () => item === current && state !== "error" ? closeDrawer() : tune(item);
-      fragment.appendChild(row);
+      fragment.appendChild(channelRow(item, row));
     });
     if (offset + pageSize < results.length) page(offset + pageSize, "Keyingi kanallar");
     list.appendChild(fragment);
@@ -681,7 +769,18 @@
     if (mode !== "schedule") return;
     const position = Array.from(list.children).indexOf(document.activeElement);
     const entries = guide.upcoming();
-    text("count", entries.length ? current.name : "Bu kanal uchun dastur jadvali mavjud emas");
+    text("count", current.name);
+    get("key-hint").hidden = true;
+    get("empty-list").hidden = !!entries.length;
+    if (!entries.length) {
+      list.textContent = "";
+      setIcon(get("empty-icon"), "guide");
+      text("empty-label", "Dastur jadvali mavjud emas");
+      text("empty-action", "Efirga qaytish");
+      get("empty-action").onclick = closeDrawer;
+      focusRow(get("empty-action"));
+      return;
+    }
     list.textContent = "";
     entries.forEach(([start, stop, title]) => {
       const row = makeRow(guide.time(start), title, start <= Date.now() / 1000);
@@ -710,6 +809,9 @@
     get("filters").hidden = mode === "schedule";
     list.classList.toggle("schedule", mode === "schedule");
     text("drawer-title", mode === "schedule" ? "Efir dasturi" : "Kanallar");
+    get("empty-list").hidden = get("on-air").hidden = true;
+    get("channels").setAttribute("aria-expanded", String(mode === "channels"));
+    hud.inert = true;
     if (mode === "schedule") renderGuide();
     else {
       search.value = "";
@@ -737,19 +839,37 @@
     }
     mode = "";
     get("shade").hidden = drawer.hidden = true;
+    hud.inert = false;
+    get("channels").setAttribute("aria-expanded", "false");
     resetFocus();
     reveal();
   }
 
-  function drawerKey(key) {
+  function drawerKey(key, eventShift) {
     const active = document.activeElement;
+    if (key === "Tab") {
+      const controls = Array.from(drawer.querySelectorAll("button,input")).filter(el => el.getClientRects().length);
+      const idx = controls.indexOf(active);
+      if (idx === controls.length - 1 && !eventShift) { focusRow(controls[0]); return true; }
+      if (idx <= 0 && eventShift) { focusRow(controls[controls.length - 1]); return true; }
+      return false;
+    }
     if (active === search && !["ArrowDown", "ArrowUp", "Enter"].includes(key)) return false;
+    if ((key === "s" || key === "S") && active.closest(".channel-line")) {
+      active.closest(".channel-line").querySelector(".row-star")?.click();
+      return true;
+    }
     if (key === "ChannelUp" || key === "ChannelDown") {
       zap(key === "ChannelUp" ? 1 : -1);
       return true;
     }
     if (key === "Enter") {
-      if (active === search) focusRow(list.firstElementChild);
+      if (active === search && search.value && list.children.length === 1 &&
+          list.firstElementChild.classList.contains("channel-line")) {
+        list.firstElementChild.firstElementChild.click();
+        return true;
+      }
+      if (active === search) focusRow(list.firstElementChild || get("empty-action"));
       else if (drawer.contains(active)) active.click();
       return true;
     }
@@ -757,7 +877,10 @@
     const index = items.indexOf(active);
     const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 7, PageUp: -7 }[key];
     if (step) {
-      focusRow(items[Math.max(0, Math.min(items.length - 1, index + step))]);
+      // Pultdagi ↑ va ↓ bitta bosishda keyingi kanalga o‘tadi.
+      const rows = items.filter(node => !node.classList.contains("row-star"));
+      const pos = rows.indexOf(active.classList.contains("row-star") ? active.previousElementSibling : active);
+      focusRow(rows[Math.max(0, Math.min(rows.length - 1, pos + step))]);
       return true;
     }
     if (key === "ArrowRight" || key === "ArrowLeft") {
@@ -790,12 +913,33 @@
     else openDrawer("channels");
   }
 
-  function handle(key) {
+  function handle(key, eventShift) {
+    if (mode === "channels" && key === "Escape" && search.value) {
+      clearSearch();
+      return true;
+    }
     if (key === "Escape" || key === "BrowserBack" || (key === "Backspace" && document.activeElement !== search)) {
       back();
       return true;
     }
-    if (mode) return drawerKey(key);
+    if (mode) {
+      if (key === "/" && mode === "channels" && document.activeElement !== search) {
+        search.focus();
+        search.select();
+        return true;
+      }
+      return drawerKey(key, eventShift);
+    }
+    if (key === "/") {
+      openDrawer("channels");
+      if (activeGroup !== adultGroup) {
+        activeGroup = null;
+        filter = "countries";
+        renderList();
+      }
+      search.focus();
+      return true;
+    }
     if (/^[0-9]$/.test(key)) { numberKey(key); return true; }
     if (key === "Enter" && digits) {
       commitDigits();
@@ -849,7 +993,7 @@
     if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || !current) return;
     const key = tvKeys[event.keyCode] || event.key || "";
     if (event.repeat && ["Enter", " ", "b", "B", "z", "Z", "q", "Q", "MediaPlayPause"].includes(key)) return event.preventDefault();
-    if (handle(key.length === 1 ? key.toLowerCase() : key)) event.preventDefault();
+    if (handle(key.length === 1 ? key.toLowerCase() : key, event.shiftKey)) event.preventDefault();
   });
 
   tabs.forEach(tab => tab.onclick = () => {
@@ -861,6 +1005,8 @@
     renderList();
   });
   search.oninput = () => renderList();
+  click("clear-search", clearSearch);
+  click("on-air", jumpToCurrent);
   click("channels", () => openDrawer("channels"));
   click("guide", () => openDrawer("schedule"));
   click("up-next", () => openDrawer("schedule"));

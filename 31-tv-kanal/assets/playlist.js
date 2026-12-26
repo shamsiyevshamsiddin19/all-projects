@@ -163,6 +163,25 @@
     return value.toLowerCase().normalize("NFC").replace(/[ʻ’‘`ʼ]/g, "'").replace(/ё/g, "е");
   }
 
+  function searchKey(input) {
+    return normalized(input).replace(/['‘’ʻʼ‛´ʼʹ]/g, "").replace(/\s+/g, " ").trim();
+  }
+
+  // Nom va raqam bo‘yicha aniq moslik uzun ro‘yxatda ham tepaga chiqadi.
+  function findChannels(items, query) {
+    const exact = [], prefixes = [], rest = [];
+    const term = searchKey(query);
+    if (!term) return items;
+    const numeric = /^\d+$/.test(term);
+    for (const item of items) {
+      const name = item.searchName ?? (item.searchName = searchKey(item.name));
+      if (name === term || (numeric && item.number === Number(term))) exact.push(item);
+      else if (name.startsWith(term) || (numeric && String(item.number).startsWith(term))) prefixes.push(item);
+      else if (name.includes(term)) rest.push(item);
+    }
+    return exact.concat(prefixes, rest);
+  }
+
   function mark(channel) {
     var name = channel.name.replace(/\s+\(.+$/, "");
     var words = name.split(/\s+/);
@@ -194,5 +213,5 @@
     });
   }
 
-  root.TVPlaylist = { parse: parse, mark: mark, normalized: normalized, prioritize: prioritize, countryName, byCountry, byCategory };
+  root.TVPlaylist = { parse: parse, mark: mark, normalized: normalized, findChannels, searchKey, prioritize: prioritize, countryName, byCountry, byCategory };
 }(typeof module === "object" ? module.exports : window));

@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090a0d">
-  <meta name="description" content="O‘zbek va rus tilidagi jonli telekanallar va efir dasturi.">
+  <meta name="description" content="Dunyo telekanallari, sevimli kanallar va efir dasturi.">
   <title>Mening TV</title>
   <link rel="icon" href="icon.png">
-  <link rel="stylesheet" href="assets/style.css?v=20261226-9">
+  <link rel="stylesheet" href="assets/style.css?v=20261226-11">
 </head>
 <body>
   <main id="player" tabindex="-1" aria-label="Mening TV">
@@ -49,7 +49,7 @@
         </div>
         <div id="toolbar">
           <div class="group">
-            <button id="channels" class="pill" aria-label="Kanallar" title="Kanallar (L)"><span data-icon="list"></span><span>Kanallar</span></button>
+            <button id="channels" class="pill" aria-haspopup="dialog" aria-controls="drawer" aria-expanded="false" aria-label="Kanallar" title="Kanallar (L)"><span data-icon="list"></span><span>Kanallar</span></button>
             <button id="favorite" data-icon="star" aria-label="Sevimlilarga qo‘shish" title="Sevimlilar (S)"></button>
             <button id="guide" data-icon="guide" aria-label="Efir dasturi" title="Efir dasturi (G)"></button>
           </div>
@@ -69,25 +69,32 @@
     </section>
     <div id="osd" role="status" hidden></div>
     <div id="shade" hidden></div>
-    <aside id="drawer" aria-label="Telekanallar" hidden>
+    <aside id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
       <div class="drawer-heading">
         <button id="country-back" data-icon="back" aria-label="Davlatlarga qaytish" hidden></button>
         <h2 id="drawer-title">Kanallar</h2>
+        <button id="on-air" aria-label="Joriy kanalga o‘tish" title="Joriy kanalga o‘tish" hidden>
+          <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span id="station-link"></span>
+        </button>
         <button id="close" data-icon="close" aria-label="Yopish"></button>
       </div>
       <div id="filters">
-        <div id="tabs">
+        <div id="tabs" role="group" aria-label="Kanal bo‘limlari">
           <button data-filter="uz">O‘zbek</button>
           <button data-filter="ru">Ruscha</button>
           <button data-filter="countries" aria-label="Davlatlar" title="Davlatlar"><span data-icon="globe"></span><span>Davlatlar</span></button>
           <button data-filter="categories" aria-label="Toifalar" title="Toifalar"><span data-icon="grid"></span><span>Toifalar</span></button>
-          <button data-filter="favorites" data-icon="star" aria-label="Sevimlilar"></button>
+          <button data-filter="favorites" data-icon="star" title="Sevimlilar" aria-label="Sevimlilar"></button>
         </div>
-        <label class="search"><span data-icon="search"></span><input id="search" type="search" aria-label="Kanal qidirish" placeholder="Kanal nomi yoki raqami" autocomplete="off"></label>
+        <div class="search"><span data-icon="search"></span><input id="search" aria-keyshortcuts="/" type="search" aria-label="Kanal qidirish" placeholder="Kanal nomi yoki raqami" autocomplete="off" enterkeyhint="search" spellcheck="false" aria-controls="list"><button id="clear-search" data-icon="close" aria-label="Qidiruvni tozalash" hidden></button></div>
       </div>
-      <p id="count"></p>
+      <div class="result-info"><p id="count" role="status" aria-live="polite" aria-atomic="true"></p>
+        <span id="key-hint" aria-hidden="true">/</span>
+      </div>
+      <div id="empty-list" hidden><span id="empty-icon"></span><strong id="empty-label"></strong><button id="empty-action"></button></div>
       <div id="list"></div>
-      <div id="hints"><span>↑ ↓ Tanlash</span><span>OK Ochish</span><span>↩ Orqaga</span></div>
+      <div id="hints"><span>↑ ↓ Tanlash</span><span>Enter · Ochish</span><span>Esc · Orqaga</span></div>
     </aside>
   </main>
   <script>
@@ -95,11 +102,11 @@
   </script>
   <script src="assets/access.js?v=20261226-7"></script>
   <script src="assets/icons.js?v=20261226-9"></script>
-  <script src="assets/playlist.js?v=20261226-9"></script>
+  <script src="assets/playlist.js?v=20261226-11"></script>
   <script src="assets/streaming.js?v=20261226-6"></script>
   <script src="assets/ahead.js?v=20261226-2"></script>
   <script src="assets/player.js?v=20261226-6"></script>
   <script src="assets/guide.js?v=20261226-2"></script>
-  <script src="assets/app.js?v=20261226-9"></script>
+  <script src="assets/app.js?v=20261226-11"></script>
 </body>
 </html>
