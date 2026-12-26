@@ -34,9 +34,8 @@
 
   function refresh() {
     if (!active || !active.guide || location.protocol === "file:") return;
-    const request = new XMLHttpRequest();
+    const request = TVAccess.get("guide/" + encodeURIComponent(active.guide));
     fetching = request;
-    request.open("GET", "guide/" + encodeURIComponent(active.guide));
     request.timeout = 5000;
     request.onloadend = () => {
       if (fetching !== request) return;

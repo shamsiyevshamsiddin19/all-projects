@@ -1,0 +1,21 @@
+[Unit]
+Description=Yordamchi Mening TV
+After=network-online.target
+
+[Service]
+User=yordamchi-tv
+WorkingDirectory=/opt/yordamchi/mening-tv
+ExecStart=/usr/bin/python3.12 -B server.py --port 8789
+CacheDirectory=yordamchi-tv
+Environment=XDG_CACHE_HOME=/var/cache/yordamchi-tv
+Restart=on-failure
+RestartSec=4
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+MemoryMax=640M
+TasksMax=96
+
+[Install]
+WantedBy=multi-user.target

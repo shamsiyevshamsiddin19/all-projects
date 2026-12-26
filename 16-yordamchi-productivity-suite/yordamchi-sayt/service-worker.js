@@ -1,5 +1,5 @@
 /* Yordamchi service worker — OFFLINE REJIM. */
-const VERSION = '20261226-093825';
+const VERSION = '20261226-095608';
 const SHELL_CACHE = 'yordamchi-shell-' + VERSION;
 const DATA_CACHE = 'yordamchi-data-' + VERSION;
 
@@ -246,7 +246,7 @@ self.addEventListener('fetch', (e) => {
 
   // Boostday bot'ning TO'G'RIDAN-TO'G'RI yo'li (dinamik) — keshlanmaydi.
   // (`/api?action=boost_*` bu emas — u quyida, o'qish bo'lsa keshlanadi.)
-  if (url.pathname.startsWith('/boost')) return;
+  if (url.pathname.startsWith('/boost') || url.pathname.startsWith('/mening-tv/')) return;
 
   const action = isApi(url) ? (url.searchParams.get('action') || '') : '';
   if (action === 'get_dict_data' && url.searchParams.has('mode')) return;

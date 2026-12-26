@@ -97,7 +97,7 @@
   // Mahalliy server katta dastur jadvalini yuklayotganda videoga ustunlik beradi.
   function signalSaver() {
     if (!saver || !adaptive || location.protocol === "file:" || state === "paused" || state === "error") return;
-    fetch("watching", { cache: "no-store" }).catch(() => {});
+    TVAccess.signal("watching");
   }
 
   function applyMode() {
@@ -139,14 +139,14 @@
     prepareTimer = setTimeout(() => {
       if (state !== "playing" || navigator.onLine === false || document.hidden) return;
       const next = channels[(current.number - 1 + direction + channels.length) % channels.length];
-      fetch("/media/warm/" + next.relay, { cache: "no-store" }).catch(() => {});
+      TVAccess.signal("media/warm/" + next.relay);
     }, 4000);
   }
 
   function monitor() {
     if (!current || !Number.isInteger(current.relay) || document.hidden ||
         state !== "playing" || navigator.onLine === false) return;
-    if (current.backups.length) fetch("/media/plan/" + current.relay, { cache: "no-store" }).catch(() => {});
+    if (current.backups.length) TVAccess.signal("media/plan/" + current.relay);
     prepareNext();
   }
 
@@ -265,8 +265,7 @@
     player.stop();
     get("source").hidden = true;
     updateState("loading", "Manbalar tekshirilmoqda…");
-    const plan = pendingPlan = new XMLHttpRequest();
-    plan.open("GET", "/media/plan/" + channel.relay);
+    const plan = pendingPlan = TVAccess.get("media/plan/" + channel.relay);
     plan.timeout = 950;
     plan.responseType = "json";
     plan.onloadend = () => {
@@ -715,8 +714,7 @@
   setInterval(monitor, 60000);
 
   function loadChannels(useDefault = false) {
-    const request = new XMLHttpRequest();
-    request.open("GET", (useDefault ? "data/ochiq.m3u" : "data/kanallar.m3u") + (location.protocol === "file:" ? "" : "?v=20261224-8"));
+    const request = TVAccess.get((useDefault ? "data/ochiq.m3u" : "data/kanallar.m3u") + (location.protocol === "file:" ? "" : "?v=20261224-8"));
     request.timeout = 12000;
     request.onloadend = () => {
       if (request.status === 404 && !useDefault) {
@@ -742,5 +740,5 @@
     };
     request.send();
   }
-  loadChannels();
+  TVAccess.start(loadChannels);
 }());
