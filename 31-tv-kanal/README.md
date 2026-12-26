@@ -22,7 +22,7 @@ Televizordan ham foydalanish uchun kompyuter va TV’ni bir Wi-Fi tarmog‘iga u
 | B | Joriy kanalning boshqa manbasiga o‘tish |
 | Q | Tejamkor, Muvozanatli va Maksimal sifat rejimlarini almashtirish |
 | Z | Zaxirani Avto, 30, 45 yoki 60 soniyaga sozlash |
-| OK / Enter | Zaxira yig‘ilayotganda «Hozir ko‘rish» orqali boshlash |
+| OK / Enter | Zaxira yig‘ilayotganda ▶ orqali boshlash |
 | F / S / R | To‘liq ekran, sevimlilar va avvalgi kanalga qaytish |
 
 Brauzer ovoz bilan avtomatik ijroni cheklasa, karnay belgisini bosing. Miracast rejimida boshqaruv kompyuterda ishlaydi. TV brauzerida pultning brauzerga uzatiladigan tugmalari ishlaydi.
@@ -41,7 +41,7 @@ Kanallar asosiy mavzusiga ko‘ra bir marta sanaladi. Bitta kanalning turli vaqt
 
 ## Efir uzilganda
 
-Bir nechta manbasi bor kanalda pastki panelda **Manba 1/2** kabi tugma chiqadi. Asosiy manba ochilmasa, pleyer shu kanalning navbatdagi manbasini sinaydi. Pultda ← → bilan tugmani tanlab **OK** bosing yoki klaviaturada **B** ni bosing. Kanal raqami, dastur jadvali va sevimlilar o‘zgarmaydi. 20 soniya ishlagan manba shu sahifa ochiq ekan, kanal keyingi safar tanlanganda birinchi sinab ko‘riladi.
+Bir nechta manbasi bor kanalda pastki panelda **↻** belgili manba almashtirish tugmasi chiqadi. Asosiy manba ochilmasa, pleyer shu kanalning navbatdagi manbasini sinaydi. Pultda ← → bilan tugmani tanlab **OK** bosing yoki klaviaturada **B** ni bosing. Kanal raqami, dastur jadvali va sevimlilar o‘zgarmaydi. 20 soniya ishlagan manba shu sahifa ochiq ekan, kanal keyingi safar tanlanganda birinchi sinab ko‘riladi.
 
 Brauzer internet uzilganini bildirsa, pleyer aloqa tiklanishini kutadi. Vaqtinchalik xatoda so‘rovlar orasidagi kutish ortadi. Bitta manbada ro‘yxatning dastlabki javobi uchun 20 soniyadan 32 soniyagacha vaqt beriladi. Zaxirasi bor kanalda birinchi urinish 12 soniyadan boshlanadi. HLS sifatlaridan biri yo‘qolsa, pleyer mavjud boshqa sifatni ham sinaydi. Server ruxsat bermasa yoki manzil o‘chirilgan bo‘lsa, shu manzilga takroriy so‘rov yuborilmaydi. Manbalar tugasa, aniqlangan sabab va «Qayta urinish» tugmasi chiqadi.
 
@@ -65,7 +65,7 @@ Chrome yoki MediaSource ishlaydigan brauzerda pultdagi ← → bilan signal belg
 | Muvozanatli | O‘lchangan tezlikka moslashadi | 7 s | 45 s |
 | Maksimal sifat | Tarmoq ko‘targan yuqori sifatga ustunlik beradi | 5 s | 30 s |
 
-Avval **Tejamkor** va **Avto** bilan sinab ko‘ring. Tez-tez uzilishda soat belgili tugmani yoki **Z** ni bosib, 30, 45 yoki 60 soniya tanlang. Pleyer tanlangan zaxirani yig‘ishga harakat qiladi. Kutishni qisqartirish uchun **Hozir ko‘rish** ni bosing. Paneldagi «Zaxira» soni ayni paytda ijro etishga tayyor videoni ko‘rsatadi. Zaxirani oshirish efirni kechiktiradi. Uzilishdan keyin tezroq tiklanish uchun pleyer kichikroq zaxira bilan boshlaydi.
+Avval **Tejamkor** va **Avto** bilan sinab ko‘ring. Tez-tez uzilishda soat belgili tugmani yoki **Z** ni bosib, 30, 45 yoki 60 soniya tanlang. Pleyer tanlangan zaxirani yig‘ishga harakat qiladi. Kutishni qisqartirish uchun aylana ichidagi **▶** tugmasini bosing. Paneldagi «Zaxira» soni ayni paytda ijro etishga tayyor videoni ko‘rsatadi. Zaxirani oshirish efirni kechiktiradi. Uzilishdan keyin tezroq tiklanish uchun pleyer kichikroq zaxira bilan boshlaydi.
 
 Alohida ovoz yo‘llari mavjud bo‘lsa, pleyer kanal bo‘limiga mos o‘zbekcha yoki ruscha ovozni tanlashga harakat qiladi. Mos til topilmasa, efir manbasining odatiy ovozi ishlatiladi.
 

@@ -188,12 +188,23 @@ h2 { margin: 0; font-size: 1.7rem; letter-spacing: -.04em; }
 }
 
 #source, #buffer { border-radius: 2rem; border: 1px solid #ffffff59; padding: .24rem .7rem; gap: .42rem; font-size: .82rem; font-weight: 700; white-space: nowrap; }
-#source::after { content: "↻"; font-size: 1rem; line-height: 1; }
+#source { width: max(36px, 1.9rem); height: max(36px, 1.9rem); padding: 0; }
+#source svg { width: max(17px, .95rem); height: max(17px, .95rem); }
+#live[hidden] + #quality[hidden] + #language { border: 0; padding-left: 0; }
+#indication.pending { padding: 0; background: transparent; }
+#message:empty { display: none; }
+#indication.pending #spinner {
+  width: max(44px, 2.2rem); height: max(44px, 2.2rem);
+  border-width: max(3px, .14rem); filter: drop-shadow(0 1px 3px #0008);
+}
+#indication #start-now {
+  position: absolute; inset: 0; padding: 0; color: white; background: #0003;
+}
+#start-now svg { width: 45%; height: 45%; }
 #indication { width: max-content; max-width: 90vw; flex-wrap: wrap; text-align: center; }
 @media (max-width: 700px) {
   #language, #reserve { display: none; }
   .identity { gap: .5rem; }
-  #source { padding: .24rem .45rem; }
 }
 @media (max-width: 410px) {
   #quality, #date { display: none; }
@@ -204,7 +215,6 @@ h2 { margin: 0; font-size: 1.7rem; letter-spacing: -.04em; }
 #saver[data-profile=high] { color: #ffe4b0; background: #8f582644; border-color: #ffda9966; }
 #buffer svg { width: .94rem; height: .94rem; }
 #buffer:hover, #source:hover { background: #ffffff30; }
-#start-now { font-weight: 750; }
 @media (max-width: 1100px) {
   #volume { width: 3.6rem; }
   #saver { padding-inline: .6rem; }
@@ -218,12 +228,12 @@ h2 { margin: 0; font-size: 1.7rem; letter-spacing: -.04em; }
   #buffer { padding: .24rem .45rem; }
 }
 @media (max-width: 475px) {
-  #buffer span:first-child, #source::after, #quality { display: none; }
+  #buffer span:first-child, #quality { display: none; }
   #live { font-size: .7rem; }
   .identity { gap: .36rem; }
   #clock { font-size: 1.02rem; }
 }
 @media (max-width: 355px) {
   #live { max-width: 6.8rem; }
-  #source, #buffer { padding-inline: .34rem; font-size: .74rem; }
+  #buffer { padding-inline: .34rem; font-size: .74rem; }
 }

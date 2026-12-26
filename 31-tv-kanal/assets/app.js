@@ -156,23 +156,27 @@
     text("reserve", "Zaxira " + seconds + " s");
   }
 
+  // Kutish paytida faqat indikator ko‘rinadi. Holat matnini ekran o‘quvchisi o‘qiydi.
+  function showPending(label) {
+    get("indication").classList.add("pending");
+    get("indication").hidden = get("spinner").hidden = false;
+    get("retry").hidden = get("live").hidden = true;
+    text("message", "");
+    get("spinner").setAttribute("aria-label", label);
+  }
+
   function updateState(value, amount, target) {
     if (value === "source") {
       sourceIndex = amount;
       get("source").hidden = target < 2;
-      text("source", "Manba " + (amount + 1) + "/" + target);
+      get("source").setAttribute("aria-label", "Manbani almashtirish, " + (amount + 1) + "/" + target);
       return;
     }
+    if (value === "slow") return;
     get("start-now").hidden = value !== "reserve" || amount < 1;
     if (value === "reserve") {
       clearTimeout(bufferingTimer);
-      get("indication").hidden = false;
-      text("message", "Efir zaxirasi · " + amount + " / " + target + " s");
-      return;
-    }
-    if (value === "slow") {
-      if (!mode && !digits) showMessage("Eng past sifat uchun taxminan " +
-        (amount / 1e6).toFixed(1).replace(".", ",") + " Mbit/s kerak", 4500);
+      showPending("Efir zaxirasi tayyorlanmoqda");
       return;
     }
     if (value === "playing") prepareNext();
@@ -182,32 +186,25 @@
     clearTimeout(bufferingTimer);
     // Tarmoq qisqa uzilsa, pult paneli o‘z-o‘zidan qayta ochilmasin.
     if (value === "buffering") {
-      bufferingTimer = setTimeout(() => {
-        text("message", "Efir yuklanmoqda…");
-        get("indication").hidden = false;
-        text("state", "YUKLANMOQDA");
-        get("live").classList.add("inactive");
-      }, 1200);
+      bufferingTimer = setTimeout(() => showPending("Efir yuklanmoqda"), 1200);
       return;
     }
-    if (value === "reconnecting") {
-      get("indication").hidden = get("spinner").hidden = false;
-      get("retry").hidden = true;
-      text("message", amount || "Aloqa uzildi · Qayta ulanmoqda…");
-      text("state", "QAYTA ULANMOQDA");
-      get("live").classList.add("inactive");
+    if (value === "loading" || value === "reconnecting") {
+      showPending(amount || "Efir ochilmoqda");
       updateQuality();
+      if (value === "loading") reveal();
       return;
     }
     const error = value === "error";
     const paused = value === "paused";
     if (value === "playing" && current && before !== "buffering") save("last", current.id);
-    get("indication").hidden = paused || value === "playing";
-    get("spinner").hidden = error;
+    get("indication").classList.remove("pending");
+    get("indication").hidden = !error;
+    get("spinner").hidden = true;
     get("retry").hidden = !error;
-    text("message", error ? (amount || "Efirni ochib bo‘lmadi") :
-      (value === "loading" && amount) || "Efir ochilmoqda…");
-    text("state", { playing: "JONLI EFIR", loading: "ULANMOQDA", paused: "PAUZA", error: "EFIR UZILDI" }[value]);
+    text("message", error ? (amount || "Efirni ochib bo‘lmadi") : "");
+    get("live").hidden = false;
+    text("state", { playing: "JONLI EFIR", paused: "PAUZA", error: "EFIR UZILDI" }[value]);
     get("live").classList.toggle("inactive", value !== "playing");
     setIcon(get("play"), paused || error ? "play" : "pause");
     const action = error ? "Qayta urinish" : paused ? "Davom ettirish" : "Pauza";

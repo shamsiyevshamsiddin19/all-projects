@@ -7,25 +7,25 @@
   <meta name="description" content="O‘zbek va rus tilidagi jonli telekanallar va efir dasturi.">
   <title>Mening TV</title>
   <link rel="icon" href="icon.png">
-  <link rel="stylesheet" href="assets/style.css?v=20261226-2">
+  <link rel="stylesheet" href="assets/style.css?v=20261226-3">
 </head>
 <body>
   <main id="player" tabindex="-1" aria-label="Mening TV">
     <object id="av-player" type="application/avplayer" hidden></object>
     <video id="html-player" playsinline preload="auto"></video>
-    <div id="indication" role="status">
-      <div id="spinner"></div>
-      <span id="message">Efir ochilmoqda…</span>
-      <button id="start-now" hidden>Hozir ko‘rish</button>
+    <div id="indication" class="pending" role="status">
+      <div id="spinner" role="progressbar" aria-label="Yuklanmoqda"></div>
+      <span id="message"></span>
+      <button id="start-now" hidden data-icon="play" aria-label="Hozir ko‘rish"></button>
       <button id="retry" hidden>Qayta urinish</button>
     </div>
     <section id="hud" aria-label="Efir boshqaruvi">
       <div class="lower">
         <div class="identity">
-          <div id="live"><i></i><span id="state">JONLI EFIR</span></div>
+          <div id="live" hidden><i></i><span id="state">JONLI EFIR</span></div>
           <span id="quality" hidden></span>
           <span id="language"></span>
-          <button id="source" hidden title="Boshqa manbaga o‘tish (B)"></button>
+          <button id="source" hidden data-icon="switchSource" aria-label="Manbani almashtirish" aria-keyshortcuts="B"></button>
           <button id="buffer" hidden title="Efir zaxirasini tanlash (Z)"><span data-icon="buffer"></span><span id="buffer-label">Avto</span></button>
           <span id="reserve" hidden></span>
           <div class="clock"><span id="date"></span><time id="clock"></time></div>
@@ -93,12 +93,12 @@
     if (window.tizen) document.write('<script src="$WEBAPIS/webapis/webapis.js"><\/script>');
   </script>
   <script src="assets/access.js?v=20261226-2"></script>
-  <script src="assets/icons.js?v=20261226-2"></script>
+  <script src="assets/icons.js?v=20261226-3"></script>
   <script src="assets/playlist.js?v=20261226-2"></script>
   <script src="assets/streaming.js?v=20261226-2"></script>
   <script src="assets/ahead.js?v=20261226-2"></script>
   <script src="assets/player.js?v=20261226-2"></script>
   <script src="assets/guide.js?v=20261226-2"></script>
-  <script src="assets/app.js?v=20261226-2"></script>
+  <script src="assets/app.js?v=20261226-3"></script>
 </body>
 </html>
