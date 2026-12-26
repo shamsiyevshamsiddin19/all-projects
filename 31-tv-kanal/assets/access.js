@@ -4,6 +4,7 @@
   "use strict";
   const embedded = location.pathname.startsWith("/mening-tv/") && parent !== window;
   let ticket = "";
+  let hostOrigin;
   function authorize(xhr, url) {
     if (!ticket) return;
     const target = new URL(url, location.href);
@@ -30,6 +31,7 @@
           !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(event.origin))) return;
       if (!event.data || event.data.type !== "tv-session" || typeof event.data.ticket !== "string") return;
       const first = !ticket;
+      hostOrigin = event.origin;
       ticket = event.data.ticket;
       if (first) {
         parent.postMessage("tv-connected", event.origin);
@@ -38,5 +40,8 @@
     });
     parent.postMessage("tv-ready", "*");
   }
-  window.TVAccess = { start, get, signal, authorize };
+  function report(count, updated) {
+    if (hostOrigin) parent.postMessage({ type: "tv-catalog", count, updated }, hostOrigin);
+  }
+  window.TVAccess = { start, get, signal, authorize, report };
 }());

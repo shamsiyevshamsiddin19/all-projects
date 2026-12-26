@@ -26,3 +26,15 @@ body.tv-screen { overflow: hidden; }
   .tv-screen #page { padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom); }
   .tv-screen .topbar { min-height: 48px; padding-block: 2px; }
 }
+
+.tv-catalog {
+  color: var(--hint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 370px) {
+  .tv-screen .topbar { gap: 6px; padding-inline: 6px; }
+  .tv-screen .topbar h1 { font-size: 16px; }
+  .tv-catalog { font-size: 11px; }
+}

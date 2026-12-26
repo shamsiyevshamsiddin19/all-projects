@@ -88,3 +88,11 @@ Loyiha papkasida `node --test tests/*.cjs` va `python3 -m unittest discover -s t
 Server mahalliy `data/kanallar.m3u` faylini o‘qiydi. Fayl bo‘lmasa, `data/ochiq.m3u` ro‘yxatini ishlatadi. Shaxsiy pleylist Git orqali tarqatilmaydi. Ro‘yxatda hududiy va vaqt bo‘yicha farqlanuvchi variantlar ham bor. Ayrim manbalar hudud yoki provayder bo‘yicha cheklangan. MTRK kanallari uchun [rasmiy efirlar](https://mtrk.uz/uz/live/ozbekiston-24) ishlatiladi.
 
 Server [Open-EPG](https://www.open-epg.com/app/guides.php) va [IPTVX](https://iptvx.one/EPG_LITE) XMLTV ma’lumotlarini har sakkiz soatda yangilaydi. Birinchi yuklash bir necha daqiqa olishi mumkin. Jadval topilganda pleyer ko‘rsatuv vaqtini qurilmaning mahalliy vaqtiga o‘giradi. Jadvalsiz ham efir ochiladi.
+
+## IPTV-org bilan avtomatik yangilash
+
+`server.py` ishga tushganda avval mahalliy ro‘yxatni va oxirgi muvaffaqiyatli sinxronlashni ochadi. Har 6 soatda [IPTV-org API](https://github.com/iptv-org/api) orqali O‘zbekiston va Rossiya kanallari, HLS manzillari va logotiplarini oladi. API uzilsa yoki javob to‘liq kelmasa, oxirgi katalog qoladi va 15 daqiqadan so‘ng qayta uriniladi. Kesh `$XDG_CACHE_HOME/mening-tv/iptv-org.json` ichida saqlanadi. `data/kanallar.m3u` asl holida qoladi.
+
+Asosiy kanallar raqami, sevimlilar kaliti va birlamchi manbalari saqlanadi. Yangi efirlar oxiriga qo‘shiladi. Bir efirning muqobil manbalari zaxiraga olinadi, vaqt siljishi bor variantlar alohida qoladi. Hududiy cheklovli yoki maxsus sarlavha talab qiluvchi API manbalari o‘tkazib yuboriladi. Mavjudlik pleyerda kanal tanlanganda tekshiriladi. Katalogdagi son barcha efirlar ayni vaqtda ochilishini bildirmaydi.
+
+Yordamchi sahifasida efirlar soni yonida oxirgi yangilanishning mahalliy vaqti ko‘rinadi. Ochiq pleyer har 10 daqiqada yangilanishni tekshiradi. Yangi katalog kelganda davom etayotgan ijro qayta boshlanmaydi.

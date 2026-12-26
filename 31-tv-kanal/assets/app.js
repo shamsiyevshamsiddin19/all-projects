@@ -258,7 +258,7 @@
       if (token !== generation) return;
       pendingPlan = null;
       const urls = [channel.url, ...channel.backups];
-      player.play(channel.url, channel.backups, selected, channel.relay, urls[index], unavailable, channel.group);
+      player.play(channel.url, channel.backups, selected, channel.relay, urls[index], unavailable, channel.group, channel.localSources);
     };
     if (selected || !Number.isInteger(channel.relay) || !channel.backups.length ||
         navigator.onLine === false) return open(0);
@@ -713,7 +713,10 @@
   setInterval(signalSaver, 30000);
   setInterval(monitor, 60000);
 
+  let lastUpdate = -1;
+  let checkTimer;
   function loadChannels(useDefault = false) {
+    clearTimeout(checkTimer);
     const request = TVAccess.get((useDefault ? "data/ochiq.m3u" : "data/kanallar.m3u") + (location.protocol === "file:" ? "" : "?v=20261224-8"));
     request.timeout = 12000;
     request.onloadend = () => {
@@ -721,9 +724,16 @@
         loadChannels(true);
         return;
       }
+      const updated = Number(request.getResponseHeader("X-TV-Updated")) || 0;
+      // Ro‘yxat ochiq yoki internet uzilgan paytda joriy tanlovga tegmaymiz.
+      if (location.protocol !== "file:") {
+        checkTimer = setTimeout(() => loadChannels(), updated ? 10 * 60 * 1000 : 60000);
+      }
+      if (current && (request.status !== 200 || updated === lastUpdate || mode)) return;
       const parsed = TVPlaylist.parse(request.responseText || "");
+      if (current && !parsed.length) return;
       if (request.getResponseHeader("X-TV-Relay") === "1") {
-        parsed.forEach((channel, index) => { channel.relay = index; });
+        parsed.forEach((channel, index) => { channel.relay = channel.route ?? index; });
       }
       channels = TVPlaylist.prioritize(parsed);
       sections.countries = TVPlaylist.byCountry(channels);
@@ -732,6 +742,19 @@
         updateState("error");
         text("message", "Kanal ro‘yxati ochilmadi");
         get("retry").onclick = () => loadChannels();
+        return;
+      }
+      lastUpdate = updated;
+      TVAccess.report(channels.length, updated);
+      if (current) {
+        const same = channels.find(item => item.id === current.id);
+        if (previous) previous = channels.find(item => item.id === previous.id);
+        if (same) {
+          current = same;
+          text("number", pad(current.number));
+          if (state === "error") tune(current);
+        }
+        activeGroup = null;
         return;
       }
       get("retry").onclick = null;

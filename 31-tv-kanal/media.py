@@ -164,7 +164,9 @@ def download(url, playlist, span):
 
 class Relay:
     def __init__(self, text, fetch=download, budget=96 * 1024 * 1024):
-        self.channels = catalog(text)
+        self.base = dict(enumerate(catalog(text)))
+        self.channels = self.base
+        self.recent = {}
         self.fetch = fetch
         self.lock = threading.RLock()
         self.cache = OrderedDict()
@@ -177,6 +179,12 @@ class Relay:
         self.probes = ThreadPoolExecutor(max_workers=4, thread_name_prefix="tv-health")
         self.checking = {}
         self.slots = threading.BoundedSemaphore(10)
+
+    def install(self, routes):
+        # Ochilgan pleyer uchun avvalgi ro‘yxatni ham bir davr saqlaymiz.
+        with self.lock:
+            self.channels = {**self.base, **self.recent, **routes}
+            self.recent = routes
 
     def close(self):
         self.probes.shutdown(wait=False, cancel_futures=True)
@@ -325,11 +333,11 @@ class Relay:
     def handle(self, path, span=""):
         if span and not re.fullmatch(r"bytes=\d{1,15}-\d{0,15}", span):
             raise Failure(416)
-        match = re.fullmatch(r"/media/(plan|warm|live)/(\d{1,6})(?:/(\d{1,3})/index\.m3u8)?", path)
+        match = re.fullmatch(r"/media/(plan|warm|live)/(\d{1,15})(?:/(\d{1,3})/index\.m3u8)?", path)
         if match:
             action, index, part = match.groups()
             channel = int(index)
-            if channel >= len(self.channels):
+            if channel not in self.channels:
                 raise Failure(404)
             if action != "live":
                 if part is not None:
