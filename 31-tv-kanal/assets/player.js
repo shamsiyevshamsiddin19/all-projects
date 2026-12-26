@@ -26,6 +26,12 @@
     let stalled;
     let direct = new Set();
     let rounds = 0;
+    let weak = false;
+    function signalNetwork(active) {
+      if (weak === active) return;
+      weak = active;
+      onStatus("network", active);
+    }
 
     function configure(mode, seconds) {
       profile = mode;
@@ -59,6 +65,7 @@
 
     function release() {
       dispose();
+      signalNetwork(false);
       dispose = changeMode = () => {};
       clearTimeout(stableTimer);
       if (stalled) clearInterval(stalled);
@@ -268,20 +275,29 @@
             if (request !== serial) return;
             if (!root.Hls || !root.Hls.isSupported()) return canPlayNative ? nativeVideo() : fail();
             const H = root.Hls;
-            const options = TVStream.config(source.attempts, source.multiple, profile, reserveSeconds);
+            const net = root.navigator.connection;
+            const link = TVStream.linkState();
+            signalNetwork(TVStream.limited(net));
+            const options = TVStream.config(source.attempts, source.multiple, weak ? "economy" : profile, reserveSeconds);
             if (local) options.xhrSetup = TVAccess.authorize;
             if (language === "ru" || language === "uz") options.audioPreference = { lang: language };
             const ahead = TVAhead.create(H.DefaultConfig.loader, () => engine.latestLevelDetails,
-              () => saver && (holding || !video.paused) && TVStream.seconds(video) < 16);
+              () => saver && !weak && (holding || !video.paused) && TVStream.seconds(video) < 16);
             if (/^https:\/\/tv\.mtrk\.my\//i.test(source.url)) options.fLoader = ahead.Loader;
             const engine = hls = new H(options);
             let holdTimer, stallTimer, drainTimer, recoveries = 0;
             let floor = 0;
             let target = 0;
             let ready = false, switchedLevel = false;
-            let slowSamples = 0;
-            let warned = false;
-            let minRate = 0;
+            // Manba uchun o‘lchovlar kanal almashtirilganda yangidan boshlanadi.
+            const refreshNetwork = () => {
+              if (!current()) return;
+              const active = TVStream.limited(net) || link.weak;
+              if (active === weak) return;
+              signalNetwork(active);
+              if (active) ahead.clear();
+              changeMode(false, true);
+            };
             const current = () => request === serial && hls === engine;
             // Zaxira tugaganida uzilgan yuklamani kutmay, yangi jonli oynani olamiz.
             const restored = () => {
@@ -289,8 +305,10 @@
               if (timer && TVStream.seconds(video) < .5) connect();
             };
             root.addEventListener("online", restored);
+            net?.addEventListener?.("change", refreshNetwork);
             dispose = () => {
               root.removeEventListener("online", restored);
+              net?.removeEventListener?.("change", refreshNetwork);
               ahead.clear();
               clearTimeout(holdTimer);
               clearTimeout(stallTimer);
@@ -323,7 +341,8 @@
                 resume();
               } else if (buffered > .1) {
                 if (!holdTimer) {
-                  const wait = target >= 30 ? (target + 15) * 1000 : target < 1 ? 650 : 14000;
+                  const wait = target >= 30 ? (target + 15) * 1000 :
+                    target < 1 ? 650 : weak ? Math.max(14000, target * 1700) : 14000;
                   holdTimer = setTimeout(resume, wait);
                   clearTimer();
                   timer = root.setTimeout(reconnect, wait + 9000);
@@ -348,31 +367,31 @@
               stallTimer = setTimeout(() => {
                 if (!current() || !timer || video.paused || video.readyState >= 3) return;
                 engine.nextAutoLevel = floor;
-                if (slowSamples >= 2 && !warned) {
-                  warned = true;
-                  onStatus("slow", minRate);
-                }
-                if (!holding) reserve(saver ? 8 : 5);
+                if (holding) return;
+                const goal = link.refill(Date.now());
+                refreshNetwork();
+                reserve(reserveSeconds || goal);
               }, 650);
             };
-            changeMode = (changed = false) => {
+            changeMode = (changed = false, automatic = false) => {
               if (!current() || !ready) return;
-              const settings = TVStream.config(source.attempts, source.multiple, profile, reserveSeconds);
+              const mode = weak ? "economy" : profile;
+              const settings = TVStream.config(source.attempts, source.multiple, mode, reserveSeconds);
               for (const key of ["maxBufferLength", "maxMaxBufferLength", "liveSyncDuration",
                 "liveMaxLatencyDuration", "abrBandWidthFactor", "abrBandWidthUpFactor"]) {
                 engine.config[key] = settings[key];
               }
               if (changed && !reserveSeconds && holding) resume();
-              else if (holding || (changed && reserveSeconds && !video.paused &&
-                       TVStream.seconds(video) < reserveSeconds - 1)) {
+              else if (!automatic && (holding || (changed && reserveSeconds && !video.paused &&
+                       TVStream.seconds(video) < reserveSeconds - 1))) {
                 if (!holding) onStatus("loading", "Efir zaxirasi yig‘ilmoqda…");
-                reserve(TVStream.startup(reserveSeconds, retry));
+                reserve(TVStream.initialGoal(reserveSeconds, retry, weak));
               }
               // Bir nechta kodek oilasida eng past bitreyt doim 0-indeksda bo‘lmaydi.
-              engine.autoLevelCapping = saver ? floor : -1;
-              if (saver) {
+              engine.autoLevelCapping = saver || weak ? floor : -1;
+              if (saver || weak) {
                 engine.nextAutoLevel = floor;
-                if (floor !== 0) engine.loadLevel = floor;
+                if (floor !== 0 || !engine.autoLevelEnabled) engine.loadLevel = floor;
               } else {
                 ahead.clear();
                 if (!engine.autoLevelEnabled) engine.loadLevel = -1;
@@ -383,13 +402,20 @@
               if (!current()) return;
               if (!engine.levels.length) return fail();
               floor = TVStream.lowest(engine.levels);
-              const level = engine.levels[floor];
-              minRate = level && (level.averageBitrate || level.bitrate) || 0;
               ready = true;
-              engine.startLevel = TVStream.quality(engine.levels, profile);
+              engine.startLevel = TVStream.quality(engine.levels, weak ? "economy" : profile);
               changeMode();
-              reserve(TVStream.startup(reserveSeconds, retry));
+              reserve(TVStream.initialGoal(reserveSeconds, retry, weak));
               engine.startLoad();
+            });
+            engine.on(H.Events.FRAG_LOADED, (_, data) => {
+              if (!current() || data.frag.type !== "main" || data.part || data.frag.sn === "initSegment") return;
+              const stats = data.frag.stats;
+              if (!stats || stats.aborted || !stats.loaded || !stats.loading) return;
+              const elapsed = stats.loading.end - stats.loading.start;
+              link.observe(data.frag.duration, elapsed, Date.now());
+              refreshNetwork();
+              if (weak && holding && !reserveSeconds && target < 5) target = 5;
             });
             engine.on(H.Events.FRAG_BUFFERED, (_, data) => {
               if (!current() || data.frag.type !== "main") return;
@@ -400,8 +426,6 @@
                 if (start > video.currentTime + .15) video.currentTime = start + .01;
               }
               checkReserve();
-              const speed = engine.bandwidthEstimate;
-              slowSamples = minRate && speed > 0 && speed < minRate * .93 ? slowSamples + 1 : 0;
             });
             // Ayrim manbalar kanal o‘rniga hududiy cheklov videosini qaytaradi.
             hls.on(root.Hls.Events.MANIFEST_LOADED, function (event, data) {
@@ -503,6 +527,7 @@
           onStatus("playing");
         }
       } else if (video.paused) {
+        if (skipReserve()) return;
         var active = serial;
         video.play().catch(function () {
           if (active === serial && resumeFailed) resumeFailed();

@@ -470,3 +470,14 @@ h2 { margin: 0; font-size: 1.7rem; letter-spacing: -.04em; }
   #drawer .drawer-heading { gap: .33rem; }
   #drawer-title { font-size: 19px; }
 }
+
+/* Avto zaxira: indikator aylanasida tayyor video ulushi, markazda ijro tugmasi. */
+@supports (background: conic-gradient(white, transparent)) {
+  #indication.pending #spinner[aria-valuenow] {
+    border: none;
+    animation: none;
+    background: conic-gradient(#a8eccb var(--filled), #ffffff40 0);
+    -webkit-mask: radial-gradient(closest-side, transparent 82%, black 85%);
+    mask: radial-gradient(closest-side, transparent 82%, black 85%);
+  }
+}

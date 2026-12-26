@@ -136,3 +136,38 @@ test("Avto birinchi bo‘lakda boshlaydi, uzilish va qo‘lda tanlangan zaxirani
   }
   assert.equal(stream.config(0, true).manifestLoadPolicy.default.maxTimeToFirstByteMs, 5000);
 });
+
+test("Past tezlik va trafikni tejash alohida aniqlanadi", () => {
+  assert.equal(stream.limited(undefined), false);
+  assert.equal(stream.limited({ effectiveType: "4g", downlink: 3 }), false);
+  assert.equal(stream.limited({ effectiveType: "3g" }), true);
+  assert.equal(stream.limited({ effectiveType: "slow-2g" }), true);
+  assert.equal(stream.limited({ effectiveType: "4g", downlink: .6 }), true);
+  assert.equal(stream.limited({ saveData: true }), true);
+  assert.equal(stream.initialGoal(0, false, true), 5);
+  assert.equal(stream.initialGoal(0, false, false), .75);
+  assert.equal(stream.initialGoal(0, true, true), 8);
+  assert.equal(stream.initialGoal(45, false, true), 45);
+});
+
+test("Tarmoqni video davomiyligiga qarab baholaydi va sifat darrov sakramaydi", () => {
+  const a = stream.linkState();
+  a.observe(2, 1800, 100);
+  assert.equal(a.weak, false);
+  a.observe(2, 1700, 1900);
+  assert.equal(a.weak, true);
+  for (let i = 1; i <= 8; i++) a.observe(2, 800, 1900 + i * 1000);
+  assert.equal(a.weak, true);
+  a.observe(2, 900, 24000);
+  assert.equal(a.weak, false);
+  a.observe(2, 2700, 31000);
+  assert.equal(a.weak, true);
+  assert.equal(stream.linkState().weak, false);
+});
+
+test("Takroriy uzilishlarda kutish oshadi, barqarorlashganda qisqaradi", () => {
+  const link = stream.linkState();
+  assert.deepEqual(Array.from({ length: 6 }, () => link.refill(10)), [8,12,16,20,24,24]);
+  for (let i = 0; i < 5; i++) link.observe(2, 450, 26000 + i * 80);
+  assert.equal(link.refill(27000), 8);
+});
