@@ -23,7 +23,9 @@
   let buffer = read("buffer", 0);
   if (!buffers.includes(buffer)) buffer = 0;
   let generation = 0;
-  let prepareTimer, pendingPlan;
+  let prepareTimer, hoverTimer, switchTimer, pendingPlan;
+  const plans = new WeakMap();
+  const warming = new Map();
   let direction = 1;
   const adaptive = !native && !!window.MediaSource;
   let channels = [];
@@ -133,15 +135,53 @@
     reveal();
   }
 
+  function canPrepare() {
+    const net = navigator.connection;
+    return state === "playing" && !document.hidden && navigator.onLine !== false &&
+      !(net && (net.saveData || /2g$/.test(net.effectiveType)));
+  }
+
+  function cancelPreparation() {
+    clearTimeout(prepareTimer);
+    clearTimeout(hoverTimer);
+    for (const request of warming.values()) request.abort();
+    warming.clear();
+  }
+
+  function warm(channel) {
+    if (!canPrepare() || !channel || channel === current || !Number.isInteger(channel.relay) ||
+        warming.size >= 2 || warming.has(channel) || plans.get(channel)?.expires > Date.now()) return;
+    const request = TVAccess.get("media/warm/" + channel.relay);
+    warming.set(channel, request);
+    request.timeout = 2600;
+    request.responseType = "json";
+    request.onloadend = () => {
+      if (warming.get(channel) !== request) return;
+      warming.delete(channel);
+      const plan = request.response;
+      if (request.status === 200 && Array.isArray(plan?.order) && plan.order.length) {
+        plans.set(channel, { ...plan, expires: Date.now() + 20000 });
+      }
+    };
+    request.send();
+  }
+
   function prepareNext() {
     clearTimeout(prepareTimer);
     if (!current || !Number.isInteger(current.relay) || channels.length < 2) return;
+    const neighbor = step => channels[(current.number - 1 + step + channels.length) % channels.length];
     prepareTimer = setTimeout(() => {
-      if (state !== "playing" || navigator.onLine === false || document.hidden) return;
-      const next = channels[(current.number - 1 + direction + channels.length) % channels.length];
-      TVAccess.signal("media/warm/" + next.relay);
-    }, 4000);
+      if (!canPrepare()) return;
+      warm(neighbor(direction));
+      if (channels.length > 2) prepareTimer = setTimeout(() => warm(neighbor(-direction)), 400);
+    }, 400);
   }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) cancelPreparation();
+    else if (state === "playing") prepareNext();
+  });
+  window.addEventListener("offline", cancelPreparation);
 
   function monitor() {
     if (!current || !Number.isInteger(current.relay) || document.hidden ||
@@ -180,6 +220,8 @@
       return;
     }
     if (value === "playing") prepareNext();
+    else cancelPreparation();
+    if (["playing", "paused", "error"].includes(value)) screen.classList.remove("tuning");
     const before = state;
     state = value;
     updateReserve();
@@ -230,7 +272,25 @@
     reveal();
   }
 
-  function tune(channel) {
+  function transition() {
+    if (native || screen.classList.contains("tuning")) return;
+    const canvas = get("transition");
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (video.readyState >= 2 && video.videoWidth) {
+        // Rangli fon uchun kichik nusxa. Kadr saqlanmaydi va tarmoqqa yuborilmaydi.
+        try {
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = "rgba(5, 9, 16, .79)";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        } catch (error) { /* Tasvir olinmasa odatiy fon qoladi. */ }
+      }
+    }
+    screen.classList.add("tuning");
+  }
+
+  function tune(channel, scrolling = false) {
     if (!channel) return;
     if (mode) closeDrawer();
     cancelDigits();
@@ -242,28 +302,51 @@
     text("language", channel.group === "uz" ? "O‘zbekcha" : "Ruscha");
     document.title = channel.name + " · Mening TV";
     syncFavorite();
-    guide.tune(channel);
-    begin(channel);
+    begin(channel, null, scrolling);
   }
 
-  function begin(channel, selected) {
+  function begin(channel, selected, scrolling = false) {
     const token = ++generation;
-    clearTimeout(prepareTimer);
+    transition();
+    cancelPreparation();
+    clearTimeout(switchTimer);
     if (pendingPlan) pendingPlan.abort();
     pendingPlan = null;
+    if (!selected) guide.tune(scrolling ? null : channel);
+    if (!scrolling) {
+      switchTimer = null;
+      return resolveSource(channel, selected, token);
+    }
+
+    // Raqam va nom darhol o‘zgaradi, tez bosilganda faqat oxirgi efir ochiladi.
+    if (!switchTimer) player.stop();
+    get("source").hidden = true;
+    updateState("loading");
+    switchTimer = setTimeout(() => {
+      switchTimer = null;
+      if (token !== generation) return;
+      guide.tune(channel);
+      resolveSource(channel, selected, token);
+    }, 75);
+  }
+
+  function resolveSource(channel, selected, token) {
     const open = (index, unavailable) => {
       if (token !== generation) return;
       pendingPlan = null;
       const urls = [channel.url, ...channel.backups];
       player.play(channel.url, channel.backups, selected, channel.relay, urls[index], unavailable, channel.group, channel.localSources);
     };
+    const prepared = plans.get(channel);
+    plans.delete(channel);
     if (selected || !Number.isInteger(channel.relay) || !channel.backups.length ||
         navigator.onLine === false) return open(0);
+    if (prepared?.expires > Date.now()) return open(prepared.order[0], prepared.unavailable);
     player.stop();
     get("source").hidden = true;
     updateState("loading", "Manbalar tekshirilmoqda…");
     const plan = pendingPlan = TVAccess.get("media/plan/" + channel.relay);
-    plan.timeout = 950;
+    plan.timeout = 260;
     plan.responseType = "json";
     plan.onloadend = () => {
       if (plan.response && plan.response.order) open(plan.response.order[0], plan.response.unavailable);
@@ -283,7 +366,7 @@
     if (!current) return;
     direction = delta;
     const index = (current.number - 1 + delta + channels.length) % channels.length;
-    tune(channels[index]);
+    tune(channels[index], true);
   }
 
   function cancelDigits() {
@@ -463,6 +546,11 @@
         image.src = item.logo;
         row.insertBefore(image, row.lastChild);
       }
+      row.onmouseenter = row.onfocus = () => {
+        clearTimeout(hoverTimer);
+        hoverTimer = setTimeout(() => { if (mode && row.isConnected) warm(item); }, 220);
+      };
+      row.onmouseleave = row.onblur = () => clearTimeout(hoverTimer);
       row.onclick = () => item === current && state !== "error" ? closeDrawer() : tune(item);
       fragment.appendChild(row);
     });

@@ -126,3 +126,13 @@ test("HLS pleyeri alohida ovoz yo‘llari va ularning ro‘yxatini qo‘llaydi",
   assert.equal(typeof Hls.DefaultConfig.audioTrackController, "function");
   assert.equal(typeof Hls.DefaultConfig.audioStreamController, "function");
 });
+
+test("Avto birinchi bo‘lakda boshlaydi, uzilish va qo‘lda tanlangan zaxirani farqlaydi", () => {
+  assert.ok(stream.startup(0) > 0 && stream.startup(0) < 1);
+  assert.equal(stream.startup(0, true), 2);
+  for (const seconds of [30, 45, 60]) {
+    assert.equal(stream.startup(seconds), seconds);
+    assert.equal(stream.startup(seconds, true), seconds);
+  }
+  assert.equal(stream.config(0, true).manifestLoadPolicy.default.maxTimeToFirstByteMs, 5000);
+});

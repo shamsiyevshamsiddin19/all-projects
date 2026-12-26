@@ -121,3 +121,44 @@ class MediaTests(unittest.TestCase):
         with self.assertRaises(Failure) as failed:
             self.server.handle('/media/live/0/0/index.m3u8')
         self.assertEqual(failed.exception.status, 526)
+
+    def test_warm_returns_current_ranking_without_segments(self):
+        def blocked(url, playlist, span):
+            self.assertTrue(playlist)
+            self.calls.append(url)
+            raise Failure(403)
+
+        self.server.fetch = blocked
+        result = json.loads(self.server.handle('/media/warm/0').body)
+        self.assertEqual(result, {"order": [1, 0], "unavailable": [0]})
+        self.assertEqual(self.calls, ['https://first.example/live'])
+        self.assertFalse(self.server.warming)
+
+    def test_warm_limit_leaves_room_for_foreground(self):
+        release = threading.Event()
+        started = [threading.Event(), threading.Event()]
+        original = self.server.fetch
+
+        def delayed(url, *args):
+            if url in ('https://first.example/live', 'https://third.example/live'):
+                started[int('third' in url)].set()
+                release.wait(3)
+            return original(url, *args)
+
+        self.server.install({2: ('https://fourth.example/live',)})
+        self.server.fetch = delayed
+        with ThreadPoolExecutor(2) as pool:
+            jobs = [pool.submit(self.server.plan, i, True) for i in range(2)]
+            try:
+                for event in started:
+                    self.assertTrue(event.wait(1))
+                self.assertEqual(self.server.plan(2, True).status, 202)
+                self.assertNotIn((2, 0), self.server.checking)
+                self.assertFalse(self.calls)
+                self.server.plan(2)
+                self.assertEqual(self.calls, [('https://fourth.example/live', '')])
+            finally:
+                release.set()
+            for job in jobs:
+                job.result()
+        self.assertFalse(self.server.warming)

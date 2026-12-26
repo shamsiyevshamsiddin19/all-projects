@@ -24,6 +24,20 @@ svg { display: block; width: 1.38rem; height: 1.38rem; flex-shrink: 0; }
 #player, #hud, #shade, video, object { position: fixed; inset: 0; width: 100%; height: 100%; }
 #player { outline: 0; isolation: isolate; background: radial-gradient(ellipse at center, #172232, #070a10 75%); }
 video { object-fit: contain; background: black; }
+#transition {
+  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 42%, #152133, #070a10 72%);
+  opacity: 0; visibility: hidden;
+  transition: opacity .18s ease-out, visibility 0s .18s;
+}
+#player.tuning #transition { opacity: 1; visibility: visible; transition: none; }
+@media (prefers-reduced-motion: no-preference) {
+  #player.tuning .station { animation: station-in .2s ease-out; }
+  @keyframes station-in { from { opacity: .5; transform: translateY(.4rem); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  #transition { transition: none; }
+}
 body.avplay, body.avplay #player { background: transparent; }
 #player.clean { cursor: none; }
 #hud { pointer-events: none; transition: opacity .25s, visibility .25s; }
