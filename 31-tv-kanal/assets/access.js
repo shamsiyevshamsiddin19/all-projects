@@ -40,8 +40,14 @@
     });
     parent.postMessage("tv-ready", "*");
   }
+  function renew() {
+    if (!hostOrigin || !embedded) return false;
+    parent.postMessage("tv-ready", hostOrigin);
+    return true;
+  }
+
   function report(count, updated) {
     if (hostOrigin) parent.postMessage({ type: "tv-catalog", count, updated }, hostOrigin);
   }
-  window.TVAccess = { start, get, signal, authorize, report };
+  window.TVAccess = { start, get, signal, authorize, report, renew };
 }());

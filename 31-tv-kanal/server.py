@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
 from media import Relay, Failure
 from iptv_sync import Library
 
@@ -118,6 +118,22 @@ def refresh(country, url, library):
             time.sleep(900)
 
 
+def encoded_catalog(library, small=False):
+    """Bitta yangilanish uchun ikkala hajmni bir marta siqamiz."""
+    snapshot = library.snapshot
+    saved = getattr(library, "compressed", None)
+    if not saved or saved[0] is not snapshot:
+        raw, updated = snapshot
+        count = raw.count(b"#EXTINF:")
+        chunks = raw.split(b"\n#EXTINF:", 33)
+        # Boshlang‘ich qatorlarning relay indekslari to‘liq katalog bilan bir xil.
+        initial = b"\n#EXTINF:".join(chunks[:33]) + b"\n" if len(chunks) > 33 else raw
+        saved = (snapshot, count, gzip.compress(initial, compresslevel=4),
+                 gzip.compress(raw, compresslevel=4))
+        library.compressed = saved
+    return saved[2 if small else 3], snapshot[1], saved[1]
+
+
 class TVHandler(SimpleHTTPRequestHandler):
     """Kanalga tegishli kichik dastur ro‘yxatini va ilova fayllarini beradi."""
 
@@ -182,9 +198,17 @@ class TVHandler(SimpleHTTPRequestHandler):
         if path == "/":
             self.path = "/index.html"
         elif path == "/data/kanallar.m3u":
-            data, updated = self.server.library.snapshot
-            self.send_response(200)
-            self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+            query = parse_qs(urlsplit(self.path).query)
+            if query.get("view") == ["start"] or query.get("view") == ["all"]:
+                data, updated, count = encoded_catalog(self.server.library, query["view"] == ["start"])
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("X-TV-Count", str(count))
+            else:
+                data, updated = self.server.library.snapshot
+                self.send_response(200)
+                self.send_header("Content-Type", "application/vnd.apple.mpegurl")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("X-TV-Updated", str(updated))
             self.end_headers()
