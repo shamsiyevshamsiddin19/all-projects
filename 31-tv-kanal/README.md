@@ -65,6 +65,10 @@ Chrome yoki MediaSource ishlaydigan brauzerda pultdagi ← → bilan signal belg
 | Muvozanatli | O‘lchangan tezlikka moslashadi | 0,75 s | 45 s |
 | Maksimal sifat | Tarmoq ko‘targan yuqori sifatga ustunlik beradi | 0,75 s | 30 s |
 
+**Sust tarmoq.** Brauzer 2G, 3G, 1,5 Mbit/s yoki undan past tezlikni yoxud trafikni tejashni bildirsa, pleyer eng past bitreytni tanlaydi. Avto rejimda boshlanish uchun 5 soniya, qayta ulanishga 8 soniya zaxira mo‘ljallanadi. Qidiruvni ochsangiz, katalog qolgan qismini darhol so‘raydi. Aks holda fon yuklamasi 7 soniyaga kechiktiriladi.
+
+Brauzer tarmoq ma’lumotini bermasa ham, pleyer to‘liq bo‘lakning yuklanish vaqtini uning ijro davomiyligiga solishtiradi. Ikki ketma-ket og‘ir yuklama yoki bitta juda sekin bo‘lakda eng past sifatga tushadi. Aloqa yaxshilanganda oldingi tanlov qaytadi. Uzilishlar takrorlansa, Avto zaxira 8 soniyadan 24 soniyagacha oshadi. Zaxira yig‘ilayotgan payt ▶ tugmasi bilan ertaroq boshlash mumkin.
+
 Avto rejimda ijro birinchi yetarli bo‘lak kelganda boshlanadi. Qolgan zaxira tomosha paytida yig‘iladi. Tez-tez uzilishda soat belgili tugmani yoki **Z** ni bosib, 30, 45 yoki 60 soniya tanlang. Pleyer tanlangan zaxirani yig‘ishga harakat qiladi. Kutishni qisqartirish uchun aylana ichidagi **▶** tugmasini bosing. Paneldagi «Zaxira» soni ayni paytda ijro etishga tayyor videoni ko‘rsatadi. Zaxirani oshirish efirni kechiktiradi. Avto rejimda manbaga qayta ulanganda 2 soniyalik zaxira mo‘ljallanadi.
 
 Alohida ovoz yo‘llari mavjud bo‘lsa, pleyer kanal bo‘limiga mos o‘zbekcha yoki ruscha ovozni tanlashga harakat qiladi. Mos til topilmasa, efir manbasining odatiy ovozi ishlatiladi.

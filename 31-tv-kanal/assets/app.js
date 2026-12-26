@@ -20,6 +20,7 @@
   let profile = read("profile", read("saver", true) === false ? "balanced" : "economy");
   if (!profiles.includes(profile)) profile = "economy";
   let saver = profile === "economy";
+  let weakLink = TVStream.limited(navigator.connection);
   let buffer = read("buffer", 0);
   if (!buffers.includes(buffer)) buffer = 0;
   let generation = 0;
@@ -102,16 +103,24 @@
 
   // Mahalliy server katta dastur jadvalini yuklayotganda videoga ustunlik beradi.
   function signalSaver() {
-    if (!saver || !adaptive || location.protocol === "file:" || state === "paused" || state === "error") return;
+    if ((!saver && !weakLink) || !adaptive || location.protocol === "file:" || state === "paused" || state === "error") return;
     TVAccess.signal("watching");
   }
 
-  function applyMode() {
-    const label = TVStream.profiles[profile].label;
-    get("saver").hidden = get("buffer").hidden = !adaptive;
-    get("saver").dataset.profile = profile;
-    get("saver").setAttribute("aria-label", "Sifat rejimi · " + label);
+  function updateModeLabel() {
+    const effective = weakLink ? "economy" : profile;
+    const label = TVStream.profiles[effective].label;
+    const detail = weakLink ? " · Sust internet" : "";
+    const button = get("saver");
+    button.dataset.profile = effective;
+    button.setAttribute("aria-label", "Sifat rejimi · " + label + detail);
+    button.title = label + detail + " (Q)";
     text("mode-label", label);
+  }
+
+  function applyMode() {
+    updateModeLabel();
+    get("saver").hidden = get("buffer").hidden = !adaptive;
     text("buffer-label", buffer ? buffer + " s" : "Avto");
     get("buffer").setAttribute("aria-label", "Efir zaxirasi · " + (buffer ? buffer + " soniya" : "Avto"));
     player.configure(profile, buffer);
@@ -126,7 +135,9 @@
     applyMode();
     if (state === "error") tune(current);
     const hint = { economy: "Eng past sifat", balanced: "Tezlikka mos sifat", high: "Yuqori sifatga ustunlik" };
-    showMessage(TVStream.profiles[profile].label + " · " + hint[profile], 2200);
+    const note = weakLink && !saver ? "Internet yaxshilanganda · " + TVStream.profiles[profile].label :
+      TVStream.profiles[profile].label + " · " + hint[profile];
+    showMessage(note, 2200);
     reveal();
   }
 
@@ -135,14 +146,14 @@
     buffer = buffers[(buffers.indexOf(buffer) + 1) % buffers.length];
     save("buffer", buffer);
     applyMode();
-    showMessage(buffer ? "Zaxira · " + buffer + " soniya" : "Avto · Tez boshlash", 1800);
+    showMessage(buffer ? "Zaxira · " + buffer + " soniya" : "Avto · Tarmoqqa mos zaxira", 1800);
     reveal();
   }
 
   function canPrepare() {
-    const net = navigator.connection;
     return state === "playing" && !document.hidden && navigator.onLine !== false &&
-      !(net && (net.saveData || /2g$/.test(net.effectiveType)));
+      !weakLink && !TVStream.limited(navigator.connection) &&
+      (!adaptive || TVStream.seconds(video) >= 4);
   }
 
   function cancelPreparation() {
@@ -191,6 +202,7 @@
   function monitor() {
     if (!current || !Number.isInteger(current.relay) || document.hidden ||
         state !== "playing" || navigator.onLine === false) return;
+    if (!canPrepare()) return;
     if (current.backups.length) TVAccess.signal("media/plan/" + current.relay);
     prepareNext();
   }
@@ -217,11 +229,24 @@
       get("source").setAttribute("aria-label", "Manbani almashtirish, " + (amount + 1) + "/" + target);
       return;
     }
-    if (value === "slow") return;
+    if (value === "network") {
+      weakLink = amount;
+      updateModeLabel();
+      if (weakLink) cancelPreparation();
+      else if (state === "playing") prepareNext();
+      return;
+    }
     get("start-now").hidden = value !== "reserve" || amount < 1;
+    if (value !== "reserve") {
+      get("spinner").style.removeProperty("--filled");
+      get("spinner").removeAttribute("aria-valuenow");
+    }
     if (value === "reserve") {
       clearTimeout(bufferingTimer);
       showPending("Efir zaxirasi tayyorlanmoqda");
+      const percent = Math.min(100, Math.round(100 * amount / target));
+      get("spinner").style.setProperty("--filled", percent + "%");
+      get("spinner").setAttribute("aria-valuenow", String(percent));
       return;
     }
     if (current && value === "error" && navigator.onLine !== false) {
@@ -802,6 +827,7 @@
       historyOpen = true;
     }
     mode = section;
+    if (mode === "channels" && partial && !loadingCatalog) loadChannels();
     hide();
     screen.classList.remove("clean");
     get("shade").hidden = drawer.hidden = false;
@@ -1084,7 +1110,7 @@
     };
     request.onprogress = watch;
     watch();
-    request.timeout = 90000;
+    request.timeout = TVStream.limited(navigator.connection) ? 180000 : 90000;
     request.onloadend = () => {
       loadingCatalog = false;
       clearTimeout(idle);
@@ -1119,7 +1145,11 @@
       }
       if (preview) {
         clearTimeout(checkTimer);
-        checkTimer = setTimeout(() => loadChannels(), 150);
+        // Dastlabki 32 kanal tayyor. Sust tarmoqda katalog videoni siqib chiqarmasin.
+        const previousId = read("last", "");
+        const defer = TVStream.limited(navigator.connection) &&
+          (!previousId || parsed.some(item => item.id === previousId));
+        checkTimer = setTimeout(() => loadChannels(), defer ? 7000 : 150);
       }
       partial = preview;
       if (request.getResponseHeader("X-TV-Relay") === "1") {

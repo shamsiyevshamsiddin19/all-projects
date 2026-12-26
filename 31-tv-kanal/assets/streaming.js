@@ -86,6 +86,45 @@
       rate(level) > rate(levels[best]) ? i : best, floor);
   }
 
+  function limited(network) {
+    return !!network && (network.saveData || /^(slow-2g|2g|3g)$/.test(network.effectiveType)
+      || (network.downlink > 0 && network.downlink <= 1.5));
+  }
+
+  // Har kanal o‘z tezligini o‘lchaydi. 2 ta sust bo‘lak tejamkor sifatga
+  // tushiradi. Qayta ko‘tarilish uchun ketma-ket 5 ta tez bo‘lak kerak.
+  function linkState() {
+    let slow = 0, fast = 0, stalls = 0, limitedUntil = 0;
+    let constrained = false;
+    function pressure(now) {
+      fast = 0;
+      constrained = true;
+      limitedUntil = now + 20000;
+    }
+    function observe(duration, ms, now) {
+      if (!(duration > 0 && ms > 0 && Number.isFinite(ms))) return;
+      const ratio = ms / (duration * 1000);
+      slow = ratio > .78 ? slow + 1 : 0;
+      fast = ratio < .55 ? fast + 1 : 0;
+      if (slow >= 2 || ratio > 1.25) pressure(now);
+      if (fast >= 5 && now >= limitedUntil) {
+        stalls = 0;
+        constrained = false;
+      }
+    }
+    function refill(now) {
+      pressure(now);
+      slow = 0;
+      return Math.min(24, 8 + 4 * stalls++);
+    }
+    return { observe, refill, get weak() { return constrained; } };
+  }
+
+  function initialGoal(reserve, retry, weak) {
+    if (reserve || !weak) return startup(reserve, retry);
+    return retry ? 8 : 5;
+  }
+
   function config(attempts = 0, multiple = false, profile = "economy", reserve = 0) {
     const settings = profiles[profile];
     const goal = reserve || settings.buffer;
@@ -116,7 +155,7 @@
   function retryable(code) {
     return !code || code === 408 || code === 429 || (code >= 500 && code !== 526);
   }
-  const policy = { profiles, startup, quality, lowest, seconds, config, retryable, recovery, reason };
+  const policy = { profiles, startup, limited, linkState, initialGoal, quality, lowest, seconds, config, retryable, recovery, reason };
   if (typeof module === "object") module.exports = policy;
   else root.TVStream = policy;
 }(typeof window === "undefined" ? null : window));
