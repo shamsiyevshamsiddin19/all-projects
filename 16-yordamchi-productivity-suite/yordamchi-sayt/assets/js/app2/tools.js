@@ -205,12 +205,84 @@
           '<span class="chat-main"><span class="chat-title">Kitoblarim</span>' +
           '<span class="chat-sub">O‘qigan kitoblarim</span></span>' +
           '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16" aria-hidden="true"></span></button>' +
+          '<button type="button" class="chat-row" data-act="go" data-arg=\'' + App.arg({ v: 'tools/tv' }) + '\'>' +
+          '<span class="letter-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8"/></svg></span>' +
+          '<span class="chat-main"><span class="chat-title">Mening TV</span>' +
+          '<span class="chat-sub">Jonli efir, kanallar va teledastur</span></span>' +
+          '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16" aria-hidden="true"></span></button>' +
           '<button type="button" class="chat-row" data-act="go" data-arg=\'' + App.arg({ v: 'tools_anonymous' }) + '\'>' +
           '<span class="letter-icon" data-icon="message" data-icon-size="23" aria-hidden="true"></span>' +
           '<span class="chat-main"><span class="chat-title">Anonim xabarlar</span>' +
           '<span class="chat-sub">Suhbatlar va javoblar</span></span>' +
           '<span class="chat-arrow" data-icon="arrowLeft" data-icon-size="16" aria-hidden="true"></span></button>' : '') +
         '</div>';
+    }
+  });
+
+  var closeTV;
+  App.view('tools/tv', {
+    nav: 'tools', title: 'Mening TV', icon: 'video', fullscreen: true,
+    render: function (page) {
+      document.body.classList.add('tv-screen');
+      page.innerHTML = '<header class="topbar"><button type="button" class="icon-btn ghost" data-act="go" data-arg=\'' +
+        App.arg({ v: 'tools' }) + '\' aria-label="Orqaga"><span data-icon="arrowLeft" data-icon-size="20"></span>' +
+        '</button><h1>Mening TV</h1></header><div class="tv-stage"><div class="load-wrap">' +
+        '<div class="spinner" role="status" aria-label="Pleyer yuklanmoqda"></div></div></div>';
+      var stage = page.querySelector('.tv-stage');
+      var origin = window.YordamchiShell || location.hostname === '127.0.0.1'
+        ? 'https://y.shamsiyev.uz' : location.origin;
+      var frame = document.createElement('iframe');
+      frame.title = 'Mening TV';
+      frame.allow = 'autoplay; fullscreen; picture-in-picture';
+      frame.referrerPolicy = 'no-referrer';
+      var timeout = setTimeout(fail, 25000);
+      var refresh, stopped = false;
+
+      function stop() {
+        stopped = true;
+        clearTimeout(timeout);
+        clearTimeout(refresh);
+        window.removeEventListener('message', receive);
+        frame.remove();
+      }
+      function fail() {
+        if (stopped) return;
+        stop();
+        stage.innerHTML = App.empty({ icon: 'video', title: 'Efirga ulanib bo‘lmadi',
+          text: 'Internet aloqasini tekshirib, qayta urinib ko‘ring.' }) +
+          '<button type="button" class="btn sec">Qayta urinish</button>';
+        stage.querySelector('button').onclick = App.reload;
+        App.icons(stage);
+      }
+      async function authorize() {
+        try {
+          var result = await App.call('tv_session');
+          if (stopped) return;
+          if (!result.ticket) return fail();
+          frame.contentWindow.postMessage({ type: 'tv-session', ticket: result.ticket }, origin);
+          refresh = setTimeout(authorize, 10 * 60 * 1000);
+        } catch (_) { fail(); }
+      }
+      function receive(event) {
+        if (event.origin !== origin || event.source !== frame.contentWindow) return;
+        if (event.data === 'tv-ready') {
+          clearTimeout(refresh);
+          authorize();
+        } else if (event.data === 'tv-connected') {
+          clearTimeout(timeout);
+          stage.querySelector('.load-wrap')?.remove();
+          frame.focus();
+        }
+      }
+      closeTV = stop;
+      window.addEventListener('message', receive);
+      frame.src = origin + '/mening-tv/';
+      stage.appendChild(frame);
+    },
+    leave: function () {
+      if (closeTV) closeTV();
+      closeTV = null;
+      document.body.classList.remove('tv-screen');
     }
   });
 

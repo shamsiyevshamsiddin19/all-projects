@@ -112,7 +112,7 @@
       const source = route.current();
       const local = Number.isInteger(relayId) && !direct.has(source.index) &&
         !/\.(mp4|webm|ogv)(?:[?#]|$)/i.test(source.url);
-      const url = local ? new URL("/media/live/" + relayId + "/" + source.index +
+      const url = local ? new URL("media/live/" + relayId + "/" + source.index +
         "/index.m3u8", root.location.href).href : source.url;
       const retry = source.attempts > 0;
       const fallback = source.index > 0;
@@ -262,6 +262,7 @@
             if (!root.Hls || !root.Hls.isSupported()) return canPlayNative ? nativeVideo() : fail();
             const H = root.Hls;
             const options = TVStream.config(source.attempts, source.multiple, profile, reserveSeconds);
+            if (local) options.xhrSetup = TVAccess.authorize;
             if (language === "ru" || language === "uz") options.audioPreference = { lang: language };
             const ahead = TVAhead.create(H.DefaultConfig.loader, () => engine.latestLevelDetails,
               () => saver && (holding || !video.paused) && TVStream.seconds(video) < 16);
