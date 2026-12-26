@@ -59,10 +59,15 @@
   }
 
   const profiles = {
-    economy: { label: "Tejamkor", buffer: 60, start: 10, estimate: 350000, factor: .78 },
-    balanced: { label: "Muvozanatli", buffer: 45, start: 7, estimate: 950000, factor: .83 },
-    high: { label: "Maksimal sifat", buffer: 30, start: 5, estimate: 4500000, factor: .94 }
+    economy: { label: "Tejamkor", buffer: 60, estimate: 350000, factor: .78 },
+    balanced: { label: "Muvozanatli", buffer: 45, estimate: 950000, factor: .83 },
+    high: { label: "Maksimal sifat", buffer: 30, estimate: 4500000, factor: .94 }
   };
+
+  // Avto rejimda zaxira ijro bilan birga o‘sadi. Uzilishdan keyin biroz ko‘proq kutamiz.
+  function startup(reserve, retry = false) {
+    return reserve || (retry ? 2 : .75);
+  }
 
   function quality(levels, profile, bandwidth) {
     const floor = lowest(levels);
@@ -78,9 +83,10 @@
     const settings = profiles[profile];
     const goal = reserve || settings.buffer;
     // Zaxira bo‘lsa tezroq o‘tamiz. Bitta manbada sekin DNS uchun ko‘proq vaqt beramiz.
-    const wait = Math.min(32000, (multiple ? 12000 : 20000) + attempts * 6000);
-    const playlist = (refresh = false) => ({ default: {
-      maxTimeToFirstByteMs: wait, maxLoadTimeMs: wait + 7000,
+    const wait = Math.min(32000, (multiple ? 5000 : 20000) + attempts * 6000);
+    // Ijro boshlanganidan keyingi yangilanishlarda sekin tarmoqqa vaqt beramiz.
+    const playlist = (refresh = false, timeout = refresh ? Math.max(12000, wait) : wait) => ({ default: {
+      maxTimeToFirstByteMs: timeout, maxLoadTimeMs: timeout + 7000,
       timeoutRetry: null,
       errorRetry: refresh ? { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1000 } : null
     } });
@@ -103,7 +109,7 @@
   function retryable(code) {
     return !code || code === 408 || code === 429 || (code >= 500 && code !== 526);
   }
-  const policy = { profiles, quality, lowest, seconds, config, retryable, recovery, reason };
+  const policy = { profiles, startup, quality, lowest, seconds, config, retryable, recovery, reason };
   if (typeof module === "object") module.exports = policy;
   else root.TVStream = policy;
 }(typeof window === "undefined" ? null : window));

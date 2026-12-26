@@ -49,6 +49,9 @@
       hlsScript.addEventListener("error", failed, { once: true });
     }
 
+    // Katalog va sessiya kelguncha pleyer kutubxonasini ham yuklaymiz.
+    if (!av && root.MediaSource) loadHls(() => {}, () => {});
+
     function clearTimer() {
       root.clearTimeout(timer);
       timer = 0;
@@ -318,7 +321,7 @@
                 resume();
               } else if (buffered > .1) {
                 if (!holdTimer) {
-                  const wait = target >= 30 ? (target + 15) * 1000 : 14000;
+                  const wait = target >= 30 ? (target + 15) * 1000 : target < 1 ? 650 : 14000;
                   holdTimer = setTimeout(resume, wait);
                   clearTimer();
                   timer = root.setTimeout(reconnect, wait + 9000);
@@ -361,7 +364,7 @@
               else if (holding || (changed && reserveSeconds && !video.paused &&
                        TVStream.seconds(video) < reserveSeconds - 1)) {
                 if (!holding) onStatus("loading", "Efir zaxirasi yig‘ilmoqda…");
-                reserve(reserveSeconds || TVStream.profiles[profile].start);
+                reserve(TVStream.startup(reserveSeconds, retry));
               }
               // Bir nechta kodek oilasida eng past bitreyt doim 0-indeksda bo‘lmaydi.
               engine.autoLevelCapping = saver ? floor : -1;
@@ -383,7 +386,7 @@
               ready = true;
               engine.startLevel = TVStream.quality(engine.levels, profile);
               changeMode();
-              reserve(retry ? 5 : reserveSeconds || TVStream.profiles[profile].start);
+              reserve(TVStream.startup(reserveSeconds, retry));
               engine.startLoad();
             });
             engine.on(H.Events.FRAG_BUFFERED, (_, data) => {

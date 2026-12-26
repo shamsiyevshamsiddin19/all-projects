@@ -178,6 +178,7 @@ class Relay:
         self.health = {}
         self.probes = ThreadPoolExecutor(max_workers=4, thread_name_prefix="tv-health")
         self.checking = {}
+        self.warming = set()
         self.slots = threading.BoundedSemaphore(10)
 
     def install(self, routes):
@@ -263,7 +264,7 @@ class Relay:
             elif len(response.body) > 64000:
                 # Bo‘lak hajmi turlicha. 256 KiB uchun o‘rtacha vaqtni solishtiramiz.
                 self.record(source, (monotonic() - now) * 262144 / len(response.body), 0)
-            ttl = (12 if b"#EXT-X-STREAM-INF:" in response.body else .7) if playlist else 90
+            ttl = (25 if b"#EXT-X-STREAM-INF:" in response.body else .7) if playlist else 90
             with self.lock:
                 old = self.cache.pop(key, None)
                 if old:
@@ -301,6 +302,7 @@ class Relay:
         finally:
             with self.lock:
                 self.checking.pop(source, None)
+                self.warming.discard(source)
 
     def plan(self, channel, warm=False):
         # Faqat ko‘rilayotgan kanal va uning qo‘shnisi. Video qismlari yuklanmaydi.
@@ -315,15 +317,25 @@ class Relay:
             for source in sorted(choices, key=score)[:1 if warm else 3]:
                 if source in self.checking:
                     checks.append(self.checking[source])
-                elif len(self.checking) < 6 and (source not in self.health or
+                # To‘rtta ishchidan kamida ikkitasi faol kanal uchun qoladi.
+                elif (not warm or len(self.warming) < 2) and len(self.checking) < 6 and (
+                        source not in self.health or
                         monotonic() - self.health[source][2] > (12 if warm else 40)):
                     job = self.probes.submit(self.probe, source)
+                    if warm:
+                        self.warming.add(source)
                     self.checking[source] = job
                     checks.append(job)
-        if checks and not warm:
-            wait(checks, timeout=.65, return_when=FIRST_COMPLETED)
+        # Fon so‘rovi natijani pleyerga qaytaradi. Faol kanal tekshiruvni
+        # uzoq kutmaydi va davom etayotgan yuklamani read() orqali bo‘lishadi.
+        if checks:
+            wait(checks, timeout=1.8 if warm else .14, return_when=FIRST_COMPLETED)
         with self.lock:
             ranked = sorted(choices, key=score)
+            # Band yoki kechikkan tekshiruvni tayyor natija deb keshlamaymiz.
+            if warm and not any(s in self.health and monotonic() - self.health[s][2] < 15
+                                for s in choices):
+                return Reply(b"{}", "application/json", 202)
             unavailable = [s[1] for s in choices if s in self.health and
                            self.health[s][3] in (401, 403, 404, 410, 451, 526) and
                            monotonic() - self.health[s][2] < 90]

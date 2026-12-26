@@ -43,7 +43,7 @@ Kanallar asosiy mavzusiga ko‘ra bir marta sanaladi. Bitta kanalning turli vaqt
 
 Bir nechta manbasi bor kanalda pastki panelda **↻** belgili manba almashtirish tugmasi chiqadi. Asosiy manba ochilmasa, pleyer shu kanalning navbatdagi manbasini sinaydi. Pultda ← → bilan tugmani tanlab **OK** bosing yoki klaviaturada **B** ni bosing. Kanal raqami, dastur jadvali va sevimlilar o‘zgarmaydi. 20 soniya ishlagan manba shu sahifa ochiq ekan, kanal keyingi safar tanlanganda birinchi sinab ko‘riladi.
 
-Brauzer internet uzilganini bildirsa, pleyer aloqa tiklanishini kutadi. Vaqtinchalik xatoda so‘rovlar orasidagi kutish ortadi. Bitta manbada ro‘yxatning dastlabki javobi uchun 20 soniyadan 32 soniyagacha vaqt beriladi. Zaxirasi bor kanalda birinchi urinish 12 soniyadan boshlanadi. HLS sifatlaridan biri yo‘qolsa, pleyer mavjud boshqa sifatni ham sinaydi. Server ruxsat bermasa yoki manzil o‘chirilgan bo‘lsa, shu manzilga takroriy so‘rov yuborilmaydi. Manbalar tugasa, aniqlangan sabab va «Qayta urinish» tugmasi chiqadi.
+Brauzer internet uzilganini bildirsa, pleyer aloqa tiklanishini kutadi. Vaqtinchalik xatoda so‘rovlar orasidagi kutish ortadi. Bitta manbada ro‘yxatning dastlabki javobi uchun 20 soniyadan 32 soniyagacha vaqt beriladi. Zaxirasi bor kanalda birinchi urinish 5 soniyadan boshlanadi. HLS sifatlaridan biri yo‘qolsa, pleyer mavjud boshqa sifatni ham sinaydi. Server ruxsat bermasa yoki manzil o‘chirilgan bo‘lsa, shu manzilga takroriy so‘rov yuborilmaydi. Manbalar tugasa, aniqlangan sabab va «Qayta urinish» tugmasi chiqadi.
 
 M3U faylida `#EXTINF` bilan asosiy URL orasiga shu efirga mos `#EXTBACKUP:` qatorlarini qo‘shish mumkin. Masalan, quyidagi namuna faqat fayl shaklini ko‘rsatadi.
 
@@ -61,11 +61,11 @@ Chrome yoki MediaSource ishlaydigan brauzerda pultdagi ← → bilan signal belg
 
 | Rejim | Sifat tanlovi | Avto rejimida boshlash uchun maqsad | Bufer maqsadi |
 | --- | --- | ---: | ---: |
-| Tejamkor | Mavjud eng past bitreyt | 10 s | 60 s |
-| Muvozanatli | O‘lchangan tezlikka moslashadi | 7 s | 45 s |
-| Maksimal sifat | Tarmoq ko‘targan yuqori sifatga ustunlik beradi | 5 s | 30 s |
+| Tejamkor | Mavjud eng past bitreyt | 0,75 s | 60 s |
+| Muvozanatli | O‘lchangan tezlikka moslashadi | 0,75 s | 45 s |
+| Maksimal sifat | Tarmoq ko‘targan yuqori sifatga ustunlik beradi | 0,75 s | 30 s |
 
-Avval **Tejamkor** va **Avto** bilan sinab ko‘ring. Tez-tez uzilishda soat belgili tugmani yoki **Z** ni bosib, 30, 45 yoki 60 soniya tanlang. Pleyer tanlangan zaxirani yig‘ishga harakat qiladi. Kutishni qisqartirish uchun aylana ichidagi **▶** tugmasini bosing. Paneldagi «Zaxira» soni ayni paytda ijro etishga tayyor videoni ko‘rsatadi. Zaxirani oshirish efirni kechiktiradi. Uzilishdan keyin tezroq tiklanish uchun pleyer kichikroq zaxira bilan boshlaydi.
+Avto rejimda ijro birinchi yetarli bo‘lak kelganda boshlanadi. Qolgan zaxira tomosha paytida yig‘iladi. Tez-tez uzilishda soat belgili tugmani yoki **Z** ni bosib, 30, 45 yoki 60 soniya tanlang. Pleyer tanlangan zaxirani yig‘ishga harakat qiladi. Kutishni qisqartirish uchun aylana ichidagi **▶** tugmasini bosing. Paneldagi «Zaxira» soni ayni paytda ijro etishga tayyor videoni ko‘rsatadi. Zaxirani oshirish efirni kechiktiradi. Avto rejimda manbaga qayta ulanganda 2 soniyalik zaxira mo‘ljallanadi.
 
 Alohida ovoz yo‘llari mavjud bo‘lsa, pleyer kanal bo‘limiga mos o‘zbekcha yoki ruscha ovozni tanlashga harakat qiladi. Mos til topilmasa, efir manbasining odatiy ovozi ishlatiladi.
 
@@ -75,7 +75,7 @@ Pleyer faqat efir manbasi taqdim etgan sifatlarni tanlaydi. Bitta variant bo‘l
 
 Kompyuter HLS ro‘yxati va so‘ralgan video bo‘laklarini qabul qilib, mahalliy brauzer yoki ruxsat berilgan TV ga uzatadi. Oqim qayta kodlanmaydi. Xotirada 96 MiB gacha kesh saqlanadi. Bir xil so‘rovlar birlashtiriladi. Server faqat pleylistga kiritilgan manbalardan foydalanadi. Tashqi URL ni parametr sifatida qabul qilmaydi. Himoyalangan efirlarning kalitlari server orqali uzatilmaydi. Mos kelmagan formatda pleyer asl manzilni brauzer orqali sinab ko‘radi.
 
-Manba tanlashda server javob vaqti, oldingi xatolar va bo‘laklarni yuklash tezligini hisobga oladi. Ijro boshlanganidan to‘rt soniya o‘tgach keyingi kanalning ro‘yxatini tayyorlaydi. Ko‘rish davomida har daqiqada faol kanalning zaxira manbalarini qayta baholaydi. Qo‘shni kanalning videosi oldindan yuklanmaydi. Barcha kanallarni birvarakayiga tekshirish internetga ortiqcha yuk tushirishi sababli kuzatuv faqat tanlangan kanal va qo‘shnisiga ishlaydi.
+Manba tanlashda server javob vaqti, oldingi xatolar va bo‘laklarni yuklash tezligini hisobga oladi. Ijro boshlanganidan 400 ms o‘tgach harakat yo‘nalishidagi, yana 400 ms dan so‘ng qarama-qarshi tomondagi kanal ro‘yxati tekshiriladi. Pult yoki sichqoncha bilan ro‘yxatda bir oz turib qolingan kanal ham tayyorlanadi. Natija 20 soniyagacha ishlatiladi. Sahifa yashirilsa, trafikni tejash yoqilsa yoki tarmoq 2G bo‘lsa, qo‘shni kanallar tayyorlanmaydi. Ko‘rish davomida har daqiqada faol kanalning zaxira manbalarini qayta baholaydi. Qo‘shni kanalning videosi oldindan yuklanmaydi. Server bir vaqtda ko‘pi bilan ikkita fon tekshiruvini bajaradi.
 
 Ijro siljimasa, pleyer avval kichik vaqt siljishi bilan tasvirni tiklashga harakat qiladi. Internet uzilganida tayyor video davom etadi. Vaqtinchalik xatolardan keyin qisqa urinishlar tugasa, pleyer 30, 60 va 120 soniyalik tanaffuslar bilan yana urinadi. Boshqa kanalga o‘tish avvalgi kutishni bekor qiladi. Manba hududiy cheklangan yoki sertifikati yaroqsiz bo‘lsa, yangi ruxsat yoki ishlaydigan boshqa manba zarur.
 
