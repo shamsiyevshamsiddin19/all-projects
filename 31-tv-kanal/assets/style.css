@@ -251,3 +251,16 @@ h2 { margin: 0; font-size: 1.7rem; letter-spacing: -.04em; }
   #live { max-width: 6.8rem; }
   #buffer { padding-inline: .34rem; font-size: .74rem; }
 }
+
+.failed-source {
+  flex: 0 0 1.3rem;
+  margin-left: auto;
+  line-height: 1.3rem;
+  text-align: center;
+  border-radius: 50%;
+  background: #e6a23c2e;
+  color: #ffbf71;
+}
+.entry:focus .failed-source { color: #8a4500; }
+
+.entry .country-count { max-width: 40%; overflow: hidden; text-overflow: ellipsis; }

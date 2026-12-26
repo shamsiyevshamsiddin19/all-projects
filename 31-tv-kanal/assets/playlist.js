@@ -4,7 +4,7 @@
   // Audio tili va telekanal davlati alohida belgilar. ZZ — ma’lumoti yo‘q.
   const countryNames = {
     UZ: "O‘zbekiston", RU: "Rossiya", US: "AQSH", BY: "Belarus", EE: "Estoniya",
-    FR: "Fransiya", DE: "Germaniya", KG: "Qirg‘iziston", KZ: "Qozog‘iston",
+    TR: "Turkiya", IN: "Hindiston", FR: "Fransiya", DE: "Germaniya", KG: "Qirg‘iziston", KZ: "Qozog‘iston",
     UA: "Ukraina", CN: "Xitoy", ZZ: "Aniqlanmagan"
   };
   let regions;
@@ -17,13 +17,17 @@
     return (tag ? tag[1] : suffix ? suffix[1] : "ZZ").toUpperCase();
   }
 
+  function countryName(code) {
+    return countryNames[code] || (regions && regions.of(code)) || code;
+  }
+
   function byCountry(channels) {
     const groups = new Map();
     const rank = code => code === "UZ" ? 0 : code === "RU" ? 1 : code === "ZZ" ? 3 : 2;
     for (const channel of channels) {
       const code = channel.country || "ZZ";
       if (!groups.has(code)) {
-        const name = countryNames[code] || (regions && regions.of(code)) || code;
+        const name = countryName(code);
         groups.set(code, { code, name, channels: [] });
       }
       groups.get(code).channels.push(channel);
@@ -70,6 +74,11 @@
       .filter(group => group.channels);
   }
 
+  function indices(tags, key) {
+    const value = new RegExp('(?:^|\\s)tvg-' + key + '="([0-9,]+)"').exec(tags);
+    return value ? value[1].split(",").filter(Boolean).map(Number) : [];
+  }
+
   function parse(text) {
     var channels = [];
     var pending = null;
@@ -93,13 +102,15 @@
         pending = name ? {
           name: name,
           backups: [],
+          order: indices(tags, "order"),
+          device: indices(tags, "device"),
           apiId: guide ? "iptv:" + guide[1] : "",
           fromApi: tags.includes('tvg-api="1"'),
           route: relay ? Number(relay[1]) : null,
           localSources: local ? Number(local[1]) : Infinity,
           country: countryCode(tags, guide && guide[1]),
           category: categoryCode(tags, group ? group[1] : "", name),
-          group: group && /rus/i.test(group[1]) ? "ru" : "uz",
+          group: group?.[1] === "Jahon" ? "world" : group && /rus/i.test(group[1]) ? "ru" : "uz",
           guide: guide ? guide[1].split("@")[0].toLowerCase() : "",
           logo: logo ? logo[1] : ""
         } : null;
@@ -123,7 +134,7 @@
   }
 
   function normalized(value) {
-    return value.toLowerCase().replace(/[ʻ’‘`ʼ]/g, "'").replace(/ё/g, "е");
+    return value.toLowerCase().normalize("NFC").replace(/[ʻ’‘`ʼ]/g, "'").replace(/ё/g, "е");
   }
 
   function mark(channel) {
@@ -146,7 +157,10 @@
       return { channel: channel, index: index, priority: order[normalized(channel.name)] || 100 };
     }).sort(function (left, right) {
       if (left.channel.fromApi !== right.channel.fromApi) return left.channel.fromApi ? 1 : -1;
-      if (left.channel.group !== right.channel.group) return left.channel.group === "uz" ? -1 : 1;
+      if (left.channel.group !== right.channel.group) {
+        const rank = { uz: 0, ru: 1, world: 2 };
+        return rank[left.channel.group] - rank[right.channel.group];
+      }
       return left.priority - right.priority || left.index - right.index;
     }).map(function (entry, index) {
       entry.channel.number = index + 1;
@@ -154,5 +168,5 @@
     });
   }
 
-  root.TVPlaylist = { parse: parse, mark: mark, normalized: normalized, prioritize: prioritize, byCountry, byCategory };
+  root.TVPlaylist = { parse: parse, mark: mark, normalized: normalized, prioritize: prioritize, countryName, byCountry, byCategory };
 }(typeof module === "object" ? module.exports : window));

@@ -55,8 +55,8 @@ def clean(value):
 
 
 def collect(load=fetch):
-    channels = {c["id"]: c for c in load("channels") if c["country"] in ("UZ", "RU")
-                and not c["closed"] and not c["is_nsfw"]
+    channels = {c["id"]: c for c in load("channels") if re.fullmatch(r"[A-Z]{2}", c["country"])
+                and not c["closed"] and not c["is_nsfw"] and "xxx" not in c["categories"]
                 and re.fullmatch(r"[\w.-]+", c["id"])}
     logos = {}
     for item in load("logos"):
@@ -75,7 +75,12 @@ def collect(load=fetch):
             continue
         groups[key, feed].append(s["url"])
     result = []
-    for (key, feed), urls in sorted(groups.items()):
+
+    def region_first(pair):
+        key, feed = pair[0]
+        return channels[key]["country"] not in ("UZ", "RU"), key, feed
+
+    for (key, feed), urls in sorted(groups.items(), key=region_first):
         c = channels[key]
         suffix = " +" + feed[4:] if feed else ""
         names = [clean(v) + suffix for v in [c["name"], *c["alt_names"]] if clean(v)]
@@ -85,7 +90,7 @@ def collect(load=fetch):
         result.append(dict(key=key + ("@" + feed if feed else ""), country=c["country"],
                            names=names, category=category, logo=logos.get(key, ""),
                            urls=list(dict.fromkeys(urls))))
-    if {c["country"] for c in result} != {"UZ", "RU"} or not logos:
+    if not {"UZ", "RU"}.issubset(c["country"] for c in result) or not logos:
         raise ValueError("API qisman yoki bo‘sh qaytdi")
     return result
 
@@ -119,7 +124,7 @@ def merge(base, rows):
             matches = {owners[url] for url in row["urls"] if url in owners}
             if not matches:
                 matches = set().union(*(names[country, normalize(n)] for n in row["names"]))
-            if not matches:
+            if not matches and country in ("UZ", "RU"):
                 matches = set().union(*(names["ZZ", normalize(n)] for n in row["names"]))
             if len(matches) > 1:
                 continue
@@ -129,7 +134,7 @@ def merge(base, rows):
             if not fresh:
                 continue
             idx = len(entries)
-            lang = "Ruscha" if country == "RU" else "O‘zbek"
+            lang = {"RU": "Ruscha", "UZ": "O‘zbek"}.get(country, "Jahon")
             title = next((n for n in row["names"] if country == "RU" and re.search("[А-Яа-яЁё]", n)),
                          row["names"][0])
             info = (f'#EXTINF:-1 tvg-id="{key}" tvg-country="{country}" '
@@ -167,12 +172,62 @@ def merge(base, rows):
     return text, routes
 
 
+def verified_sources(text, measurements):
+    """O‘lchangan manzilga ustuvorlik beramiz. URL va relay indekslari o‘zgarmaydi."""
+    if not measurements:
+        return text
+    entries = iter(catalog(text))
+
+    def annotate(match):
+        line = match[0]
+        urls = next(entries)
+        local = re.search(r' tvg-local="(\d+)"', line)
+        count = int(local[1]) if local else len(urls)
+        order, direct = [], []
+        for index, url in enumerate(urls):
+            key = hashlib.sha256(url.encode()).hexdigest()
+            sample = measurements.get(key)
+            if not isinstance(sample, dict):
+                continue
+            ms = sample.get("ms")
+            if not isinstance(ms, int) or ms < 0:
+                continue
+            if sample.get("device"):
+                # API qo‘shgan URL brauzerga to‘g‘ridan-to‘g‘ri uzatilmaydi.
+                if index >= count or not url.startswith("https://"):
+                    continue
+                direct.append(index)
+            order.append((ms, index))
+        if not order:
+            return line
+        # Tez ishlayotgan asosiy kanalni boshqa hududiy nusxaga almashtirmaymiz.
+        order.sort(key=lambda item: (item[1] != 0 or item[0] >= 3000, item[0], item[1]))
+        tags = ""
+        if len(urls) > 1:
+            tags += ' tvg-order="' + ",".join(str(i) for _, i in order) + '"'
+        if direct:
+            tags += ' tvg-device="' + ",".join(map(str, direct)) + '"'
+        return re.sub(r"^#EXTINF:[^,\s]*", lambda m: m[0] + tags, line, count=1)
+
+    return re.sub(r"(?m)^#EXTINF:.*$", annotate, text)
+
+
 class Library:
     def __init__(self, base, cache, relay):
         self.cache = Path(cache)
         self.base = base
         self.relay = relay
-        self.snapshot = (base.encode(), 0)
+        self.measurements = {}
+        try:
+            samples = json.loads(self.cache.with_name("verified.json").read_text("utf-8"))
+            if isinstance(samples, dict):
+                self.measurements = samples
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError):
+            logging.warning("Manba sinovlari o‘qilmadi, odatiy tartib saqlandi")
+        self.relay.verified = self.measurements
+        self.snapshot = (verified_sources(base, self.measurements).encode(), 0)
         self.size = 0
         try:
             saved = json.loads(self.cache.read_text("utf-8"))
@@ -186,6 +241,7 @@ class Library:
         if not rows or len(rows) < self.size * .7:
             raise ValueError("API katalogi to‘liq emas")
         text, routes = merge(self.base, rows)
+        text = verified_sources(text, self.measurements)
         if persist:
             with tempfile.NamedTemporaryFile(dir=self.cache.parent, delete=False) as f:
                 tmp = Path(f.name)
@@ -205,7 +261,10 @@ class Library:
         delay = max(0, min(INTERVAL, self.snapshot[1] + INTERVAL - time.time()))
         while not stop.wait(delay):
             try:
-                self.publish(collect(), int(time.time()))
+                rows = collect()
+                if self.size > 500 and len({row["country"] for row in rows}) < 100:
+                    raise ValueError("Davlatlar ro‘yxati qisman qaytdi")
+                self.publish(rows, int(time.time()))
                 delay = INTERVAL
             except Exception as error:
                 logging.warning("IPTV-org yangilanmadi (%s), 15 daqiqadan keyin qayta urinish",

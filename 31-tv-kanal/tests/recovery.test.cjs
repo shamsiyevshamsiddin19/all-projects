@@ -156,3 +156,17 @@ test("Yaqinda rad etilgan manba o‘tkazib yuboriladi, qolganlari ishlatiladi", 
   assert.equal(stream.retryable(526), false);
   assert.match(stream.reason(526), /sertifikati/);
 });
+
+test("Kanal tartibi saqlanadi va uzilganda keyingi sinalgan manba tanlanadi", () => {
+  const [ch] = playlist.parse('#EXTINF:-1 tvg-order="2,1" tvg-device="2",Test\n' +
+    '#EXTBACKUP:https://example.org/b\n#EXTBACKUP:https://example.org/c\nhttps://example.org/a');
+  assert.deepEqual(ch.order, [2, 1]);
+  assert.deepEqual(ch.device, [2]);
+  const r = stream.recovery(ch.url, ch.backups, undefined, [], [...ch.order, 2, 99, -1]);
+  assert.equal(r.current().index, 2);
+  assert.equal(r.next(true).index, 1);
+  assert.equal(r.next(true).index, 0);
+  assert.equal(r.next(true), null);
+  assert.equal(stream.recovery(ch.url, ch.backups, ch.url, [], ch.order).current().index, 0);
+  assert.equal(stream.recovery(ch.url, ch.backups, undefined, [2], ch.order).current().index, 1);
+});

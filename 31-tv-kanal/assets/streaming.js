@@ -21,12 +21,15 @@
 
   // Bir urinishda faqat bitta oqim yuklanadi. Doimiy xatoga uchragan
   // manzil shu kanal qayta tanlanguncha navbatga qaytmaydi.
-  function recovery(primary, backups = [], preferred, unavailable = []) {
+  function recovery(primary, backups = [], preferred, unavailable = [], ranking = []) {
     const urls = Array.from(new Set([primary, ...backups]));
-    const disabled = new Set(unavailable.filter(i => Number.isInteger(i) && i >= 0 && i < urls.length));
+    const valid = i => Number.isInteger(i) && i >= 0 && i < urls.length;
+    const order = Array.from(new Set([...ranking.filter(valid), ...urls.keys()]));
+    const disabled = new Set(unavailable.filter(valid));
     if (disabled.size === urls.length) disabled.clear();
-    let index = Math.max(0, urls.indexOf(preferred));
-    if (disabled.has(index)) index = urls.findIndex((_, i) => !disabled.has(i));
+    const preferredIndex = urls.indexOf(preferred);
+    let index = preferredIndex >= 0 && !disabled.has(preferredIndex) ? preferredIndex :
+      order.find(i => !disabled.has(i));
     let attempts = 0;
     const limit = Math.max(3, urls.length - 1);
     function current() {
@@ -36,7 +39,11 @@
       if (permanent) disabled.add(index);
       if (disabled.size === urls.length || attempts >= limit) return null;
       const from = index;
-      do { index = (index + 1) % urls.length; } while (disabled.has(index));
+      const start = order.indexOf(index);
+      for (let offset = 1; offset <= order.length; offset++) {
+        index = order[(start + offset) % order.length];
+        if (!disabled.has(index)) break;
+      }
       const delay = from === index ? [1500, 3500, 8000][Math.min(attempts, 2)] : 250;
       attempts++;
       return { ...current(), delay };

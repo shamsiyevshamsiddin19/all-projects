@@ -29,7 +29,7 @@ Brauzer ovoz bilan avtomatik ijroni cheklasa, karnay belgisini bosing. Miracast 
 
 ## Davlatlar bo‘yicha tanlash
 
-«Kanallar» panelidagi «Davlatlar» tugmasi davlat nomi, bayrog‘i va kanal sonini chiqaradi. Dastlab O‘zbekiston va Rossiya, keyin qolgan davlatlar alifbo tartibida turadi. Davlatni ↑ ↓ va OK bilan tanlang. Orqaga tugmasi davlatlar ro‘yxatiga qaytaradi. Qidiruv avval davlatlarni, tanlovdan keyin shu davlat kanallarini izlaydi. Kanal raqamlari, til bo‘limlari va sevimlilar saqlanadi.
+«Kanallar» panelidagi «Davlatlar» tugmasi davlat nomi, bayrog‘i va kanal sonini chiqaradi. Dastlab O‘zbekiston va Rossiya, keyin qolgan davlatlar alifbo tartibida turadi. Davlatni ↑ ↓ va OK bilan tanlang. Orqaga tugmasi davlatlar ro‘yxatiga qaytaradi. Umumiy qidiruv davlat va kanalni birga topadi. Davlat tanlanganda qidiruv uning ichida ishlaydi. Kanal raqamlari va sevimlilar saqlanadi.
 
 Kanal soniga alohida efir variantlari ham kiradi. M3U ro‘yxatida mamlakatni ikki harfli kod bilan, masalan, `tvg-country="KZ"` shaklida yozing. Bu belgi bo‘lmasa, pleyer `tvg-id` oxiridagi mamlakat kodidan foydalanadi. Davlati noaniq kanallar `ZZ` kodi bilan «Aniqlanmagan» guruhida qoladi.
 
@@ -91,8 +91,19 @@ Server [Open-EPG](https://www.open-epg.com/app/guides.php) va [IPTVX](https://ip
 
 ## IPTV-org bilan avtomatik yangilash
 
-`server.py` ishga tushganda avval mahalliy ro‘yxatni va oxirgi muvaffaqiyatli sinxronlashni ochadi. Har 6 soatda [IPTV-org API](https://github.com/iptv-org/api) orqali O‘zbekiston va Rossiya kanallari, HLS manzillari va logotiplarini oladi. API uzilsa yoki javob to‘liq kelmasa, oxirgi katalog qoladi va 15 daqiqadan so‘ng qayta uriniladi. Kesh `$XDG_CACHE_HOME/mening-tv/iptv-org.json` ichida saqlanadi. `data/kanallar.m3u` asl holida qoladi.
+`server.py` ishga tushganda avval mahalliy ro‘yxatni va oxirgi muvaffaqiyatli sinxronlashni ochadi. Har 6 soatda [IPTV-org API](https://github.com/iptv-org/api) orqali mavjud davlatlardagi ochiq kanallar, HLS manzillari va logotiplarini oladi. API uzilsa yoki javob to‘liq kelmasa, oxirgi katalog qoladi va 15 daqiqadan so‘ng qayta uriniladi. Kesh `$XDG_CACHE_HOME/mening-tv/iptv-org.json` ichida saqlanadi. `data/kanallar.m3u` asl holida qoladi.
 
 Asosiy kanallar raqami, sevimlilar kaliti va birlamchi manbalari saqlanadi. Yangi efirlar oxiriga qo‘shiladi. Bir efirning muqobil manbalari zaxiraga olinadi, vaqt siljishi bor variantlar alohida qoladi. Hududiy cheklovli yoki maxsus sarlavha talab qiluvchi API manbalari o‘tkazib yuboriladi. Mavjudlik pleyerda kanal tanlanganda tekshiriladi. Katalogdagi son barcha efirlar ayni vaqtda ochilishini bildirmaydi.
 
 Yordamchi sahifasida efirlar soni yonida oxirgi yangilanishning mahalliy vaqti ko‘rinadi. Ochiq pleyer har 10 daqiqada yangilanishni tekshiradi. Yangi katalog kelganda davom etayotgan ijro qayta boshlanmaydi.
+
+Davlatlar oynasida davlat nomi, ikki harfli kod yoki kanal nomini kiriting.
+Katta ro‘yxatlar 100 tadan sahifalanadi. Manbalari tugagan kanalga
+15 daqiqa davomida undov belgisi qo‘yiladi. Uni ro‘yxatdan yana ochish mumkin.
+Muvaffaqiyatli ijro belgini darhol olib tashlaydi.
+
+Server keshi yonidagi ixtiyoriy `verified.json` fayli efir manzilining SHA-256
+qiymatini `{"ms": 530}` shaklidagi o‘lchov bilan bog‘laydi. Manzil o‘zgarganda
+eski baho ishlatilmaydi. `device` faqat shaxsiy ro‘yxatdagi brauzer orqali
+tekshirilgan HTTPS manbalarga tegishli. Sinov natijasi ijroda xato bersa,
+pleyer zaxiralarga o‘tadi. Hududiy cheklovlar va himoya kalitlari saqlanadi.
