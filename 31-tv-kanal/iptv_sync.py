@@ -17,10 +17,24 @@ INTERVAL = 6 * 3600
 RETRY = 15 * 60
 LIMIT = 32 * 1024 * 1024
 API = "https://iptv-org.github.io/api/"
-CATEGORIES = {"movies": "cinema", "series": "cinema", "sports": "sport",
-              "music": "music", "kids": "kids", "news": "news", "culture": "culture",
-              "entertainment": "shows", "documentary": "docs", "religious": "faith",
-              "general": "general", "local": "local"}
+# Ixtisoslashgan janr kengroq "general" yoki "entertainment" tegidan ustun.
+CATEGORIES = {
+    "xxx": "adult", "animation": "animation", "comedy": "comedy", "series": "series",
+    "cooking": "cooking", "science": "science", "travel": "travel", "auto": "auto",
+    "outdoor": "nature", "weather": "weather", "business": "business", "education": "education",
+    "legislative": "politics", "classic": "classic", "family": "family", "shop": "shop",
+    "relax": "relax", "interactive": "interactive", "lifestyle": "lifestyle", "public": "public",
+    "movies": "cinema", "sports": "sport", "music": "music", "kids": "kids",
+    "news": "news", "culture": "culture", "documentary": "docs", "religious": "faith",
+    "local": "local", "entertainment": "shows", "general": "general",
+}
+
+
+def genre(channel):
+    tags = channel["categories"]
+    if channel["is_nsfw"] or "xxx" in tags:
+        return "adult"
+    return next((code for tag, code in CATEGORIES.items() if tag in tags), "other")
 
 
 def fetch(name):
@@ -56,7 +70,7 @@ def clean(value):
 
 def collect(load=fetch):
     channels = {c["id"]: c for c in load("channels") if re.fullmatch(r"[A-Z]{2}", c["country"])
-                and not c["closed"] and not c["is_nsfw"] and "xxx" not in c["categories"]
+                and not c["closed"]
                 and re.fullmatch(r"[\w.-]+", c["id"])}
     logos = {}
     for item in load("logos"):
@@ -78,7 +92,7 @@ def collect(load=fetch):
 
     def region_first(pair):
         key, feed = pair[0]
-        return channels[key]["country"] not in ("UZ", "RU"), key, feed
+        return genre(channels[key]) == "adult", channels[key]["country"] not in ("UZ", "RU"), key, feed
 
     for (key, feed), urls in sorted(groups.items(), key=region_first):
         c = channels[key]
@@ -86,7 +100,7 @@ def collect(load=fetch):
         names = [clean(v) + suffix for v in [c["name"], *c["alt_names"]] if clean(v)]
         if not names:
             continue
-        category = next((CATEGORIES[k] for k in c["categories"] if k in CATEGORIES), "other")
+        category = genre(c)
         result.append(dict(key=key + ("@" + feed if feed else ""), country=c["country"],
                            names=names, category=category, logo=logos.get(key, ""),
                            urls=list(dict.fromkeys(urls))))
@@ -119,8 +133,10 @@ def merge(base, rows):
     original = len(entries)
     for row in rows:
         key, country = row["key"], row["country"]
+        # Bir xil nomdagi odatiy va 18+ efirlar bir-biriga zaxira bo‘lmaydi.
+        restricted = row["category"] == "adult"
         idx = ids.get(key)
-        if idx is None:
+        if idx is None and not restricted:
             matches = {owners[url] for url in row["urls"] if url in owners}
             if not matches:
                 matches = set().union(*(names[country, normalize(n)] for n in row["names"]))
@@ -130,6 +146,13 @@ def merge(base, rows):
                 continue
             idx = next(iter(matches), None)
         fresh = [u for u in row["urls"] if u not in owners]
+        if idx is not None:
+            old = entries[idx][0]
+            if restricted or 'tvg-category="adult"' in old:
+                old = re.sub(r' tvg-category="[^"]*"', '', old, count=1)
+                entries[idx][0] = old.replace(' ', ' tvg-category="adult" ', 1)
+            elif row["category"] not in ("other", "general") and 'tvg-category="' not in old:
+                entries[idx][0] = old.replace(' ', f' tvg-category="{row["category"]}" ', 1)
         if idx is None:
             if not fresh:
                 continue
@@ -228,6 +251,7 @@ class Library:
             logging.warning("Manba sinovlari o‘qilmadi, odatiy tartib saqlandi")
         self.relay.verified = self.measurements
         self.snapshot = (verified_sources(base, self.measurements).encode(), 0)
+        self.restricted = b"#EXTM3U\n"
         self.size = 0
         try:
             saved = json.loads(self.cache.read_text("utf-8"))
@@ -252,8 +276,16 @@ class Library:
                     tmp.replace(self.cache)
                 finally:
                     tmp.unlink(missing_ok=True)
+        # Umumiy katalogga 18+ kanal nomlari, logotiplari va manzillari chiqmaydi.
+        public, restricted = ["#EXTM3U"], ["#EXTM3U"]
+        for block in re.split(r"(?m)(?=^#EXTINF:)", text):
+            if block.startswith("#EXTINF:"):
+                header = block.partition("\n")[0]
+                target = restricted if 'tvg-category="adult"' in header else public
+                target.append(block.rstrip())
         self.relay.install(routes)
-        self.snapshot = (text.encode(), updated)
+        self.restricted = ("\n".join(restricted) + "\n").encode()
+        self.snapshot = (("\n".join(public) + "\n").encode(), updated)
         self.size = len(rows)
         logging.info("IPTV-org: %d ta efir, %d ta zaxira", text.count("#EXTINF:"), text.count("#EXTBACKUP:"))
 

@@ -199,7 +199,11 @@ class TVHandler(SimpleHTTPRequestHandler):
             self.path = "/index.html"
         elif path == "/data/kanallar.m3u":
             query = parse_qs(urlsplit(self.path).query)
-            if query.get("view") == ["start"] or query.get("view") == ["all"]:
+            if query.get("view") == ["adult"]:
+                data, updated = self.server.library.restricted, self.server.library.snapshot[1]
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+            elif query.get("view") == ["start"] or query.get("view") == ["all"]:
                 data, updated, count = encoded_catalog(self.server.library, query["view"] == ["start"])
                 self.send_response(200)
                 self.send_header("Content-Type", "text/plain; charset=utf-8")

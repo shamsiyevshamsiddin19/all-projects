@@ -39,6 +39,8 @@
   const lastWorking = new Map();
   const sections = { countries: [], categories: [] };
   let activeGroup = null;
+  let restrictedRequest;
+  const adultGroup = { code: "adult", name: "18+", channels: [] };
   let groupQuery = "";
   let mode = "";
   let digits = "";
@@ -151,7 +153,7 @@
   }
 
   function warm(channel) {
-    if (!canPrepare() || !channel || channel === current || !Number.isInteger(channel.relay) ||
+    if (!canPrepare() || !channel || channel.category === "adult" || channel === current || !Number.isInteger(channel.relay) ||
         channel.device.includes(channel.order[0] ?? 0) ||
         warming.size >= 2 || warming.has(channel) || plans.get(channel)?.expires > Date.now()) return;
     const request = TVAccess.get("media/warm/" + channel.relay);
@@ -171,7 +173,7 @@
 
   function prepareNext() {
     clearTimeout(prepareTimer);
-    if (!current || !Number.isInteger(current.relay) || channels.length < 2) return;
+    if (!current || current.category === "adult" || !Number.isInteger(current.relay) || channels.length < 2) return;
     const neighbor = step => channels[(current.number - 1 + step + channels.length) % channels.length];
     prepareTimer = setTimeout(() => {
       if (!canPrepare()) return;
@@ -250,7 +252,7 @@
     }
     const error = value === "error";
     const paused = value === "paused";
-    if (value === "playing" && current && before !== "buffering") save("last", current.id);
+    if (value === "playing" && current && current.category !== "adult" && before !== "buffering") save("last", current.id);
     get("indication").classList.remove("pending");
     get("indication").hidden = !error;
     get("spinner").hidden = true;
@@ -268,13 +270,14 @@
   }
 
   function syncFavorite() {
+    get("favorite").hidden = current.category === "adult";
     const saved = favorites.has(current.id);
     get("favorite").setAttribute("aria-pressed", String(saved));
     get("favorite").setAttribute("aria-label", saved ? "Sevimlilardan olish" : "Sevimlilarga qo‘shish");
   }
 
   function toggleFavorite() {
-    if (!current) return;
+    if (!current || current.category === "adult") return;
     if (favorites.has(current.id)) favorites.delete(current.id);
     else favorites.add(current.id);
     save("favorites", Array.from(favorites));
@@ -306,7 +309,7 @@
     if (mode) closeDrawer();
     cancelDigits();
     resetFocus();
-    if (current !== channel) previous = current;
+    if (current !== channel && current?.category !== "adult") previous = current;
     current = channel;
     text("number", pad(channel.number));
     text("name", channel.name);
@@ -388,7 +391,7 @@
   function zap(delta) {
     if (!current) return;
     direction = delta;
-    let index = current.number - 1;
+    let index = current.category === "adult" ? (previous?.number || 1) - 1 - delta : current.number - 1;
     for (let step = 0; step < channels.length; step++) {
       index = (index + delta + channels.length) % channels.length;
       if (!(failures.get(channels[index].id) > Date.now())) break;
@@ -503,7 +506,7 @@
     label.textContent = group.name;
     const count = document.createElement("span");
     count.className = "country-count";
-    count.textContent = group.channels.length + " ta kanal";
+    count.textContent = group === adultGroup ? "Alohida" : group.channels.length + " ta kanal";
     const arrow = document.createElement("span");
     setIcon(arrow, "nextPage");
     row.append(flag, label, count, arrow);
@@ -511,14 +514,63 @@
       groupQuery = search.value;
       activeGroup = group;
       search.value = "";
+      if (group === adultGroup) {
+        get("country-back").hidden = false;
+        text("drawer-title", group.name);
+        return showAdultChannels();
+      }
       renderList(true);
     };
     return row;
   }
 
+  // Alohida bo‘lim faqat foydalanuvchi uni tanlaganda yuklanadi.
+  function showAdultChannels() {
+    if (restrictedRequest) return;
+    search.placeholder = "Kanal nomi";
+    search.setAttribute("aria-label", "18+ kanallarini qidirish");
+    const request = restrictedRequest = TVAccess.get("data/kanallar.m3u?view=adult");
+    request.timeout = 15000;
+    text("count", "18+");
+    list.textContent = "";
+    request.onloadend = () => {
+      if (restrictedRequest !== request) return;
+      restrictedRequest = null;
+      if (mode !== "channels" || activeGroup !== adultGroup) return;
+      const result = request.status === 200 ? TVPlaylist.parse(request.responseText) : [];
+      adultGroup.channels = result.filter(channel =>
+        channel.category === "adult" && Number.isInteger(channel.route));
+      adultGroup.channels.forEach((channel, i) => {
+        channel.relay = channel.route;
+        channel.number = channels.length + i + 1;
+      });
+      if (adultGroup.channels.length) renderList(true);
+      else {
+        text("count", request.status === 200 ? "Hozircha kanal yo‘q" : "Ro‘yxatni yuklab bo‘lmadi");
+        const retry = makeRow("", "Qayta urinish", false);
+        retry.onclick = showAdultChannels;
+        list.appendChild(retry);
+        focusRow(retry);
+      }
+    };
+    request.send();
+  }
+
+  function clearAdultGroup() {
+    const request = restrictedRequest;
+    restrictedRequest = null;
+    if (request) request.abort();
+    adultGroup.channels = [];
+    if (activeGroup === adultGroup) {
+      list.textContent = "";
+      activeGroup = null;
+    }
+  }
+
   function returnToGroups() {
     if (mode !== "channels" || !activeGroup) return false;
     const code = activeGroup.code;
+    clearAdultGroup();
     activeGroup = null;
     search.value = groupQuery;
     renderList();
@@ -529,6 +581,7 @@
   }
 
   function renderList(focus = false, pageOffset = null) {
+    if (activeGroup === adultGroup && restrictedRequest) return;
     const query = TVPlaylist.normalized(search.value.trim());
     const selecting = !!sections[filter] && !activeGroup;
     const isCategory = filter === "categories";
@@ -601,7 +654,7 @@
         flag.setAttribute("aria-label", flag.title);
         row.appendChild(flag);
       }
-      if (item.logo && !saver) {
+      if (item.category !== "adult" && item.logo && !saver) {
         const image = new Image();
         image.loading = "lazy";
         image.alt = "";
@@ -677,6 +730,7 @@
   });
 
   function closeDrawer() {
+    clearAdultGroup();
     if (historyOpen) {
       historyOpen = false;
       history.back();
@@ -799,6 +853,7 @@
   });
 
   tabs.forEach(tab => tab.onclick = () => {
+    clearAdultGroup();
     activeGroup = null;
     groupQuery = "";
     filter = tab.dataset.filter;
@@ -924,21 +979,26 @@
       if (request.getResponseHeader("X-TV-Relay") === "1") {
         parsed.forEach((channel, index) => { channel.relay = channel.route ?? index; });
       }
-      channels = TVPlaylist.prioritize(parsed);
+      const ordinary = parsed.filter(item => item.category !== "adult");
+      if (!ordinary.length) return;
+      channels = TVPlaylist.prioritize(ordinary);
       sections.countries = TVPlaylist.byCountry(channels);
-      sections.categories = TVPlaylist.byCategory(channels);
+      sections.categories = [...TVPlaylist.byCategory(channels), adultGroup];
       lastUpdate = updated;
       TVAccess.report(count || channels.length, updated);
       if (current) {
-        const same = channels.find(item => item.id === current.id);
+        const same = current.category === "adult" ? current : channels.find(item => item.id === current.id);
         lastWorking.clear();
         if (previous) previous = channels.find(item => item.id === previous.id);
         if (same) {
           current = same;
           text("number", pad(current.number));
-          if (state === "error") tune(current);
+          if (state === "error" && current.category !== "adult") tune(current);
         }
         activeGroup = sections[filter]?.find(group => group.code === groupKey) || null;
+        if (activeGroup === adultGroup) {
+          adultGroup.channels.forEach((entry, i) => { entry.number = channels.length + i + 1; });
+        }
         if (mode === "channels") renderList();
         return;
       }

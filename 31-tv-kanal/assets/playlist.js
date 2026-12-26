@@ -25,6 +25,7 @@
     const groups = new Map();
     const rank = code => code === "UZ" ? 0 : code === "RU" ? 1 : code === "ZZ" ? 3 : 2;
     for (const channel of channels) {
+      if (channel.category === "adult") continue;
       const code = channel.country || "ZZ";
       if (!groups.has(code)) {
         const name = countryName(code);
@@ -38,18 +39,43 @@
 
   // Tartib shu yerda belgilanadi. Faqat ro‘yxatda bor bo‘limlar ko‘rsatiladi.
   const categories = new Map([
-    ["cinema", "Kino va seriallar"], ["music", "Musiqa"], ["sport", "Sport"],
-    ["kids", "Bolalar"], ["news", "Yangiliklar"], ["shows", "Ko‘ngilochar"],
-    ["docs", "Hujjatli va ilmiy"], ["culture", "Madaniyat"], ["general", "Umumiy"],
-    ["local", "Hududiy"], ["faith", "Diniy"], ["other", "Boshqa"]
+    ["cinema", "Kino"], ["music", "Musiqa"], ["sport", "Sport"],
+    ["series", "Seriallar"], ["comedy", "Komediya"], ["classic", "Klassika"],
+    ["kids", "Bolalar"], ["animation", "Multfilmlar"], ["family", "Oila"],
+    ["news", "Yangiliklar"], ["business", "Biznes va iqtisod"], ["weather", "Ob-havo"],
+    ["shows", "Ko‘ngilochar"], ["docs", "Hujjatli filmlar"], ["education", "Ta’lim"],
+    ["science", "Ilm-fan"], ["travel", "Sayohat"], ["nature", "Tabiat"],
+    ["auto", "Avtomobillar"], ["cooking", "Pazandachilik"], ["lifestyle", "Turmush tarzi"],
+    ["culture", "Madaniyat"], ["faith", "Diniy"], ["local", "Hududiy"],
+    ["politics", "Parlament"], ["public", "Jamoat"], ["shop", "Telebozor"],
+    ["relax", "Dam olish"], ["interactive", "Interaktiv"], ["general", "Umumiy"],
+    ["other", "Boshqa"], ["adult", "18+"]
   ]);
 
   function categoryCode(tags, group, name) {
     const tag = /(?:^|\s)tvg-category="([^"]+)"/i.exec(tags);
-    if (tag && categories.has(tag[1].toLowerCase())) return tag[1].toLowerCase();
+    const labels = (tag ? tag[1] : "").toLowerCase().split(/[ ,;|]+/);
+    const rating = /(?:^|\s)(?:tvg-rating|rating)="(?:18\+?|adult|xxx)"/i.test(tags);
+    if (rating || /(?:^|\s)tvg-(?:nsfw|adult)="(?:true|1)"/i.test(tags) ||
+        labels.some(label => ["adult", "xxx", "nsfw", "18+"].includes(label)) ||
+        /^(?:adult|xxx|18\+|nsfw)$/i.test(group.trim()) ||
+        /(?:^|[^a-z0-9])(?:18\+|xxx|nsfw|для взрослых)(?=$|[^a-z0-9])/i.test(group + " " + name)) return "adult";
+    const explicit = labels.find(code => categories.has(code));
+    if (explicit && explicit !== "other") return explicit;
     // Eski pleylistlarda mavzu ko‘pincha group-title yoki kanal nomida keladi.
     const hint = normalized((tag ? tag[1] + " " : "") + group + " " + name);
-    if (/sport|спорт|матч!|футбол|football|волейбол|wwe/.test(hint)) return "sport";
+    if (/multfilm|animation|cartoon|мультфильм/.test(hint)) return "animation";
+    if (/serial|сериал|\bseries\b/.test(hint)) return "series";
+    if (/комеди|comedy|комедий/.test(hint)) return "comedy";
+    if (/weather|погод|ob-havo/.test(hint)) return "weather";
+    if (/business|бизнес|iqtisod|экономик/.test(hint)) return "business";
+    if (/кухня|повар|cooking|oshxona|taomlar/.test(hint)) return "cooking";
+    if (/travel|путешеств|sayohat/.test(hint)) return "travel";
+    if (/science|наука|ilm-fan/.test(hint)) return "science";
+    if (/education|ta'lim|обучени/.test(hint)) return "education";
+    if (/магазин|shopping|телемагазин/.test(hint)) return "shop";
+    if (/природа|nature|табиат/.test(hint)) return "nature";
+    if (/спорт|sport|матч!|футбол|football|волейбол|wwe/.test(hint)) return "sport";
     if (/musiqa|music|муз|\bnavo\b/.test(hint)) return "music";
     if (/bolalar|kids|детск|мульт|bolajon|aqlvoy|карусель/.test(hint)) return "kids";
     if (/yangilik|news|новости|информацион|uzreport/.test(hint)) return "news";

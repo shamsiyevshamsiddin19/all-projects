@@ -38,3 +38,17 @@ for (const file of ["ochiq.m3u", "kanallar.m3u"]) {
     }
   });
 }
+
+test("18+ belgisi kino va boshqa janrlardan ustun turadi", () => {
+  const labels = ['tvg-category="cinema,adult"', 'tvg-category="sport" tvg-rating="18+"',
+    'tvg-category="18+"', 'tvg-nsfw="true" tvg-category="kids"', 'group-title="18+"',
+    'tvg-category="xxx"', 'tvg-category="series"', 'tvg-category="cooking"'];
+  const items = playlist.parse(labels.map((label, i) =>
+    '#EXTINF:-1 ' + label + ',Test ' + i + '\nhttps://example.org/' + i + '.m3u8').join('\n'));
+  const groups = playlist.byCategory(items);
+  assert.deepEqual(groups.map(g => g.code), ['series', 'cooking', 'adult']);
+  assert.equal(groups.at(-1).channels.length, 6);
+  assert.equal(playlist.byCountry(items).flatMap(g => g.channels).length, 2);
+  const music = playlist.parse('#EXTINF:-1 tvg-category="music",Pop Adult\nhttps://example.org/live.m3u8');
+  assert.equal(music[0].category, "music");
+});
