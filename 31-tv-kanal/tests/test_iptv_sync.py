@@ -138,3 +138,24 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(playlist.count('group-title="Jahon"'), 5)
         self.assertNotIn("restricted", playlist)
         self.assertEqual(len(routes), 8)
+
+    def test_restricted_metadata_is_exclusive_and_not_merged_by_name(self):
+        data = dataset()
+        for code, nsfw, labels in [('Alt.us', True, ['movies']), ('Restricted.ru', False, ['movies', 'xxx']),
+                                   ('Series.de', False, ['general', 'series'])]:
+            data['channels'].append(dict(data['channels'][0], id=code, name='A', country=code[-2:].upper(),
+                                         is_nsfw=nsfw, categories=labels))
+            data['streams'].append(dict(data['streams'][0], channel=code,
+                                        url=f'https://example.org/{code}.m3u8'))
+        rows = collect(data.__getitem__)
+        self.library.publish(rows, 123)
+        ordinary = self.library.snapshot[0].decode()
+        separate = self.library.restricted.decode()
+        self.assertEqual(len(catalog(separate)), 2)
+        self.assertNotIn('tvg-category="adult"', ordinary)
+        self.assertIn('tvg-category="series"', ordinary)
+        self.assertEqual(separate.count('tvg-category="adult"'), 2)
+        self.assertEqual(separate.count('tvg-relay="'), 2)
+        for urls in catalog(separate):
+            self.assertNotIn(urls[0], ordinary)
+        self.assertEqual(Library(BASE, self.path, self.relay).restricted, self.library.restricted)

@@ -264,3 +264,12 @@ h2 { margin: 0; font-size: 1.7rem; letter-spacing: -.04em; }
 .entry:focus .failed-source { color: #8a4500; }
 
 .entry .country-count { max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+
+.category-row[data-category="adult"] {
+  margin-top: .65rem;
+  border: 1px solid #f49f9f42;
+  background: #d55b5b12;
+}
+.category-row[data-category="adult"] .flag { color: #ffa6a6; }
+.category-row[data-category="adult"]:focus { background: #fff; color: #181a1d; }
+.category-row[data-category="adult"]:focus .flag { color: #983434; }
